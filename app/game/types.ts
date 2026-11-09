@@ -1,6 +1,11 @@
 export type SystemId = 'heavy' | 'medium';
 
-export type Station = { id: number; lon: number; lat: number };
+export type Station = {
+  id: number;
+  lon: number;
+  lat: number;
+  name: string;
+};
 
 export type Line = {
   id: number;

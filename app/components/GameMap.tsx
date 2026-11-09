@@ -8,8 +8,9 @@ import type {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { addDomLabels } from './domLabels';
-import { distM } from '@/game/geo';
-import { fromXY } from '@/game/geo';
+import { distM, fromXY, toXY } from '@/game/geo';
+import type { Slot } from '@/game/state';
+import type { Mode, Selection } from '@/game/ui';
 import { buildNetwork, stationFrames, type NetLine } from '@/game/path';
 import { PassengerSim, type RouteInput } from '@/game/passengers';
 import { withDemandPoints } from '@/game/demand';
@@ -39,11 +40,22 @@ type Props = {
   result: SimResult | null;
   hour: number;
   heat: HeatMode;
-  activeLineId: number | null;
+  mode: Mode;
+  selection: Selection;
+  /** 底部面板遮住的高度（像素），選取時用來把目標推到面板上方 */
+  inset: number;
   tilt: boolean;
   clock: { current: { t: number } };
-  onAdd: (lon: number, lat: number) => void;
+  onPickStation: (id: number) => void;
+  onPickLine: (id: number) => void;
+  onPickNone: () => void;
+  onPlace: (lon: number, lat: number, at: Slot) => void;
+  onMove: (lon: number, lat: number) => void;
 };
+
+/** 觸控點選的容許半徑（像素） */
+const PICK_PX = 18;
+const PICK_LINE_PX = 14;
 
 /** 乘客的點中心離地高度（公尺） */
 const PERSON_HEIGHT = 0.9;
@@ -97,10 +109,16 @@ export function GameMap({
   result,
   hour,
   heat,
-  activeLineId,
+  mode,
+  selection,
+  inset,
   tilt,
   clock,
-  onAdd
+  onPickStation,
+  onPickLine,
+  onPickNone,
+  onPlace,
+  onMove
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -118,16 +136,90 @@ export function GameMap({
   const walker = useRef<Worker | null>(null);
   const requested = useRef(new Set<string>());
   const popup = useRef<Popup | null>(null);
-  const addRef = useRef(onAdd);
+  const cb = useRef({
+    onPickStation,
+    onPickLine,
+    onPickNone,
+    onPlace,
+    onMove
+  });
   const latest = useRef({
     stations,
     lines,
     result,
     hour,
     heat,
-    activeLineId,
+    mode,
+    selection,
     tilt
   });
+  const insetRef = useRef(inset);
+
+  /** 每個像素代表的公尺數（MapLibre 以 512 px 圖磚計） */
+  const metersPerPx = (m: MlMap) =>
+    (78271.517 * Math.cos((m.getCenter().lat * Math.PI) / 180)) /
+    2 ** m.getZoom();
+
+  /** 點到路徑（平面公尺座標）的最近距離與折線索引 */
+  const nearestOnPath = (nl: NetLine, lon: number, lat: number) => {
+    const [x, y] = toXY(lon, lat);
+    const pts = nl.sp.pts;
+    let best = { d: Infinity, idx: 0 };
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[i + 1];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2
+        ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2))
+        : 0;
+      const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t));
+      if (d < best.d) best = { d, idx: i };
+    }
+    return best;
+  };
+
+  /** 增站時，點擊位置會落在路線的哪個位置；點在路線上為插站，否則接到頭端或尾端 */
+  const resolveSlot = (
+    m: MlMap,
+    lon: number,
+    lat: number
+  ): { at: Slot; anchor: [number, number] | null } | null => {
+    const { mode, stations, lines } = latest.current;
+    if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return null;
+    const line = lines.find(l => l.id === mode.lineId);
+    if (!line) return null;
+    const byId = new Map(stations.map(s => [s.id, s]));
+    const head = byId.get(line.stationIds[0]);
+    const tail = byId.get(line.stationIds[line.stationIds.length - 1]);
+    if (mode.kind === 'addStation') {
+      const nl = lastNet.current?.net.find(n => n.line.id === line.id);
+      if (nl) {
+        const hit = nearestOnPath(nl, lon, lat);
+        if (hit.d <= PICK_LINE_PX * metersPerPx(m)) {
+          let k = 0;
+          while (
+            k < nl.sp.stationIdx.length - 2 &&
+            nl.sp.stationIdx[k + 1] <= hit.idx
+          )
+            k++;
+          return { at: k + 1, anchor: null };
+        }
+      }
+    }
+    if (!tail) return { at: 'tail', anchor: null };
+    const end =
+      mode.kind === 'addStation' && mode.end !== 'auto'
+        ? mode.end
+        : head &&
+            distM(head.lon, head.lat, lon, lat) <
+              distM(tail.lon, tail.lat, lon, lat)
+          ? 'head'
+          : 'tail';
+    const st = end === 'head' ? head! : tail;
+    return { at: end, anchor: [st.lon, st.lat] };
+  };
 
   /** 向步行路徑 worker 要求新車站附近的街道路徑 */
   const requestRoutes = (stations: Station[], ids: Set<number>) => {
@@ -145,7 +237,7 @@ export function GameMap({
   const sync = () => {
     const m = map.current;
     if (!m || !loaded.current) return;
-    const { stations, lines, result, hour, heat, activeLineId, tilt } =
+    const { stations, lines, result, hour, heat, mode, selection, tilt } =
       latest.current;
     let cached = lastNet.current;
     if (!cached || cached.stations !== stations || cached.lines !== lines) {
@@ -187,7 +279,11 @@ export function GameMap({
       for (let k = 0; k < nl.sp.stationIdx.length - 1; k++) {
         lineFeatures.push({
           type: 'Feature',
-          properties: { color: nl.line.color, ...segInfo(nl, k) },
+          properties: {
+            color: nl.line.color,
+            lineId: nl.line.id,
+            ...segInfo(nl, k)
+          },
           geometry: {
             type: 'LineString',
             coordinates: nl.sp.pts
@@ -212,24 +308,62 @@ export function GameMap({
       type: 'FeatureCollection',
       features: stations.map(s => ({
         type: 'Feature',
-        properties: { id: s.id },
+        properties: { id: s.id, name: s.name },
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] }
       }))
     });
-    const active = lines.find(l => l.id === activeLineId);
+
+    // 影響圈只在選取車站或編輯時出現；高亮的路線為選取目標或正在編輯的路線
+    const editing = mode.kind !== 'browse';
+    const focusStationId =
+      mode.kind === 'moveStation'
+        ? mode.stationId
+        : selection.kind === 'station'
+          ? selection.id
+          : null;
+    const editLine =
+      mode.kind === 'newLine' || mode.kind === 'addStation'
+        ? lines.find(l => l.id === mode.lineId)
+        : undefined;
+    const ringStations = editLine
+      ? stations.filter(s => editLine.stationIds.includes(s.id))
+      : stations.filter(s => s.id === focusStationId);
     (m.getSource('catchment') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: stations.map(s => ({
+      features: ringStations.map(s => ({
         type: 'Feature',
-        properties: {
-          color: active?.stationIds.includes(s.id) ? active.color : '#64748b'
-        },
+        properties: { color: editLine?.color ?? '#475569' },
         geometry: {
           type: 'Polygon',
           coordinates: [circle(s.lon, s.lat, ACCESS_RADIUS_M)]
         }
       }))
     });
+    const focus = stations.find(s => s.id === focusStationId);
+    (m.getSource('sel') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: focus
+        ? [
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'Point', coordinates: [focus.lon, focus.lat] }
+            }
+          ]
+        : []
+    });
+    const hlIds = editLine
+      ? [editLine.id]
+      : selection.kind === 'line'
+        ? [selection.id]
+        : focusStationId !== null
+          ? lines
+              .filter(l => l.stationIds.includes(focusStationId))
+              .map(l => l.id)
+          : [];
+    m.setFilter('line-hl', ['in', ['get', 'lineId'], ['literal', hlIds]]);
+    m.getCanvas().style.cursor = editing ? 'crosshair' : '';
+    if (!editing) (m.getSource('preview') as GeoJSONSource).setData(EMPTY);
     const vis = tilt ? 'visible' : 'none';
     const vis2d = tilt ? 'none' : 'visible';
     for (const id of ['buildings', 'structures', 'structures-load', 'trains']) {
@@ -257,7 +391,11 @@ export function GameMap({
       m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
       m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
     }
-    m.setPaintProperty('heat', 'heatmap-opacity', heat === 'off' ? 0 : 0.75);
+    m.setPaintProperty(
+      'heat',
+      'heatmap-opacity',
+      !editing || heat === 'off' ? 0 : 0.75
+    );
     m.setPaintProperty('heat', 'heatmap-weight', [
       'interpolate',
       ['linear'],
@@ -446,6 +584,8 @@ export function GameMap({
           }
         });
         m.addSource('catchment', { type: 'geojson', data: EMPTY });
+        m.addSource('sel', { type: 'geojson', data: EMPTY });
+        m.addSource('preview', { type: 'geojson', data: EMPTY });
         m.addSource('lines', { type: 'geojson', data: EMPTY });
         m.addSource('stations', { type: 'geojson', data: EMPTY });
         m.addLayer({
@@ -771,6 +911,19 @@ export function GameMap({
           }
         });
         const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+        m.addLayer({
+          id: 'line-hl',
+          type: 'line',
+          source: 'lines',
+          layout: round,
+          filter: ['in', ['get', 'lineId'], ['literal', []]],
+          paint: {
+            'line-color': ['get', 'color'],
+            'line-opacity': 0.3,
+            'line-width': width(8, 20, 38),
+            'line-blur': 1
+          }
+        });
         // 軌道由外而內：灰框 → 白邊 → 線色 → 枕木紋 → 載客率細線
         m.addLayer({
           id: 'line-outline',
@@ -874,7 +1027,60 @@ export function GameMap({
             'circle-stroke-opacity': ['step', ['zoom'], 1, 14, 0]
           }
         });
-        m.getCanvas().style.cursor = 'crosshair';
+        m.addLayer({
+          id: 'station-names',
+          type: 'symbol',
+          source: 'stations',
+          minzoom: 12.5,
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-font': ['sans'],
+            'text-size': 12,
+            'text-anchor': 'top',
+            'text-offset': [0, 0.9],
+            'text-optional': true
+          },
+          paint: {
+            'text-color': '#0f172a',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.6
+          }
+        });
+        m.addLayer({
+          id: 'sel-ring',
+          type: 'circle',
+          source: 'sel',
+          paint: {
+            'circle-radius': 15,
+            'circle-color': '#ffffff',
+            'circle-opacity': 0.35,
+            'circle-stroke-color': '#0f172a',
+            'circle-stroke-width': 2.5
+          }
+        });
+        m.addLayer({
+          id: 'preview-line',
+          type: 'line',
+          source: 'preview',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: {
+            'line-color': '#0f172a',
+            'line-width': 2.5,
+            'line-dasharray': [1.5, 1.5]
+          }
+        });
+        m.addLayer({
+          id: 'preview-pt',
+          type: 'circle',
+          source: 'preview',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 6,
+            'circle-color': '#ffffff',
+            'circle-stroke-color': '#0f172a',
+            'circle-stroke-width': 2.5
+          }
+        });
         popup.current = new ml.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -883,7 +1089,7 @@ export function GameMap({
         for (const layer of ['line-casing', 'structures-load']) {
           m.on('mousemove', layer, e => {
             const f = e.features?.[0];
-            if (!f) return;
+            if (!f || latest.current.mode.kind !== 'browse') return;
             const p = f.properties as Record<string, number | string>;
             popup
               .current!.setLngLat(e.lngLat)
@@ -900,7 +1106,61 @@ export function GameMap({
         loaded.current = true;
         sync();
       });
-      m.on('click', e => addRef.current(e.lngLat.lng, e.lngLat.lat));
+      m.on('click', e => {
+        const { mode, stations } = latest.current;
+        const { lng, lat } = e.lngLat;
+        if (mode.kind === 'moveStation') return cb.current.onMove(lng, lat);
+        if (mode.kind !== 'browse') {
+          const slot = resolveSlot(m, lng, lat);
+          if (slot) cb.current.onPlace(lng, lat, slot.at);
+          return;
+        }
+        let near: { id: number; d: number } | null = null;
+        for (const s of stations) {
+          const p = m.project([s.lon, s.lat]);
+          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+          if (d <= PICK_PX && (!near || d < near.d)) near = { id: s.id, d };
+        }
+        if (near) return cb.current.onPickStation(near.id);
+        const maxD = PICK_LINE_PX * metersPerPx(m);
+        let hit: { id: number; d: number } | null = null;
+        for (const nl of lastNet.current?.net ?? []) {
+          const { d } = nearestOnPath(nl, lng, lat);
+          if (d <= maxD && (!hit || d < hit.d)) hit = { id: nl.line.id, d };
+        }
+        if (hit) return cb.current.onPickLine(hit.id);
+        cb.current.onPickNone();
+      });
+      m.on('mousemove', e => {
+        const { mode } = latest.current;
+        const src = m.getSource('preview') as GeoJSONSource | undefined;
+        if (!src || mode.kind === 'browse' || mode.kind === 'moveStation')
+          return;
+        const slot = resolveSlot(m, e.lngLat.lng, e.lngLat.lat);
+        const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+        src.setData({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'Point', coordinates: at }
+            },
+            ...(slot?.anchor
+              ? [
+                  {
+                    type: 'Feature' as const,
+                    properties: {},
+                    geometry: {
+                      type: 'LineString' as const,
+                      coordinates: [slot.anchor, at]
+                    }
+                  }
+                ]
+              : [])
+          ]
+        });
+      });
     })();
     return () => {
       disposed = true;
@@ -915,7 +1175,8 @@ export function GameMap({
   }, [data]);
 
   useEffect(() => {
-    addRef.current = onAdd;
+    cb.current = { onPickStation, onPickLine, onPickNone, onPlace, onMove };
+    insetRef.current = inset;
   });
 
   useEffect(() => {
@@ -925,13 +1186,63 @@ export function GameMap({
       result,
       hour,
       heat,
-      activeLineId,
+      mode,
+      selection,
       tilt
     };
     sync();
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations, lines, result, hour, heat, activeLineId, tilt]);
+  }, [stations, lines, result, hour, heat, mode, selection, tilt]);
+
+  // 選取或進入編輯時，把鏡頭推到不被面板遮住的位置
+  const focusKey =
+    mode.kind !== 'browse'
+      ? `edit:${mode.kind}`
+      : selection.kind === 'none'
+        ? 'none'
+        : `${selection.kind}:${selection.id}`;
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded.current) return;
+    const { stations, lines, selection, mode } = latest.current;
+    const pad = { top: 72, bottom: insetRef.current + 16, left: 24, right: 24 };
+    if (mode.kind !== 'browse' || selection.kind === 'none') {
+      m.easeTo({
+        padding:
+          mode.kind === 'browse'
+            ? { top: 0, bottom: 0, left: 0, right: 0 }
+            : pad,
+        duration: 300
+      });
+      return;
+    }
+    if (selection.kind === 'station') {
+      const s = stations.find(x => x.id === selection.id);
+      if (s)
+        m.easeTo({
+          center: [s.lon, s.lat],
+          zoom: Math.max(m.getZoom(), 14),
+          padding: pad,
+          duration: 500
+        });
+      return;
+    }
+    const line = lines.find(l => l.id === selection.id);
+    const pts = (line?.stationIds ?? [])
+      .map(id => stations.find(x => x.id === id))
+      .filter((s): s is Station => !!s);
+    if (!pts.length) return;
+    const lons = pts.map(s => s.lon);
+    const lats = pts.map(s => s.lat);
+    m.fitBounds(
+      [
+        [Math.min(...lons), Math.min(...lats)],
+        [Math.max(...lons), Math.max(...lats)]
+      ],
+      { padding: pad, maxZoom: 15, duration: 500 }
+    );
+  }, [focusKey]);
 
   // 列車動畫：逐幀（上限 30 fps）依時鐘更新；傾斜模式畫 3D 車廂，否則畫 2D 車廂
   useEffect(() => {

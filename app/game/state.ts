@@ -1,5 +1,4 @@
 import {
-  AUTO_STATION_SPACING_M,
   LINE_COLORS,
   MAX_TRAINS,
   MIN_STATION_SPACING_M,
@@ -11,34 +10,44 @@ import type { Line, Station, SystemId } from './types';
 export type GameState = {
   stations: Station[];
   lines: Line[];
-  activeLineId: number | null;
   nextStationId: number;
   nextLineId: number;
 };
 
 export type Store = { cur: GameState; past: GameState[]; future: GameState[] };
 
+/** 站在路線中的位置：頭端、尾端，或插入到指定索引 */
+export type Slot = 'head' | 'tail' | number;
+
 export type Action =
-  | { type: 'add'; lon: number; lat: number }
   | { type: 'newLine' }
-  | { type: 'select'; id: number }
-  | { type: 'trains'; delta: number }
-  | { type: 'system'; system: SystemId }
-  | { type: 'removeLine' }
+  | {
+      type: 'place';
+      lineId: number;
+      lon: number;
+      lat: number;
+      name: string;
+      at: Slot;
+    }
+  | { type: 'moveStation'; id: number; lon: number; lat: number }
+  | { type: 'renameStation'; id: number; name: string }
+  | { type: 'removeStation'; id: number }
+  | { type: 'removeLine'; id: number }
+  | { type: 'trains'; lineId: number; delta: number }
+  | { type: 'system'; lineId: number; system: SystemId }
+  | { type: 'restore'; state: GameState; pastLen: number }
+  | { type: 'reset' }
   | { type: 'undo' }
   | { type: 'redo' };
 
-export const initialStore: Store = {
-  cur: {
-    stations: [],
-    lines: [],
-    activeLineId: null,
-    nextStationId: 1,
-    nextLineId: 1
-  },
-  past: [],
-  future: []
+const EMPTY_STATE: GameState = {
+  stations: [],
+  lines: [],
+  nextStationId: 1,
+  nextLineId: 1
 };
+
+export const initialStore: Store = { cur: EMPTY_STATE, past: [], future: [] };
 
 function makeLine(s: GameState): Line {
   return {
@@ -51,7 +60,7 @@ function makeLine(s: GameState): Line {
   };
 }
 
-function nearest(
+export function nearestStation(
   stations: Station[],
   lon: number,
   lat: number,
@@ -69,70 +78,52 @@ function nearest(
   return best;
 }
 
-function addPoint(s: GameState, lon: number, lat: number): GameState {
-  let lines = s.lines;
-  let nextLineId = s.nextLineId;
-  let active = lines.find(l => l.id === s.activeLineId);
-  if (!active) {
-    active = makeLine(s);
-    lines = [...lines, active];
-    nextLineId++;
+/** 在路線上放一個站：點到既有站就串接，否則新建；插入時會落在相鄰兩站之間 */
+function place(s: GameState, a: Extract<Action, { type: 'place' }>): GameState {
+  const line = s.lines.find(l => l.id === a.lineId);
+  if (!line) return s;
+  const byId = new Map(s.stations.map(st => [st.id, st]));
+  const target = nearestStation(s.stations, a.lon, a.lat, STATION_SNAP_M);
+  if (target && line.stationIds.includes(target.id)) return s;
+
+  const ids = [...line.stationIds];
+  const index =
+    a.at === 'head'
+      ? 0
+      : a.at === 'tail'
+        ? ids.length
+        : Math.min(a.at, ids.length);
+  const lon = target ? target.lon : a.lon;
+  const lat = target ? target.lat : a.lat;
+  if (!target) {
+    const near = [ids[index - 1], ids[index]]
+      .map(id => (id === undefined ? undefined : byId.get(id)))
+      .filter((st): st is Station => !!st);
+    if (
+      near.some(st => distM(st.lon, st.lat, lon, lat) < MIN_STATION_SPACING_M)
+    )
+      return s;
   }
-  const stations = [...s.stations];
+
+  let stations = s.stations;
   let nextStationId = s.nextStationId;
-  const ids = [...active.stationIds];
-
-  const getOrCreate = (
-    plon: number,
-    plat: number,
-    snap: boolean
-  ): Station | null => {
-    const hit = snap ? nearest(stations, plon, plat, STATION_SNAP_M) : null;
-    if (hit) return ids.includes(hit.id) ? null : hit;
-    const st = { id: nextStationId++, lon: plon, lat: plat };
-    stations.push(st);
-    return st;
-  };
-
-  const last = ids.length
-    ? stations.find(x => x.id === ids[ids.length - 1])!
-    : null;
-  const target = nearest(stations, lon, lat, STATION_SNAP_M);
-  if (target && ids.includes(target.id)) return s;
-  const tlon = target ? target.lon : lon;
-  const tlat = target ? target.lat : lat;
-
-  if (last) {
-    const dist = distM(last.lon, last.lat, tlon, tlat);
-    if (!target && dist < MIN_STATION_SPACING_M) return s;
-    if (dist > AUTO_STATION_SPACING_M * 1.5) {
-      const n = Math.round(dist / AUTO_STATION_SPACING_M) - 1;
-      for (let k = 1; k <= n; k++) {
-        const f = k / (n + 1);
-        const mid = getOrCreate(
-          last.lon + (tlon - last.lon) * f,
-          last.lat + (tlat - last.lat) * f,
-          true
-        );
-        if (mid) ids.push(mid.id);
-      }
-    }
+  let id: number;
+  if (target) {
+    id = target.id;
+  } else {
+    id = nextStationId++;
+    stations = [...stations, { id, lon, lat, name: a.name }];
   }
-  const fin = target ?? getOrCreate(lon, lat, false)!;
-  ids.push(fin.id);
-
-  lines = lines.map(l => (l.id === active!.id ? { ...l, stationIds: ids } : l));
-  if (!lines.some(l => l.id === active!.id))
-    lines = [...lines, { ...active, stationIds: ids }];
+  ids.splice(index, 0, id);
   return {
+    ...s,
     stations,
-    lines,
-    activeLineId: active.id,
     nextStationId,
-    nextLineId
+    lines: s.lines.map(l => (l.id === line.id ? { ...l, stationIds: ids } : l))
   };
 }
 
+/** 移除沒有任何路線經過的車站 */
 function prune(s: GameState): GameState {
   const used = new Set(s.lines.flatMap(l => l.stationIds));
   return { ...s, stations: s.stations.filter(st => used.has(st.id)) };
@@ -140,24 +131,48 @@ function prune(s: GameState): GameState {
 
 function step(s: GameState, a: Action): GameState {
   switch (a.type) {
-    case 'add':
-      return addPoint(s, a.lon, a.lat);
     case 'newLine': {
       const line = makeLine(s);
       return {
         ...s,
         lines: [...s.lines, line],
-        activeLineId: line.id,
         nextLineId: s.nextLineId + 1
       };
     }
-    case 'select':
-      return { ...s, activeLineId: a.id };
+    case 'place':
+      return place(s, a);
+    case 'moveStation':
+      return {
+        ...s,
+        stations: s.stations.map(st =>
+          st.id === a.id ? { ...st, lon: a.lon, lat: a.lat } : st
+        )
+      };
+    case 'renameStation': {
+      const name = a.name.trim();
+      if (!name) return s;
+      return {
+        ...s,
+        stations: s.stations.map(st => (st.id === a.id ? { ...st, name } : st))
+      };
+    }
+    case 'removeStation':
+      return prune({
+        ...s,
+        lines: s.lines
+          .map(l => ({
+            ...l,
+            stationIds: l.stationIds.filter(id => id !== a.id)
+          }))
+          .filter(l => l.stationIds.length >= 2)
+      });
+    case 'removeLine':
+      return prune({ ...s, lines: s.lines.filter(l => l.id !== a.id) });
     case 'trains':
       return {
         ...s,
         lines: s.lines.map(l =>
-          l.id === s.activeLineId
+          l.id === a.lineId
             ? {
                 ...l,
                 trains: Math.min(MAX_TRAINS, Math.max(1, l.trains + a.delta))
@@ -169,17 +184,9 @@ function step(s: GameState, a: Action): GameState {
       return {
         ...s,
         lines: s.lines.map(l =>
-          l.id === s.activeLineId ? { ...l, system: a.system } : l
+          l.id === a.lineId ? { ...l, system: a.system } : l
         )
       };
-    case 'removeLine': {
-      const lines = s.lines.filter(l => l.id !== s.activeLineId);
-      return prune({
-        ...s,
-        lines,
-        activeLineId: lines.length ? lines[lines.length - 1].id : null
-      });
-    }
     default:
       return s;
   }
@@ -204,7 +211,10 @@ export function reducer(store: Store, a: Action): Store {
       future: store.future.slice(1)
     };
   }
-  if (a.type === 'select') return { ...store, cur: step(store.cur, a) };
+  if (a.type === 'restore') {
+    return { cur: a.state, past: store.past.slice(0, a.pastLen), future: [] };
+  }
+  if (a.type === 'reset') return initialStore;
   const cur = step(store.cur, a);
   if (cur === store.cur) return store;
   return { cur, past: [...store.past, store.cur], future: [] };

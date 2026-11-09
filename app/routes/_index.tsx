@@ -1,10 +1,26 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { BottomPanel, ClockBar } from '@/components/Hud';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState
+} from 'react';
+import { ClockBar } from '@/components/Hud';
+import { Toolbox } from '@/components/Toolbox';
 import { SPEEDS } from '@/game/systems';
 import { GameMap, type HeatMode } from '@/components/GameMap';
-import { initialStore, reducer } from '@/game/state';
+import { initialStore, reducer, type GameState, type Slot } from '@/game/state';
+import {
+  BROWSE,
+  NONE,
+  defaultStationName,
+  type Mode,
+  type Selection
+} from '@/game/ui';
 import { useSim } from '@/game/useSim';
 import { withDemandPoints } from '@/game/demand';
+import { computeEconomy } from '@/game/economy';
 import type { DemandPoint, GameData, Labels, Zone } from '@/game/types';
 
 async function loadData(): Promise<GameData> {
@@ -36,6 +52,14 @@ async function loadData(): Promise<GameData> {
   };
 }
 
+function readTiltDefault() {
+  try {
+    return localStorage.getItem('opencity.tilt') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function Index() {
   const [data, setData] = useState<GameData | null>(null);
   const [store, dispatch] = useReducer(reducer, initialStore);
@@ -43,14 +67,24 @@ export default function Index() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(0);
   const [heat, setHeat] = useState<HeatMode>('pop');
-  const [tilt, setTilt] = useState(false);
+  const [tiltDefault, setTiltDefault] = useState(readTiltDefault);
+  const [tilt, setTilt] = useState(tiltDefault);
+  const [mode, setMode] = useState<Mode>(BROWSE);
+  const [selection, setSelection] = useState<Selection>(NONE);
+  const [inset, setInset] = useState(220);
+  /** 進入編輯時的快照；放棄時還原到這裡 */
+  const [session, setSession] = useState<{
+    snapshot: GameState;
+    baseline: number;
+    back: Selection;
+  } | null>(null);
   const clock = useRef({ t: 6 * 60 });
   const zones = useMemo(
     () => (data ? withDemandPoints(data.zones, data.demand) : null),
     [data]
   );
   const { cur } = store;
-  const { result, busy } = useSim(zones, cur.stations, cur.lines);
+  const { result } = useSim(zones, cur.stations, cur.lines);
 
   useEffect(() => {
     loadData().then(setData);
@@ -78,6 +112,59 @@ export default function Index() {
   }, []);
 
   const hour = (Math.round(minutes / 5) * 5) / 60;
+  const economy = useMemo(
+    () => (result ? computeEconomy(cur.stations, cur.lines, result) : null),
+    [cur.stations, cur.lines, result]
+  );
+
+  const begin = (next: Mode, back: Selection) => {
+    setSession({ snapshot: cur, baseline: store.past.length, back });
+    setSelection(NONE);
+    setMode(next);
+  };
+  const startNewLine = () => {
+    const lineId = cur.nextLineId;
+    begin({ kind: 'newLine', lineId }, NONE);
+    dispatch({ type: 'newLine' });
+  };
+  const startAdd = (lineId: number, end: 'auto' | 'head' | 'tail') =>
+    begin({ kind: 'addStation', lineId, end }, { kind: 'line', id: lineId });
+  const startMove = (stationId: number) =>
+    begin(
+      { kind: 'moveStation', stationId },
+      { kind: 'station', id: stationId }
+    );
+  const finish = (keep: boolean) => {
+    const s = session;
+    setSession(null);
+    if (!s) return setMode(BROWSE);
+    if (!keep)
+      dispatch({ type: 'restore', state: s.snapshot, pastLen: s.baseline });
+    // 新路線不足 2 站時視同放棄
+    const line =
+      mode.kind === 'newLine'
+        ? cur.lines.find(l => l.id === mode.lineId)
+        : undefined;
+    const saved =
+      mode.kind === 'newLine' && keep && line && line.stationIds.length >= 2;
+    if (mode.kind === 'newLine' && keep && !saved)
+      dispatch({ type: 'restore', state: s.snapshot, pastLen: s.baseline });
+    setMode(BROWSE);
+    setSelection(saved && line ? { kind: 'line', id: line.id } : s.back);
+  };
+  const place = (lon: number, lat: number, at: Slot) => {
+    if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return;
+    dispatch({
+      type: 'place',
+      lineId: mode.lineId,
+      lon,
+      lat,
+      at,
+      name: data ? defaultStationName(data, cur.stations, lon, lat) : '新站'
+    });
+  };
+  const onHeight = useCallback((h: number) => setInset(h), []);
+  const editing = mode.kind !== 'browse';
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">
@@ -89,10 +176,19 @@ export default function Index() {
           result={result}
           hour={hour}
           heat={heat}
-          activeLineId={cur.activeLineId}
+          mode={mode}
+          selection={selection}
+          inset={inset}
           tilt={tilt}
           clock={clock}
-          onAdd={(lon, lat) => dispatch({ type: 'add', lon, lat })}
+          onPickStation={id => setSelection({ kind: 'station', id })}
+          onPickLine={id => setSelection({ kind: 'line', id })}
+          onPickNone={() => setSelection(NONE)}
+          onPlace={place}
+          onMove={(lon, lat) =>
+            mode.kind === 'moveStation' &&
+            dispatch({ type: 'moveStation', id: mode.stationId, lon, lat })
+          }
         />
       )}
       <ClockBar
@@ -100,22 +196,48 @@ export default function Index() {
         playing={playing}
         speed={speed}
         heat={heat}
+        editing={editing}
         tilt={tilt}
         onTilt={() => setTilt(t => !t)}
         onPlay={() => setPlaying(p => !p)}
         onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
         onHeat={setHeat}
       />
-      <BottomPanel
-        lines={cur.lines}
+      <Toolbox
         stations={cur.stations}
-        activeLineId={cur.activeLineId}
+        lines={cur.lines}
         result={result}
-        busy={busy}
+        economy={economy}
         hour={hour}
-        canUndo={store.past.length > 0}
+        mode={mode}
+        selection={selection}
+        canUndo={store.past.length > (session?.baseline ?? 0)}
         canRedo={store.future.length > 0}
+        tiltDefault={tiltDefault}
         dispatch={dispatch}
+        onSelect={setSelection}
+        onNewLine={startNewLine}
+        onAddStation={startAdd}
+        onMoveStation={startMove}
+        onRemoveLine={id => {
+          dispatch({ type: 'removeLine', id });
+          setSelection(NONE);
+        }}
+        onRemoveStation={id => {
+          dispatch({ type: 'removeStation', id });
+          setSelection(NONE);
+        }}
+        onSave={() => finish(true)}
+        onCancel={() => finish(false)}
+        onTiltDefault={v => {
+          setTiltDefault(v);
+          try {
+            localStorage.setItem('opencity.tilt', v ? '1' : '0');
+          } catch {
+            /* 無法存取儲存空間時，僅此次有效 */
+          }
+        }}
+        onHeight={onHeight}
       />
     </div>
   );
