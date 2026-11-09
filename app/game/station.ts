@@ -1,5 +1,4 @@
-import { CAR_GAP, CONSIST, PLATFORM_LEN } from './systems';
-import type { SystemId } from './types';
+import { CAR_GAP, carLen, platformLen } from './systems';
 
 /**
  * 站體：軌道在中央走廊，兩側各有一條側月台。
@@ -22,25 +21,25 @@ const CELL_ROWS_TOTAL = 8;
 export type Cell = { along: number; lateral: number; onPlatform: boolean };
 
 /** 各節車廂的車門位置：相對於車站中心的沿軌距離 */
-export function doorOffsets(system: SystemId): number[] {
-  const { cars, len } = CONSIST[system];
+export function doorOffsets(cars: number): number[] {
+  const len = carLen(cars);
   return Array.from(
     { length: cars },
     (_, k) => (k - (cars - 1) / 2) * (len + CAR_GAP)
   );
 }
 
-const cache = new Map<SystemId, Cell[]>();
+const cache = new Map<number, Cell[]>();
 
 /**
  * 單側月台的等車格位，依「靠近車門」排序：先填滿車門附近、靠內緣的格子，
  * 人多時才向兩端與外側擴散。lateral 為正值（離軌道中線的距離）。
  */
-export function waitingCells(system: SystemId): Cell[] {
-  const hit = cache.get(system);
+export function waitingCells(cars: number): Cell[] {
+  const hit = cache.get(cars);
   if (hit) return hit;
-  const half = PLATFORM_LEN[system] / 2 - 3;
-  const doors = doorOffsets(system);
+  const half = platformLen(cars) / 2 - 3;
+  const doors = doorOffsets(cars);
   const cells: (Cell & { priority: number })[] = [];
   for (let r = 0; r < CELL_ROWS_TOTAL; r++) {
     const lateral = PLATFORM_INNER + 1.2 + r * CELL_ROW_STEP;
@@ -56,6 +55,6 @@ export function waitingCells(system: SystemId): Cell[] {
     }
   }
   cells.sort((x, y) => x.priority - y.priority);
-  cache.set(system, cells);
+  cache.set(cars, cells);
   return cells;
 }

@@ -2,7 +2,6 @@ import { toXY } from './geo';
 import { hourWeights } from './load';
 import type { XY } from './path';
 import { DOOR_LATERAL, waitingCells } from './station';
-import type { SystemId } from './types';
 import { trainArrivals, type LinePath } from './trains';
 
 /** 一個點代表的乘客數的下限與上限；流量小時一點一人，過大時才合併 */
@@ -69,7 +68,7 @@ type Dot = {
   ty: number;
 };
 
-export type Frame = { p: XY; u: XY; len: number; system: SystemId };
+export type Frame = { p: XY; u: XY; len: number; cars: number };
 
 export function toRoute(r: RouteInput): Route {
   const n = r.pts.length / 2;
@@ -210,7 +209,7 @@ export class PassengerSim {
   /** 側月台上的等車格位：靠近車門的格子先填，每格以固定雜湊做小幅偏移，避免排成死板的格線 */
   private slotPos(sid: number, side: number, slot: number): XY {
     const f = this.frames.get(sid)!;
-    const cells = waitingCells(f.system);
+    const cells = waitingCells(f.cars);
     const c = cells[Math.min(slot, cells.length - 1)];
     const sign = side === 0 ? 1 : -1;
     const nx = -f.u[1];
@@ -281,7 +280,7 @@ export class PassengerSim {
       if (d.state === SETTLE || d.state === WAIT || d.state === BOARD) {
         // 月台排滿後溢出的人站在月台外的地面，不在月台高度
         const f = this.frames.get(d.sid);
-        const cell = f ? waitingCells(f.system)[d.slot] : undefined;
+        const cell = f ? waitingCells(f.cars)[d.slot] : undefined;
         const up = cell ? cell.onPlatform : false;
         level = up ? (d.state === SETTLE ? Math.min(1, d.progress) : 1) : 0;
       }

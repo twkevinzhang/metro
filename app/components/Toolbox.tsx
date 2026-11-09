@@ -15,15 +15,40 @@ import {
   TrendingUp,
   Undo2,
   X,
-  ChartColumn
+  ChartColumn,
+  ChevronDown,
+  ChevronLeft,
+  ChevronUp,
+  GitFork,
+  Ellipsis,
+  Square,
+  SquareCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { SYSTEMS } from '@/game/systems';
+import {
+  PROFILE_A,
+  PROFILE_B,
+  trainFactor,
+  MAX_CARS,
+  MIN_CARS,
+  SYSTEMS,
+  systemLabel,
+  systemOfCars
+} from '@/game/systems';
 import { lineNow, linePeak, loadColor } from '@/game/load';
 import { ratio, type Economy, type Money } from '@/game/economy';
+import {
+  lineStationIds,
+  serviceRoute,
+  serviceShare,
+  serviceSpan,
+  serviceTrains,
+  terminalTracks,
+  type TrackKey
+} from '@/game/network';
 import type { Action } from '@/game/state';
-import type { Line, SimResult, Station, SystemId } from '@/game/types';
+import type { Line, SimResult, Station } from '@/game/types';
 import type { Mode, Selection } from '@/game/ui';
 import { Excavator } from './Excavator';
 
@@ -54,7 +79,12 @@ export type ToolboxProps = {
   dispatch: (a: Action) => void;
   onSelect: (s: Selection) => void;
   onNewLine: () => void;
-  onAddStation: (lineId: number, end: 'auto' | 'head' | 'tail') => void;
+  onAddStation: (
+    lineId: number,
+    track: TrackKey,
+    end: 'auto' | 'head' | 'tail'
+  ) => void;
+  onAddBranch: (lineId: number, stationId: number) => void;
   onMoveStation: (stationId: number) => void;
   onRemoveLine: (id: number) => void;
   onRemoveStation: (id: number) => void;
@@ -72,6 +102,8 @@ function Rail(props: {
   value: string;
   onChange: (id: string) => void;
   onClose?: () => void;
+  /** 頁籤列右端的浮動按鈕（怪手），貼著面板右上角 */
+  fab?: ReactNode;
 }) {
   return (
     <div className="flex items-end justify-between">
@@ -96,15 +128,18 @@ function Rail(props: {
           );
         })}
       </div>
-      {props.onClose && (
-        <button
-          onClick={props.onClose}
-          aria-label="關閉"
-          className="mb-0 flex h-9 w-11 items-center justify-center rounded-t-2xl bg-white/70 text-slate-500 backdrop-blur hover:bg-white/90 [&_svg]:size-5"
-        >
-          <X />
-        </button>
-      )}
+      <div className="flex items-end gap-1">
+        {props.fab}
+        {props.onClose && (
+          <button
+            onClick={props.onClose}
+            aria-label="關閉"
+            className="mb-0 flex h-9 w-11 items-center justify-center rounded-t-2xl bg-white/70 text-slate-500 backdrop-blur hover:bg-white/90 [&_svg]:size-5"
+          >
+            <X />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -211,7 +246,9 @@ function useLineStats(
 
 // ───────────────────────── 全域 ─────────────────────────
 
-function GlobalPanel(props: ToolboxProps) {
+type WithFab = { fab: ReactNode };
+
+function GlobalPanel(props: ToolboxProps & WithFab) {
   const { lines, result, hour } = props;
   const [tab, setTab] = useState('ops');
   const tabs: TabDef[] = [
@@ -221,7 +258,7 @@ function GlobalPanel(props: ToolboxProps) {
   ];
   return (
     <>
-      <Rail tabs={tabs} value={tab} onChange={setTab} />
+      <Rail tabs={tabs} value={tab} onChange={setTab} fab={props.fab} />
       <Panel>
         {tab === 'ops' &&
           (result && result.transitTrips > 0 ? (
@@ -294,7 +331,7 @@ function GlobalPanel(props: ToolboxProps) {
                   <Dot color={l.color} className="size-4" />
                   <span className="flex-1 font-semibold">{l.name}</span>
                   <span className="text-sm text-slate-500 tabular-nums">
-                    {l.stationIds.length} 站
+                    {lineStationIds(l).length} 站
                   </span>
                   <span
                     className="w-12 text-right text-sm font-semibold tabular-nums"
@@ -333,21 +370,276 @@ function GlobalPanel(props: ToolboxProps) {
 
 // ───────────────────────── 車站 ─────────────────────────
 
-function StationPanel(props: ToolboxProps & { stationId: number }) {
+// ───────────────────────── 車站營運 ─────────────────────────
+
+const CHART_HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mb-4 last:mb-0">
+      <div className="mb-1.5 text-sm font-semibold text-slate-500">{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function Card(props: {
+  label: string;
+  color: string;
+  children: ReactNode;
+  className?: string;
+  aside?: string;
+}) {
+  return (
+    <div className={cn('rounded-2xl bg-slate-100 p-3', props.className)}>
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm font-semibold" style={{ color: props.color }}>
+          {props.label}
+        </span>
+        {props.aside && (
+          <span className="text-xs text-slate-500 tabular-nums">
+            {props.aside}
+          </span>
+        )}
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+/** 車站營運：摘要、逐時進出站與主要目的站、經過的路線、候車品質 */
+function StationOps(
+  props: ToolboxProps & {
+    stationId: number;
+    through: Line[];
+    board: { a: number; b: number } | undefined;
+    money: Money | undefined;
+  }
+) {
+  const { stationId, stations, through, board, money, result, hour } = props;
+  const a = board?.a ?? 0;
+  const b = board?.b ?? 0;
+  // 進站：住→工作向在早高峰、返程向在晚高峰；出站則相反
+  const inflow = (h: number) => a * PROFILE_A[h] + b * PROFILE_B[h];
+  const outflow = (h: number) => b * PROFILE_A[h] + a * PROFILE_B[h];
+  const top = Math.max(
+    1e-9,
+    ...CHART_HOURS.map(h => Math.max(inflow(h), outflow(h)))
+  );
+  const now = Math.floor(hour) % 24;
+  const total = (h: number) => inflow(h) + outflow(h);
+  const peak = CHART_HOURS.reduce(
+    (best, h) => (total(h) > total(best) ? h : best),
+    CHART_HOURS[0]
+  );
+  const morningIn = inflow(7) + inflow(8);
+  const morningOut = outflow(7) + outflow(8);
+
+  // 候車：每分鐘進站人數 × 平均候車時間（各線班距合併後的一半）
+  const frequency = (h: number) =>
+    through.reduce((x, l) => {
+      const lr = result?.lines.find(r => r.lineId === l.id);
+      return lr?.headwayMin ? x + trainFactor(h, l.offPeak) / lr.headwayMin : x;
+    }, 0);
+  const waiting = (h: number) => {
+    const f = frequency(h);
+    return f > 0 ? inflow(h) / 60 / (2 * f) : 0;
+  };
+  const worst = CHART_HOURS.reduce(
+    (best, h) => (waiting(h) > waiting(best) ? h : best),
+    CHART_HOURS[0]
+  );
+  const tapIns = CHART_HOURS.reduce((x, h) => x + inflow(h), 0);
+  const avgWait = tapIns
+    ? CHART_HOURS.reduce((x, h) => {
+        const f = frequency(h);
+        return f > 0 ? x + (inflow(h) / tapIns) * (1 / (2 * f)) : x;
+      }, 0)
+    : 0;
+
+  const transfers = result?.stationTransfers[stationId] ?? 0;
+  const dest = result?.stationOD[stationId] ?? [];
+  const nameOf = (id: number) => stations.find(s => s.id === id)?.name ?? '';
+  const sum = props.economy?.total;
+  return (
+    <div className="flex flex-col">
+      <Section title="摘要">
+        <div className="grid grid-cols-2 gap-2">
+          <Card label="日運量" color="#047857">
+            <div className="mt-1 text-3xl font-bold tabular-nums">
+              {result ? num(result.stationEntries[stationId] ?? 0) : '–'}
+            </div>
+            {morningIn > 0 && (
+              <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                早尖峰進出比 1 : {(morningOut / morningIn).toFixed(1)}
+              </div>
+            )}
+          </Card>
+          {through.length > 1 && (
+            <Card label="轉乘" color="#047857">
+              <div className="mt-1 text-3xl font-bold tabular-nums">
+                {num(transfers)}
+              </div>
+              <div className="mt-0.5 truncate text-xs text-slate-500">
+                {through.map(l => l.name).join('・')}
+              </div>
+            </Card>
+          )}
+          <Card label="票收佔比" color="#0369a1">
+            <div className="mt-1 text-3xl font-bold tabular-nums">
+              {share(money?.revenue, sum?.revenue)}
+            </div>
+          </Card>
+          <Card label="成本佔比" color="#0369a1">
+            <div className="mt-1 text-3xl font-bold tabular-nums">
+              {share(money?.cost, sum?.cost)}
+            </div>
+          </Card>
+        </div>
+      </Section>
+      <Section title="人流">
+        <div className="flex flex-col gap-2">
+          <Card
+            label="逐時進出站"
+            color="#047857"
+            aside={tapIns > 0 ? `尖峰 ${peak} 時` : undefined}
+          >
+            <div className="relative mt-2 h-28">
+              <div className="absolute inset-x-0 top-1/2 border-t border-slate-300" />
+              <div className="absolute inset-0 flex gap-0.5">
+                {CHART_HOURS.map(h => (
+                  <div
+                    key={h}
+                    className={cn(
+                      'flex flex-1 flex-col rounded-sm',
+                      h === now && 'bg-slate-200'
+                    )}
+                  >
+                    <div className="flex flex-1 items-end">
+                      <div
+                        className="w-full rounded-t-sm bg-emerald-700"
+                        style={{ height: `${(inflow(h) / top) * 100}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-1 items-start">
+                      <div
+                        className="w-full rounded-b-sm bg-emerald-300"
+                        style={{ height: `${(outflow(h) / top) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="mt-1 flex justify-between text-xs text-slate-500 tabular-nums">
+              <span>06</span>
+              <span>12</span>
+              <span>18</span>
+              <span>00</span>
+            </div>
+            <div className="mt-1.5 flex gap-4 text-xs text-slate-600">
+              <span className="flex items-center gap-1.5">
+                <span className="size-2 rounded-sm bg-emerald-700" />
+                進站
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="size-2 rounded-sm bg-emerald-300" />
+                出站
+              </span>
+            </div>
+          </Card>
+          {dest.length > 0 && (
+            <Card label="主要目的站" color="#047857" aside="每日人次">
+              <div className="mt-1.5 flex flex-col gap-1.5">
+                {dest.map(d => (
+                  <div key={d.to} className="flex items-center gap-2">
+                    <span className="flex-1 truncate font-semibold">
+                      {nameOf(d.to)}
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {num(d.trips)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      </Section>
+      <Section title="經過的路線">
+        <div className="flex flex-col gap-1.5">
+          {through.map(l => {
+            const lr = result?.lines.find(r => r.lineId === l.id);
+            return (
+              <button
+                key={l.id}
+                onClick={() => props.onSelect({ kind: 'line', id: l.id })}
+                className="flex items-center gap-3 rounded-2xl bg-slate-100 px-3 py-3 text-left active:bg-slate-200"
+              >
+                <Dot color={l.color} className="size-4" />
+                <span className="flex-1 font-semibold">{l.name}</span>
+                <span className="text-sm text-slate-500 tabular-nums">
+                  {lr ? num(lr.dailyRiders) : '–'}
+                </span>
+                <ChevronRight className="size-4 text-slate-400" />
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+      <Section title="品質分">
+        <div className="flex flex-col gap-2">
+          <Card
+            label="月台滯留"
+            color="#b45309"
+            aside={`${String(worst).padStart(2, '0')} 時`}
+          >
+            <div className="mt-1 flex items-baseline gap-1">
+              <span className="text-3xl font-bold tabular-nums">
+                {num(waiting(worst))}
+              </span>
+              <span className="text-sm text-slate-500">人</span>
+            </div>
+          </Card>
+          <Card label="月台等候時間" color="#b45309">
+            <div className="mt-1 flex items-baseline gap-1">
+              <span className="text-3xl font-bold tabular-nums">
+                {avgWait.toFixed(1)}
+              </span>
+              <span className="text-sm text-slate-500">分鐘</span>
+            </div>
+          </Card>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function StationPanel(props: ToolboxProps & WithFab & { stationId: number }) {
   const { stationId, stations, lines, result } = props;
   const st = stations.find(s => s.id === stationId);
-  const through = lines.filter(l => l.stationIds.includes(stationId));
+  const through = lines.filter(l => lineStationIds(l).includes(stationId));
   const [tab, setTab] = useState('ops');
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState<Option[] | null>(null);
   if (!st) return null;
 
-  const ends = through.flatMap((l): { line: Line; end: 'head' | 'tail' }[] => {
-    if (l.stationIds[0] === stationId) return [{ line: l, end: 'head' }];
-    if (l.stationIds[l.stationIds.length - 1] === stationId)
-      return [{ line: l, end: 'tail' }];
-    return [];
-  });
+  type Option = { line: Line; run: () => void };
+  // 端點可延伸；幹線中段可分出支線
+  const ends: Option[] = through.flatMap(l =>
+    terminalTracks(l, stationId).map(t => ({
+      line: l,
+      run: () => props.onAddStation(l.id, t.key, t.end)
+    }))
+  );
+  const forks: Option[] = through
+    .filter(l => {
+      const k = l.stationIds.indexOf(stationId);
+      return k > 0 && k < l.stationIds.length - 1;
+    })
+    .map(l => ({ line: l, run: () => props.onAddBranch(l.id, stationId) }));
+  const pick = (opts: Option[]) =>
+    opts.length === 1 ? opts[0].run() : setChoosing(opts);
   const board = result?.stationBoard[stationId];
   const m = props.economy?.stations.get(stationId);
   const tabs: TabDef[] = [
@@ -376,25 +668,14 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
         tabs={tabs}
         value={tab}
         onChange={setTab}
+        fab={props.fab}
         onClose={() => props.onSelect({ kind: 'none' })}
       />
       <Panel>
         {header}
         {tab === 'ops' && (
-          <div className="flex gap-6">
-            <Stat
-              label="日運量"
-              value={result ? num(result.stationEntries[stationId] ?? 0) : '–'}
-            />
-            <Stat label="早間進站" value={board ? num(board.a) : '–'} />
-            <Stat
-              label="票收佔比"
-              value={share(m?.revenue, props.economy?.total.revenue)}
-            />
-            <Stat
-              label="成本佔比"
-              value={share(m?.cost, props.economy?.total.cost)}
-            />
+          <div className="max-h-[46vh] overflow-y-auto">
+            <StationOps {...props} through={through} board={board} money={m} />
           </div>
         )}
         {tab === 'lines' && (
@@ -409,7 +690,7 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
                   <Dot color={l.color} className="size-4" />
                   <span className="flex-1 font-semibold">{l.name}</span>
                   <span className="text-sm text-slate-500">
-                    {SYSTEMS[l.system].label}
+                    {systemLabel(l.cars)}
                   </span>
                   <ChevronRight className="size-4 text-slate-400" />
                 </button>
@@ -450,21 +731,21 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
               </form>
             ) : choosing ? (
               <div className="flex gap-2">
-                {ends.map(({ line, end }) => (
+                {choosing.map((o, i) => (
                   <ActionButton
-                    key={line.id}
-                    icon={<Dot color={line.color} className="size-5" />}
-                    label={line.name}
+                    key={i}
+                    icon={<Dot color={o.line.color} className="size-5" />}
+                    label={o.line.name}
                     onClick={() => {
-                      setChoosing(false);
-                      props.onAddStation(line.id, end);
+                      setChoosing(null);
+                      o.run();
                     }}
                   />
                 ))}
                 <ActionButton
                   icon={<X />}
                   label="返回"
-                  onClick={() => setChoosing(false)}
+                  onClick={() => setChoosing(null)}
                 />
               </div>
             ) : (
@@ -473,11 +754,14 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
                   <ActionButton
                     icon={<Spline />}
                     label="延伸"
-                    onClick={() =>
-                      ends.length === 1
-                        ? props.onAddStation(ends[0].line.id, ends[0].end)
-                        : setChoosing(true)
-                    }
+                    onClick={() => pick(ends)}
+                  />
+                )}
+                {forks.length > 0 && (
+                  <ActionButton
+                    icon={<GitFork />}
+                    label="支線"
+                    onClick={() => pick(forks)}
                   />
                 )}
                 <ActionButton
@@ -507,8 +791,8 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
 
 // ───────────────────────── 路線 ─────────────────────────
 
-function LinePanel(props: ToolboxProps & { lineId: number }) {
-  const { lineId, lines, result, hour, dispatch } = props;
+function LinePanel(props: ToolboxProps & WithFab & { lineId: number }) {
+  const { lineId, lines, result, hour } = props;
   const line = lines.find(l => l.id === lineId);
   const stats = useLineStats(line, result, hour);
   const [tab, setTab] = useState('ops');
@@ -523,6 +807,7 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
         tabs={tabs}
         value={tab}
         onChange={setTab}
+        fab={props.fab}
         onClose={() => props.onSelect({ kind: 'none' })}
       />
       <Panel>
@@ -535,7 +820,7 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
           </span>
           <span className="text-lg font-bold">{line.name}</span>
           <span className="ml-auto text-sm text-slate-500 tabular-nums">
-            {line.stationIds.length} 站 ·{' '}
+            {lineStationIds(line).length} 站 ·{' '}
             {stats.lr ? stats.lr.lengthKm.toFixed(1) : '0.0'} 公里
           </span>
         </div>
@@ -566,62 +851,516 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
             />
           </div>
         )}
-        {tab === 'settings' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              {(Object.keys(SYSTEMS) as SystemId[]).map(id => (
-                <Button
-                  key={id}
-                  size="lg"
-                  variant={line.system === id ? 'default' : 'outline'}
-                  onClick={() =>
-                    dispatch({ type: 'system', lineId, system: id })
-                  }
-                >
-                  {SYSTEMS[id].label}
-                </Button>
-              ))}
-              <div className="ml-auto flex items-center gap-2">
-                <Button
-                  size="icon-lg"
-                  variant="outline"
-                  aria-label="減少列車"
-                  onClick={() =>
-                    dispatch({ type: 'trains', lineId, delta: -1 })
-                  }
-                >
-                  <Minus />
-                </Button>
-                <span className="min-w-8 text-center text-xl font-semibold tabular-nums">
-                  {line.trains}
-                </span>
-                <Button
-                  size="icon-lg"
-                  variant="outline"
-                  aria-label="增加列車"
-                  onClick={() => dispatch({ type: 'trains', lineId, delta: 1 })}
-                >
-                  <Plus />
-                </Button>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <ActionButton
-                icon={<Plus />}
-                label="增站"
-                onClick={() => props.onAddStation(lineId, 'auto')}
-              />
-              <ConfirmButton
-                label="刪除路線"
-                confirmLabel="確定刪除"
-                icon={<Trash2 />}
-                onConfirm={() => props.onRemoveLine(lineId)}
-              />
-            </div>
-          </div>
-        )}
+        {tab === 'settings' && <LineSettings {...props} line={line} />}
       </Panel>
     </>
+  );
+}
+
+// ───────────────────────── 路線設定 ─────────────────────────
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center gap-3">
+      <span className="w-9 shrink-0 text-sm text-slate-500">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Stepper(props: {
+  value: string;
+  onMinus: () => void;
+  onPlus: () => void;
+  label: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <Button
+        size="icon-lg"
+        variant="outline"
+        className="rounded-full"
+        aria-label={`減少${props.label}`}
+        onClick={props.onMinus}
+      >
+        <Minus />
+      </Button>
+      <span className="min-w-12 text-center text-lg font-semibold tabular-nums">
+        {props.value}
+      </span>
+      <Button
+        size="icon-lg"
+        variant="outline"
+        className="rounded-full"
+        aria-label={`增加${props.label}`}
+        onClick={props.onPlus}
+      >
+        <Plus />
+      </Button>
+    </div>
+  );
+}
+
+function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      <Button
+        size="icon-lg"
+        variant="outline"
+        className="rounded-full"
+        aria-label="返回"
+        onClick={onBack}
+      >
+        <ChevronLeft />
+      </Button>
+      <span className="text-base font-bold">{title}</span>
+    </div>
+  );
+}
+
+/** 系統：按鈕顯示目前編組，點開後以滑桿選擇節數 */
+function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
+  const { line } = props;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="relative">
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        className="flex h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-base font-semibold shadow-sm"
+      >
+        {systemLabel(line.cars)}
+        {open ? (
+          <ChevronUp className="size-4" />
+        ) : (
+          <ChevronDown className="size-4" />
+        )}
+      </button>
+      {open && (
+        <div className="absolute bottom-full left-0 z-20 mb-2 w-72 rounded-2xl bg-white p-4 shadow-xl">
+          <div className="text-center">
+            <div
+              className="text-2xl font-bold tabular-nums"
+              style={{ color: line.color }}
+            >
+              {line.cars} 節
+            </div>
+            <div className="text-sm font-semibold text-slate-600">
+              {SYSTEMS[systemOfCars(line.cars)].label}
+            </div>
+          </div>
+          <CarSlider
+            value={line.cars}
+            color={line.color}
+            onChange={props.onChange}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const THUMB = 36;
+
+function CarSlider(props: {
+  value: number;
+  color: string;
+  onChange: (v: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const span = MAX_CARS - MIN_CARS;
+  const at = (v: number) => (v - MIN_CARS) / span;
+  const set = (e: React.PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    const f = Math.min(
+      1,
+      Math.max(0, (e.clientX - r.left - THUMB / 2) / (r.width - THUMB))
+    );
+    const v = MIN_CARS + Math.round(f * span);
+    if (v !== props.value) props.onChange(v);
+  };
+  const x = (f: number) => `calc(${THUMB / 2}px + (100% - ${THUMB}px) * ${f})`;
+  return (
+    <div
+      ref={ref}
+      role="slider"
+      aria-label="編組節數"
+      aria-valuemin={MIN_CARS}
+      aria-valuemax={MAX_CARS}
+      aria-valuenow={props.value}
+      onPointerDown={e => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        set(e);
+      }}
+      onPointerMove={e => e.buttons && set(e)}
+      className="relative mt-3 h-10 cursor-pointer touch-none select-none rounded-full bg-slate-100"
+    >
+      <div
+        className="absolute inset-y-0 left-0 rounded-full"
+        style={{ width: x(at(props.value)), background: props.color }}
+      />
+      {Array.from({ length: span + 1 }, (_, i) => (
+        <span
+          key={i}
+          className="absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            left: x(i / span),
+            background: i <= props.value - MIN_CARS ? '#fff' : '#94a3b8'
+          }}
+        />
+      ))}
+      <span
+        className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md"
+        style={{ left: x(at(props.value)), width: THUMB, height: THUMB }}
+      />
+    </div>
+  );
+}
+
+type SettingsView =
+  | { kind: 'main' }
+  | { kind: 'service'; id: number | null }
+  | { kind: 'trains' };
+
+function LineSettings(props: ToolboxProps & { line: Line }) {
+  const { line, dispatch, result } = props;
+  const [view, setView] = useState<SettingsView>({ kind: 'main' });
+  const lr = result?.lines.find(r => r.lineId === line.id);
+  const back = () => setView({ kind: 'main' });
+  if (view.kind === 'service')
+    return (
+      <ServiceEditor
+        key={view.id ?? 'new'}
+        {...props}
+        serviceId={view.id}
+        onBack={back}
+      />
+    );
+  if (view.kind === 'trains') return <TrainConfig {...props} onBack={back} />;
+  return (
+    <div className="flex flex-col gap-2">
+      <Row label="系統">
+        <SystemPicker
+          line={line}
+          onChange={cars => dispatch({ type: 'cars', lineId: line.id, cars })}
+        />
+      </Row>
+      <Row label="區間">
+        <div className="flex flex-1 flex-wrap gap-1.5">
+          {line.services.map((sv, i) => (
+            <button
+              key={sv.id}
+              disabled={i === 0}
+              onClick={() => setView({ kind: 'service', id: sv.id })}
+              className="h-9 rounded-full border-2 px-3.5 text-sm font-bold"
+              style={
+                i === 0
+                  ? {
+                      background: line.color,
+                      borderColor: line.color,
+                      color: '#fff'
+                    }
+                  : { borderColor: line.color, color: line.color }
+              }
+            >
+              {sv.name}
+            </button>
+          ))}
+        </div>
+        <Button
+          size="icon-lg"
+          variant="outline"
+          className="rounded-full"
+          aria-label="新增區間"
+          onClick={() => setView({ kind: 'service', id: null })}
+        >
+          <Plus />
+        </Button>
+      </Row>
+      <Row label="列車">
+        <Stepper
+          label="列車"
+          value={String(line.trains)}
+          onMinus={() =>
+            dispatch({ type: 'trains', lineId: line.id, delta: -1 })
+          }
+          onPlus={() => dispatch({ type: 'trains', lineId: line.id, delta: 1 })}
+        />
+        <Button
+          size="icon-lg"
+          variant="outline"
+          className="rounded-full"
+          aria-label="列車配置"
+          onClick={() => setView({ kind: 'trains' })}
+        >
+          <Ellipsis />
+        </Button>
+        <span className="ml-auto text-sm text-slate-500 tabular-nums">
+          班距{' '}
+          <b className="text-slate-900">
+            {lr?.headwayMin ? lr.headwayMin.toFixed(1) : '–'}
+          </b>{' '}
+          分
+        </span>
+      </Row>
+      <div className="mt-1 flex gap-2">
+        <ActionButton
+          icon={<Plus />}
+          label="增站"
+          onClick={() => props.onAddStation(line.id, 'trunk', 'auto')}
+        />
+        <ConfirmButton
+          label="刪除路線"
+          confirmLabel="確定刪除"
+          icon={<Trash2 />}
+          onConfirm={() => props.onRemoveLine(line.id)}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 區間編輯：選擇行駛路徑（幹線或某條支線）並勾選停靠站 */
+function ServiceEditor(
+  props: ToolboxProps & {
+    line: Line;
+    serviceId: number | null;
+    onBack: () => void;
+  }
+) {
+  const { line, stations, dispatch, serviceId, onBack } = props;
+  const existing = line.services.find(sv => sv.id === serviceId);
+  const [branchId, setBranchId] = useState<number | null>(
+    existing?.branchId ?? null
+  );
+  const route = serviceRoute(line, { ...line.services[0], branchId });
+  const [stops, setStops] = useState<Set<number>>(
+    () =>
+      new Set(
+        existing && existing.stops !== 'all'
+          ? existing.stops
+          : serviceRoute(line, { ...line.services[0], branchId })
+      )
+  );
+  const name = (id: number) => stations.find(s => s.id === id)?.name ?? '';
+  const branch = line.branches.find(b => b.id === branchId);
+  const chosen = route.filter(id => stops.has(id));
+  const toggle = (id: number) =>
+    setStops(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const done = () => {
+    const draft = {
+      name: existing?.name ?? `區間 ${line.services.length}`,
+      branchId,
+      stops: chosen
+    };
+    dispatch(
+      existing
+        ? {
+            type: 'updateService',
+            lineId: line.id,
+            serviceId: existing.id,
+            draft
+          }
+        : { type: 'addService', lineId: line.id, draft }
+    );
+    onBack();
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <SubHeader title={existing?.name ?? '區間'} onBack={onBack} />
+      {line.branches.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {[null, ...line.branches.map(b => b.id)].map((id, i) => (
+            <Button
+              key={id ?? 'trunk'}
+              className="rounded-full"
+              variant={branchId === id ? 'default' : 'outline'}
+              onClick={() => {
+                setBranchId(id);
+                setStops(
+                  new Set(
+                    serviceRoute(line, { ...line.services[0], branchId: id })
+                  )
+                );
+              }}
+            >
+              {i === 0 ? '幹線' : `支線 ${i}`}
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200">
+        {route.map(id => {
+          const on = stops.has(id);
+          return (
+            <button
+              key={id}
+              onClick={() => toggle(id)}
+              className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-b-0 [&_svg]:size-6"
+            >
+              {on ? (
+                <SquareCheck style={{ color: line.color }} />
+              ) : (
+                <Square className="text-slate-300" />
+              )}
+              <span className={cn('font-semibold', !on && 'text-slate-400')}>
+                {name(id)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-2">
+        {branch && (
+          <ActionButton
+            icon={<GitFork />}
+            label="只跑支線"
+            onClick={() =>
+              setStops(new Set([branch.fromStationId, ...branch.stationIds]))
+            }
+          />
+        )}
+        <ActionButton
+          icon={<Check />}
+          label="完成"
+          disabled={chosen.length < 2}
+          onClick={done}
+        />
+        {existing ? (
+          <ConfirmButton
+            label="刪除"
+            confirmLabel="確定刪除"
+            icon={<Trash2 />}
+            onConfirm={() => {
+              dispatch({
+                type: 'removeService',
+                lineId: line.id,
+                serviceId: existing.id
+              });
+              onBack();
+            }}
+          />
+        ) : (
+          <ActionButton icon={<X />} label="取消" onClick={onBack} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 列車配置：尖峰列車數、離峰比例、各區間分配 */
+function TrainConfig(props: ToolboxProps & { line: Line; onBack: () => void }) {
+  const { line, stations, result, dispatch, onBack } = props;
+  const lr = result?.lines.find(r => r.lineId === line.id);
+  const name = (id: number | undefined) =>
+    stations.find(s => s.id === id)?.name ?? '';
+  const offTrains = Math.round(line.trains * line.offPeak);
+  const offHeadway =
+    lr?.headwayMin && line.offPeak > 0 ? lr.headwayMin / line.offPeak : null;
+  const headway = (v: number | null | undefined) =>
+    v ? `班距 ${v.toFixed(1)} 分` : '';
+  return (
+    <div className="flex flex-col gap-1">
+      <SubHeader title="列車配置" onBack={onBack} />
+      <div className="flex min-h-12 items-center gap-3">
+        <span className="flex-1 font-semibold">尖峰列車</span>
+        <Stepper
+          label="尖峰列車"
+          value={String(line.trains)}
+          onMinus={() =>
+            dispatch({ type: 'trains', lineId: line.id, delta: -1 })
+          }
+          onPlus={() => dispatch({ type: 'trains', lineId: line.id, delta: 1 })}
+        />
+        <span className="w-24 text-right text-sm tabular-nums text-slate-500">
+          {headway(lr?.headwayMin)}
+        </span>
+      </div>
+      <div className="flex min-h-12 items-center gap-3">
+        <span className="flex-1 font-semibold">離峰比例</span>
+        <Stepper
+          label="離峰比例"
+          value={pct(line.offPeak)}
+          onMinus={() =>
+            dispatch({ type: 'offPeak', lineId: line.id, delta: -1 })
+          }
+          onPlus={() =>
+            dispatch({ type: 'offPeak', lineId: line.id, delta: 1 })
+          }
+        />
+        <span className="w-24 text-right text-sm tabular-nums text-slate-500">
+          {offTrains} 列
+          <br />
+          {headway(offHeadway)}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-col gap-1 border-t border-slate-100 pt-2">
+        {line.services.map((sv, i) => {
+          const span = serviceSpan(line, sv).ids;
+          const r = lr?.services.find(x => x.serviceId === sv.id);
+          return (
+            <div key={sv.id} className="flex min-h-12 items-center gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{sv.name}</span>
+                <span className="block truncate text-xs text-slate-500">
+                  {name(span[0])}—{name(span[span.length - 1])}
+                </span>
+              </span>
+              {i === 0 ? (
+                <span className="min-w-12 text-center text-lg font-semibold tabular-nums">
+                  {pct(serviceShare(line, sv))}
+                </span>
+              ) : (
+                <Stepper
+                  label={`${sv.name}比例`}
+                  value={pct(sv.share)}
+                  onMinus={() =>
+                    dispatch({
+                      type: 'share',
+                      lineId: line.id,
+                      serviceId: sv.id,
+                      delta: -1
+                    })
+                  }
+                  onPlus={() =>
+                    dispatch({
+                      type: 'share',
+                      lineId: line.id,
+                      serviceId: sv.id,
+                      delta: 1
+                    })
+                  }
+                />
+              )}
+              <span className="w-24 text-right text-sm tabular-nums text-slate-500">
+                {serviceTrains(line, sv)} 列
+                <br />
+                {headway(r?.headwayMin)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -649,6 +1388,7 @@ function EditBar(props: ToolboxProps) {
       <Move className="size-5" />
     );
   const tooFew = mode.kind === 'newLine' && (line?.stationIds.length ?? 0) < 2;
+  const count = line ? lineStationIds(line).length : 0;
   return (
     <div className="rounded-2xl bg-white p-3 shadow-xl">
       <div className="mb-3 flex items-center gap-2">
@@ -661,7 +1401,7 @@ function EditBar(props: ToolboxProps) {
         <span className="text-lg font-bold">{title}</span>
         {line && (
           <span className="text-sm text-slate-500 tabular-nums">
-            {line.stationIds.length} 站
+            {count} 站
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -719,33 +1459,38 @@ export function Toolbox(props: ToolboxProps) {
       ? 'global'
       : `${selection.kind}:${selection.id}`;
 
+  const fab = (
+    <button
+      onClick={props.onNewLine}
+      aria-label="蓋新路線"
+      className={cn(
+        'mb-2 flex size-14 items-center justify-center rounded-full bg-amber-400 text-slate-900 shadow-xl active:translate-y-px',
+        props.lines.length === 0 && 'animate-pulse ring-4 ring-amber-300/60'
+      )}
+    >
+      <Excavator className="size-8" />
+    </button>
+  );
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0">
       <div
         ref={root}
         className="pointer-events-auto relative mx-auto w-full max-w-xl px-3 pb-9"
       >
-        {!editing && (
-          <button
-            onClick={props.onNewLine}
-            aria-label="蓋新路線"
-            className={cn(
-              'absolute right-3 bottom-full mb-3 flex size-14 items-center justify-center rounded-full bg-amber-400 text-slate-900 shadow-xl active:translate-y-px',
-              props.lines.length === 0 &&
-                'ring-4 ring-amber-300/60 animate-pulse'
-            )}
-          >
-            <Excavator className="size-8" />
-          </button>
-        )}
         {editing ? (
           <EditBar {...props} />
         ) : selection.kind === 'station' ? (
-          <StationPanel key={key} {...props} stationId={selection.id} />
+          <StationPanel
+            key={key}
+            {...props}
+            fab={fab}
+            stationId={selection.id}
+          />
         ) : selection.kind === 'line' ? (
-          <LinePanel key={key} {...props} lineId={selection.id} />
+          <LinePanel key={key} {...props} fab={fab} lineId={selection.id} />
         ) : (
-          <GlobalPanel key={key} {...props} />
+          <GlobalPanel key={key} {...props} fab={fab} />
         )}
       </div>
     </div>

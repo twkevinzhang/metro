@@ -1,4 +1,5 @@
 import { distM } from './geo';
+import { lineStationIds } from './network';
 import type { Line, SimResult, Station, SystemId } from './types';
 
 /**
@@ -8,8 +9,8 @@ import type { Line, SimResult, Station, SystemId } from './types';
  */
 export const FARE_BASE = 15;
 export const FARE_PER_KM = 2;
-export const SERVICE_MIN = 18 * 60;
-const COST_PER_TRAIN_KM: Record<SystemId, number> = { heavy: 200, medium: 70 };
+/** 每節車廂每公里營運費 */
+const COST_PER_CAR_KM = 35;
 const COST_PER_STATION_DAY: Record<SystemId, number> = {
   heavy: 20000,
   medium: 8000
@@ -37,7 +38,7 @@ export function computeEconomy(
   for (const l of result.lines) {
     const line = lineById.get(l.lineId);
     if (!line) continue;
-    for (const id of line.stationIds)
+    for (const id of lineStationIds(line))
       through.set(id, [...(through.get(id) ?? []), line]);
   }
 
@@ -55,9 +56,7 @@ export function computeEconomy(
           (2 * (seg.fwdA + seg.bwdA) * distM(a.lon, a.lat, b.lon, b.lat)) /
           1000;
     }
-    const trainKm =
-      line.trains * (SERVICE_MIN / lr.roundTripMin) * 2 * lr.lengthKm;
-    trainCost.set(line.id, trainKm * COST_PER_TRAIN_KM[line.system]);
+    trainCost.set(line.id, lr.trainKm * line.cars * COST_PER_CAR_KM);
     perKmRevenue.set(line.id, FARE_PER_KM * paxKm);
   }
 
@@ -75,7 +74,7 @@ export function computeEconomy(
   for (const lr of result.lines) {
     const line = lineById.get(lr.lineId);
     if (!line) continue;
-    const stationShare = line.stationIds.reduce(
+    const stationShare = lineStationIds(line).reduce(
       (a, id) => a + (stationDay.get(id) ?? 0) / (through.get(id)?.length || 1),
       0
     );
@@ -102,7 +101,7 @@ export function computeEconomy(
   const stationMoney = new Map<number, Money>();
   for (const [id, ls] of through) {
     const trains = ls.reduce((a, l) => {
-      const n = l.stationIds.length;
+      const n = lineStationIds(l).length;
       return a + (n ? (trainCost.get(l.id) ?? 0) / n : 0);
     }, 0);
     stationMoney.set(id, {

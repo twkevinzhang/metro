@@ -1,9 +1,18 @@
 import type { Feature } from 'geojson';
-import { pointOn, type NetLine, type SmoothPath, type XY } from './path';
+import { pathOf, pointOn, type SmoothPath, type XY } from './path';
+import { serviceSpan, serviceTrains } from './network';
 import { DECK_TOP, quadXY } from './structures';
 import { doorOffsets } from './station';
-import { CAR_GAP, CONSIST, SYSTEMS, TURNAROUND_MIN } from './systems';
-import type { Line } from './types';
+import {
+  CAR_CAPACITY,
+  CAR_GAP,
+  SYSTEMS,
+  TURNAROUND_MIN,
+  carLen,
+  trainLen,
+  trainFactor
+} from './systems';
+import type { Line, Station } from './types';
 
 const BODY_HALF_W = 2.0;
 const BODY_H = 4.0;
@@ -19,10 +28,14 @@ type Leg = { cum: number[]; arrive: number[]; depart: number[] };
 
 export type LinePath = {
   color: string;
-  system: Line['system'];
+  cars: number;
+  /** 尖峰列車數；離峰依 offPeak 減班 */
   trains: number;
+  offPeak: number;
   sp: SmoothPath;
   stationIds: number[];
+  /** 各站是否停靠（快車通過不停） */
+  stopsAt: boolean[];
   fwd: Leg;
   /** 回程：站序反向，行進距離從終點站算起 */
   rev: Leg;
@@ -46,56 +59,75 @@ function makeLeg(
   cum: number[],
   straight: number[],
   speedKmh: number,
-  dwell: number
+  dwell: number,
+  stopsAt: boolean[]
 ): Leg {
   const arrive = [0];
   const depart = [0];
   const n = cum.length;
   for (let k = 0; k < n - 1; k++) {
     arrive.push(depart[k] + (straight[k] / 1000 / speedKmh) * 60);
-    depart.push(arrive[k + 1] + (k + 1 < n - 1 ? dwell : 0));
+    depart.push(arrive[k + 1] + (k + 1 < n - 1 && stopsAt[k + 1] ? dwell : 0));
   }
   return { cum, arrive, depart };
 }
 
 /**
- * 預先算好每條線的行駛時刻表；路網不變時可重用。
- * 站間行駛時間以直線站距計算（與模擬的 lineTiming 一致），只是沿曲線行走。
+ * 預先算好每個區間的行駛時刻表；路網不變時可重用。
+ * 站間行駛時間以直線站距計算（與模擬一致），只是沿曲線行走；通過站不停車。
  */
-export function buildPaths(net: NetLine[]): LinePath[] {
-  return net.map(({ line, stops, sp }) => {
+export function buildPaths(stations: Station[], lines: Line[]): LinePath[] {
+  const smap = new Map(stations.map(s => [s.id, s]));
+  const out: LinePath[] = [];
+  for (const line of lines) {
+    if (line.stationIds.length < 2) continue;
     const sys = SYSTEMS[line.system];
-    const n = stops.length;
-    const total = sp.cum[sp.cum.length - 1];
-    const cumF = sp.stationIdx.map(i => sp.cum[i]);
-    const straight = stops
-      .slice(0, -1)
-      .map((p, k) =>
-        Math.hypot(stops[k + 1][0] - p[0], stops[k + 1][1] - p[1])
+    for (const svc of line.services) {
+      const trains = serviceTrains(line, svc);
+      const { ids, stops: stopsAt } = serviceSpan(line, svc);
+      const path = trains >= 1 ? pathOf(smap, ids) : null;
+      if (!path) continue;
+      const { stops, sp } = path;
+      const n = stops.length;
+      const total = sp.cum[sp.cum.length - 1];
+      const cumF = sp.stationIdx.map(i => sp.cum[i]);
+      const straight = stops
+        .slice(0, -1)
+        .map((p, k) =>
+          Math.hypot(stops[k + 1][0] - p[0], stops[k + 1][1] - p[1])
+        );
+      const cumR = cumF.map((_, j) => total - cumF[n - 1 - j]);
+      const fwd = makeLeg(cumF, straight, sys.speedKmh, sys.dwellMin, stopsAt);
+      const rev = makeLeg(
+        cumR,
+        straight.slice().reverse(),
+        sys.speedKmh,
+        sys.dwellMin,
+        stopsAt.slice().reverse()
       );
-    const cumR = cumF.map((_, j) => total - cumF[n - 1 - j]);
-    const fwd = makeLeg(cumF, straight, sys.speedKmh, sys.dwellMin);
-    const rev = makeLeg(
-      cumR,
-      straight.slice().reverse(),
-      sys.speedKmh,
-      sys.dwellMin
-    );
-    const oneWay = fwd.arrive[n - 1];
-    return {
-      color: line.color,
-      system: line.system,
-      trains: Math.max(1, line.trains),
-      sp,
-      stationIds: line.stationIds.slice(),
-      fwd,
-      rev,
-      total,
-      oneWay,
-      roundTrip: 2 * oneWay + 2 * TURNAROUND_MIN
-    };
-  });
+      const oneWay = fwd.arrive[n - 1];
+      out.push({
+        color: line.color,
+        cars: line.cars,
+        trains,
+        offPeak: line.offPeak,
+        sp,
+        stationIds: ids,
+        stopsAt,
+        fwd,
+        rev,
+        total,
+        oneWay,
+        roundTrip: 2 * oneWay + 2 * TURNAROUND_MIN
+      });
+    }
+  }
+  return out;
 }
+
+/** 時鐘 tMin 時在線上運行的列車數 */
+const activeTrains = (p: LinePath, tMin: number) =>
+  Math.max(1, Math.round(p.trains * trainFactor(tMin / 60, p.offPeak)));
 
 /** 該行駛方向上，第 u 分鐘時列車中心的行進距離：站停時不動，站間加速、巡航、減速 */
 function distanceAt(leg: Leg, u: number): number {
@@ -112,20 +144,17 @@ function distanceAt(leg: Leg, u: number): number {
 
 type Car = { a: XY; b: XY; color: string };
 
-function trainLength(system: Line['system']) {
-  const { cars, len } = CONSIST[system];
-  return cars * len + (cars - 1) * CAR_GAP;
-}
-
 /** 時鐘 tMin（分）時，所有列車每一節車廂的起訖點（平面座標） */
 function cars(paths: LinePath[], tMin: number): Car[] {
   const out: Car[] = [];
   for (const p of paths) {
-    const { cars: n, len } = CONSIST[p.system];
-    const half = trainLength(p.system) / 2;
-    for (let i = 0; i < p.trains; i++) {
+    const n = p.cars;
+    const len = carLen(p.cars);
+    const half = trainLen(p.cars) / 2;
+    const count = activeTrains(p, tMin);
+    for (let i = 0; i < count; i++) {
       const u =
-        (((tMin + (i * p.roundTrip) / p.trains) % p.roundTrip) + p.roundTrip) %
+        (((tMin + (i * p.roundTrip) / count) % p.roundTrip) + p.roundTrip) %
         p.roundTrip;
       let dir = 1;
       let center: number;
@@ -228,12 +257,14 @@ export function trainArrivals(
   const out: Arrival[] = [];
   if (t1 <= t0) return out;
   for (const p of paths) {
-    const capacity = SYSTEMS[p.system].capacity;
-    const doors = doorOffsets(p.system);
+    const capacity = p.cars * CAR_CAPACITY;
+    const doors = doorOffsets(p.cars);
     const n = p.stationIds.length;
-    for (let i = 0; i < p.trains; i++) {
-      const offset = (i * p.roundTrip) / p.trains;
+    const count = activeTrains(p, t0);
+    for (let i = 0; i < count; i++) {
+      const offset = (i * p.roundTrip) / count;
       for (let k = 0; k < n; k++) {
+        if (!p.stopsAt[k]) continue;
         const stops: { u: number; dwell: number }[] = [];
         if (k >= 1) {
           stops.push({

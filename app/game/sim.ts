@@ -7,14 +7,25 @@ import {
   MIN_TRANSIT_KM,
   MODE_BIAS,
   MODE_SCALE_MIN,
+  CAR_CAPACITY,
   SYSTEMS,
   TRIPS_PER_PERSON,
   TURNAROUND_MIN,
   WALK_DETOUR,
-  WALK_KMH
+  WALK_KMH,
+  serviceMinutes
 } from './systems';
-import { toXY } from './geo';
-import type { Line, SimResult, Station, Zone } from './types';
+import { distM, toXY } from './geo';
+import { lineTracks, serviceSpan, serviceTrains } from './network';
+import type {
+  Line,
+  LineResult,
+  SegmentLoad,
+  Service,
+  SimResult,
+  Station,
+  Zone
+} from './types';
 
 export type ZoneIndex = {
   n: number;
@@ -52,26 +63,143 @@ export function buildZoneIndex(zones: Zone[]): ZoneIndex {
   return { n, x, y, pop, jobs, denom };
 }
 
-export function lineTiming(line: Line, stations: Map<number, Station>) {
-  const sys = SYSTEMS[line.system];
-  let lengthKm = 0;
-  for (let k = 0; k < line.stationIds.length - 1; k++) {
-    const a = toXY(
-      stations.get(line.stationIds[k])!.lon,
-      stations.get(line.stationIds[k])!.lat
-    );
-    const b = toXY(
-      stations.get(line.stationIds[k + 1])!.lon,
-      stations.get(line.stationIds[k + 1])!.lat
-    );
-    lengthKm += Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000;
+/** 模擬中的一條「營運線」：某路線的某個區間，只在停靠站上下車 */
+type SimLine = {
+  line: Line;
+  svc: Service;
+  /** 行駛範圍內的所有車站（含通過不停的站） */
+  span: number[];
+  /** 停靠站在 span 中的索引 */
+  stopPos: number[];
+  stops: number[];
+  /** 相鄰停靠站間的距離（公里，沿途直線站距加總） */
+  segKm: number[];
+  spanKm: number;
+  trains: number;
+  roundTripMin: number;
+  headwayMin: number;
+  capPerHour: number;
+};
+
+function simLines(lines: Line[], stationMap: Map<number, Station>): SimLine[] {
+  const out: SimLine[] = [];
+  const km = (a: number, b: number) => {
+    const sa = stationMap.get(a)!;
+    const sb = stationMap.get(b)!;
+    return distM(sa.lon, sa.lat, sb.lon, sb.lat) / 1000;
+  };
+  for (const line of lines) {
+    if (line.stationIds.length < 2) continue;
+    const sys = SYSTEMS[line.system];
+    for (const svc of line.services) {
+      const trains = serviceTrains(line, svc);
+      const { ids, stops: flags } = serviceSpan(line, svc);
+      if (trains < 1 || ids.length < 2) continue;
+      const stopPos = flags.flatMap((f, i) => (f ? [i] : []));
+      const segKm = stopPos.slice(0, -1).map((p, k) => {
+        let d = 0;
+        for (let i = p; i < stopPos[k + 1]; i++) d += km(ids[i], ids[i + 1]);
+        return d;
+      });
+      const spanKm = segKm.reduce((a, b) => a + b, 0);
+      const oneWay =
+        (spanKm / sys.speedKmh) * 60 + (stopPos.length - 2) * sys.dwellMin;
+      const roundTripMin = 2 * oneWay + 2 * TURNAROUND_MIN;
+      const headwayMin = roundTripMin / trains;
+      out.push({
+        line,
+        svc,
+        span: ids,
+        stopPos,
+        stops: stopPos.map(p => ids[p]),
+        segKm,
+        spanKm,
+        trains,
+        roundTripMin,
+        headwayMin,
+        capPerHour: (60 / headwayMin) * line.cars * CAR_CAPACITY
+      });
+    }
   }
-  const stops = line.stationIds.length;
-  const oneWayMin = (lengthKm / sys.speedKmh) * 60 + (stops - 2) * sys.dwellMin;
-  const roundTripMin = 2 * oneWayMin + 2 * TURNAROUND_MIN;
-  const headwayMin = roundTripMin / Math.max(1, line.trains);
-  const capPerHour = (60 / headwayMin) * sys.capacity;
-  return { lengthKm, roundTripMin, headwayMin, capPerHour, oneWayMin };
+  return out;
+}
+
+/** 依各區間的停靠站流量，彙整成每條路線實體軌道區段的流量與運能 */
+function summarize(
+  lines: Line[],
+  sls: SimLine[],
+  stationMap: Map<number, Station>,
+  seg: Array<Array<[number, number]>>,
+  riders: number[]
+): LineResult[] {
+  const out: LineResult[] = [];
+  for (const line of lines) {
+    if (line.stationIds.length < 2) continue;
+    const segments: SegmentLoad[] = [];
+    const index = new Map<string, number>();
+    let lengthKm = 0;
+    for (const t of lineTracks(line)) {
+      for (let k = 0; k < t.stationIds.length - 1; k++) {
+        const a = t.stationIds[k];
+        const b = t.stationIds[k + 1];
+        index.set(`${a}>${b}`, segments.length);
+        segments.push({ from: a, to: b, fwdA: 0, bwdA: 0, cap: 0 });
+        const sa = stationMap.get(a)!;
+        const sb = stationMap.get(b)!;
+        lengthKm += distM(sa.lon, sa.lat, sb.lon, sb.lat) / 1000;
+      }
+    }
+    const tph = new Array(segments.length).fill(0);
+    let trainKm = 0;
+    let dailyRiders = 0;
+    const services = [];
+    for (let si = 0; si < sls.length; si++) {
+      const sl = sls[si];
+      if (sl.line !== line) continue;
+      for (let k = 0; k < sl.stopPos.length - 1; k++) {
+        for (let i = sl.stopPos[k]; i < sl.stopPos[k + 1]; i++) {
+          const fw = index.get(`${sl.span[i]}>${sl.span[i + 1]}`);
+          const bw = index.get(`${sl.span[i + 1]}>${sl.span[i]}`);
+          const [f, b] = seg[si][k];
+          if (fw !== undefined) {
+            segments[fw].fwdA += f;
+            segments[fw].bwdA += b;
+          } else if (bw !== undefined) {
+            segments[bw].fwdA += b;
+            segments[bw].bwdA += f;
+          }
+          const x = fw ?? bw;
+          if (x !== undefined) {
+            segments[x].cap += sl.capPerHour;
+            tph[x] += 60 / sl.headwayMin;
+          }
+        }
+      }
+      trainKm +=
+        (sl.trains * serviceMinutes(line.offPeak) * 2 * sl.spanKm) /
+        sl.roundTripMin;
+      dailyRiders += riders[si];
+      services.push({
+        serviceId: sl.svc.id,
+        trains: sl.trains,
+        headwayMin: sl.headwayMin,
+        roundTripMin: sl.roundTripMin,
+        dailyRiders: riders[si]
+      });
+    }
+    const best = Math.max(0, ...tph);
+    out.push({
+      lineId: line.id,
+      lengthKm,
+      headwayMin: best ? 60 / best : 0,
+      offPeak: line.offPeak,
+      trainKm,
+      segments,
+      services,
+      dailyRiders
+    });
+  }
+  return out;
 }
 
 type Edge = { to: number; w: number };
@@ -81,67 +209,46 @@ export function solve(
   stations: Station[],
   lines: Line[]
 ): SimResult {
-  const active = lines.filter(l => l.stationIds.length >= 2);
   const stationMap = new Map(stations.map(s => [s.id, s]));
+  const sls = simLines(lines, stationMap);
   const totalTrips = 2 * TRIPS_PER_PERSON * zi.pop.reduce((a, b) => a + b, 0);
-  const empty: SimResult = {
-    lines: active.map(l => {
-      const t = lineTiming(l, stationMap);
-      return {
-        lineId: l.id,
-        lengthKm: t.lengthKm,
-        roundTripMin: t.roundTripMin,
-        headwayMin: t.headwayMin,
-        capPerHour: t.capPerHour,
-        segments: l.stationIds.slice(0, -1).map((s, k) => ({
-          from: s,
-          to: l.stationIds[k + 1],
-          fwdA: 0,
-          bwdA: 0
-        })),
-        dailyRiders: 0
-      };
-    }),
-    stationEntries: {},
-    stationBoard: {},
-    totalTrips,
-    transitTrips: 0
-  };
-  if (!active.length) return empty;
+  if (!sls.length)
+    return {
+      lines: summarize(lines, sls, stationMap, [], []),
+      stationEntries: {},
+      stationBoard: {},
+      stationTransfers: {},
+      stationOD: {},
+      totalTrips,
+      transitTrips: 0
+    };
 
-  // 節點：hub(station) 0..N-1；其後為 (line, idx)
+  // 節點：hub(station) 0..N-1；其後為 (營運線, 停靠站序)
   const hubIndex = new Map<number, number>();
   const used = new Set<number>();
-  active.forEach(l => l.stationIds.forEach(id => used.add(id)));
+  sls.forEach(l => l.stops.forEach(id => used.add(id)));
   const hubStations = stations.filter(s => used.has(s.id));
   hubStations.forEach((s, i) => hubIndex.set(s.id, i));
   const N = hubStations.length;
-  const timings = new Map(active.map(l => [l.id, lineTiming(l, stationMap)]));
 
   const nodeOf: number[][] = [];
   let V = N;
-  active.forEach(l => {
-    nodeOf.push(l.stationIds.map(() => V++));
+  sls.forEach(l => {
+    nodeOf.push(l.stops.map(() => V++));
   });
   const adj: Edge[][] = Array.from({ length: V }, () => []);
-  // node meta: for ls nodes → [lineIdx, k]
+  // node meta: 營運線節點 → [營運線索引, 停靠站序]
   const meta: Array<[number, number] | null> = new Array(V).fill(null);
-  active.forEach((l, li) => {
-    const sys = SYSTEMS[l.system];
-    const t = timings.get(l.id)!;
-    l.stationIds.forEach((sid, k) => {
+  sls.forEach((l, li) => {
+    const sys = SYSTEMS[l.line.system];
+    l.stops.forEach((sid, k) => {
       const h = hubIndex.get(sid)!;
       const nd = nodeOf[li][k];
       meta[nd] = [li, k];
-      adj[h].push({ to: nd, w: t.headwayMin / 2 + BOARD_PENALTY_MIN });
+      adj[h].push({ to: nd, w: l.headwayMin / 2 + BOARD_PENALTY_MIN });
       adj[nd].push({ to: h, w: 0 });
-      if (k < l.stationIds.length - 1) {
-        const a = stationMap.get(sid)!;
-        const b = stationMap.get(l.stationIds[k + 1])!;
-        const pa = toXY(a.lon, a.lat);
-        const pb = toXY(b.lon, b.lat);
-        const km = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) / 1000;
-        const w = (km / sys.speedKmh) * 60 + sys.dwellMin;
+      if (k < l.stops.length - 1) {
+        const w = (l.segKm[k] / sys.speedKmh) * 60 + sys.dwellMin;
         adj[nd].push({ to: nodeOf[li][k + 1], w });
         adj[nodeOf[li][k + 1]].push({ to: nd, w });
       }
@@ -233,11 +340,12 @@ export function solve(
     }
   }
 
-  // 路徑回溯 → 路段流量
-  const seg: Array<Array<[number, number]>> = active.map(l =>
-    l.stationIds.slice(0, -1).map(() => [0, 0] as [number, number])
+  // 路徑回溯 → 各營運線停靠站間的流量
+  const seg: Array<Array<[number, number]>> = sls.map(l =>
+    l.stops.slice(0, -1).map(() => [0, 0] as [number, number])
   );
-  const lineRiders = new Array(active.length).fill(0);
+  const lineRiders = new Array(sls.length).fill(0);
+  const transfers = new Float64Array(N);
   const entries = new Float64Array(N);
   const boardA = new Float64Array(N);
   const boardB = new Float64Array(N);
@@ -255,6 +363,8 @@ export function solve(
         if (p < 0) break;
         const mp = meta[p];
         const mc = meta[cur];
+        // 中途經過的轉運節點＝在該站下車再換車
+        if (!mp && p !== a) transfers[p] += f * 2;
         if (mp && mc) {
           const [li, k1] = mp;
           const k2 = mc[1];
@@ -268,32 +378,29 @@ export function solve(
     }
   }
 
-  const result: SimResult = {
-    lines: active.map((l, li) => {
-      const t = timings.get(l.id)!;
-      return {
-        lineId: l.id,
-        lengthKm: t.lengthKm,
-        roundTripMin: t.roundTripMin,
-        headwayMin: t.headwayMin,
-        capPerHour: t.capPerHour,
-        segments: l.stationIds.slice(0, -1).map((s, k) => ({
-          from: s,
-          to: l.stationIds[k + 1],
-          fwdA: seg[li][k][0],
-          bwdA: seg[li][k][1]
-        })),
-        dailyRiders: lineRiders[li]
-      };
-    }),
+  const od: SimResult['stationOD'] = {};
+  hubStations.forEach((st, s) => {
+    const rows: { to: number; trips: number }[] = [];
+    for (let t = 0; t < N; t++) {
+      const trips = F[s * N + t] + F[t * N + s];
+      if (t !== s && trips > 0) rows.push({ to: hubStations[t].id, trips });
+    }
+    od[st.id] = rows.sort((x, y) => y.trips - x.trips).slice(0, 3);
+  });
+
+  return {
+    lines: summarize(lines, sls, stationMap, seg, lineRiders),
     stationEntries: Object.fromEntries(
       hubStations.map((s, i) => [s.id, entries[i] * 2])
     ),
     stationBoard: Object.fromEntries(
       hubStations.map((s, i) => [s.id, { a: boardA[i], b: boardB[i] }])
     ),
+    stationTransfers: Object.fromEntries(
+      hubStations.map((s, i) => [s.id, transfers[i]])
+    ),
+    stationOD: od,
     totalTrips,
     transitTrips: transitOneWay * 2
   };
-  return result;
 }

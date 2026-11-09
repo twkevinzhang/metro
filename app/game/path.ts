@@ -1,6 +1,7 @@
 import type { Line, Station } from './types';
 import { toXY } from './geo';
-import { PLATFORM_LEN } from './systems';
+import { lineTracks, type TrackKey } from './network';
+import { platformLen } from './systems';
 
 export type XY = [number, number];
 
@@ -13,7 +14,13 @@ export type SmoothPath = {
   cum: number[];
 };
 
-export type NetLine = { line: Line; stops: XY[]; sp: SmoothPath };
+/** 一條實體軌道（幹線或支線）；line.stationIds 為該軌道的站序 */
+export type NetLine = {
+  line: Line;
+  track: TrackKey;
+  stops: XY[];
+  sp: SmoothPath;
+};
 
 const SAMPLE_M = 30;
 const ALPHA = 0.5; // 向心式 Catmull-Rom，不會在轉角處打結或過衝
@@ -106,17 +113,33 @@ export function stationFrame(sp: SmoothPath, k: number): { p: XY; u: XY } {
   return { p: sp.pts[i], u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] };
 }
 
-/** 把路網轉成每條線的平滑路徑；少於兩站的線略過 */
+/** 站序轉成平滑路徑；少於兩站時回傳 null */
+export function pathOf(
+  smap: Map<number, Station>,
+  ids: number[]
+): { stops: XY[]; sp: SmoothPath } | null {
+  const stops = ids
+    .map(id => smap.get(id))
+    .filter((s): s is Station => !!s)
+    .map(s => toXY(s.lon, s.lat));
+  if (stops.length < 2 || stops.length !== ids.length) return null;
+  return { stops, sp: smoothPath(stops) };
+}
+
+/** 把路網轉成每條軌道（幹線、支線）的平滑路徑 */
 export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
   const smap = new Map(stations.map(s => [s.id, s]));
   const out: NetLine[] = [];
   for (const line of lines) {
-    const stops = line.stationIds
-      .map(id => smap.get(id))
-      .filter((s): s is Station => !!s)
-      .map(s => toXY(s.lon, s.lat));
-    if (stops.length < 2) continue;
-    out.push({ line, stops, sp: smoothPath(stops) });
+    for (const t of lineTracks(line)) {
+      const p = pathOf(smap, t.stationIds);
+      if (p)
+        out.push({
+          line: { ...line, stationIds: t.stationIds },
+          track: t.key,
+          ...p
+        });
+    }
   }
   return out;
 }
@@ -124,20 +147,16 @@ export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
 /** 每個車站的位置、軌道切線與月台長度；同一車站被多條線經過時取最長的月台 */
 export function stationFrames(
   net: NetLine[]
-): Map<number, { p: XY; u: XY; len: number; system: Line['system'] }> {
-  const out = new Map<
-    number,
-    { p: XY; u: XY; len: number; system: Line['system'] }
-  >();
+): Map<number, { p: XY; u: XY; len: number; cars: number }> {
+  const out = new Map<number, { p: XY; u: XY; len: number; cars: number }>();
   for (const { line, sp } of net) {
-    const len = PLATFORM_LEN[line.system];
+    const len = platformLen(line.cars);
     line.stationIds.forEach((id, k) => {
       const prev = out.get(id);
-      if (!prev)
-        out.set(id, { ...stationFrame(sp, k), len, system: line.system });
+      if (!prev) out.set(id, { ...stationFrame(sp, k), len, cars: line.cars });
       else if (len > prev.len) {
         prev.len = len;
-        prev.system = line.system;
+        prev.cars = line.cars;
       }
     });
   }

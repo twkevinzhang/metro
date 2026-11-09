@@ -1,11 +1,17 @@
 import { distM } from './geo';
+import type { TrackKey } from './network';
 import type { GameData, Station } from './types';
 
 /** 編輯模式：進入後所有改動都在「儲存／放棄」之間完成 */
 export type Mode =
   | { kind: 'browse' }
   | { kind: 'newLine'; lineId: number }
-  | { kind: 'addStation'; lineId: number; end: 'auto' | 'head' | 'tail' }
+  | {
+      kind: 'addStation';
+      lineId: number;
+      track: TrackKey;
+      end: 'auto' | 'head' | 'tail';
+    }
   | { kind: 'moveStation'; stationId: number };
 
 export type Selection =
@@ -16,27 +22,67 @@ export type Selection =
 export const BROWSE: Mode = { kind: 'browse' };
 export const NONE: Selection = { kind: 'none' };
 
-const NAME_RADIUS_M = 600;
+/** 依序嘗試：地名（街區）、近處的知名地標、最近的里；前者命中就不看後者 */
+const PLACE_RADIUS_M = 800;
+const LANDMARK_RADIUS_M = 250;
+const VILLAGE_RADIUS_M = 1500;
+const LANDMARK_MAX_LEN = 8;
 
-/** 新站預設名稱：取最近的地名或景點，同名時加上序號 */
+const ADMIN_SUFFIX = /[區鄉鎮市]$/;
+
+function nearest<T>(
+  items: T[],
+  within: number,
+  at: (t: T) => [number, number],
+  lon: number,
+  lat: number
+): T | null {
+  let best: T | null = null;
+  let bd = within;
+  for (const it of items) {
+    const [x, y] = at(it);
+    const d = distM(x, y, lon, lat);
+    if (d < bd) {
+      bd = d;
+      best = it;
+    }
+  }
+  return best;
+}
+
+/** 新站預設名稱；同名時加上序號 */
 export function defaultStationName(
   data: GameData,
   stations: Station[],
   lon: number,
   lat: number
 ): string {
-  let best = '';
-  let bd = NAME_RADIUS_M;
-  const consider = (n: string, plon: number, plat: number) => {
-    const d = distM(plon, plat, lon, lat);
-    if (d < bd) {
-      bd = d;
-      best = n;
-    }
-  };
-  for (const p of data.labels.places) consider(p.n, p.lon, p.lat);
-  for (const p of data.labels.pois) consider(p.n, p.lon, p.lat);
-  const base = best || '新站';
+  const place = nearest(
+    data.labels.places.filter(
+      p => !p.n.includes('\u3000') && !ADMIN_SUFFIX.test(p.n)
+    ),
+    PLACE_RADIUS_M,
+    p => [p.lon, p.lat],
+    lon,
+    lat
+  );
+  const landmark = place
+    ? null
+    : nearest(
+        data.labels.pois.filter(
+          p => p.r === 1 && p.n.length <= LANDMARK_MAX_LEN
+        ),
+        LANDMARK_RADIUS_M,
+        p => [p.lon, p.lat],
+        lon,
+        lat
+      );
+  const village =
+    place || landmark
+      ? null
+      : nearest(data.zones, VILLAGE_RADIUS_M, z => [z.lon, z.lat], lon, lat);
+  const base =
+    place?.n ?? landmark?.n ?? village?.name.replace(/里$/, '') ?? '新站';
   const taken = new Set(stations.map(s => s.name));
   if (!taken.has(base)) return base;
   for (let i = 2; ; i++) {

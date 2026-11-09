@@ -1,4 +1,4 @@
-import { PROFILE_A, PROFILE_B } from './systems';
+import { PROFILE_A, PROFILE_B, trainFactor } from './systems';
 import type { LineResult, SegmentLoad } from './types';
 
 /**
@@ -16,8 +16,15 @@ export function hourWeights(hour: number) {
   return { a: at(PROFILE_A, hour), b: at(PROFILE_B, hour) };
 }
 
-export function segmentLoadPct(seg: SegmentLoad, cap: number, hour: number) {
+/** 區段在時段 hour 的載客率；離峰時運能依路線的離峰比例下降 */
+export function segmentLoadPct(
+  seg: SegmentLoad,
+  offPeak: number,
+  hour: number
+) {
   const { a, b } = hourWeights(hour);
+  const cap = seg.cap * trainFactor(hour, offPeak);
+  if (cap <= 0) return { fwd: 0, bwd: 0 };
   const fwd = a * seg.fwdA + b * seg.bwdA;
   const bwd = a * seg.bwdA + b * seg.fwdA;
   return { fwd: fwd / cap, bwd: bwd / cap };
@@ -25,19 +32,14 @@ export function segmentLoadPct(seg: SegmentLoad, cap: number, hour: number) {
 
 export function linePeak(line: LineResult) {
   let peak = 0;
-  for (let h = 0; h < 24; h++) {
-    for (const s of line.segments) {
-      const { fwd, bwd } = segmentLoadPct(s, line.capPerHour, h);
-      peak = Math.max(peak, fwd, bwd);
-    }
-  }
+  for (let h = 0; h < 24; h++) peak = Math.max(peak, lineNow(line, h));
   return peak;
 }
 
 export function lineNow(line: LineResult, hour: number) {
   let m = 0;
   for (const s of line.segments) {
-    const { fwd, bwd } = segmentLoadPct(s, line.capPerHour, hour);
+    const { fwd, bwd } = segmentLoadPct(s, line.offPeak, hour);
     m = Math.max(m, fwd, bwd);
   }
   return m;

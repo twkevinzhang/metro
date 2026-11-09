@@ -10,6 +10,7 @@ import { ClockBar } from '@/components/Hud';
 import { Toolbox } from '@/components/Toolbox';
 import { SPEEDS } from '@/game/systems';
 import { GameMap, type HeatMode } from '@/components/GameMap';
+import { trackIds, type TrackKey } from '@/game/network';
 import { initialStore, reducer, type GameState, type Slot } from '@/game/state';
 import {
   BROWSE,
@@ -127,8 +128,24 @@ export default function Index() {
     begin({ kind: 'newLine', lineId }, NONE);
     dispatch({ type: 'newLine' });
   };
-  const startAdd = (lineId: number, end: 'auto' | 'head' | 'tail') =>
-    begin({ kind: 'addStation', lineId, end }, { kind: 'line', id: lineId });
+  const startAdd = (
+    lineId: number,
+    track: TrackKey,
+    end: 'auto' | 'head' | 'tail'
+  ) =>
+    begin(
+      { kind: 'addStation', lineId, track, end },
+      { kind: 'line', id: lineId }
+    );
+  const startBranch = (lineId: number, stationId: number) => {
+    const line = cur.lines.find(l => l.id === lineId);
+    if (!line) return;
+    begin(
+      { kind: 'addStation', lineId, track: line.nextSubId, end: 'tail' },
+      { kind: 'line', id: lineId }
+    );
+    dispatch({ type: 'newBranch', lineId, fromStationId: stationId });
+  };
   const startMove = (stationId: number) =>
     begin(
       { kind: 'moveStation', stationId },
@@ -140,23 +157,28 @@ export default function Index() {
     if (!s) return setMode(BROWSE);
     if (!keep)
       dispatch({ type: 'restore', state: s.snapshot, pastLen: s.baseline });
-    // 新路線不足 2 站時視同放棄
+    // 新路線不足 2 站、新支線沒有任何車站時，視同放棄
     const line =
-      mode.kind === 'newLine'
+      mode.kind === 'newLine' || mode.kind === 'addStation'
         ? cur.lines.find(l => l.id === mode.lineId)
         : undefined;
-    const saved =
-      mode.kind === 'newLine' && keep && line && line.stationIds.length >= 2;
-    if (mode.kind === 'newLine' && keep && !saved)
+    const empty =
+      (mode.kind === 'newLine' && (line?.stationIds.length ?? 0) < 2) ||
+      (mode.kind === 'addStation' &&
+        mode.track !== 'trunk' &&
+        (line ? trackIds(line, mode.track).length : 0) < 2);
+    const saved = mode.kind === 'newLine' && keep && !empty;
+    if (keep && empty)
       dispatch({ type: 'restore', state: s.snapshot, pastLen: s.baseline });
     setMode(BROWSE);
     setSelection(saved && line ? { kind: 'line', id: line.id } : s.back);
   };
-  const place = (lon: number, lat: number, at: Slot) => {
+  const place = (lon: number, lat: number, track: TrackKey, at: Slot) => {
     if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return;
     dispatch({
       type: 'place',
       lineId: mode.lineId,
+      track,
       lon,
       lat,
       at,
@@ -218,6 +240,7 @@ export default function Index() {
         onSelect={setSelection}
         onNewLine={startNewLine}
         onAddStation={startAdd}
+        onAddBranch={startBranch}
         onMoveStation={startMove}
         onRemoveLine={id => {
           dispatch({ type: 'removeLine', id });

@@ -1,11 +1,16 @@
 import {
+  DEFAULT_CARS,
   LINE_COLORS,
+  MAX_CARS,
   MAX_TRAINS,
+  MIN_CARS,
   MIN_STATION_SPACING_M,
-  STATION_SNAP_M
+  STATION_SNAP_M,
+  systemOfCars
 } from './systems';
 import { distM } from './geo';
-import type { Line, Station, SystemId } from './types';
+import { lineStationIds, trackIds, type TrackKey } from './network';
+import type { Line, Service, Station } from './types';
 
 export type GameState = {
   stations: Station[];
@@ -16,14 +21,18 @@ export type GameState = {
 
 export type Store = { cur: GameState; past: GameState[]; future: GameState[] };
 
-/** 站在路線中的位置：頭端、尾端，或插入到指定索引 */
+/** 站在軌道中的位置：頭端、尾端，或插入到指定索引（軌道站序，支線含接點站） */
 export type Slot = 'head' | 'tail' | number;
+
+export type ServiceDraft = Pick<Service, 'name' | 'branchId' | 'stops'>;
 
 export type Action =
   | { type: 'newLine' }
+  | { type: 'newBranch'; lineId: number; fromStationId: number }
   | {
       type: 'place';
       lineId: number;
+      track: TrackKey;
       lon: number;
       lat: number;
       name: string;
@@ -34,7 +43,17 @@ export type Action =
   | { type: 'removeStation'; id: number }
   | { type: 'removeLine'; id: number }
   | { type: 'trains'; lineId: number; delta: number }
-  | { type: 'system'; lineId: number; system: SystemId }
+  | { type: 'offPeak'; lineId: number; delta: number }
+  | { type: 'cars'; lineId: number; cars: number }
+  | { type: 'addService'; lineId: number; draft: ServiceDraft }
+  | {
+      type: 'updateService';
+      lineId: number;
+      serviceId: number;
+      draft: ServiceDraft;
+    }
+  | { type: 'removeService'; lineId: number; serviceId: number }
+  | { type: 'share'; lineId: number; serviceId: number; delta: number }
   | { type: 'restore'; state: GameState; pastLen: number }
   | { type: 'reset' }
   | { type: 'undo' }
@@ -49,14 +68,23 @@ const EMPTY_STATE: GameState = {
 
 export const initialStore: Store = { cur: EMPTY_STATE, past: [], future: [] };
 
+/** 比例以 10% 為一格，避免浮點誤差累積 */
+const STEP = 0.1;
+const snap = (v: number) => Math.round(v * 10) / 10;
+
 function makeLine(s: GameState): Line {
   return {
     id: s.nextLineId,
     name: `${s.nextLineId}號線`,
     color: LINE_COLORS[(s.nextLineId - 1) % LINE_COLORS.length],
-    system: 'heavy',
+    cars: DEFAULT_CARS,
+    system: systemOfCars(DEFAULT_CARS),
     stationIds: [],
-    trains: 4
+    branches: [],
+    services: [{ id: 1, name: '主線', branchId: null, stops: 'all', share: 1 }],
+    trains: 4,
+    offPeak: 1,
+    nextSubId: 2
   };
 }
 
@@ -78,21 +106,41 @@ export function nearestStation(
   return best;
 }
 
-/** 在路線上放一個站：點到既有站就串接，否則新建；插入時會落在相鄰兩站之間 */
+const mapLine = (s: GameState, id: number, f: (l: Line) => Line) => ({
+  ...s,
+  lines: s.lines.map(l => (l.id === id ? f(l) : l))
+});
+
+/** 把軌道站序寫回路線：幹線直接取代，支線去掉開頭的接點站 */
+function writeTrack(line: Line, key: TrackKey, ids: number[]): Line {
+  if (key === 'trunk') return { ...line, stationIds: ids };
+  return {
+    ...line,
+    branches: line.branches.map(b =>
+      b.id === key ? { ...b, stationIds: ids.slice(1) } : b
+    )
+  };
+}
+
+/** 在軌道上放一個站：點到既有站就串接，否則新建；支線不能接在接點站之前 */
 function place(s: GameState, a: Extract<Action, { type: 'place' }>): GameState {
   const line = s.lines.find(l => l.id === a.lineId);
   if (!line) return s;
   const byId = new Map(s.stations.map(st => [st.id, st]));
   const target = nearestStation(s.stations, a.lon, a.lat, STATION_SNAP_M);
-  if (target && line.stationIds.includes(target.id)) return s;
+  if (target && lineStationIds(line).includes(target.id)) return s;
 
-  const ids = [...line.stationIds];
-  const index =
+  const ids = [...trackIds(line, a.track)];
+  if (a.track !== 'trunk' && !ids.length) return s;
+  const min = a.track === 'trunk' ? 0 : 1;
+  const index = Math.max(
+    min,
     a.at === 'head'
       ? 0
       : a.at === 'tail'
         ? ids.length
-        : Math.min(a.at, ids.length);
+        : Math.min(a.at, ids.length)
+  );
   const lon = target ? target.lon : a.lon;
   const lat = target ? target.lat : a.lat;
   if (!target) {
@@ -116,16 +164,41 @@ function place(s: GameState, a: Extract<Action, { type: 'place' }>): GameState {
   }
   ids.splice(index, 0, id);
   return {
-    ...s,
+    ...mapLine(s, line.id, l => writeTrack(l, a.track, ids)),
     stations,
-    nextStationId,
-    lines: s.lines.map(l => (l.id === line.id ? { ...l, stationIds: ids } : l))
+    nextStationId
   };
+}
+
+/**
+ * 整理路線：移除空支線與其區間、停靠站不足的區間；
+ * 支線的接點站不在幹線上時一併移除該支線。
+ */
+function tidy(line: Line): Line {
+  const trunk = new Set(line.stationIds);
+  const branches = line.branches.filter(
+    b => b.stationIds.length > 0 && trunk.has(b.fromStationId)
+  );
+  const ok = new Set(branches.map(b => b.id));
+  const all = new Set(lineStationIds({ ...line, branches }));
+  const services = line.services
+    .map((sv, i) =>
+      i === 0 || sv.stops === 'all'
+        ? sv
+        : { ...sv, stops: sv.stops.filter(id => all.has(id)) }
+    )
+    .filter(
+      (sv, i) =>
+        i === 0 ||
+        ((sv.branchId === null || ok.has(sv.branchId)) &&
+          (sv.stops === 'all' || sv.stops.length >= 2))
+    );
+  return { ...line, branches, services };
 }
 
 /** 移除沒有任何路線經過的車站 */
 function prune(s: GameState): GameState {
-  const used = new Set(s.lines.flatMap(l => l.stationIds));
+  const used = new Set(s.lines.flatMap(lineStationIds));
   return { ...s, stations: s.stations.filter(st => used.has(st.id)) };
 }
 
@@ -139,6 +212,30 @@ function step(s: GameState, a: Action): GameState {
         nextLineId: s.nextLineId + 1
       };
     }
+    case 'newBranch':
+      // 新支線附帶一個「幹線＋支線」全停的區間，分配剩餘比例中的三成
+      return mapLine(s, a.lineId, l => {
+        const id = l.nextSubId;
+        const used = l.services.slice(1).reduce((x, sv) => x + sv.share, 0);
+        return {
+          ...l,
+          branches: [
+            ...l.branches,
+            { id, fromStationId: a.fromStationId, stationIds: [] }
+          ],
+          services: [
+            ...l.services,
+            {
+              id: id + 1,
+              name: `支線 ${l.branches.length + 1}`,
+              branchId: id,
+              stops: 'all',
+              share: snap(Math.min(0.3, 1 - used))
+            }
+          ],
+          nextSubId: id + 2
+        };
+      });
     case 'place':
       return place(s, a);
     case 'moveStation':
@@ -160,33 +257,74 @@ function step(s: GameState, a: Action): GameState {
       return prune({
         ...s,
         lines: s.lines
-          .map(l => ({
-            ...l,
-            stationIds: l.stationIds.filter(id => id !== a.id)
-          }))
+          .map(l =>
+            tidy({
+              ...l,
+              stationIds: l.stationIds.filter(id => id !== a.id),
+              branches: l.branches.map(b => ({
+                ...b,
+                stationIds: b.stationIds.filter(id => id !== a.id)
+              }))
+            })
+          )
           .filter(l => l.stationIds.length >= 2)
       });
     case 'removeLine':
       return prune({ ...s, lines: s.lines.filter(l => l.id !== a.id) });
     case 'trains':
-      return {
-        ...s,
-        lines: s.lines.map(l =>
-          l.id === a.lineId
-            ? {
-                ...l,
-                trains: Math.min(MAX_TRAINS, Math.max(1, l.trains + a.delta))
-              }
-            : l
-        )
-      };
-    case 'system':
-      return {
-        ...s,
-        lines: s.lines.map(l =>
-          l.id === a.lineId ? { ...l, system: a.system } : l
-        )
-      };
+      return mapLine(s, a.lineId, l => ({
+        ...l,
+        trains: Math.min(MAX_TRAINS, Math.max(1, l.trains + a.delta))
+      }));
+    case 'offPeak':
+      return mapLine(s, a.lineId, l => ({
+        ...l,
+        offPeak: snap(Math.min(1, Math.max(STEP, l.offPeak + a.delta * STEP)))
+      }));
+    case 'cars':
+      return mapLine(s, a.lineId, l => {
+        const cars = Math.min(MAX_CARS, Math.max(MIN_CARS, Math.round(a.cars)));
+        return { ...l, cars, system: systemOfCars(cars) };
+      });
+    case 'addService':
+      return mapLine(s, a.lineId, l => ({
+        ...l,
+        services: [...l.services, { ...a.draft, id: l.nextSubId, share: 0 }],
+        nextSubId: l.nextSubId + 1
+      }));
+    case 'updateService':
+      return mapLine(s, a.lineId, l =>
+        tidy({
+          ...l,
+          services: l.services.map((sv, i) =>
+            i > 0 && sv.id === a.serviceId ? { ...sv, ...a.draft } : sv
+          )
+        })
+      );
+    case 'removeService':
+      return mapLine(s, a.lineId, l => ({
+        ...l,
+        services: l.services.filter((sv, i) => i === 0 || sv.id !== a.serviceId)
+      }));
+    case 'share':
+      return mapLine(s, a.lineId, l => {
+        const others = l.services
+          .slice(1)
+          .reduce((x, sv) => x + (sv.id === a.serviceId ? 0 : sv.share), 0);
+        return {
+          ...l,
+          services: l.services.map((sv, i) =>
+            i > 0 && sv.id === a.serviceId
+              ? {
+                  ...sv,
+                  share: snap(
+                    Math.min(1 - others, Math.max(0, sv.share + a.delta * STEP))
+                  )
+                }
+              : sv
+          )
+        };
+      });
     default:
       return s;
   }

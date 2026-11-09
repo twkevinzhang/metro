@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { addDomLabels } from './domLabels';
 import { distM, fromXY, toXY } from '@/game/geo';
 import type { Slot } from '@/game/state';
+import { lineStationIds, trackIds, type TrackKey } from '@/game/network';
 import type { Mode, Selection } from '@/game/ui';
 import { buildNetwork, stationFrames, type NetLine } from '@/game/path';
 import { PassengerSim, type RouteInput } from '@/game/passengers';
@@ -29,7 +30,13 @@ import {
   trainFeatures2d,
   type LinePath
 } from '@/game/trains';
-import type { GameData, Line, SimResult, Station } from '@/game/types';
+import type {
+  GameData,
+  Line,
+  SegmentLoad,
+  SimResult,
+  Station
+} from '@/game/types';
 
 export type HeatMode = 'pop' | 'jobs' | 'off';
 
@@ -49,7 +56,7 @@ type Props = {
   onPickStation: (id: number) => void;
   onPickLine: (id: number) => void;
   onPickNone: () => void;
-  onPlace: (lon: number, lat: number, at: Slot) => void;
+  onPlace: (lon: number, lat: number, track: TrackKey, at: Slot) => void;
   onMove: (lon: number, lat: number) => void;
 };
 
@@ -180,35 +187,40 @@ export function GameMap({
     return best;
   };
 
-  /** 增站時，點擊位置會落在路線的哪個位置；點在路線上為插站，否則接到頭端或尾端 */
+  /** 增站時，點擊位置會落在哪條軌道的哪個位置；點在軌道上為插站，否則接到端點 */
   const resolveSlot = (
     m: MlMap,
     lon: number,
     lat: number
-  ): { at: Slot; anchor: [number, number] | null } | null => {
+  ): { track: TrackKey; at: Slot; anchor: [number, number] | null } | null => {
     const { mode, stations, lines } = latest.current;
     if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return null;
     const line = lines.find(l => l.id === mode.lineId);
     if (!line) return null;
-    const byId = new Map(stations.map(s => [s.id, s]));
-    const head = byId.get(line.stationIds[0]);
-    const tail = byId.get(line.stationIds[line.stationIds.length - 1]);
     if (mode.kind === 'addStation') {
-      const nl = lastNet.current?.net.find(n => n.line.id === line.id);
-      if (nl) {
+      const maxD = PICK_LINE_PX * metersPerPx(m);
+      let best: { nl: NetLine; d: number; idx: number } | null = null;
+      for (const nl of lastNet.current?.net ?? []) {
+        if (nl.line.id !== line.id) continue;
+        // 延伸支線時只對該支線插站，避免點到幹線
+        if (mode.track !== 'trunk' && nl.track !== mode.track) continue;
         const hit = nearestOnPath(nl, lon, lat);
-        if (hit.d <= PICK_LINE_PX * metersPerPx(m)) {
-          let k = 0;
-          while (
-            k < nl.sp.stationIdx.length - 2 &&
-            nl.sp.stationIdx[k + 1] <= hit.idx
-          )
-            k++;
-          return { at: k + 1, anchor: null };
-        }
+        if (hit.d <= maxD && (!best || hit.d < best.d)) best = { nl, ...hit };
+      }
+      if (best) {
+        const { sp } = best.nl;
+        let k = 0;
+        while (k < sp.stationIdx.length - 2 && sp.stationIdx[k + 1] <= best.idx)
+          k++;
+        return { track: best.nl.track, at: k + 1, anchor: null };
       }
     }
-    if (!tail) return { at: 'tail', anchor: null };
+    const track: TrackKey = mode.kind === 'addStation' ? mode.track : 'trunk';
+    const ids = trackIds(line, track);
+    const byId = new Map(stations.map(s => [s.id, s]));
+    const head = track === 'trunk' ? byId.get(ids[0]) : undefined;
+    const tail = byId.get(ids[ids.length - 1]);
+    if (!tail) return { track, at: 'tail', anchor: null };
     const end =
       mode.kind === 'addStation' && mode.end !== 'auto'
         ? mode.end
@@ -217,8 +229,8 @@ export function GameMap({
               distM(tail.lon, tail.lat, lon, lat)
           ? 'head'
           : 'tail';
-    const st = end === 'head' ? head! : tail;
-    return { at: end, anchor: [st.lon, st.lat] };
+    const st = end === 'head' && head ? head : tail;
+    return { track, at: end, anchor: [st.lon, st.lat] };
   };
 
   /** 向步行路徑 worker 要求新車站附近的街道路徑 */
@@ -244,7 +256,7 @@ export function GameMap({
       const net = buildNetwork(stations, lines);
       cached = { stations, lines, net };
       lastNet.current = cached;
-      paths.current = buildPaths(net);
+      paths.current = buildPaths(stations, lines);
       const frames = stationFrames(net);
       passengers.current?.setNetwork(frames, paths.current);
       requestRoutes(stations, new Set(frames.keys()));
@@ -259,13 +271,16 @@ export function GameMap({
     }
     const { net } = cached;
     passengers.current?.setBoard(result?.stationBoard);
+    const segIndex = new Map<string, SegmentLoad>();
+    for (const lr of result?.lines ?? [])
+      for (const sg of lr.segments)
+        segIndex.set(`${lr.lineId}:${sg.from}>${sg.to}`, sg);
     const segInfo = (nl: NetLine, k: number) => {
       const lr = result?.lines.find(r => r.lineId === nl.line.id);
-      const seg = lr?.segments[k];
+      const ids = nl.line.stationIds;
+      const seg = segIndex.get(`${nl.line.id}:${ids[k]}>${ids[k + 1]}`);
       const pct =
-        seg && lr
-          ? segmentLoadPct(seg, lr.capPerHour, hour)
-          : { fwd: 0, bwd: 0 };
+        seg && lr ? segmentLoadPct(seg, lr.offPeak, hour) : { fwd: 0, bwd: 0 };
       const worst = Math.max(pct.fwd, pct.bwd);
       return {
         loadColor: lr ? loadColor(worst) : '#ffffff',
@@ -326,7 +341,7 @@ export function GameMap({
         ? lines.find(l => l.id === mode.lineId)
         : undefined;
     const ringStations = editLine
-      ? stations.filter(s => editLine.stationIds.includes(s.id))
+      ? stations.filter(s => lineStationIds(editLine).includes(s.id))
       : stations.filter(s => s.id === focusStationId);
     (m.getSource('catchment') as GeoJSONSource).setData({
       type: 'FeatureCollection',
@@ -358,7 +373,7 @@ export function GameMap({
         ? [selection.id]
         : focusStationId !== null
           ? lines
-              .filter(l => l.stationIds.includes(focusStationId))
+              .filter(l => lineStationIds(l).includes(focusStationId))
               .map(l => l.id)
           : [];
     m.setFilter('line-hl', ['in', ['get', 'lineId'], ['literal', hlIds]]);
@@ -1112,7 +1127,7 @@ export function GameMap({
         if (mode.kind === 'moveStation') return cb.current.onMove(lng, lat);
         if (mode.kind !== 'browse') {
           const slot = resolveSlot(m, lng, lat);
-          if (slot) cb.current.onPlace(lng, lat, slot.at);
+          if (slot) cb.current.onPlace(lng, lat, slot.track, slot.at);
           return;
         }
         let near: { id: number; d: number } | null = null;
@@ -1229,7 +1244,7 @@ export function GameMap({
       return;
     }
     const line = lines.find(l => l.id === selection.id);
-    const pts = (line?.stationIds ?? [])
+    const pts = (line ? lineStationIds(line) : [])
       .map(id => stations.find(x => x.id === id))
       .filter((s): s is Station => !!s);
     if (!pts.length) return;

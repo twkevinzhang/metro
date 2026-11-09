@@ -7,7 +7,7 @@ import {
   PLATFORM_INNER,
   PLATFORM_OUTER
 } from './station';
-import { PLATFORM_LEN } from './systems';
+import { platformLen as platformLenOf } from './systems';
 
 // 比實際高架（約 12 m）略高，市中心的高樓才不會把橋面完全擋住
 export const DECK_BASE = 20;
@@ -97,7 +97,7 @@ function box(
 export function staticStructures(net: NetLine[]): Feature[] {
   const out: Feature[] = [];
   for (const { line, sp } of net) {
-    const platformLen = PLATFORM_LEN[line.system];
+    const platformLen = platformLenOf(line.cars);
     const canopyLen = platformLen - 10;
     for (let i = 0; i < sp.pts.length - 1; i++) {
       out.push(
@@ -214,7 +214,7 @@ export function loadStrips(
 export function platforms2d(net: NetLine[]): Feature[] {
   const out: Feature[] = [];
   for (const { line, sp } of net) {
-    const len = PLATFORM_LEN[line.system];
+    const len = platformLenOf(line.cars);
     sp.stationIdx.forEach((_, k) => {
       const { p, u } = stationFrame(sp, k);
       const n: XY = [-u[1], u[0]];
