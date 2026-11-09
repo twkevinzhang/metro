@@ -22,6 +22,7 @@ export type LinePath = {
   system: Line['system'];
   trains: number;
   sp: SmoothPath;
+  stationIds: number[];
   /** 各站的曲線距離 */
   stationCum: number[];
   arrive: number[]; // 單程中抵達各站的時間（分）
@@ -56,6 +57,7 @@ export function buildPaths(net: NetLine[]): LinePath[] {
       system: line.system,
       trains: Math.max(1, line.trains),
       sp,
+      stationIds: line.stationIds.slice(),
       stationCum: sp.stationIdx.map(i => sp.cum[i]),
       arrive,
       depart,
@@ -171,4 +173,39 @@ export function trainFeatures2d(paths: LinePath[], tMin: number): Feature[] {
       coordinates: [quadXY(c.a, c.b, CAR_2D_HALF_W)]
     }
   }));
+}
+
+export type Arrival = { stationId: number; capacity: number };
+
+/**
+ * 時鐘由 t0 走到 t1（分，連續不折返）之間，哪些列車進站。
+ * 每班列車每個週期在每站進站兩次（去程、回程）。capacity 為單班車的載客量。
+ */
+export function trainArrivals(
+  paths: LinePath[],
+  t0: number,
+  t1: number
+): Arrival[] {
+  const out: Arrival[] = [];
+  if (t1 <= t0) return out;
+  for (const p of paths) {
+    const capacity = SYSTEMS[p.system].capacity;
+    for (let i = 0; i < p.trains; i++) {
+      const offset = (i * p.roundTrip) / p.trains;
+      for (let k = 0; k < p.stationIds.length; k++) {
+        const times = [
+          p.arrive[k],
+          p.oneWay + TURNAROUND_MIN + (p.oneWay - p.depart[k])
+        ];
+        for (const u of times) {
+          const m = Math.floor((t0 - offset - u) / p.roundTrip) + 1;
+          const T = offset + u + m * p.roundTrip;
+          if (T > t0 && T <= t1) {
+            out.push({ stationId: p.stationIds[k], capacity });
+          }
+        }
+      }
+    }
+  }
+  return out;
 }

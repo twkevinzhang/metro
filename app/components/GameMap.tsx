@@ -10,7 +10,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { addDomLabels } from './domLabels';
 import { distM } from '@/game/geo';
 import { fromXY } from '@/game/geo';
-import { buildNetwork, type NetLine } from '@/game/path';
+import { buildNetwork, stationFrames, type NetLine } from '@/game/path';
+import { PassengerSim, type RouteInput } from '@/game/passengers';
+import { withDemandPoints } from '@/game/demand';
 import { loadStrips, platforms2d, staticStructures } from '@/game/structures';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
@@ -102,6 +104,9 @@ export function GameMap({
     net: NetLine[];
   } | null>(null);
   const removeLabels = useRef<(() => void) | null>(null);
+  const passengers = useRef<PassengerSim | null>(null);
+  const walker = useRef<Worker | null>(null);
+  const requested = useRef(new Set<string>());
   const popup = useRef<Popup | null>(null);
   const addRef = useRef(onAdd);
   const latest = useRef({
@@ -114,6 +119,19 @@ export function GameMap({
     tilt
   });
 
+  /** 向步行路徑 worker 要求新車站附近的街道路徑 */
+  const requestRoutes = (stations: Station[], ids: Set<number>) => {
+    const fresh = stations.filter(s => {
+      if (!ids.has(s.id)) return false;
+      const key = `${s.id}:${s.lon.toFixed(5)}:${s.lat.toFixed(5)}`;
+      if (requested.current.has(key)) return false;
+      requested.current.add(key);
+      return true;
+    });
+    if (fresh.length)
+      walker.current?.postMessage({ type: 'routes', stations: fresh });
+  };
+
   const sync = () => {
     const m = map.current;
     if (!m || !loaded.current) return;
@@ -125,6 +143,9 @@ export function GameMap({
       cached = { stations, lines, net };
       lastNet.current = cached;
       paths.current = buildPaths(net);
+      const frames = stationFrames(net);
+      passengers.current?.setNetwork(frames, paths.current);
+      requestRoutes(stations, new Set(frames.keys()));
       (m.getSource('structures') as GeoJSONSource).setData({
         type: 'FeatureCollection',
         features: staticStructures(net)
@@ -135,6 +156,7 @@ export function GameMap({
       });
     }
     const { net } = cached;
+    passengers.current?.setBoard(result?.stationBoard);
     const segInfo = (nl: NetLine, k: number) => {
       const lr = result?.lines.find(r => r.lineId === nl.line.id);
       const seg = lr?.segments[k];
@@ -235,6 +257,86 @@ export function GameMap({
       1
     ]);
   };
+
+  // 乘客：步行路徑 worker、模擬與疊在地圖上的畫布
+  useEffect(() => {
+    const host = el.current?.parentElement;
+    if (!host) return;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const sim = new PassengerSim(coarse ? 1000 : 2000);
+    passengers.current = sim;
+    requested.current = new Set();
+    const w = new Worker(
+      new URL('../workers/walk.worker.ts', import.meta.url),
+      {
+        type: 'module'
+      }
+    );
+    walker.current = w;
+    w.onmessage = e => {
+      if (e.data.type === 'routes') {
+        sim.setRoutes(e.data.id, e.data.routes as RouteInput[]);
+      } else if (e.data.type === 'error') {
+        console.error('walk worker', e.data.message);
+      }
+    };
+    w.postMessage({
+      type: 'init',
+      zones: withDemandPoints(data.zones, data.demand),
+      url: '/data/taipei/walk.bin.gz'
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+    host.appendChild(canvas);
+    const ctx = canvas.getContext('2d')!;
+    let raf = 0;
+    let last = clock.current.t;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const m = map.current;
+      if (!m || !loaded.current) return;
+      const t = clock.current.t;
+      let dt = t - last;
+      if (dt < 0) dt += 1440;
+      last = t;
+      sim.step(dt, t);
+      const cw = host.clientWidth;
+      const ch = host.clientHeight;
+      const dpr = window.devicePixelRatio || 1;
+      if (
+        canvas.width !== Math.round(cw * dpr) ||
+        canvas.height !== Math.round(ch * dpr)
+      ) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+      const zoom = m.getZoom();
+      if (zoom < 12.5) return;
+      const r = Math.min(3.2, Math.max(1.1, (zoom - 12) * 0.55));
+      ctx.fillStyle = 'rgba(17,17,17,0.9)';
+      ctx.beginPath();
+      for (const d of sim.dots) {
+        const [lon, lat] = fromXY([d.x, d.y]);
+        const p = m.project([lon, lat]);
+        if (p.x < -5 || p.y < -5 || p.x > cw + 5 || p.y > ch + 5) continue;
+        ctx.moveTo(p.x + r, p.y);
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      w.terminate();
+      walker.current = null;
+      passengers.current = null;
+      canvas.remove();
+    };
+  }, [data, clock]);
 
   useEffect(() => {
     let disposed = false;
@@ -413,6 +515,49 @@ export function GameMap({
                 1.4
               ]
             ]
+          }
+        });
+        m.addSource('streets', {
+          type: 'vector',
+          tiles: [`${location.origin}/tiles/s/{z}/{x}/{y}.pbf`],
+          minzoom: 14,
+          maxzoom: 14,
+          bounds: data.bbox
+        });
+        const streetWidth = (
+          z14: [number, number],
+          z18: [number, number]
+        ): DataDrivenPropertyValueSpecification<number> => [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          14,
+          ['match', ['get', 'c'], 't', z14[0], z14[1]],
+          18,
+          ['match', ['get', 'c'], 't', z18[0], z18[1]]
+        ];
+        m.addLayer({
+          id: 'streets-casing',
+          type: 'line',
+          source: 'streets',
+          'source-layer': 's',
+          minzoom: 14,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#cdc7b9',
+            'line-width': streetWidth([2.4, 1.8], [12, 9])
+          }
+        });
+        m.addLayer({
+          id: 'streets',
+          type: 'line',
+          source: 'streets',
+          'source-layer': 's',
+          minzoom: 14,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': streetWidth([1.4, 0.9], [9.5, 6.5])
           }
         });
         m.addLayer({
@@ -752,6 +897,8 @@ export function GameMap({
       map.current = null;
       loaded.current = false;
     };
+    // sync 只讀取 ref，地圖只在資料變更時重建
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
   useEffect(() => {

@@ -52,7 +52,7 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 右上角的立方體按鈕切換俯視與傾斜（55°）。傾斜時，縮放 ≥13 會顯示 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
 
 - `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。
-- `scripts/tile_buildings.mjs` 切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
+- `scripts/tile_features.mjs`（通用的 NDJSON 切圖磚腳本）切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
 - 高度為估算值，沒有逐棟核對。
 
 ### 路線曲線與 2D 外觀
@@ -63,6 +63,19 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 - 列車站間行駛時間仍以**直線站距**計算（與模擬的班距與載客率一致），只是沿曲線行走，所以曲線路徑上的實際速度略高於標稱速度。
 - 曲線只是視覺，模擬的站距、路線長度與載客率沒有改用曲線長度。
 - 站很密且轉得很急時，曲線可能出現小幅迴環，我沒有特別限制。
+
+### 乘客
+
+地圖上的小黑點是乘客（`app/game/passengers.ts`），2D 與 3D 都會顯示（縮放 ≥12.5）：從附近的里沿街道走向車站、在站旁排成方陣等車、列車進站時上車並消失。
+
+- **一個點約代表 10 人**，上限 2000 點（觸控裝置 1000 點）。
+- **生成量**取自模擬輸出的各站各方向上車人數（`stationBoard`），依時段曲線分配：住→工作向由人口分配到各里，返程向由就業分配。
+- **走路路徑**：`scripts/build_walk.py` 把可步行街道（住宅、各級道路、人行道、行人專用道、自行車道）輸出成 `walk.bin.gz`（約 2.4 MB）。`app/workers/walk.worker.ts` 載入後建圖，為每個車站做最短路徑，算出附近各里走到車站的街道路徑。排除 service 巷道、山徑與樓梯。
+- **上車**：列車進站時依同一個時鐘，帶走最多容量一半的點（沿線其他站也要用掉座位）。這只是視覺，**不回饋模擬**，載客率仍由原模擬計算。
+- 點畫在地圖上方的畫布，3D 時**不會被建築擋住**。
+- 街道底圖（`scripts/build_streets.py`）畫住宅街、未分類道路、生活街、行人專用道與三級道路，縮放 ≥14 顯示，圖磚約 2 MB；沒有畫人行道與街名。乘客的路徑包含人行道與行人穿越，所以偶爾會走在沒畫出的人行道上。
+- 沒有「下車出站」的乘客。
+- 街道路網載入約需 2 秒（桌機實測），手機未測；載入完成前不會有乘客。
 
 ### 高架軌道
 
@@ -114,7 +127,10 @@ scripts/.venv/bin/python scripts/build_data.py
 scripts/.venv/bin/python scripts/build_demand.py
 scripts/.venv/bin/python scripts/build_labels.py
 scripts/.venv/bin/python scripts/build_buildings.py
-node --max-old-space-size=6144 scripts/tile_buildings.mjs
+scripts/.venv/bin/python scripts/build_walk.py
+node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/buildings.ndjson public/tiles/b b 13,14
+scripts/.venv/bin/python scripts/build_streets.py
+node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streets.ndjson public/tiles/s s 14
 ```
 
 `build_demand.py` 另需 `data/raw/` 內的 `hsr-motc.txt`（由 MOTC 月報 PDF 以 `pdftotext -layout` 轉出）、`tra-<年>.json`（Wikimedia Commons `jsondata` API）、`airport-latest.bin`（民航局 ODS）、`port.csv`。

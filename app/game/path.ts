@@ -104,3 +104,14 @@ export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
   }
   return out;
 }
+
+/** 每個車站的位置與軌道切線；同一車站被多條線經過時取第一條 */
+export function stationFrames(net: NetLine[]): Map<number, { p: XY; u: XY }> {
+  const out = new Map<number, { p: XY; u: XY }>();
+  for (const { line, sp } of net) {
+    line.stationIds.forEach((id, k) => {
+      if (!out.has(id)) out.set(id, stationFrame(sp, k));
+    });
+  }
+  return out;
+}

@@ -103,6 +103,7 @@ export function solve(
       };
     }),
     stationEntries: {},
+    stationBoard: {},
     totalTrips,
     transitTrips: 0
   };
@@ -238,12 +239,16 @@ export function solve(
   );
   const lineRiders = new Array(active.length).fill(0);
   const entries = new Float64Array(N);
+  const boardA = new Float64Array(N);
+  const boardB = new Float64Array(N);
   for (let a = 0; a < N; a++) {
     for (let b = 0; b < N; b++) {
       const f = F[a * N + b];
       if (f <= 0) continue;
       entries[a] += f;
       entries[b] += f;
+      boardA[a] += f;
+      boardB[b] += f;
       let cur = b;
       while (cur !== a) {
         const p = prev[a * V + cur];
@@ -283,6 +288,9 @@ export function solve(
     }),
     stationEntries: Object.fromEntries(
       hubStations.map((s, i) => [s.id, entries[i] * 2])
+    ),
+    stationBoard: Object.fromEntries(
+      hubStations.map((s, i) => [s.id, { a: boardA[i], b: boardB[i] }])
     ),
     totalTrips,
     transitTrips: transitOneWay * 2

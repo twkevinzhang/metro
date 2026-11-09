@@ -40,6 +40,8 @@ export type LineResult = {
 export type SimResult = {
   lines: LineResult[];
   stationEntries: Record<number, number>;
+  /** 每站每日各方向的上車人數：a 為住→工作向（早高峰為主），b 為返程向 */
+  stationBoard: Record<number, { a: number; b: number }>;
   totalTrips: number;
   transitTrips: number;
 };
