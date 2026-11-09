@@ -1,0 +1,7 @@
+node_modules
+build
+.react-router
+data/raw
+scripts/.venv
+.DS_Store
+public/vendor

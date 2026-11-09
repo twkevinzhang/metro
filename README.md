@@ -1,0 +1,75 @@
+# opencity
+
+在真實城市地圖上規劃捷運路網的 Web 遊戲。第一版 POC 只做台北：建站、連線、看載客率。
+
+## 範圍
+
+- 城市：台北都會區（臺北市、新北市、基隆市、桃園市，範圍涵蓋桃園機場至基隆港；經緯度見 `scripts/build_data.py` 的 `BBOX`）
+- 功能：建站、連線、系統與列車數設定、路段載客率、時鐘與倍速
+- 不含：經營收益、成就、登入、排行榜
+- 部署：Cloudflare Pages（純靜態，無後端）
+
+## 技術
+
+React Router（SPA 模式）、TypeScript、Tailwind、shadcn/ui、MapLibre GL。乘客指派在 Web Worker 執行。底圖由預處理的 GeoJSON 自行繪製，不依賴外部圖磚。
+
+## POC 資料源
+
+| 用途 | 來源 |
+| --- | --- |
+| 行政界、道路、步行路網、建物足跡、土地使用、POI、水體、地名、既有捷運線與站 | OpenStreetMap，經 Geofabrik 台灣每日匯出檔（[下載頁](https://download.geofabrik.de/asia/taiwan.html)） |
+| 機場旅客量 | 民航局「民航運輸各機場營運量」（[data.gov.tw/31915](https://data.gov.tw/dataset/31915)） |
+| 港口旅客量 | 臺灣港務公司國際商港旅客人數（[data.gov.tw/8366](https://data.gov.tw/dataset/8366)） |
+| 高鐵各站進出量 | 交通部統計查詢網 |
+| 台鐵各站進出量 | 台鐵統計年報表 6，取自 [Wikimedia Commons 轉錄](https://commons.wikimedia.org/wiki/Data:Taiwan_Railway_station_ridership/2024.tab) |
+| 每個里的人口 | 內政部戶政司的里別人口（[RIS 開放資料 ODRP019，113 年](https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP019/113)） |
+
+OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors。其餘為政府公開統計，使用前確認各資料集的授權條款。
+
+## 需求點（高鐵、台鐵、機場、港口）
+
+`scripts/build_demand.py` 把旅客量換算成每日進出人次，只保留範圍內的點，輸出 `demand.json`，模型以等效人口與就業加入（單向各取 pax/4，總進出量等於 pax）。
+
+| 類型 | 取用年份 | 說明 |
+| --- | --- | --- |
+| 高鐵（台北、板橋、南港、桃園） | 2017–2019、2023–2024 | MOTC 月報只到 2024；2016 年南港僅半年，不採用 |
+| 台鐵（範圍內 30 站） | 2017–2019、2023–2025 | 只取 30% 視為城際需求，其餘為通勤，已由人口模型產生（暫定） |
+| 機場（桃園、松山） | 2016–2019、2023–2025 | 民航局表 3 旅客人數 |
+| 港口（基隆港、台北港） | 113 年 | 台北港僅約 8 人次／日，幾乎無影響 |
+
+機場與港口的座標為手動填入，未對照 OSM。
+
+## 模型假設
+
+- 就業：RIS 沒有里別就業數，以 OSM 建物樓地板面積（依建物類型加權）與 POI 數估算各里就業權重，總就業定為總人口的 0.5 倍。
+- 需求：重力模型（距離衰減 8 km），每人每日各方向 1.8 趟；日內分布分為通勤與返家兩條曲線。
+- 步行：以直線距離乘 1.3 的繞行係數，未使用步行路網；車站服務半徑 1000 m。
+- 運具選擇：以大眾運輸與汽機車的旅行時間差做 logit 分配。
+- 載客率：路段流量除以每小時單向運能（列車數、班距、車廂容量）。
+- 參數為粗略校準，未對照實際運量。
+
+## 指令
+
+```bash
+npm install
+npm run dev
+npm run build
+```
+
+重建資料（需先下載 `data/raw/taiwan-latest.osm.pbf` 與 RIS 里別人口，並建立 `scripts/.venv`）：
+
+```bash
+scripts/.venv/bin/pip install osmium shapely numpy
+scripts/.venv/bin/python scripts/build_data.py
+scripts/.venv/bin/python scripts/build_demand.py
+```
+
+`build_demand.py` 另需 `data/raw/` 內的 `hsr-motc.txt`（由 MOTC 月報 PDF 以 `pdftotext -layout` 轉出）、`tra-<年>.json`（Wikimedia Commons `jsondata` API）、`airport-latest.bin`（民航局 ODS）、`port.csv`。
+
+## 待驗證
+
+1. 模型人口與就業分布是否合理（與實際通勤熱點比對）。
+2. 載客率校準是否貼近實際捷運運量。
+3. 需求點的等效換算與台鐵 30% 城際比例是否合理。
+4. 是否擴大範圍以納入桃園機場與基隆港。
+5. 部署到 Cloudflare Pages 後的資料載入時間。
