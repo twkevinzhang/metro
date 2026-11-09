@@ -1,5 +1,6 @@
 import type { Line, Station } from './types';
 import { toXY } from './geo';
+import { PLATFORM_LEN } from './systems';
 
 export type XY = [number, number];
 
@@ -68,17 +69,32 @@ export function smoothPath(stops: XY[]): SmoothPath {
   return { pts, stationIdx, cum };
 }
 
-/** 沿路徑累積距離 s 處的座標與單位切線 */
+/**
+ * 沿路徑累積距離 s 處的座標與單位切線；超出兩端時沿端點切線外推，
+ * 讓停在終點站的列車（車身比月台長）仍有合理的位置。
+ */
 export function pointOn(sp: SmoothPath, s: number): { p: XY; u: XY } {
   const { pts, cum } = sp;
+  const dir = (a: XY, b: XY): XY => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  };
+  const n = pts.length;
+  const total = cum[n - 1];
+  if (s <= 0) {
+    const u = dir(pts[0], pts[1]);
+    return { p: [pts[0][0] + u[0] * s, pts[0][1] + u[1] * s], u };
+  }
+  if (s >= total) {
+    const u = dir(pts[n - 2], pts[n - 1]);
+    const d = s - total;
+    return { p: [pts[n - 1][0] + u[0] * d, pts[n - 1][1] + u[1] * d], u };
+  }
   let i = 0;
-  while (i < pts.length - 2 && s > cum[i + 1]) i++;
+  while (i < n - 2 && s > cum[i + 1]) i++;
   const seg = cum[i + 1] - cum[i] || 1;
-  const f = Math.min(1, Math.max(0, (s - cum[i]) / seg));
-  const a = pts[i];
-  const b = pts[i + 1];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  return { p: lerp(a, b, f), u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] };
+  const f = (s - cum[i]) / seg;
+  return { p: lerp(pts[i], pts[i + 1], f), u: dir(pts[i], pts[i + 1]) };
 }
 
 /** 車站 k 處的位置與切線（取前後取樣點的弦向） */
@@ -105,12 +121,17 @@ export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
   return out;
 }
 
-/** 每個車站的位置與軌道切線；同一車站被多條線經過時取第一條 */
-export function stationFrames(net: NetLine[]): Map<number, { p: XY; u: XY }> {
-  const out = new Map<number, { p: XY; u: XY }>();
+/** 每個車站的位置、軌道切線與月台長度；同一車站被多條線經過時取最長的月台 */
+export function stationFrames(
+  net: NetLine[]
+): Map<number, { p: XY; u: XY; len: number }> {
+  const out = new Map<number, { p: XY; u: XY; len: number }>();
   for (const { line, sp } of net) {
+    const len = PLATFORM_LEN[line.system];
     line.stationIds.forEach((id, k) => {
-      if (!out.has(id)) out.set(id, stationFrame(sp, k));
+      const prev = out.get(id);
+      if (!prev) out.set(id, { ...stationFrame(sp, k), len });
+      else if (len > prev.len) prev.len = len;
     });
   }
   return out;

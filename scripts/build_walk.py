@@ -8,7 +8,8 @@ Output: public/data/taipei/walk.bin.gz
   uint32 nWays
   每條路：uint16 nPts, int32 x0, int32 y0, (nPts-1) 組 int16 dx, int16 dy
 座標單位為 1e-5 度（約 1.1 m）；十字路口等共用節點保證保留，使路網在載入後以座標相等重建連通。
-只收可步行且對一般乘客有意義的類型；略去 service（停車場、巷內通道）、track、path（山徑）與 steps。
+只收底圖有畫出的車行街道與行人專用道，讓乘客走在看得見的路上；略去人行道（footway）、自行車道、
+service（停車場、巷內通道）、track、path（山徑）與 steps。
 """
 import gzip
 import os
@@ -23,8 +24,7 @@ from build_data import in_bbox, PBF
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'public/data/taipei/walk.bin.gz')
 KEEP = {'residential', 'unclassified', 'tertiary', 'tertiary_link', 'secondary', 'secondary_link',
-        'primary', 'primary_link', 'trunk', 'trunk_link', 'living_street', 'pedestrian',
-        'footway', 'cycleway'}
+        'primary', 'primary_link', 'trunk', 'trunk_link', 'living_street', 'pedestrian'}
 Q = 1e5
 TOL = 1.2e-5  # 簡化容差（度，約 1.3 m）
 

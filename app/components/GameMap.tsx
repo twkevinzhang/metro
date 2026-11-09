@@ -263,7 +263,7 @@ export function GameMap({
     const host = el.current?.parentElement;
     if (!host) return;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const sim = new PassengerSim(coarse ? 1000 : 2000);
+    const sim = new PassengerSim(coarse ? 1500 : 4000);
     passengers.current = sim;
     requested.current = new Set();
     const w = new Worker(

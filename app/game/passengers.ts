@@ -3,14 +3,25 @@ import { hourWeights } from './load';
 import type { XY } from './path';
 import { trainArrivals, type LinePath } from './trains';
 
-/** 一個點代表的乘客數 */
-export const PAX_PER_DOT = 10;
+/** 一個點代表的乘客數的下限與上限；流量小時一點一人，過大時才合併 */
+const MAX_PAX_PER_DOT = 60;
+/** 平均每位乘客從出現到上車所花的分鐘（步行約 8 分鐘加等車約 3 分鐘） */
+const AVG_LIFETIME_MIN = 11;
+/** 目標：畫面上的點數不超過上限的這個比例，其餘留給短時間的尖峰波動 */
+const FILL_TARGET = 0.7;
 const WALK_M_PER_MIN = 75; // 4.5 km/h
 /** 每班車在一個車站最多帶走容量的這個比例（沿線其他站也要用掉座位） */
 const BOARD_SHARE = 0.5;
-const QUEUE_COLS = 6;
-const QUEUE_GAP = 3.2;
-const QUEUE_OFFSET = 18;
+/** 等車隊伍沿月台兩側排成直列 */
+const QUEUE_PER_SIDE = 24;
+/** 站在月台上、車身兩側；月台半寬 7 m、車身半寬 2 m */
+const QUEUE_EDGE = 4.5;
+const QUEUE_ROW = 1.8;
+/** 上車時走到的車門位置（離軌道中線的側向距離） */
+const DOOR_LATERAL = 3.2;
+const BOARD_WALK_M_PER_MIN = 150;
+/** 一次停靠中，乘客依序上車所佔用的停靠時間比例 */
+const BOARD_SPAN = 0.7;
 const SETTLE_MIN = 0.5;
 const MAX_STEP_MIN = 1;
 
@@ -36,6 +47,7 @@ const WALK = 0;
 const SETTLE = 1;
 const WAIT = 2;
 const GONE = 3;
+const BOARD = 4;
 
 type Dot = {
   sid: number;
@@ -52,9 +64,13 @@ type Dot = {
   y: number;
   fromX: number;
   fromY: number;
+  /** 上車：開始走向車門的時鐘時刻與車門位置 */
+  boardAt: number;
+  tx: number;
+  ty: number;
 };
 
-export type Frame = { p: XY; u: XY };
+export type Frame = { p: XY; u: XY; len: number };
 
 export function toRoute(r: RouteInput): Route {
   const n = r.pts.length / 2;
@@ -81,7 +97,10 @@ export class PassengerSim {
   private order = new Map<number, Dot[]>();
   cap: number;
 
-  constructor(cap = 2000) {
+  /** 目前一個點代表的乘客數，隨總流量動態調整 */
+  paxPerDot = 1;
+
+  constructor(cap = 4000) {
     this.cap = cap;
   }
 
@@ -117,7 +136,7 @@ export class PassengerSim {
     const dt = Math.min(Math.max(dtMin, 0), MAX_STEP_MIN);
     if (dt > 0) {
       this.spawn(dt, tNow / 60);
-      this.advance(dt);
+      this.advance(dt, tNow);
       this.boardTrains(tNow - dt, tNow);
     }
     if (this.dots.some(d => d.state === GONE)) {
@@ -127,13 +146,24 @@ export class PassengerSim {
 
   private spawn(dt: number, hour: number) {
     const { a, b } = hourWeights(hour);
+    // 目前全路網每分鐘上車人數，據此決定一點代表幾人
+    let perMinTotal = 0;
+    for (const [sid, routes] of this.routes) {
+      const board = this.board.get(sid);
+      if (!this.frames.has(sid) || !board) continue;
+      for (const r of routes) {
+        perMinTotal += (a * board.a * r.wp + b * board.b * r.wj) / 60;
+      }
+    }
+    const want = (perMinTotal * AVG_LIFETIME_MIN) / (this.cap * FILL_TARGET);
+    this.paxPerDot = Math.min(MAX_PAX_PER_DOT, Math.max(1, Math.ceil(want)));
     for (const [sid, routes] of this.routes) {
       const frame = this.frames.get(sid);
       const board = this.board.get(sid);
       if (!frame || !board) continue;
       for (const r of routes) {
         const perMin =
-          (a * board.a * r.wp + b * board.b * r.wj) / 60 / PAX_PER_DOT;
+          (a * board.a * r.wp + b * board.b * r.wj) / 60 / this.paxPerDot;
         r.acc += perMin * dt;
         let guard = 0;
         while (r.acc >= 1 && guard++ < 50) {
@@ -142,18 +172,22 @@ export class PassengerSim {
           this.dots.push({
             sid,
             route: r,
-            s: Math.random() * r.len * 0.5,
+            // 從里的位置出發，沿街道連續走向車站，才會形成成串的人流
+            s: Math.random() * Math.min(25, r.len * 0.1),
             seg: 0,
             speed: WALK_M_PER_MIN * (0.85 + Math.random() * 0.3),
-            ox: (Math.random() - 0.5) * 4,
-            oy: (Math.random() - 0.5) * 4,
+            ox: (Math.random() - 0.5) * 3,
+            oy: (Math.random() - 0.5) * 3,
             state: WALK,
             slot: -1,
             progress: 0,
             x: 0,
             y: 0,
             fromX: 0,
-            fromY: 0
+            fromY: 0,
+            boardAt: 0,
+            tx: 0,
+            ty: 0
           });
           this.place(this.dots[this.dots.length - 1]);
         }
@@ -173,23 +207,30 @@ export class PassengerSim {
     d.y = xy[i * 2 + 1] + (xy[i * 2 + 3] - xy[i * 2 + 1]) * f + d.oy;
   }
 
+  /** 隊伍沿月台兩側站成直列；排滿一列後向外加一列 */
   private slotPos(sid: number, slot: number): XY {
     const f = this.frames.get(sid)!;
     const nx = -f.u[1];
     const ny = f.u[0];
-    const col = slot % QUEUE_COLS;
-    const row = Math.floor(slot / QUEUE_COLS);
-    const along = (col - (QUEUE_COLS - 1) / 2) * QUEUE_GAP;
-    const out = QUEUE_OFFSET + row * QUEUE_GAP;
+    const side = slot % 2 === 0 ? 1 : -1;
+    const k = Math.floor(slot / 2);
+    const row = Math.floor(k / QUEUE_PER_SIDE);
+    const col = k % QUEUE_PER_SIDE;
+    // 隊伍沿月台全長分布，間距隨月台長度調整
+    const gap = Math.min(6, Math.max(1.6, (f.len - 8) / (QUEUE_PER_SIDE - 1)));
+    const along = (col - (QUEUE_PER_SIDE - 1) / 2) * gap;
+    const lateral = side * (QUEUE_EDGE + row * QUEUE_ROW);
     return [
-      f.p[0] + f.u[0] * along + nx * out,
-      f.p[1] + f.u[1] * along + ny * out
+      f.p[0] + f.u[0] * along + nx * lateral,
+      f.p[1] + f.u[1] * along + ny * lateral
     ];
   }
 
-  private advance(dt: number) {
+  private advance(dt: number, tNow: number) {
     for (const d of this.dots) {
-      if (d.state === WALK) {
+      if (d.state === BOARD) {
+        this.walkToDoor(d, dt, tNow);
+      } else if (d.state === WALK) {
         d.s += d.speed * dt;
         if (d.s >= d.route.len) {
           const slots = this.slots.get(d.sid) ?? [];
@@ -219,19 +260,48 @@ export class PassengerSim {
     }
   }
 
+  /** 排隊的乘客依序走向車門，到了就上車 */
+  private walkToDoor(d: Dot, dt: number, tNow: number) {
+    if (tNow < d.boardAt) return;
+    const dx = d.tx - d.x;
+    const dy = d.ty - d.y;
+    const dist = Math.hypot(dx, dy);
+    const step = BOARD_WALK_M_PER_MIN * dt;
+    if (dist <= Math.max(step, 0.4)) {
+      d.state = GONE;
+      const slots = this.slots.get(d.sid);
+      if (slots && slots[d.slot] === d) slots[d.slot] = null;
+    } else {
+      d.x += (dx / dist) * step;
+      d.y += (dy / dist) * step;
+    }
+  }
+
+  /**
+   * 列車停穩後，依排隊順序（先到先上）讓乘客在停靠時間內逐一走向各節車廂的車門。
+   * 每班車帶走的人數上限是容量的一半，其餘留給沿線其他站。
+   */
   private boardTrains(t0: number, t1: number) {
     for (const ev of trainArrivals(this.paths, t0, t1)) {
       const q = this.order.get(ev.stationId);
-      if (!q || !q.length) continue;
-      const n = Math.min(
-        q.length,
-        Math.max(1, Math.floor((ev.capacity * BOARD_SHARE) / PAX_PER_DOT))
+      const frame = this.frames.get(ev.stationId);
+      if (!q || !q.length || !frame) continue;
+      const nMax = Math.max(
+        1,
+        Math.floor((ev.capacity * BOARD_SHARE) / this.paxPerDot)
       );
-      const slots = this.slots.get(ev.stationId);
-      for (const d of q.splice(0, n)) {
-        d.state = GONE;
-        if (slots && slots[d.slot] === d) slots[d.slot] = null;
-      }
+      const picks = q.splice(0, Math.min(q.length, nMax));
+      const gap = (ev.dwell * BOARD_SPAN) / picks.length;
+      const nx = -frame.u[1];
+      const ny = frame.u[0];
+      picks.forEach((d, i) => {
+        const door = ev.doors[Math.floor(Math.random() * ev.doors.length)];
+        const side = d.slot % 2 === 0 ? 1 : -1;
+        d.state = BOARD;
+        d.boardAt = ev.t + 0.05 + i * gap;
+        d.tx = frame.p[0] + frame.u[0] * door + nx * side * DOOR_LATERAL;
+        d.ty = frame.p[1] + frame.u[1] * door + ny * side * DOOR_LATERAL;
+      });
     }
   }
 }

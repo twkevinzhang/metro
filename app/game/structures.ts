@@ -1,6 +1,7 @@
 import type { Feature } from 'geojson';
 import { fromXY } from './geo';
 import { pointOn, stationFrame, type NetLine, type XY } from './path';
+import { PLATFORM_LEN } from './systems';
 
 // 比實際高架（約 12 m）略高，市中心的高樓才不會把橋面完全擋住
 export const DECK_BASE = 20;
@@ -9,10 +10,8 @@ const DECK_HALF_W = 5;
 const PIER_SPACING = 28;
 const PIER_HALF = 1.1;
 const PIER_COLOR = '#8f8b84';
-const PLATFORM_LEN = 90;
 const PLATFORM_HALF_W = 9;
 const PLATFORM_TOP = DECK_TOP + 0.6;
-const CANOPY_LEN = 80;
 const CANOPY_HALF_W = 7;
 const CANOPY_BASE = DECK_TOP + 3.2;
 const CANOPY_TOP = CANOPY_BASE + 0.7;
@@ -90,6 +89,8 @@ function box(
 export function staticStructures(net: NetLine[]): Feature[] {
   const out: Feature[] = [];
   for (const { line, sp } of net) {
+    const platformLen = PLATFORM_LEN[line.system];
+    const canopyLen = platformLen - 10;
     for (let i = 0; i < sp.pts.length - 1; i++) {
       out.push(
         prism(
@@ -114,19 +115,19 @@ export function staticStructures(net: NetLine[]): Feature[] {
       ];
       out.push(
         prism(
-          quadXY(at(-PLATFORM_LEN / 2), at(PLATFORM_LEN / 2), PLATFORM_HALF_W),
+          quadXY(at(-platformLen / 2), at(platformLen / 2), PLATFORM_HALF_W),
           DECK_BASE,
           PLATFORM_TOP,
           '#e2e8f0'
         ),
         prism(
-          quadXY(at(-CANOPY_LEN / 2), at(CANOPY_LEN / 2), CANOPY_HALF_W),
+          quadXY(at(-canopyLen / 2), at(canopyLen / 2), CANOPY_HALF_W),
           CANOPY_BASE,
           CANOPY_TOP,
           '#94a3b8'
         )
       );
-      for (const along of [-CANOPY_LEN / 2 + 4, CANOPY_LEN / 2 - 4]) {
+      for (const along of [-canopyLen / 2 + 4, canopyLen / 2 - 4]) {
         for (const lateral of [-CANOPY_HALF_W + 1, CANOPY_HALF_W - 1]) {
           out.push(
             box(
@@ -175,13 +176,16 @@ export function loadStrips(
 /** 2D 月台：沿軌道的圓角長條 */
 export function platforms2d(net: NetLine[]): Feature[] {
   const out: Feature[] = [];
-  for (const { sp } of net) {
+  for (const { line, sp } of net) {
     sp.stationIdx.forEach((_, k) => {
       const { p, u } = stationFrame(sp, k);
       out.push({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'Polygon', coordinates: [capsule(p, u, 70, 7)] }
+        geometry: {
+          type: 'Polygon',
+          coordinates: [capsule(p, u, PLATFORM_LEN[line.system], 7)]
+        }
       });
     });
   }

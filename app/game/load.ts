@@ -1,9 +1,14 @@
 import { PROFILE_A, PROFILE_B } from './systems';
 import type { LineResult, SegmentLoad } from './types';
 
+/**
+ * 時段 h 的值代表 [h, h+1) 整點區間，所以以區間中心（h + 0.5）為節點內插，
+ * 這樣 8:30 取到 8 時段的值，8:00 則是 7 與 8 時段的中間。
+ */
 function at(profile: number[], hour: number) {
-  const h = Math.floor(hour) % 24;
-  const f = hour - Math.floor(hour);
+  const x = (((hour - 0.5) % 24) + 24) % 24;
+  const h = Math.floor(x);
+  const f = x - h;
   return profile[h] * (1 - f) + profile[(h + 1) % 24] * f;
 }
 

@@ -1,11 +1,18 @@
+import { HOURLY_A, HOURLY_B } from './hourlyProfile';
 import type { SystemId } from './types';
 
 export const SYSTEMS: Record<
   SystemId,
   { label: string; capacity: number; speedKmh: number; dwellMin: number }
 > = {
-  heavy: { label: '高運量 6 節', capacity: 1800, speedKmh: 35, dwellMin: 0.5 },
-  medium: { label: '中運量 2 節', capacity: 600, speedKmh: 28, dwellMin: 0.4 }
+  heavy: { label: '高運量 6 節', capacity: 1800, speedKmh: 35, dwellMin: 1.0 },
+  medium: { label: '中運量 2 節', capacity: 600, speedKmh: 28, dwellMin: 0.8 }
+};
+
+/** 月台長度（公尺），略長於編組車身：高運量 6 節約 126 m、中運量 2 節約 35 m */
+export const PLATFORM_LEN: Record<SystemId, number> = {
+  heavy: 134,
+  medium: 46
 };
 
 export const LINE_COLORS = [
@@ -36,20 +43,9 @@ export const MODE_SCALE_MIN = 12;
 export const MODE_BIAS = -0.3;
 export const BOARD_PENALTY_MIN = 1;
 
-const A_RAW = [
-  0.2, 0.1, 0.1, 0.2, 0.5, 2, 6, 14, 20, 10, 5, 4, 4, 4, 4, 4, 5, 6, 5, 3, 2,
-  1.5, 1, 0.5
-];
-const B_RAW = [
-  0.5, 0.3, 0.2, 0.2, 0.3, 0.5, 1, 2, 3, 3, 3, 4, 4, 4, 4, 5, 8, 13, 16, 11, 7,
-  5, 3, 1.5
-];
-const norm = (a: number[]) => {
-  const s = a.reduce((x, y) => x + y, 0);
-  return a.map(v => v / s);
-};
-export const PROFILE_A = norm(A_RAW);
-export const PROFILE_B = norm(B_RAW);
+/** 各時段上車占全日的比例，取自臺北捷運分時進出站統計（見 hourlyProfile.ts） */
+export const PROFILE_A = HOURLY_A;
+export const PROFILE_B = HOURLY_B;
 
 export const SPEEDS = [
   { label: '60×', perSec: 1 },
