@@ -5,14 +5,15 @@ import { GameMap, type HeatMode } from '@/components/GameMap';
 import { initialStore, reducer } from '@/game/state';
 import { useSim } from '@/game/useSim';
 import { withDemandPoints } from '@/game/demand';
-import type { DemandPoint, GameData, Zone } from '@/game/types';
+import type { DemandPoint, GameData, Labels, Zone } from '@/game/types';
 
 async function loadData(): Promise<GameData> {
-  const [zr, demand, meta] = await Promise.all([
+  const [zr, demand, labels, meta] = await Promise.all([
     fetch('/data/taipei/zones.json').then(r => r.json()),
     fetch('/data/taipei/demand.json').then(
       r => r.json() as Promise<DemandPoint[]>
     ),
+    fetch('/data/taipei/labels.json').then(r => r.json() as Promise<Labels>),
     fetch('/data/taipei/meta.json').then(r => r.json())
   ]);
   const zones: Zone[] = zr.rows.map(
@@ -25,7 +26,13 @@ async function loadData(): Promise<GameData> {
       jobs: r[5]
     })
   );
-  return { zones, demand, center: meta.center, attribution: meta.attribution };
+  return {
+    zones,
+    demand,
+    labels,
+    center: meta.center,
+    attribution: meta.attribution
+  };
 }
 
 export default function Index() {

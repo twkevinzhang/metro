@@ -39,6 +39,14 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 
 機場與港口的座標為手動填入，未對照 OSM。
 
+## 地名標籤
+
+`scripts/build_labels.py` 輸出 `labels.json`：行政區（人口為戶政司各里加總）、OSM 地區名、較大的公園、博物館與景點。底圖沒有字型檔，因此：
+
+- 行政區與交通樞紐（含人口、日運量）用網頁元素疊在地圖上，並以螢幕座標做重疊過濾。
+- 地區、公園、景點用 MapLibre 文字圖層，以 `localIdeographFontFamily` 呼叫系統中文字型；名稱中的英數字轉為全形，避免缺字。
+- 大型公園若在 OSM 是關聯（relation）而非單一路徑，目前不會出現。
+
 ## 模型假設
 
 - 就業：RIS 沒有里別就業數，以 OSM 建物樓地板面積（依建物類型加權）與 POI 數估算各里就業權重，總就業定為總人口的 0.5 倍。
@@ -62,6 +70,7 @@ npm run build
 scripts/.venv/bin/pip install osmium shapely numpy
 scripts/.venv/bin/python scripts/build_data.py
 scripts/.venv/bin/python scripts/build_demand.py
+scripts/.venv/bin/python scripts/build_labels.py
 ```
 
 `build_demand.py` 另需 `data/raw/` 內的 `hsr-motc.txt`（由 MOTC 月報 PDF 以 `pdftotext -layout` 轉出）、`tra-<年>.json`（Wikimedia Commons `jsondata` API）、`airport-latest.bin`（民航局 ODS）、`port.csv`。

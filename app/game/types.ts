@@ -54,7 +54,20 @@ export type DemandPoint = {
   pax: number;
 };
 
+export type Labels = {
+  districts: { n: string; lon: number; lat: number; pop: number }[];
+  places: { n: string; lon: number; lat: number }[];
+  pois: {
+    n: string;
+    lon: number;
+    lat: number;
+    k: 'park' | 'museum' | 'sight';
+    r: 1 | 2;
+  }[];
+};
+
 export type GameData = {
+  labels: Labels;
   zones: Zone[];
   demand: DemandPoint[];
   center: [number, number];

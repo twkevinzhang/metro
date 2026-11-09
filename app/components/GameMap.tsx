@@ -2,6 +2,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import { useEffect, useRef } from 'react';
 import type { GeoJSONSource, Map as MlMap, Popup } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { addDomLabels } from './domLabels';
 import { distM } from '@/game/geo';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
@@ -49,6 +50,7 @@ export function GameMap({
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const loaded = useRef(false);
+  const removeLabels = useRef<(() => void) | null>(null);
   const popup = useRef<Popup | null>(null);
   const addRef = useRef(onAdd);
   const latest = useRef({ stations, lines, result, hour, heat, activeLineId });
@@ -143,8 +145,11 @@ export function GameMap({
         minZoom: 9,
         maxZoom: 16,
         attributionControl: false,
+        localIdeographFontFamily:
+          "'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif",
         style: {
           version: 8,
+          glyphs: '/fonts/{fontstack}/{range}.pbf',
           sources: {},
           layers: [
             {
@@ -190,6 +195,28 @@ export function GameMap({
               type: 'Feature',
               properties: { kind: d.kind, pax: d.pax },
               geometry: { type: 'Point', coordinates: [d.lon, d.lat] }
+            }))
+          }
+        });
+        m.addSource('places', {
+          type: 'geojson',
+          data: {
+            type: 'FeatureCollection',
+            features: data.labels.places.map(p => ({
+              type: 'Feature',
+              properties: { n: p.n },
+              geometry: { type: 'Point', coordinates: [p.lon, p.lat] }
+            }))
+          }
+        });
+        m.addSource('pois', {
+          type: 'geojson',
+          data: {
+            type: 'FeatureCollection',
+            features: data.labels.pois.map(p => ({
+              type: 'Feature',
+              properties: { n: p.n, k: p.k, r: p.r },
+              geometry: { type: 'Point', coordinates: [p.lon, p.lat] }
             }))
           }
         });
@@ -320,6 +347,89 @@ export function GameMap({
           }
         });
         m.addLayer({
+          id: 'poi-dot-1',
+          type: 'circle',
+          source: 'pois',
+          minzoom: 12.3,
+          filter: ['==', ['get', 'r'], 1],
+          paint: {
+            'circle-radius': 3,
+            'circle-color': '#94a3b8',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 1
+          }
+        });
+        m.addLayer({
+          id: 'poi-1',
+          type: 'symbol',
+          source: 'pois',
+          minzoom: 12.3,
+          filter: ['==', ['get', 'r'], 1],
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['sans'],
+            'text-size': 12,
+            'text-anchor': 'left',
+            'text-offset': [0.7, 0],
+            'text-optional': true
+          },
+          paint: {
+            'text-color': ['match', ['get', 'k'], 'park', '#15803d', '#475569'],
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.4
+          }
+        });
+        m.addLayer({
+          id: 'poi-dot-2',
+          type: 'circle',
+          source: 'pois',
+          minzoom: 13.3,
+          filter: ['==', ['get', 'r'], 2],
+          paint: {
+            'circle-radius': 3,
+            'circle-color': '#94a3b8',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 1
+          }
+        });
+        m.addLayer({
+          id: 'poi-2',
+          type: 'symbol',
+          source: 'pois',
+          minzoom: 13.3,
+          filter: ['==', ['get', 'r'], 2],
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['sans'],
+            'text-size': 12,
+            'text-anchor': 'left',
+            'text-offset': [0.7, 0],
+            'text-optional': true
+          },
+          paint: {
+            'text-color': ['match', ['get', 'k'], 'park', '#15803d', '#475569'],
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.4
+          }
+        });
+        m.addLayer({
+          id: 'places',
+          type: 'symbol',
+          source: 'places',
+          minzoom: 11.5,
+          layout: {
+            'text-field': ['get', 'n'],
+            'text-font': ['sans'],
+            'text-size': 13,
+            'text-optional': true
+          },
+          paint: {
+            'text-color': '#b45309',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.4
+          }
+        });
+        m.addLayer({
           id: 'catchment',
           type: 'fill',
           source: 'catchment',
@@ -368,6 +478,7 @@ export function GameMap({
             .addTo(m);
         });
         m.on('mouseleave', 'line-load', () => popup.current?.remove());
+        removeLabels.current = addDomLabels(ml, m, data);
         loaded.current = true;
         sync();
       });
@@ -375,6 +486,7 @@ export function GameMap({
     })();
     return () => {
       disposed = true;
+      removeLabels.current?.();
       map.current?.remove();
       map.current = null;
       loaded.current = false;
