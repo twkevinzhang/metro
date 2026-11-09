@@ -1,11 +1,18 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import { useEffect, useRef } from 'react';
-import type { GeoJSONSource, Map as MlMap, Popup } from 'maplibre-gl';
+import type {
+  DataDrivenPropertyValueSpecification,
+  GeoJSONSource,
+  Map as MlMap,
+  Popup
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { addDomLabels } from './domLabels';
 import { distM } from '@/game/geo';
+import { DECK_TOP, quad, staticStructures } from '@/game/structures';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
+import { buildPaths, trainFeatures, type LinePath } from '@/game/trains';
 import type { GameData, Line, SimResult, Station } from '@/game/types';
 
 export type HeatMode = 'pop' | 'jobs' | 'off';
@@ -19,6 +26,7 @@ type Props = {
   heat: HeatMode;
   activeLineId: number | null;
   tilt: boolean;
+  clock: { current: { t: number } };
   onAdd: (lon: number, lat: number) => void;
 };
 
@@ -47,12 +55,15 @@ export function GameMap({
   heat,
   activeLineId,
   tilt,
+  clock,
   onAdd
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const loaded = useRef(false);
   const lastTilt = useRef(false);
+  const paths = useRef<LinePath[]>([]);
+  const lastNet = useRef<{ stations: Station[]; lines: Line[] } | null>(null);
   const removeLabels = useRef<(() => void) | null>(null);
   const popup = useRef<Popup | null>(null);
   const addRef = useRef(onAdd);
@@ -73,6 +84,7 @@ export function GameMap({
       latest.current;
     const smap = new Map(stations.map(s => [s.id, s]));
     const lineFeatures: Feature[] = [];
+    const stripFeatures: Feature[] = [];
     for (const l of lines) {
       const lr = result?.lines.find(r => r.lineId === l.id);
       for (let k = 0; k < l.stationIds.length - 1; k++) {
@@ -85,6 +97,21 @@ export function GameMap({
             ? segmentLoadPct(seg, lr.capPerHour, hour)
             : { fwd: 0, bwd: 0 };
         const worst = Math.max(pct.fwd, pct.bwd);
+        stripFeatures.push({
+          type: 'Feature',
+          properties: {
+            c: lr ? loadColor(worst) : '#ffffff',
+            b: DECK_TOP,
+            t: DECK_TOP + 0.5,
+            fwd: Math.round(pct.fwd * 100),
+            bwd: Math.round(pct.bwd * 100),
+            line: l.name
+          },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [quad([a.lon, a.lat], [b.lon, b.lat], 2.4)]
+          }
+        });
         lineFeatures.push({
           type: 'Feature',
           properties: {
@@ -109,6 +136,19 @@ export function GameMap({
       type: 'FeatureCollection',
       features: lineFeatures
     });
+    (m.getSource('structures-load') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: stripFeatures
+    });
+    const net = lastNet.current;
+    if (!net || net.stations !== stations || net.lines !== lines) {
+      lastNet.current = { stations, lines };
+      paths.current = buildPaths(stations, lines);
+      (m.getSource('structures') as GeoJSONSource).setData({
+        type: 'FeatureCollection',
+        features: staticStructures(stations, lines)
+      });
+    }
     (m.getSource('stations') as GeoJSONSource).setData({
       type: 'FeatureCollection',
       features: stations.map(s => ({
@@ -131,9 +171,21 @@ export function GameMap({
         }
       }))
     });
-    m.setLayoutProperty('buildings', 'visibility', tilt ? 'visible' : 'none');
+    const vis = tilt ? 'visible' : 'none';
+    m.setLayoutProperty('buildings', 'visibility', vis);
+    m.setLayoutProperty('structures', 'visibility', vis);
+    m.setLayoutProperty('structures-load', 'visibility', vis);
+    m.setLayoutProperty('trains', 'visibility', vis);
     if (lastTilt.current !== tilt) {
       lastTilt.current = tilt;
+      // 傾斜且放大後改看高架，隱藏地面上的 2D 路線與站點
+      const fade: DataDrivenPropertyValueSpecification<number> = tilt
+        ? ['step', ['zoom'], 1, 12, 0]
+        : 1;
+      m.setPaintProperty('line-casing', 'line-opacity', fade);
+      m.setPaintProperty('line-load', 'line-opacity', fade);
+      m.setPaintProperty('stations', 'circle-opacity', fade);
+      m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
       m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
     }
     m.setPaintProperty('heat', 'heatmap-opacity', heat === 'off' ? 0 : 0.75);
@@ -158,7 +210,7 @@ export function GameMap({
         container: el.current,
         center: data.center,
         zoom: 10,
-        maxZoom: 16,
+        maxZoom: 18,
         attributionControl: false,
         localIdeographFontFamily:
           "'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif",
@@ -391,6 +443,25 @@ export function GameMap({
             'fill-extrusion-vertical-gradient': true
           }
         });
+        m.addSource('structures', { type: 'geojson', data: EMPTY });
+        m.addSource('structures-load', { type: 'geojson', data: EMPTY });
+        m.addSource('trains', { type: 'geojson', data: EMPTY });
+        for (const id of ['structures', 'structures-load', 'trains']) {
+          m.addLayer({
+            id,
+            type: 'fill-extrusion',
+            source: id,
+            minzoom: 12,
+            layout: { visibility: 'none' },
+            paint: {
+              'fill-extrusion-color': ['get', 'c'],
+              'fill-extrusion-height': ['get', 't'],
+              'fill-extrusion-base': ['get', 'b'],
+              'fill-extrusion-opacity': 1,
+              'fill-extrusion-vertical-gradient': true
+            }
+          });
+        }
         m.addLayer({
           id: 'demand',
           type: 'circle',
@@ -541,18 +612,20 @@ export function GameMap({
           closeOnClick: false,
           offset: 12
         });
-        m.on('mousemove', 'line-load', e => {
-          const f = e.features?.[0];
-          if (!f) return;
-          const p = f.properties as Record<string, number | string>;
-          popup
-            .current!.setLngLat(e.lngLat)
-            .setHTML(
-              `<div style="font:12px system-ui"><b>${p.line}</b><br/>順向 ${p.fwd}% · 逆向 ${p.bwd}%</div>`
-            )
-            .addTo(m);
-        });
-        m.on('mouseleave', 'line-load', () => popup.current?.remove());
+        for (const layer of ['line-load', 'structures-load']) {
+          m.on('mousemove', layer, e => {
+            const f = e.features?.[0];
+            if (!f) return;
+            const p = f.properties as Record<string, number | string>;
+            popup
+              .current!.setLngLat(e.lngLat)
+              .setHTML(
+                `<div style="font:12px system-ui"><b>${p.line}</b><br/>順向 ${p.fwd}% · 逆向 ${p.bwd}%</div>`
+              )
+              .addTo(m);
+          });
+          m.on('mouseleave', layer, () => popup.current?.remove());
+        }
         removeLabels.current = addDomLabels(ml, m, data);
         loaded.current = true;
         sync();
@@ -586,6 +659,38 @@ export function GameMap({
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stations, lines, result, hour, heat, activeLineId, tilt]);
+
+  // 列車動畫：只在傾斜模式下逐幀（上限 30 fps）依時鐘更新位置
+  useEffect(() => {
+    if (!tilt) return;
+    let raf = 0;
+    let lastT = -1;
+    let lastShow = false;
+    let lastTime = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const m = map.current;
+      if (!m || !loaded.current || now - lastTime < 33) return;
+      const t = clock.current.t;
+      const show = m.getZoom() >= 12;
+      // 暫停時時鐘不變，仍需在縮放跨過顯示門檻時更新
+      if (t === lastT && show === lastShow) return;
+      lastT = t;
+      lastShow = show;
+      lastTime = now;
+      (m.getSource('trains') as GeoJSONSource | undefined)?.setData({
+        type: 'FeatureCollection',
+        features: show ? trainFeatures(paths.current, t) : []
+      });
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      (map.current?.getSource('trains') as GeoJSONSource | undefined)?.setData(
+        EMPTY
+      );
+    };
+  }, [tilt, clock]);
 
   return (
     <div className="absolute inset-0">

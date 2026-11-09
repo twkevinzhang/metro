@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BottomPanel, ClockBar } from '@/components/Hud';
 import { SPEEDS } from '@/game/systems';
 import { GameMap, type HeatMode } from '@/components/GameMap';
@@ -44,6 +44,7 @@ export default function Index() {
   const [speed, setSpeed] = useState(0);
   const [heat, setHeat] = useState<HeatMode>('pop');
   const [tilt, setTilt] = useState(false);
+  const clock = useRef({ t: 6 * 60 });
   const zones = useMemo(
     () => (data ? withDemandPoints(data.zones, data.demand) : null),
     [data]
@@ -55,13 +56,26 @@ export default function Index() {
     loadData().then(setData);
   }, []);
 
+  // 時鐘每幀推進（列車動畫要平滑）；畫面上的數字與載客率另以 250 ms 節流更新
   useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => {
-      setMinutes(m => (m + SPEEDS[speed].perSec * 0.5) % 1440);
-    }, 500);
-    return () => clearInterval(id);
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      if (playing) {
+        clock.current.t = (clock.current.t + SPEEDS[speed].perSec * dt) % 1440;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [playing, speed]);
+
+  useEffect(() => {
+    const id = setInterval(() => setMinutes(clock.current.t), 250);
+    return () => clearInterval(id);
+  }, []);
 
   const hour = (Math.round(minutes / 5) * 5) / 60;
 
@@ -77,6 +91,7 @@ export default function Index() {
           heat={heat}
           activeLineId={cur.activeLineId}
           tilt={tilt}
+          clock={clock}
           onAdd={(lon, lat) => dispatch({ type: 'add', lon, lat })}
         />
       )}
