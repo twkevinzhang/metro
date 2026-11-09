@@ -2,7 +2,7 @@
 
 Usage: scripts/.venv/bin/python scripts/build_data.py
 Inputs : data/raw/taiwan-latest.osm.pbf, data/raw/ris-village-113-p*.json
-Outputs: public/data/taipei/{zones,roads,water,rail,meta}.json
+Outputs: public/data/taipei/{zones,roads,water,land,landcover,stations,meta}.json
 """
 import glob
 import json
@@ -87,7 +87,7 @@ def load_admin():
     return districts, villages
 
 
-# ---------- pass 2: buildings, POIs, roads, rail ----------
+# ---------- pass 2: buildings, POIs, roads, stations ----------
 BUILDING_FACTOR = {
     'residential': 0.02, 'apartments': 0.02, 'house': 0.02, 'detached': 0.02,
     'dormitory': 0.02, 'terrace': 0.02, 'semidetached_house': 0.02,
@@ -122,7 +122,6 @@ def scan():
     buildings = []  # (lon, lat, floor_area_weighted)
     pois = []
     roads = []
-    rail_ways = []
     stations = []
     fp = osmium.FileProcessor(PBF).with_locations().with_filter(
         osmium.filter.KeyFilter('building', 'shop', 'office', 'amenity', 'tourism',
@@ -171,11 +170,7 @@ def scan():
                 pl = shapely.geometry.LineString([(n.location.lon, n.location.lat) for n in nodes]).simplify(0.00003)
                 roads.append({'c': hw, 'p': [[round(x, 5), round(y, 5)] for x, y in pl.coords]})
                 continue
-            rw = t.get('railway')
-            if rw in ('subway', 'light_rail', 'rail') and t.get('service') is None:
-                rail_ways.append({'k': rw,
-                                  'p': [[round(n.location.lon, 5), round(n.location.lat, 5)] for n in nodes]})
-    return buildings, pois, roads, rail_ways, stations
+    return buildings, pois, roads, stations
 
 
 # ---------- pass 3: water ----------
@@ -277,10 +272,10 @@ def main():
                       'lon': c.x, 'lat': c.y, 'pop': p, 'geom': g})
     print(' matched zones', len(zones), 'unmatched', len(unmatched), unmatched[:8])
 
-    print('pass 2: buildings / POIs / roads / rail')
-    buildings, pois, roads, rail_ways, stations = scan()
+    print('pass 2: buildings / POIs / roads / stations')
+    buildings, pois, roads, stations = scan()
     print(' buildings', len(buildings), 'pois', len(pois), 'roads', len(roads),
-          'rail ways', len(rail_ways), 'stations', len(stations))
+          'stations', len(stations))
 
     # jobs weight per zone
     ztree = STRtree([z['geom'] for z in zones])
@@ -324,9 +319,6 @@ def main():
         open(os.path.join(OUT, 'roads.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'type': 'FeatureCollection', 'features': [feat(round_geo(w), {}) for w in water]},
               open(os.path.join(OUT, 'water.json'), 'w'), separators=(',', ':'))
-    json.dump({'type': 'FeatureCollection', 'features': [
-        feat({'type': 'LineString', 'coordinates': r['p']}, {'k': r['k']}) for r in rail_ways]},
-        open(os.path.join(OUT, 'rail.json'), 'w'), separators=(',', ':'))
     json.dump({'type': 'Feature', 'properties': {}, 'geometry': round_geo(shapely.geometry.mapping(land))},
               open(os.path.join(OUT, 'land.json'), 'w'), separators=(',', ':'))
     json.dump({'type': 'FeatureCollection', 'features': [feat(round_geo(g), {'c': c}) for c, g in cover]},

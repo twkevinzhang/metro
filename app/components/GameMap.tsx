@@ -199,7 +199,6 @@ export function GameMap({
         });
         m.addSource('water', { type: 'geojson', data: base + 'water.json' });
         m.addSource('roads', { type: 'geojson', data: base + 'roads.json' });
-        m.addSource('rail', { type: 'geojson', data: base + 'rail.json' });
         m.addSource('zones', {
           type: 'geojson',
           data: {
@@ -352,16 +351,6 @@ export function GameMap({
               1,
               'rgba(234,110,20,0.75)'
             ]
-          }
-        });
-        m.addLayer({
-          id: 'rail',
-          type: 'line',
-          source: 'rail',
-          paint: {
-            'line-color': '#94a3b8',
-            'line-width': 1.2,
-            'line-dasharray': [2, 2]
           }
         });
         m.addLayer({
