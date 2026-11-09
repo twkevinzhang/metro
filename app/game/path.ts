@@ -124,14 +124,21 @@ export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
 /** 每個車站的位置、軌道切線與月台長度；同一車站被多條線經過時取最長的月台 */
 export function stationFrames(
   net: NetLine[]
-): Map<number, { p: XY; u: XY; len: number }> {
-  const out = new Map<number, { p: XY; u: XY; len: number }>();
+): Map<number, { p: XY; u: XY; len: number; system: Line['system'] }> {
+  const out = new Map<
+    number,
+    { p: XY; u: XY; len: number; system: Line['system'] }
+  >();
   for (const { line, sp } of net) {
     const len = PLATFORM_LEN[line.system];
     line.stationIds.forEach((id, k) => {
       const prev = out.get(id);
-      if (!prev) out.set(id, { ...stationFrame(sp, k), len });
-      else if (len > prev.len) prev.len = len;
+      if (!prev)
+        out.set(id, { ...stationFrame(sp, k), len, system: line.system });
+      else if (len > prev.len) {
+        prev.len = len;
+        prev.system = line.system;
+      }
     });
   }
   return out;

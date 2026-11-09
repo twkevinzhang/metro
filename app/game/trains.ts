@@ -1,15 +1,10 @@
 import type { Feature } from 'geojson';
 import { pointOn, type NetLine, type SmoothPath, type XY } from './path';
 import { DECK_TOP, quadXY } from './structures';
-import { SYSTEMS, TURNAROUND_MIN } from './systems';
+import { doorOffsets } from './station';
+import { CAR_GAP, CONSIST, SYSTEMS, TURNAROUND_MIN } from './systems';
 import type { Line } from './types';
 
-/** 各系統的編組：節數與單節長度（公尺） */
-const CONSIST = {
-  heavy: { cars: 6, len: 20 },
-  medium: { cars: 2, len: 17 }
-} as const;
-const CAR_GAP = 1.2;
 const BODY_HALF_W = 2.0;
 const BODY_H = 4.0;
 const ROOF_HALF_W = 1.5;
@@ -234,11 +229,7 @@ export function trainArrivals(
   if (t1 <= t0) return out;
   for (const p of paths) {
     const capacity = SYSTEMS[p.system].capacity;
-    const { cars: nCars, len } = CONSIST[p.system];
-    const doors = Array.from(
-      { length: nCars },
-      (_, k) => (k - (nCars - 1) / 2) * (len + CAR_GAP)
-    );
+    const doors = doorOffsets(p.system);
     const n = p.stationIds.length;
     for (let i = 0; i < p.trains; i++) {
       const offset = (i * p.roundTrip) / p.trains;

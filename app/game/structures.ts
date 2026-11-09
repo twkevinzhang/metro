@@ -1,6 +1,12 @@
 import type { Feature } from 'geojson';
 import { fromXY } from './geo';
 import { pointOn, stationFrame, type NetLine, type XY } from './path';
+import {
+  PLATFORM_CENTER,
+  PLATFORM_HALF,
+  PLATFORM_INNER,
+  PLATFORM_OUTER
+} from './station';
 import { PLATFORM_LEN } from './systems';
 
 // 比實際高架（約 12 m）略高，市中心的高樓才不會把橋面完全擋住
@@ -10,9 +16,7 @@ const DECK_HALF_W = 5;
 const PIER_SPACING = 28;
 const PIER_HALF = 1.1;
 const PIER_COLOR = '#8f8b84';
-const PLATFORM_HALF_W = 9;
 const PLATFORM_TOP = DECK_TOP + 0.6;
-const CANOPY_HALF_W = 7;
 const CANOPY_BASE = DECK_TOP + 3.2;
 const CANOPY_TOP = CANOPY_BASE + 0.7;
 const POST_HALF = 0.5;
@@ -113,25 +117,51 @@ export function staticStructures(net: NetLine[]): Feature[] {
         p[0] + u[0] * along + n[0] * lateral,
         p[1] + u[1] * along + n[1] * lateral
       ];
-      out.push(
-        prism(
-          quadXY(at(-platformLen / 2), at(platformLen / 2), PLATFORM_HALF_W),
-          DECK_BASE,
-          PLATFORM_TOP,
-          '#e2e8f0'
-        ),
-        prism(
-          quadXY(at(-canopyLen / 2), at(canopyLen / 2), CANOPY_HALF_W),
-          CANOPY_BASE,
-          CANOPY_TOP,
-          '#94a3b8'
-        )
-      );
-      for (const along of [-canopyLen / 2 + 4, canopyLen / 2 - 4]) {
-        for (const lateral of [-CANOPY_HALF_W + 1, CANOPY_HALF_W - 1]) {
+      for (const side of [1, -1]) {
+        const c = side * PLATFORM_CENTER;
+        // 側月台與雨棚
+        out.push(
+          prism(
+            quadXY(
+              at(-platformLen / 2, c),
+              at(platformLen / 2, c),
+              PLATFORM_HALF
+            ),
+            DECK_BASE,
+            PLATFORM_TOP,
+            '#e2e8f0'
+          ),
+          prism(
+            quadXY(
+              at(-canopyLen / 2, c),
+              at(canopyLen / 2, c),
+              PLATFORM_HALF + 0.6
+            ),
+            CANOPY_BASE,
+            CANOPY_TOP,
+            '#94a3b8'
+          ),
+          // 沿月台內緣的黃色安全線
+          prism(
+            quadXY(
+              at(-platformLen / 2 + 2, side * (PLATFORM_INNER + 0.4)),
+              at(platformLen / 2 - 2, side * (PLATFORM_INNER + 0.4)),
+              0.3
+            ),
+            PLATFORM_TOP,
+            PLATFORM_TOP + 0.06,
+            '#f59e0b'
+          )
+        );
+        // 雨棚外緣的柱子，以及月台底下的橋墩
+        for (
+          let a = -canopyLen / 2 + 3;
+          a <= canopyLen / 2 - 3 + 1e-6;
+          a += 22
+        ) {
           out.push(
             box(
-              at(along, lateral),
+              at(a, side * (PLATFORM_OUTER - 0.6)),
               u,
               POST_HALF,
               PLATFORM_TOP,
@@ -139,6 +169,9 @@ export function staticStructures(net: NetLine[]): Feature[] {
               '#94a3b8'
             )
           );
+        }
+        for (const a of [-platformLen / 2 + 3, 0, platformLen / 2 - 3]) {
+          out.push(box(at(a, c), u, PIER_HALF, 0, DECK_BASE, PIER_COLOR));
         }
       }
     });
@@ -173,20 +206,39 @@ export function loadStrips(
   return out;
 }
 
-/** 2D 月台：沿軌道的圓角長條 */
+/** 2D 站體：軌道兩旁各一條圓角側月台，內緣有黃色安全線 */
 export function platforms2d(net: NetLine[]): Feature[] {
   const out: Feature[] = [];
   for (const { line, sp } of net) {
+    const len = PLATFORM_LEN[line.system];
     sp.stationIdx.forEach((_, k) => {
       const { p, u } = stationFrame(sp, k);
-      out.push({
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'Polygon',
-          coordinates: [capsule(p, u, PLATFORM_LEN[line.system], 7)]
-        }
-      });
+      const n: XY = [-u[1], u[0]];
+      for (const side of [1, -1]) {
+        const mid = (lateral: number, along = 0): XY => [
+          p[0] + u[0] * along + n[0] * side * lateral,
+          p[1] + u[1] * along + n[1] * side * lateral
+        ];
+        out.push({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'Polygon',
+            coordinates: [capsule(mid(PLATFORM_CENTER), u, len, PLATFORM_HALF)]
+          }
+        });
+        out.push({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              fromXY(mid(PLATFORM_INNER + 0.5, -len / 2 + PLATFORM_HALF)),
+              fromXY(mid(PLATFORM_INNER + 0.5, len / 2 - PLATFORM_HALF))
+            ]
+          }
+        });
+      }
     });
   }
   return out;

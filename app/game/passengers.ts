@@ -1,6 +1,8 @@
 import { toXY } from './geo';
 import { hourWeights } from './load';
 import type { XY } from './path';
+import { DOOR_LATERAL, waitingCells } from './station';
+import type { SystemId } from './types';
 import { trainArrivals, type LinePath } from './trains';
 
 /** 一個點代表的乘客數的下限與上限；流量小時一點一人，過大時才合併 */
@@ -12,13 +14,8 @@ const FILL_TARGET = 0.7;
 const WALK_M_PER_MIN = 75; // 4.5 km/h
 /** 每班車在一個車站最多帶走容量的這個比例（沿線其他站也要用掉座位） */
 const BOARD_SHARE = 0.5;
-/** 等車隊伍沿月台兩側排成直列 */
-const QUEUE_PER_SIDE = 24;
-/** 站在月台上、車身兩側；月台半寬 7 m、車身半寬 2 m */
-const QUEUE_EDGE = 4.5;
-const QUEUE_ROW = 1.8;
-/** 上車時走到的車門位置（離軌道中線的側向距離） */
-const DOOR_LATERAL = 3.2;
+/** 走到離車站中心這麼近（公尺）就開始走向等車格位，不再走進軌道走廊 */
+const SETTLE_DISTANCE = 16;
 const BOARD_WALK_M_PER_MIN = 150;
 /** 一次停靠中，乘客依序上車所佔用的停靠時間比例 */
 const BOARD_SPAN = 0.7;
@@ -58,6 +55,8 @@ type Dot = {
   ox: number;
   oy: number;
   state: number;
+  /** 等車所在的側月台（0 或 1）與格位編號 */
+  side: number;
   slot: number;
   progress: number;
   x: number;
@@ -70,7 +69,7 @@ type Dot = {
   ty: number;
 };
 
-export type Frame = { p: XY; u: XY; len: number };
+export type Frame = { p: XY; u: XY; len: number; system: SystemId };
 
 export function toRoute(r: RouteInput): Route {
   const n = r.pts.length / 2;
@@ -93,7 +92,7 @@ export class PassengerSim {
   private frames = new Map<number, Frame>();
   private paths: LinePath[] = [];
   private board = new Map<number, { a: number; b: number }>();
-  private slots = new Map<number, (Dot | null)[]>();
+  private slots = new Map<number, [(Dot | null)[], (Dot | null)[]]>();
   private order = new Map<number, Dot[]>();
   cap: number;
 
@@ -179,6 +178,7 @@ export class PassengerSim {
             ox: (Math.random() - 0.5) * 3,
             oy: (Math.random() - 0.5) * 3,
             state: WALK,
+            side: 0,
             slot: -1,
             progress: 0,
             x: 0,
@@ -207,19 +207,23 @@ export class PassengerSim {
     d.y = xy[i * 2 + 1] + (xy[i * 2 + 3] - xy[i * 2 + 1]) * f + d.oy;
   }
 
-  /** 隊伍沿月台兩側站成直列；排滿一列後向外加一列 */
-  private slotPos(sid: number, slot: number): XY {
+  /** 側月台上的等車格位：靠近車門的格子先填，每格以固定雜湊做小幅偏移，避免排成死板的格線 */
+  private slotPos(sid: number, side: number, slot: number): XY {
     const f = this.frames.get(sid)!;
+    const cells = waitingCells(f.system);
+    const c = cells[Math.min(slot, cells.length - 1)];
+    const sign = side === 0 ? 1 : -1;
     const nx = -f.u[1];
     const ny = f.u[0];
-    const side = slot % 2 === 0 ? 1 : -1;
-    const k = Math.floor(slot / 2);
-    const row = Math.floor(k / QUEUE_PER_SIDE);
-    const col = k % QUEUE_PER_SIDE;
-    // 隊伍沿月台全長分布，間距隨月台長度調整
-    const gap = Math.min(6, Math.max(1.6, (f.len - 8) / (QUEUE_PER_SIDE - 1)));
-    const along = (col - (QUEUE_PER_SIDE - 1) / 2) * gap;
-    const lateral = side * (QUEUE_EDGE + row * QUEUE_ROW);
+    const h1 =
+      Math.sin(slot * 12.9898 + sid * 78.233 + side * 3.1) * 43758.5453;
+    const h2 = Math.sin(slot * 39.346 + sid * 11.135 + side * 7.7) * 24634.6345;
+    const jx = (h1 - Math.floor(h1) - 0.5) * 0.7;
+    const jy = (h2 - Math.floor(h2) - 0.5) * 0.7;
+    // 超出所有格位後在最外側沿軌道方向繼續排開
+    const extra = slot >= cells.length ? (slot - cells.length) * 1.1 : 0;
+    const along = c.along + jx + extra;
+    const lateral = sign * (c.lateral + jy);
     return [
       f.p[0] + f.u[0] * along + nx * lateral,
       f.p[1] + f.u[1] * along + ny * lateral
@@ -232,12 +236,19 @@ export class PassengerSim {
         this.walkToDoor(d, dt, tNow);
       } else if (d.state === WALK) {
         d.s += d.speed * dt;
-        if (d.s >= d.route.len) {
-          const slots = this.slots.get(d.sid) ?? [];
+        if (
+          d.s >= Math.max(d.route.len - SETTLE_DISTANCE, d.route.len * 0.85)
+        ) {
+          const f = this.frames.get(d.sid)!;
+          // 從哪一側走來就站哪一側，不穿過軌道走廊與列車
+          const cross = f.u[0] * (d.y - f.p[1]) - f.u[1] * (d.x - f.p[0]);
+          d.side = cross >= 0 ? 0 : 1;
+          const pair = this.slots.get(d.sid) ?? [[], []];
+          const slots = pair[d.side];
           let k = slots.indexOf(null);
           if (k < 0) k = slots.length;
           slots[k] = d;
-          this.slots.set(d.sid, slots);
+          this.slots.set(d.sid, pair);
           const q = this.order.get(d.sid) ?? [];
           q.push(d);
           this.order.set(d.sid, q);
@@ -251,7 +262,7 @@ export class PassengerSim {
         }
       } else if (d.state === SETTLE) {
         d.progress += dt / SETTLE_MIN;
-        const [tx, ty] = this.slotPos(d.sid, d.slot);
+        const [tx, ty] = this.slotPos(d.sid, d.side, d.slot);
         const f = Math.min(1, d.progress);
         d.x = d.fromX + (tx - d.fromX) * f;
         d.y = d.fromY + (ty - d.fromY) * f;
@@ -269,8 +280,8 @@ export class PassengerSim {
     const step = BOARD_WALK_M_PER_MIN * dt;
     if (dist <= Math.max(step, 0.4)) {
       d.state = GONE;
-      const slots = this.slots.get(d.sid);
-      if (slots && slots[d.slot] === d) slots[d.slot] = null;
+      const pair = this.slots.get(d.sid);
+      if (pair && pair[d.side][d.slot] === d) pair[d.side][d.slot] = null;
     } else {
       d.x += (dx / dist) * step;
       d.y += (dy / dist) * step;
@@ -295,12 +306,18 @@ export class PassengerSim {
       const nx = -frame.u[1];
       const ny = frame.u[0];
       picks.forEach((d, i) => {
-        const door = ev.doors[Math.floor(Math.random() * ev.doors.length)];
-        const side = d.slot % 2 === 0 ? 1 : -1;
+        // 走到離自己最近的車門，不必橫越整個月台
+        const along =
+          (d.x - frame.p[0]) * frame.u[0] + (d.y - frame.p[1]) * frame.u[1];
+        let door = ev.doors[0];
+        for (const x of ev.doors) {
+          if (Math.abs(x - along) < Math.abs(door - along)) door = x;
+        }
+        const sign = d.side === 0 ? 1 : -1;
         d.state = BOARD;
         d.boardAt = ev.t + 0.05 + i * gap;
-        d.tx = frame.p[0] + frame.u[0] * door + nx * side * DOOR_LATERAL;
-        d.ty = frame.p[1] + frame.u[1] * door + ny * side * DOOR_LATERAL;
+        d.tx = frame.p[0] + frame.u[0] * door + nx * sign * DOOR_LATERAL;
+        d.ty = frame.p[1] + frame.u[1] * door + ny * sign * DOOR_LATERAL;
       });
     }
   }

@@ -15,6 +15,13 @@ export const PLATFORM_LEN: Record<SystemId, number> = {
   medium: 46
 };
 
+/** 各系統的編組：節數與單節長度（公尺） */
+export const CONSIST: Record<SystemId, { cars: number; len: number }> = {
+  heavy: { cars: 6, len: 20 },
+  medium: { cars: 2, len: 17 }
+};
+export const CAR_GAP = 1.2;
+
 export const LINE_COLORS = [
   '#2563eb',
   '#dc2626',

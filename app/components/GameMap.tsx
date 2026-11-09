@@ -228,6 +228,7 @@ export function GameMap({
     for (const id of [
       'platforms',
       'platforms-line',
+      'platforms-edge',
       'trains2d',
       'trains2d-line'
     ]) {
@@ -316,7 +317,7 @@ export function GameMap({
       ctx.clearRect(0, 0, cw, ch);
       const zoom = m.getZoom();
       if (zoom < 12.5) return;
-      const r = Math.min(3.2, Math.max(1.1, (zoom - 12) * 0.55));
+      const r = Math.min(2.3, Math.max(1, (zoom - 12) * 0.38));
       ctx.fillStyle = 'rgba(17,17,17,0.9)';
       ctx.beginPath();
       for (const d of sim.dots) {
@@ -828,14 +829,28 @@ export function GameMap({
           type: 'fill',
           source: 'platforms',
           minzoom: 14,
-          paint: { 'fill-color': '#ffffff' }
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#f7f4ec' }
         });
         m.addLayer({
           id: 'platforms-line',
           type: 'line',
           source: 'platforms',
           minzoom: 14,
-          paint: { 'line-color': '#94a3b8', 'line-width': 1.2 }
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'line-color': '#a8a29e', 'line-width': 1.1 }
+        });
+        m.addLayer({
+          id: 'platforms-edge',
+          type: 'line',
+          source: 'platforms',
+          minzoom: 15,
+          filter: ['==', ['geometry-type'], 'LineString'],
+          layout: { 'line-cap': 'round' },
+          paint: {
+            'line-color': '#f59e0b',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.8, 18, 2]
+          }
         });
         m.addLayer({
           id: 'trains2d',
