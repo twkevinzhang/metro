@@ -271,6 +271,24 @@ export class PassengerSim {
     }
   }
 
+  /**
+   * 逐一走訪所有點的位置（平面座標）與高度比例：0 在地面、1 在高架月台；
+   * 走向月台的過程（SETTLE）依進度逐漸升高，等車與上車的乘客都在月台上。
+   */
+  forEachDot(cb: (x: number, y: number, level: number) => void) {
+    for (const d of this.dots) {
+      let level = 0;
+      if (d.state === SETTLE || d.state === WAIT || d.state === BOARD) {
+        // 月台排滿後溢出的人站在月台外的地面，不在月台高度
+        const f = this.frames.get(d.sid);
+        const cell = f ? waitingCells(f.system)[d.slot] : undefined;
+        const up = cell ? cell.onPlatform : false;
+        level = up ? (d.state === SETTLE ? Math.min(1, d.progress) : 1) : 0;
+      }
+      cb(d.x, d.y, level);
+    }
+  }
+
   /** 排隊的乘客依序走向車門，到了就上車 */
   private walkToDoor(d: Dot, dt: number, tNow: number) {
     if (tNow < d.boardAt) return;

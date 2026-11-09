@@ -19,7 +19,7 @@ const CELL_ROWS_ON_PLATFORM = 3;
 /** 月台排滿後向外延伸的列數（站在月台外的腹地） */
 const CELL_ROWS_TOTAL = 8;
 
-export type Cell = { along: number; lateral: number };
+export type Cell = { along: number; lateral: number; onPlatform: boolean };
 
 /** 各節車廂的車門位置：相對於車站中心的沿軌距離 */
 export function doorOffsets(system: SystemId): number[] {
@@ -47,7 +47,12 @@ export function waitingCells(system: SystemId): Cell[] {
     for (let a = -half; a <= half + 1e-6; a += CELL_SPACING) {
       const nearest = Math.min(...doors.map(d => Math.abs(d - a)));
       const outside = r >= CELL_ROWS_ON_PLATFORM ? 30 + r * 6 : 0;
-      cells.push({ along: a, lateral, priority: nearest + r * 5 + outside });
+      cells.push({
+        along: a,
+        lateral,
+        onPlatform: r < CELL_ROWS_ON_PLATFORM,
+        priority: nearest + r * 5 + outside
+      });
     }
   }
   cells.sort((x, y) => x.priority - y.priority);

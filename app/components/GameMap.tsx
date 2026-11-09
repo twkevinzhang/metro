@@ -13,7 +13,13 @@ import { fromXY } from '@/game/geo';
 import { buildNetwork, stationFrames, type NetLine } from '@/game/path';
 import { PassengerSim, type RouteInput } from '@/game/passengers';
 import { withDemandPoints } from '@/game/demand';
-import { loadStrips, platforms2d, staticStructures } from '@/game/structures';
+import {
+  loadStrips,
+  PLATFORM_TOP,
+  platforms2d,
+  staticStructures
+} from '@/game/structures';
+import { DotsLayer } from '@/game/dotsLayer';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
 import {
@@ -38,6 +44,9 @@ type Props = {
   clock: { current: { t: number } };
   onAdd: (lon: number, lat: number) => void;
 };
+
+/** 乘客的點中心離地高度（公尺） */
+const PERSON_HEIGHT = 0.9;
 
 const EMPTY = {
   type: 'FeatureCollection',
@@ -105,6 +114,7 @@ export function GameMap({
   } | null>(null);
   const removeLabels = useRef<(() => void) | null>(null);
   const passengers = useRef<PassengerSim | null>(null);
+  const dotsLayer = useRef<DotsLayer | null>(null);
   const walker = useRef<Worker | null>(null);
   const requested = useRef(new Set<string>());
   const popup = useRef<Popup | null>(null);
@@ -259,10 +269,8 @@ export function GameMap({
     ]);
   };
 
-  // 乘客：步行路徑 worker、模擬與疊在地圖上的畫布
+  // 乘客：步行路徑 worker 與模擬；點由自訂 WebGL 圖層繪製（共用深度緩衝，會被建築遮住）
   useEffect(() => {
-    const host = el.current?.parentElement;
-    if (!host) return;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const sim = new PassengerSim(coarse ? 1500 : 4000);
     passengers.current = sim;
@@ -287,47 +295,35 @@ export function GameMap({
       url: '/data/taipei/walk.bin.gz'
     });
 
-    const canvas = document.createElement('canvas');
-    canvas.style.cssText =
-      'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
-    host.appendChild(canvas);
-    const ctx = canvas.getContext('2d')!;
+    const lons = new Float64Array(sim.cap);
+    const lats = new Float64Array(sim.cap);
+    const heights = new Float64Array(sim.cap);
     let raf = 0;
     let last = clock.current.t;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const m = map.current;
-      if (!m || !loaded.current) return;
+      const layer = dotsLayer.current;
+      if (!m || !loaded.current || !layer) return;
       const t = clock.current.t;
       let dt = t - last;
       if (dt < 0) dt += 1440;
       last = t;
       sim.step(dt, t);
-      const cw = host.clientWidth;
-      const ch = host.clientHeight;
-      const dpr = window.devicePixelRatio || 1;
-      if (
-        canvas.width !== Math.round(cw * dpr) ||
-        canvas.height !== Math.round(ch * dpr)
-      ) {
-        canvas.width = Math.round(cw * dpr);
-        canvas.height = Math.round(ch * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cw, ch);
       const zoom = m.getZoom();
-      if (zoom < 12.5) return;
-      const r = Math.min(2.3, Math.max(1, (zoom - 12) * 0.38));
-      ctx.fillStyle = 'rgba(17,17,17,0.9)';
-      ctx.beginPath();
-      for (const d of sim.dots) {
-        const [lon, lat] = fromXY([d.x, d.y]);
-        const p = m.project([lon, lat]);
-        if (p.x < -5 || p.y < -5 || p.x > cw + 5 || p.y > ch + 5) continue;
-        ctx.moveTo(p.x + r, p.y);
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      let n = 0;
+      if (zoom >= 12.5) {
+        sim.forEachDot((x, y, level) => {
+          const [lon, lat] = fromXY([x, y]);
+          lons[n] = lon;
+          lats[n] = lat;
+          heights[n] = PERSON_HEIGHT + level * PLATFORM_TOP;
+          n++;
+        });
       }
-      ctx.fill();
+      layer.size = Math.min(5, Math.max(2, (zoom - 12) * 0.8));
+      layer.set(lons, lats, heights, n);
+      if (dt > 0) m.triggerRepaint();
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -335,7 +331,6 @@ export function GameMap({
       w.terminate();
       walker.current = null;
       passengers.current = null;
-      canvas.remove();
     };
   }, [data, clock]);
 
@@ -899,6 +894,8 @@ export function GameMap({
           });
           m.on('mouseleave', layer, () => popup.current?.remove());
         }
+        dotsLayer.current = new DotsLayer(data.center[0], data.center[1]);
+        m.addLayer(dotsLayer.current);
         removeLabels.current = addDomLabels(ml, m, data);
         loaded.current = true;
         sync();
@@ -908,6 +905,7 @@ export function GameMap({
     return () => {
       disposed = true;
       removeLabels.current?.();
+      dotsLayer.current = null;
       map.current?.remove();
       map.current = null;
       loaded.current = false;

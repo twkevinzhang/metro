@@ -16,10 +16,14 @@ const DECK_HALF_W = 5;
 const PIER_SPACING = 28;
 const PIER_HALF = 1.1;
 const PIER_COLOR = '#8f8b84';
-const PLATFORM_TOP = DECK_TOP + 0.6;
+/** 月台表面高度（公尺） */
+export const PLATFORM_TOP = DECK_TOP + 0.6;
 const CANOPY_BASE = DECK_TOP + 3.2;
 const CANOPY_TOP = CANOPY_BASE + 0.7;
 const POST_HALF = 0.5;
+/** 雨棚只蓋月台外側（離軌道中線 10.4–13.2 m），內側留空，從上方才看得到等車的乘客 */
+const CANOPY_CENTER = 11.8;
+const CANOPY_HALF = 1.4;
 const STRIP_HALF_W = 2.4;
 const STRIP_JOIN = 0.6;
 
@@ -133,9 +137,9 @@ export function staticStructures(net: NetLine[]): Feature[] {
           ),
           prism(
             quadXY(
-              at(-canopyLen / 2, c),
-              at(canopyLen / 2, c),
-              PLATFORM_HALF + 0.6
+              at(-canopyLen / 2, side * CANOPY_CENTER),
+              at(canopyLen / 2, side * CANOPY_CENTER),
+              CANOPY_HALF
             ),
             CANOPY_BASE,
             CANOPY_TOP,
