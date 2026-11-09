@@ -1,0 +1,17 @@
+{
+ "bbox": [
+  121.2,
+  24.9,
+  121.8,
+  25.22
+ ],
+ "center": [
+  121.54,
+  25.05
+ ],
+ "zones": 1818,
+ "pop": 8262682,
+ "jobs": 4131341,
+ "jobsPerPerson": 0.5,
+ "attribution": "© OpenStreetMap contributors (ODbL 1.0)；人口：內政部戶政司村里戶數及人口數（113 年）"
+}
