@@ -18,6 +18,7 @@ type Props = {
   hour: number;
   heat: HeatMode;
   activeLineId: number | null;
+  tilt: boolean;
   onAdd: (lon: number, lat: number) => void;
 };
 
@@ -45,20 +46,30 @@ export function GameMap({
   hour,
   heat,
   activeLineId,
+  tilt,
   onAdd
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const loaded = useRef(false);
+  const lastTilt = useRef(false);
   const removeLabels = useRef<(() => void) | null>(null);
   const popup = useRef<Popup | null>(null);
   const addRef = useRef(onAdd);
-  const latest = useRef({ stations, lines, result, hour, heat, activeLineId });
+  const latest = useRef({
+    stations,
+    lines,
+    result,
+    hour,
+    heat,
+    activeLineId,
+    tilt
+  });
 
   const sync = () => {
     const m = map.current;
     if (!m || !loaded.current) return;
-    const { stations, lines, result, hour, heat, activeLineId } =
+    const { stations, lines, result, hour, heat, activeLineId, tilt } =
       latest.current;
     const smap = new Map(stations.map(s => [s.id, s]));
     const lineFeatures: Feature[] = [];
@@ -120,6 +131,11 @@ export function GameMap({
         }
       }))
     });
+    m.setLayoutProperty('buildings', 'visibility', tilt ? 'visible' : 'none');
+    if (lastTilt.current !== tilt) {
+      lastTilt.current = tilt;
+      m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
+    }
     m.setPaintProperty('heat', 'heatmap-opacity', heat === 'off' ? 0 : 0.75);
     m.setPaintProperty('heat', 'heatmap-weight', [
       'interpolate',
@@ -353,6 +369,28 @@ export function GameMap({
             ]
           }
         });
+        m.addSource('buildings', {
+          type: 'vector',
+          tiles: [`${location.origin}/tiles/b/{z}/{x}/{y}.pbf`],
+          minzoom: 13,
+          maxzoom: 14,
+          bounds: data.bbox
+        });
+        m.addLayer({
+          id: 'buildings',
+          type: 'fill-extrusion',
+          source: 'buildings',
+          'source-layer': 'b',
+          minzoom: 13,
+          layout: { visibility: 'none' },
+          paint: {
+            'fill-extrusion-color': '#d9d5cc',
+            'fill-extrusion-height': ['get', 'h'],
+            'fill-extrusion-base': 0,
+            'fill-extrusion-opacity': 0.92,
+            'fill-extrusion-vertical-gradient': true
+          }
+        });
         m.addLayer({
           id: 'demand',
           type: 'circle',
@@ -535,11 +573,19 @@ export function GameMap({
   });
 
   useEffect(() => {
-    latest.current = { stations, lines, result, hour, heat, activeLineId };
+    latest.current = {
+      stations,
+      lines,
+      result,
+      hour,
+      heat,
+      activeLineId,
+      tilt
+    };
     sync();
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations, lines, result, hour, heat, activeLineId]);
+  }, [stations, lines, result, hour, heat, activeLineId, tilt]);
 
   return (
     <div className="absolute inset-0">

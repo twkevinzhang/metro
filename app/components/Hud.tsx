@@ -1,4 +1,13 @@
-import { Minus, Pause, Play, Plus, Redo2, Trash2, Undo2 } from 'lucide-react';
+import {
+  Box,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Redo2,
+  Trash2,
+  Undo2
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -13,6 +22,8 @@ export function ClockBar(props: {
   playing: boolean;
   speed: number;
   heat: HeatMode;
+  tilt: boolean;
+  onTilt: () => void;
   onPlay: () => void;
   onSpeed: () => void;
   onHeat: (h: HeatMode) => void;
@@ -47,7 +58,16 @@ export function ClockBar(props: {
           {SPEEDS[props.speed].label}
         </Button>
       </div>
-      <div className="pointer-events-auto flex rounded-full bg-white/95 p-1 shadow-md">
+      <div className="pointer-events-auto flex items-center rounded-full bg-white/95 p-1 shadow-md">
+        <Button
+          size="icon"
+          variant={props.tilt ? 'default' : 'ghost'}
+          className="rounded-full"
+          onClick={props.onTilt}
+          aria-label="3D"
+        >
+          <Box />
+        </Button>
         {heats.map(([k, label]) => (
           <Button
             key={k}

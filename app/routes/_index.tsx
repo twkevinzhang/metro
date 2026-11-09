@@ -43,6 +43,7 @@ export default function Index() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(0);
   const [heat, setHeat] = useState<HeatMode>('pop');
+  const [tilt, setTilt] = useState(false);
   const zones = useMemo(
     () => (data ? withDemandPoints(data.zones, data.demand) : null),
     [data]
@@ -75,6 +76,7 @@ export default function Index() {
           hour={hour}
           heat={heat}
           activeLineId={cur.activeLineId}
+          tilt={tilt}
           onAdd={(lon, lat) => dispatch({ type: 'add', lon, lat })}
         />
       )}
@@ -83,6 +85,8 @@ export default function Index() {
         playing={playing}
         speed={speed}
         heat={heat}
+        tilt={tilt}
+        onTilt={() => setTilt(t => !t)}
         onPlay={() => setPlaying(p => !p)}
         onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
         onHeat={setHeat}

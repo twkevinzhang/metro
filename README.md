@@ -47,6 +47,14 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 - 土地利用分四類著色：森林與灌木、草地與濕地、農地、居住商業工業；面積過小的塊會略去以控制檔案大小。
 - 沒有地形起伏或高度資料。
 
+## 3D 建築
+
+右上角的立方體按鈕切換俯視與傾斜（55°）。傾斜時，縮放 ≥13 會顯示 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
+
+- `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。
+- `scripts/tile_buildings.mjs` 切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
+- 高度為估算值，沒有逐棟核對。
+
 ## 地名標籤
 
 `scripts/build_labels.py` 輸出 `labels.json`：行政區（人口為戶政司各里加總）、OSM 地區名、較大的公園、博物館與景點。底圖沒有字型檔，因此：
@@ -79,6 +87,8 @@ scripts/.venv/bin/pip install osmium shapely numpy
 scripts/.venv/bin/python scripts/build_data.py
 scripts/.venv/bin/python scripts/build_demand.py
 scripts/.venv/bin/python scripts/build_labels.py
+scripts/.venv/bin/python scripts/build_buildings.py
+node --max-old-space-size=6144 scripts/tile_buildings.mjs
 ```
 
 `build_demand.py` 另需 `data/raw/` 內的 `hsr-motc.txt`（由 MOTC 月報 PDF 以 `pdftotext -layout` 轉出）、`tra-<年>.json`（Wikimedia Commons `jsondata` API）、`airport-latest.bin`（民航局 ODS）、`port.csv`。
