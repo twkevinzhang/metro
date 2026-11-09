@@ -15,3 +15,7 @@ export function distM(
   const dy = (aLat - bLat) * KY;
   return Math.sqrt(dx * dx + dy * dy);
 }
+
+export function fromXY(p: [number, number]): [number, number] {
+  return [p[0] / KX, p[1] / KY];
+}

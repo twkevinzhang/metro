@@ -9,10 +9,17 @@ import type {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { addDomLabels } from './domLabels';
 import { distM } from '@/game/geo';
-import { DECK_TOP, quad, staticStructures } from '@/game/structures';
+import { fromXY } from '@/game/geo';
+import { buildNetwork, type NetLine } from '@/game/path';
+import { loadStrips, platforms2d, staticStructures } from '@/game/structures';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
-import { buildPaths, trainFeatures, type LinePath } from '@/game/trains';
+import {
+  buildPaths,
+  trainFeatures,
+  trainFeatures2d,
+  type LinePath
+} from '@/game/trains';
 import type { GameData, Line, SimResult, Station } from '@/game/types';
 
 export type HeatMode = 'pop' | 'jobs' | 'off';
@@ -34,6 +41,32 @@ const EMPTY = {
   type: 'FeatureCollection',
   features: []
 } as FeatureCollection;
+
+/** 隨縮放內插的線寬（縮放 9、13、17 的像素寬） */
+const width = (
+  a: number,
+  b: number,
+  c: number
+): DataDrivenPropertyValueSpecification<number> => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  9,
+  a,
+  13,
+  b,
+  17,
+  c
+];
+
+/** 2D 軌道各圖層與其基準透明度；傾斜放大後整組淡出 */
+const LINE_LAYERS: [string, number][] = [
+  ['line-outline', 1],
+  ['line-white', 1],
+  ['line-casing', 1],
+  ['line-ties', 0.55],
+  ['line-load', 1]
+];
 
 function circle(lon: number, lat: number, r: number) {
   const pts: [number, number][] = [];
@@ -63,7 +96,11 @@ export function GameMap({
   const loaded = useRef(false);
   const lastTilt = useRef(false);
   const paths = useRef<LinePath[]>([]);
-  const lastNet = useRef<{ stations: Station[]; lines: Line[] } | null>(null);
+  const lastNet = useRef<{
+    stations: Station[];
+    lines: Line[];
+    net: NetLine[];
+  } | null>(null);
   const removeLabels = useRef<(() => void) | null>(null);
   const popup = useRef<Popup | null>(null);
   const addRef = useRef(onAdd);
@@ -82,52 +119,48 @@ export function GameMap({
     if (!m || !loaded.current) return;
     const { stations, lines, result, hour, heat, activeLineId, tilt } =
       latest.current;
-    const smap = new Map(stations.map(s => [s.id, s]));
+    let cached = lastNet.current;
+    if (!cached || cached.stations !== stations || cached.lines !== lines) {
+      const net = buildNetwork(stations, lines);
+      cached = { stations, lines, net };
+      lastNet.current = cached;
+      paths.current = buildPaths(net);
+      (m.getSource('structures') as GeoJSONSource).setData({
+        type: 'FeatureCollection',
+        features: staticStructures(net)
+      });
+      (m.getSource('platforms') as GeoJSONSource).setData({
+        type: 'FeatureCollection',
+        features: platforms2d(net)
+      });
+    }
+    const { net } = cached;
+    const segInfo = (nl: NetLine, k: number) => {
+      const lr = result?.lines.find(r => r.lineId === nl.line.id);
+      const seg = lr?.segments[k];
+      const pct =
+        seg && lr
+          ? segmentLoadPct(seg, lr.capPerHour, hour)
+          : { fwd: 0, bwd: 0 };
+      const worst = Math.max(pct.fwd, pct.bwd);
+      return {
+        loadColor: lr ? loadColor(worst) : '#ffffff',
+        fwd: Math.round(pct.fwd * 100),
+        bwd: Math.round(pct.bwd * 100),
+        line: nl.line.name
+      };
+    };
     const lineFeatures: Feature[] = [];
-    const stripFeatures: Feature[] = [];
-    for (const l of lines) {
-      const lr = result?.lines.find(r => r.lineId === l.id);
-      for (let k = 0; k < l.stationIds.length - 1; k++) {
-        const a = smap.get(l.stationIds[k]);
-        const b = smap.get(l.stationIds[k + 1]);
-        if (!a || !b) continue;
-        const seg = lr?.segments[k];
-        const pct =
-          seg && lr
-            ? segmentLoadPct(seg, lr.capPerHour, hour)
-            : { fwd: 0, bwd: 0 };
-        const worst = Math.max(pct.fwd, pct.bwd);
-        stripFeatures.push({
-          type: 'Feature',
-          properties: {
-            c: lr ? loadColor(worst) : '#ffffff',
-            b: DECK_TOP,
-            t: DECK_TOP + 0.5,
-            fwd: Math.round(pct.fwd * 100),
-            bwd: Math.round(pct.bwd * 100),
-            line: l.name
-          },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [quad([a.lon, a.lat], [b.lon, b.lat], 2.4)]
-          }
-        });
+    for (const nl of net) {
+      for (let k = 0; k < nl.sp.stationIdx.length - 1; k++) {
         lineFeatures.push({
           type: 'Feature',
-          properties: {
-            color: l.color,
-            load: worst,
-            loadColor: lr ? loadColor(worst) : '#ffffff',
-            fwd: Math.round(pct.fwd * 100),
-            bwd: Math.round(pct.bwd * 100),
-            line: l.name
-          },
+          properties: { color: nl.line.color, ...segInfo(nl, k) },
           geometry: {
             type: 'LineString',
-            coordinates: [
-              [a.lon, a.lat],
-              [b.lon, b.lat]
-            ]
+            coordinates: nl.sp.pts
+              .slice(nl.sp.stationIdx[k], nl.sp.stationIdx[k + 1] + 1)
+              .map(fromXY)
           }
         });
       }
@@ -138,17 +171,11 @@ export function GameMap({
     });
     (m.getSource('structures-load') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: stripFeatures
+      features: loadStrips(net, (nl, k) => {
+        const i = segInfo(nl, k);
+        return { c: i.loadColor, fwd: i.fwd, bwd: i.bwd, line: i.line };
+      })
     });
-    const net = lastNet.current;
-    if (!net || net.stations !== stations || net.lines !== lines) {
-      lastNet.current = { stations, lines };
-      paths.current = buildPaths(stations, lines);
-      (m.getSource('structures') as GeoJSONSource).setData({
-        type: 'FeatureCollection',
-        features: staticStructures(stations, lines)
-      });
-    }
     (m.getSource('stations') as GeoJSONSource).setData({
       type: 'FeatureCollection',
       features: stations.map(s => ({
@@ -172,18 +199,27 @@ export function GameMap({
       }))
     });
     const vis = tilt ? 'visible' : 'none';
-    m.setLayoutProperty('buildings', 'visibility', vis);
-    m.setLayoutProperty('structures', 'visibility', vis);
-    m.setLayoutProperty('structures-load', 'visibility', vis);
-    m.setLayoutProperty('trains', 'visibility', vis);
+    const vis2d = tilt ? 'none' : 'visible';
+    for (const id of ['buildings', 'structures', 'structures-load', 'trains']) {
+      m.setLayoutProperty(id, 'visibility', vis);
+    }
+    for (const id of [
+      'platforms',
+      'platforms-line',
+      'trains2d',
+      'trains2d-line'
+    ]) {
+      m.setLayoutProperty(id, 'visibility', vis2d);
+    }
     if (lastTilt.current !== tilt) {
       lastTilt.current = tilt;
       // 傾斜且放大後改看高架，隱藏地面上的 2D 路線與站點
       const fade: DataDrivenPropertyValueSpecification<number> = tilt
         ? ['step', ['zoom'], 1, 12, 0]
-        : 1;
-      m.setPaintProperty('line-casing', 'line-opacity', fade);
-      m.setPaintProperty('line-load', 'line-opacity', fade);
+        : ['step', ['zoom'], 1, 14, 0];
+      for (const [id, base] of LINE_LAYERS) {
+        m.setPaintProperty(id, 'line-opacity', tilt ? fade : base);
+      }
       m.setPaintProperty('stations', 'circle-opacity', fade);
       m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
       m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
@@ -446,6 +482,8 @@ export function GameMap({
         m.addSource('structures', { type: 'geojson', data: EMPTY });
         m.addSource('structures-load', { type: 'geojson', data: EMPTY });
         m.addSource('trains', { type: 'geojson', data: EMPTY });
+        m.addSource('trains2d', { type: 'geojson', data: EMPTY });
+        m.addSource('platforms', { type: 'geojson', data: EMPTY });
         for (const id of ['structures', 'structures-load', 'trains']) {
           m.addLayer({
             id,
@@ -579,21 +617,94 @@ export function GameMap({
           id: 'catchment',
           type: 'fill',
           source: 'catchment',
-          paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.1 }
+          paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.05 }
+        });
+        m.addLayer({
+          id: 'catchment-line',
+          type: 'line',
+          source: 'catchment',
+          paint: {
+            'line-color': ['get', 'color'],
+            'line-width': 1.2,
+            'line-opacity': 0.55
+          }
+        });
+        const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+        // 軌道由外而內：灰框 → 白邊 → 線色 → 枕木紋 → 載客率細線
+        m.addLayer({
+          id: 'line-outline',
+          type: 'line',
+          source: 'lines',
+          layout: round,
+          paint: { 'line-color': '#94a3b8', 'line-width': width(3.4, 10, 19) }
+        });
+        m.addLayer({
+          id: 'line-white',
+          type: 'line',
+          source: 'lines',
+          layout: round,
+          paint: { 'line-color': '#ffffff', 'line-width': width(2.6, 8.2, 16) }
         });
         m.addLayer({
           id: 'line-casing',
           type: 'line',
           source: 'lines',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': ['get', 'color'], 'line-width': 10 }
+          layout: round,
+          paint: {
+            'line-color': ['get', 'color'],
+            'line-width': width(2, 5.2, 11)
+          }
+        });
+        m.addLayer({
+          id: 'line-ties',
+          type: 'line',
+          source: 'lines',
+          minzoom: 14,
+          layout: { 'line-join': 'round' },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': width(2, 5.2, 11),
+            'line-opacity': 0.55,
+            'line-dasharray': [0.12, 1.1]
+          }
         });
         m.addLayer({
           id: 'line-load',
           type: 'line',
           source: 'lines',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': ['get', 'loadColor'], 'line-width': 5.5 }
+          layout: round,
+          paint: {
+            'line-color': ['get', 'loadColor'],
+            'line-width': width(0.8, 1.8, 3.2)
+          }
+        });
+        m.addLayer({
+          id: 'platforms',
+          type: 'fill',
+          source: 'platforms',
+          minzoom: 14,
+          paint: { 'fill-color': '#ffffff' }
+        });
+        m.addLayer({
+          id: 'platforms-line',
+          type: 'line',
+          source: 'platforms',
+          minzoom: 14,
+          paint: { 'line-color': '#94a3b8', 'line-width': 1.2 }
+        });
+        m.addLayer({
+          id: 'trains2d',
+          type: 'fill',
+          source: 'trains2d',
+          minzoom: 14,
+          paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 0.95 }
+        });
+        m.addLayer({
+          id: 'trains2d-line',
+          type: 'line',
+          source: 'trains2d',
+          minzoom: 14,
+          paint: { 'line-color': '#ffffff', 'line-width': 1.4 }
         });
         m.addLayer({
           id: 'stations',
@@ -603,7 +714,9 @@ export function GameMap({
             'circle-radius': 4.5,
             'circle-color': '#fff',
             'circle-stroke-color': '#0f172a',
-            'circle-stroke-width': 2
+            'circle-stroke-width': 2,
+            'circle-opacity': ['step', ['zoom'], 1, 14, 0],
+            'circle-stroke-opacity': ['step', ['zoom'], 1, 14, 0]
           }
         });
         m.getCanvas().style.cursor = 'crosshair';
@@ -612,7 +725,7 @@ export function GameMap({
           closeOnClick: false,
           offset: 12
         });
-        for (const layer of ['line-load', 'structures-load']) {
+        for (const layer of ['line-casing', 'structures-load']) {
           m.on('mousemove', layer, e => {
             const f = e.features?.[0];
             if (!f) return;
@@ -660,35 +773,39 @@ export function GameMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stations, lines, result, hour, heat, activeLineId, tilt]);
 
-  // 列車動畫：只在傾斜模式下逐幀（上限 30 fps）依時鐘更新位置
+  // 列車動畫：逐幀（上限 30 fps）依時鐘更新；傾斜模式畫 3D 車廂，否則畫 2D 車廂
   useEffect(() => {
-    if (!tilt) return;
     let raf = 0;
     let lastT = -1;
     let lastShow = false;
     let lastTime = 0;
+    const id = tilt ? 'trains' : 'trains2d';
+    const other = tilt ? 'trains2d' : 'trains';
+    const minZoom = tilt ? 12 : 14;
+    (map.current?.getSource(other) as GeoJSONSource | undefined)?.setData(
+      EMPTY
+    );
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const m = map.current;
       if (!m || !loaded.current || now - lastTime < 33) return;
       const t = clock.current.t;
-      const show = m.getZoom() >= 12;
+      const show = m.getZoom() >= minZoom;
       // 暫停時時鐘不變，仍需在縮放跨過顯示門檻時更新
       if (t === lastT && show === lastShow) return;
       lastT = t;
       lastShow = show;
       lastTime = now;
-      (m.getSource('trains') as GeoJSONSource | undefined)?.setData({
+      const make = tilt ? trainFeatures : trainFeatures2d;
+      (m.getSource(id) as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
-        features: show ? trainFeatures(paths.current, t) : []
+        features: show ? make(paths.current, t) : []
       });
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      (map.current?.getSource('trains') as GeoJSONSource | undefined)?.setData(
-        EMPTY
-      );
+      (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(EMPTY);
     };
   }, [tilt, clock]);
 
