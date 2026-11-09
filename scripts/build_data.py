@@ -19,12 +19,12 @@ from shapely.strtree import STRtree
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PBF = os.path.join(ROOT, 'data/raw/taiwan-latest.osm.pbf')
 OUT = os.path.join(ROOT, 'public/data/taipei')
-BBOX = (121.20, 24.90, 121.80, 25.22)  # lon0, lat0, lon1, lat1
+BBOX = (120.95, 24.60, 122.02, 25.31)  # lon0, lat0, lon1, lat1（臺北、新北、基隆、桃園完整範圍，含鄰近縣市陸地）
 COUNTIES = ('臺北市', '新北市', '基隆市', '桃園市')
 # 不同縣市有同名行政區（如中正區、中山區、信義區）時，以最近的縣市中心判定
 COUNTY_CENTER = {'臺北市': (121.54, 25.06), '新北市': (121.50, 24.98),
                  '基隆市': (121.74, 25.13), '桃園市': (121.30, 24.97)}
-MAP_CENTER = [121.54, 25.05]
+MAP_CENTER = [121.45, 25.02]
 JOBS_PER_PERSON = 0.5  # assumption: total jobs = 0.5 * population
 
 KX = 111320 * math.cos(math.radians(25.05))
@@ -203,6 +203,43 @@ def scan_water():
     return out
 
 
+# ---------- pass 4: 土地利用（底圖著色） ----------
+# 類別 → (最小面積 m²)；面積過小的塊在此縮放下看不到，略去以控制檔案大小
+LANDCOVER = {
+    'forest': ({('natural', 'wood'), ('landuse', 'forest'), ('natural', 'scrub')}, 30000),
+    'green': ({('natural', 'grassland'), ('landuse', 'meadow'), ('natural', 'wetland')}, 30000),
+    'farm': ({('landuse', 'farmland')}, 40000),
+    'urban': ({('landuse', 'residential'), ('landuse', 'commercial'), ('landuse', 'industrial'),
+               ('landuse', 'retail')}, 15000),
+}
+
+
+def scan_landcover():
+    wkb = osmium.geom.WKBFactory()
+    out = []
+    fp = osmium.FileProcessor(PBF).with_areas(osmium.filter.KeyFilter('landuse', 'natural'))
+    for o in fp:
+        if not o.is_area():
+            continue
+        t = o.tags
+        cls = next((c for c, (keys, _) in LANDCOVER.items()
+                    if any(t.get(k) == v for k, v in keys)), None)
+        if not cls:
+            continue
+        try:
+            g = shapely.from_wkb(wkb.create_multipolygon(o))
+        except RuntimeError:
+            continue
+        c = g.centroid
+        if not in_bbox(c.x, c.y) or g.area * KX * KY < LANDCOVER[cls][1]:
+            continue
+        g = g.simplify(0.0003)
+        if g.is_empty:
+            continue
+        out.append((cls, shapely.geometry.mapping(g)))
+    return out
+
+
 def round_geo(m):
     def r(c):
         if isinstance(c, (int, float)):
@@ -267,6 +304,11 @@ def main():
     water = scan_water()
     print(' water polygons', len(water))
 
+    print('pass 4: land (village union) / landcover')
+    land = shapely.unary_union([g for _, g in villages]).buffer(0.0003).simplify(0.0004)
+    cover = scan_landcover()
+    print(' land parts', len(land.geoms) if hasattr(land, 'geoms') else 1, 'landcover', len(cover))
+
     zones_out = {
         'fields': ['name', 'district', 'lon', 'lat', 'pop', 'jobs'],
         'rows': [[z['name'], z['district'], round(z['lon'], 5), round(z['lat'], 5), z['pop'], z['jobs']]
@@ -285,6 +327,10 @@ def main():
     json.dump({'type': 'FeatureCollection', 'features': [
         feat({'type': 'LineString', 'coordinates': r['p']}, {'k': r['k']}) for r in rail_ways]},
         open(os.path.join(OUT, 'rail.json'), 'w'), separators=(',', ':'))
+    json.dump({'type': 'Feature', 'properties': {}, 'geometry': round_geo(shapely.geometry.mapping(land))},
+              open(os.path.join(OUT, 'land.json'), 'w'), separators=(',', ':'))
+    json.dump({'type': 'FeatureCollection', 'features': [feat(round_geo(g), {'c': c}) for c, g in cover]},
+              open(os.path.join(OUT, 'landcover.json'), 'w'), separators=(',', ':'))
     json.dump(stations, open(os.path.join(OUT, 'stations.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({
         'bbox': BBOX,

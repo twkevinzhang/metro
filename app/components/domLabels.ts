@@ -9,6 +9,8 @@ const HALO =
 
 type Item = {
   el: HTMLElement;
+  /** 實際可見的內容框；位移（transform）加在內層時，量測要用它而不是外層容器 */
+  box: HTMLElement;
   minZoom: number;
   maxZoom: number;
   priority: number;
@@ -33,6 +35,11 @@ function wan(n: number) {
     return `${v >= 20 ? Math.round(v) : v.toFixed(1)} 萬`;
   }
   return `${(n / 1000).toFixed(1)} 千`;
+}
+
+function popWan(n: number) {
+  const v = n / 10000;
+  return v >= 10 ? String(Math.round(v)) : v.toFixed(1);
 }
 
 const norm = (s: string) => s.replace('臺', '台');
@@ -90,21 +97,22 @@ export function addDomLabels(ml: Ml, map: MlMap, data: GameData) {
     el: HTMLElement,
     minZoom: number,
     maxZoom: number,
-    priority: number
+    priority: number,
+    box: HTMLElement = el
   ) => {
     markers.push(
       new ml.Marker({ element: el, anchor: 'center' })
         .setLngLat([lon, lat])
         .addTo(map)
     );
-    items.push({ el, minZoom, maxZoom, priority });
+    items.push({ el, box, minZoom, maxZoom, priority });
   };
 
   for (const d of data.labels.districts) {
     add(
       d.lon,
       d.lat,
-      label([d.n, `${Math.round(d.pop / 10000)} 萬人`], 15, 700, '#334155'),
+      label([d.n, `${popWan(d.pop)} 萬人`], 15, 700, '#334155'),
       0,
       13.2,
       d.pop
@@ -116,7 +124,7 @@ export function addDomLabels(ml: Ml, map: MlMap, data: GameData) {
     el.style.transform = 'translateY(22px)';
     const wrap = document.createElement('div');
     wrap.appendChild(el);
-    add(h.lon, h.lat, wrap, minZoom, 99, h.pax * 3);
+    add(h.lon, h.lat, wrap, minZoom, 99, h.pax * 3, el);
   }
 
   const byPriority = [...items].sort((a, b) => b.priority - a.priority);
@@ -128,7 +136,8 @@ export function addDomLabels(ml: Ml, map: MlMap, data: GameData) {
       it.el.style.display = visible.includes(it) ? '' : 'none';
     const kept: DOMRect[] = [];
     for (const it of visible) {
-      const r = it.el.getBoundingClientRect();
+      const b = it.box.getBoundingClientRect();
+      const r = new DOMRect(b.x - 3, b.y - 2, b.width + 6, b.height + 4);
       const hit = kept.some(
         k =>
           r.left < k.right &&
@@ -141,9 +150,13 @@ export function addDomLabels(ml: Ml, map: MlMap, data: GameData) {
     }
   };
   map.on('moveend', update);
+  map.on('resize', update);
+  map.once('idle', update);
+  void document.fonts?.ready.then(update);
   update();
   return () => {
     map.off('moveend', update);
+    map.off('resize', update);
     markers.forEach(m => m.remove());
   };
 }

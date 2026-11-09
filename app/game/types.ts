@@ -67,6 +67,7 @@ export type Labels = {
 };
 
 export type GameData = {
+  bbox: [number, number, number, number];
   labels: Labels;
   zones: Zone[];
   demand: DemandPoint[];

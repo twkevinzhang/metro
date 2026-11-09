@@ -142,7 +142,6 @@ export function GameMap({
         container: el.current,
         center: data.center,
         zoom: 10,
-        minZoom: 9,
         maxZoom: 16,
         attributionControl: false,
         localIdeographFontFamily:
@@ -155,12 +154,32 @@ export function GameMap({
             {
               id: 'bg',
               type: 'background',
-              paint: { 'background-color': '#f3f1ec' }
+              paint: { 'background-color': '#b9d0e0' }
             }
           ]
         }
       });
       map.current = m;
+      const [w, so, e, n] = data.bbox;
+      // 以「覆蓋」而非「包含」決定縮放，使畫面內永遠不會出現資料範圍外的空白
+      const coverZoom = () => {
+        const box = el.current!;
+        const merc = (lat: number) =>
+          Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+        const zw = Math.log2((box.clientWidth * 360) / (512 * (e - w)));
+        const zh = Math.log2(
+          (box.clientHeight * 2 * Math.PI) / (512 * (merc(n) - merc(so)))
+        );
+        return Math.max(zw, zh);
+      };
+      m.setMaxBounds([
+        [w, so],
+        [e, n]
+      ]);
+      m.setMinZoom(coverZoom());
+      m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
+      m.on('resize', () => m.setMinZoom(coverZoom()));
+
       m.addControl(
         new ml.AttributionControl({
           compact: true,
@@ -173,6 +192,11 @@ export function GameMap({
       attrib?.removeAttribute('open');
       m.on('load', () => {
         const base = '/data/taipei/';
+        m.addSource('land', { type: 'geojson', data: base + 'land.json' });
+        m.addSource('landcover', {
+          type: 'geojson',
+          data: base + 'landcover.json'
+        });
         m.addSource('water', { type: 'geojson', data: base + 'water.json' });
         m.addSource('roads', { type: 'geojson', data: base + 'roads.json' });
         m.addSource('rail', { type: 'geojson', data: base + 'rail.json' });
@@ -224,10 +248,34 @@ export function GameMap({
         m.addSource('lines', { type: 'geojson', data: EMPTY });
         m.addSource('stations', { type: 'geojson', data: EMPTY });
         m.addLayer({
+          id: 'land',
+          type: 'fill',
+          source: 'land',
+          paint: { 'fill-color': '#eee8da' }
+        });
+        m.addLayer({
+          id: 'landcover',
+          type: 'fill',
+          source: 'landcover',
+          paint: {
+            'fill-color': [
+              'match',
+              ['get', 'c'],
+              'forest',
+              '#c3d79b',
+              'green',
+              '#d6e4b6',
+              'farm',
+              '#e7ebcd',
+              '#e1dcd1'
+            ]
+          }
+        });
+        m.addLayer({
           id: 'water',
           type: 'fill',
           source: 'water',
-          paint: { 'fill-color': '#cfe2ee' }
+          paint: { 'fill-color': '#b9d0e0' }
         });
         m.addLayer({
           id: 'roads',
@@ -241,7 +289,7 @@ export function GameMap({
               '#f2c879',
               'trunk',
               '#f2c879',
-              '#ddd8cc'
+              '#fbf9f3'
             ],
             'line-width': [
               'interpolate',
@@ -300,9 +348,9 @@ export function GameMap({
               0.2,
               'rgba(253,224,71,0.35)',
               0.5,
-              'rgba(251,146,60,0.6)',
+              'rgba(251,160,40,0.55)',
               1,
-              'rgba(220,38,38,0.8)'
+              'rgba(234,110,20,0.75)'
             ]
           }
         });

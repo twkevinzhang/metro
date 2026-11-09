@@ -123,9 +123,15 @@ def main():
     stations = json.load(open(os.path.join(OUT, 'stations.json')))
     points, dropped = [], []
 
+    zones = json.load(open(os.path.join(OUT, 'zones.json')))['rows']
+
+    def near_zone(lon, lat, km=3.0):
+        # 範圍內只保留四縣市；新竹、宜蘭等鄰近縣市的車站附近沒有里資料
+        return any(abs(z[2] - lon) * 100.9 < km and abs(z[3] - lat) * 110.5 < km for z in zones)
+
     def add(name, kind, lon, lat, pax, note):
         rec = {'name': name, 'kind': kind, 'lon': lon, 'lat': lat, 'pax': round(pax), 'note': note}
-        (points if inside(lon, lat) else dropped).append(rec)
+        (points if inside(lon, lat) and near_zone(lon, lat) else dropped).append(rec)
 
     hsr = load_hsr()
     for s in stations:

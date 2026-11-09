@@ -30,6 +30,7 @@ async function loadData(): Promise<GameData> {
     zones,
     demand,
     labels,
+    bbox: meta.bbox,
     center: meta.center,
     attribution: meta.attribution
   };
