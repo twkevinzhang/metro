@@ -125,6 +125,10 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 - 地區、公園、景點用 MapLibre 文字圖層，以 `localIdeographFontFamily` 呼叫系統中文字型；名稱中的英數字轉為全形，避免缺字。
 - 大型公園若在 OSM 是關聯（relation）而非單一路徑，目前不會出現。
 
+## 音樂與音效
+
+`app/lib/audio.ts` 用 Web Audio 即時合成 lofi 背景音樂（Cmaj7→Am7→Dm7→G7 循環）與設站、完成、確定刪除三種音效，沒有音檔。瀏覽器要求使用者手勢，第一次點擊後才開始播；設定面板可分別開關，狀態存 `localStorage`。
+
 ## 時段分布的依據
 
 `scripts/build_hourly.py` 以臺北捷運 2025 年 10 月的每日分時各站 OD 資料（約 830 萬筆）推導一天中各時段的上車比例，輸出 `app/game/hourlyProfile.ts`（原始 CSV 約 300 MB，放在 `data/raw/`，不納入版本控制）。

@@ -38,6 +38,7 @@ import {
   type Selection
 } from '@/game/ui';
 import { useSim } from '@/game/useSim';
+import { initAudio, play, setMusic, setSfx } from '@/lib/audio';
 import { withDemandPoints } from '@/game/demand';
 import { computeEconomy } from '@/game/economy';
 import type {
@@ -133,6 +134,22 @@ function readLandmarks() {
   }
 }
 
+function readFlag(key: string) {
+  try {
+    return localStorage.getItem(key) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function saveFlag(key: string, v: boolean) {
+  try {
+    localStorage.setItem(key, v ? '1' : '0');
+  } catch {
+    /* 無法存取儲存空間時，僅此次有效 */
+  }
+}
+
 function readTrees() {
   try {
     return localStorage.getItem('opencity.trees') !== '0';
@@ -151,6 +168,8 @@ export default function Index() {
   const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(readLandmarks);
   const [trees, setTrees] = useState(readTrees);
+  const [music, setMusicOn] = useState(() => readFlag('opencity.music'));
+  const [sfx, setSfxOn] = useState(() => readFlag('opencity.sfx'));
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [inset, setInset] = useState(220);
@@ -185,6 +204,10 @@ export default function Index() {
   useEffect(() => {
     loadData().then(setData);
   }, []);
+
+  useEffect(() => initAudio(), []);
+  useEffect(() => setMusic(music), [music]);
+  useEffect(() => setSfx(sfx), [sfx]);
 
   // 時鐘每幀推進（列車動畫要平滑）；畫面上的數字與載客率另以 250 ms 節流更新
   useEffect(() => {
@@ -278,7 +301,11 @@ export default function Index() {
    * 再沿道路為新出現的相鄰站對規劃軌道；任何一段找不到路就整個擋下。
    */
   const submit = async (action: Extract<Action, { lon: number }>) => {
-    if (!constraints.enabled) return dispatch(action);
+    const commit = (a: Action) => {
+      play('place');
+      dispatch(a);
+    };
+    if (!constraints.enabled) return commit(action);
     const site = await checker.site(action.lon, action.lat, constraints);
     if (!site.ok)
       return flash({
@@ -308,7 +335,7 @@ export default function Index() {
     );
     if (found.some(([, pts]) => !pts))
       return flash({ at: site.at, message: '找不到可行路線' });
-    dispatch({
+    commit({
       ...snapped,
       routes: Object.fromEntries(found) as Routes
     });
@@ -439,6 +466,16 @@ export default function Index() {
         canRedo={store.future.length > 0}
         landmarks={landmarks}
         trees={trees}
+        music={music}
+        sfx={sfx}
+        onMusic={v => {
+          setMusicOn(v);
+          saveFlag('opencity.music', v);
+        }}
+        onSfx={v => {
+          setSfxOn(v);
+          saveFlag('opencity.sfx', v);
+        }}
         constraints={constraints}
         onConstraints={v => {
           setConstraints(v);
@@ -478,7 +515,10 @@ export default function Index() {
           dispatch({ type: 'removeStation', id });
           setSelection(NONE);
         }}
-        onSave={() => finish(true)}
+        onSave={() => {
+          play('done');
+          finish(true);
+        }}
         onCancel={() => finish(false)}
         onHeight={onHeight}
       />

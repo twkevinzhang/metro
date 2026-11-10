@@ -34,10 +34,14 @@ import {
   GitFork,
   Ellipsis,
   Square,
-  SquareCheck
+  SquareCheck,
+  Music,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { play } from '@/lib/audio';
 import {
   MAX_CARS,
   MIN_CARS,
@@ -77,6 +81,10 @@ export type ToolboxProps = {
   canRedo: boolean;
   landmarks: boolean;
   trees: boolean;
+  music: boolean;
+  sfx: boolean;
+  onMusic: (v: boolean) => void;
+  onSfx: (v: boolean) => void;
   constraints: Constraints;
   onConstraints: (v: Constraints) => void;
   dispatch: (a: Action) => void;
@@ -234,7 +242,11 @@ function ConfirmButton(props: {
   return (
     <ActionButton
       tone={armed ? 'danger-solid' : 'danger'}
-      onClick={() => (armed ? props.onConfirm() : setArmed(true))}
+      onClick={() => {
+        if (!armed) return setArmed(true);
+        play('delete');
+        props.onConfirm();
+      }}
       onBlur={() => setArmed(false)}
       icon={props.icon}
       compact={props.compact}
@@ -415,6 +427,20 @@ function GlobalPanel(props: ToolboxProps) {
                 confirmLabel="確定重來"
                 icon={<RotateCcw />}
                 onConfirm={() => props.dispatch({ type: 'reset' })}
+              />
+            </div>
+            <div className="flex gap-2">
+              <ActionButton
+                compact
+                icon={<Music />}
+                label={props.music ? '音樂：開' : '音樂：關'}
+                onClick={() => props.onMusic(!props.music)}
+              />
+              <ActionButton
+                compact
+                icon={props.sfx ? <Volume2 /> : <VolumeX />}
+                label={props.sfx ? '音效：開' : '音效：關'}
+                onClick={() => props.onSfx(!props.sfx)}
               />
             </div>
             <div className="flex gap-2">
@@ -1103,6 +1129,7 @@ function ServiceEditor(
       return next;
     });
   const done = () => {
+    play('done');
     const draft = {
       name: existing?.name ?? `區間 ${line.services.length}`,
       branchId,
