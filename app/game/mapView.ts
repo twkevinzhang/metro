@@ -23,7 +23,9 @@ let camera: Camera | null = null;
 let restored: Camera | null = null;
 let apply: ((c: Camera) => void) | null = null;
 let wantIntro = false;
-let playIntro: (() => void) | null = null;
+/** 播放開場動畫並回傳停止環繞的函式；拉近中的動畫不會被中斷 */
+let playIntro: (() => () => void) | null = null;
+let stopIntro: (() => void) | null = null;
 
 export const mapView = {
   /** 目前鏡頭；地圖還沒回報前回傳要還原的鏡頭 */
@@ -44,11 +46,14 @@ export const mapView = {
   /** 開場動畫：從資料範圍全景拉近到台北車站；地圖尚未建好時，建好後立即播放 */
   intro(on: boolean) {
     wantIntro = on;
-    if (on) playIntro?.();
+    stopIntro?.();
+    stopIntro = on ? (playIntro?.() ?? null) : null;
   },
-  setIntro(fn: (() => void) | null) {
+  setIntro(fn: (() => () => void) | null) {
+    stopIntro?.();
+    stopIntro = null;
     playIntro = fn;
-    if (fn && wantIntro) fn();
+    if (fn && wantIntro) stopIntro = fn();
   },
   set(next: MapView) {
     if (

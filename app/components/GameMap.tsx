@@ -54,6 +54,10 @@ const INTRO_ZOOM = 13.6;
 const INTRO_MS = 3200;
 /** 終點往西偏的經度，使車站落在卡片欄右側 */
 const INTRO_SHIFT_DEG = 0.006;
+const INTRO_PITCH = 60;
+const INTRO_BEARING = -35;
+/** 到站後的環繞速度（度／秒） */
+const INTRO_ORBIT_DEG_S = 4;
 
 type Props = {
   data: GameData;
@@ -663,7 +667,7 @@ export function GameMap({
           ]
         }
       });
-      map.current = m;
+      map.current = m; (window as any).__map = m; // TEMP-DEBUG
       // 傾斜與旋轉由手勢決定（右鍵或 Ctrl＋拖曳；觸控為兩指）。傾斜超過 TILT_ON 進入 3D，
       // 回到 TILT_OFF 以下離開 3D，兩個門檻避免在邊界來回閃動。
       let is3d = false;
@@ -709,20 +713,49 @@ export function GameMap({
       m.on('resize', () => m.setMinZoom(coverZoom()));
       mapView.setApply(c => m.jumpTo(c));
       mapView.setIntro(() => {
-        // 版面左側有卡片欄時，把車站推到畫面中間偏右
+        // 版面左側有卡片欄時，車站要落在畫面中間偏右；環繞時偏移跟著方位轉，車站才不會在畫面上晃
         const shift = window.innerWidth >= 768 ? INTRO_SHIFT_DEG : 0;
+        const centerFor = (bearing: number): [number, number] => {
+          const r = (bearing * Math.PI) / 180;
+          const k = Math.cos((INTRO_TARGET[1] * Math.PI) / 180);
+          return [
+            INTRO_TARGET[0] - shift * Math.cos(r),
+            INTRO_TARGET[1] + shift * k * Math.sin(r)
+          ];
+        };
+        let stopped = false;
+        let raf = 0;
+        const orbit = () => {
+          if (stopped) return;
+          let last = performance.now();
+          const tick = (now: number) => {
+            const b =
+              m.getBearing() + (INTRO_ORBIT_DEG_S * (now - last)) / 1000;
+            last = now;
+            m.jumpTo({ bearing: b, center: centerFor(b) });
+            raf = requestAnimationFrame(tick);
+          };
+          raf = requestAnimationFrame(tick);
+        };
         m.jumpTo({
           center: data.center,
           zoom: coverZoom(),
           bearing: 0,
           pitch: 0
         });
+        m.once('moveend', orbit);
         m.easeTo({
-          center: [INTRO_TARGET[0] - shift, INTRO_TARGET[1]],
+          center: centerFor(INTRO_BEARING),
           zoom: INTRO_ZOOM,
+          pitch: INTRO_PITCH,
+          bearing: INTRO_BEARING,
           duration: INTRO_MS,
           easing: t => 1 - (1 - t) ** 3
         });
+        return () => {
+          stopped = true;
+          cancelAnimationFrame(raf);
+        };
       });
 
       m.addControl(
