@@ -13,6 +13,10 @@ import { platformLen as platformLenOf } from './systems';
 export const DECK_BASE = 20;
 export const DECK_TOP = 23;
 const DECK_HALF_W = 5;
+const DECK_COLOR = '#d4d4d8';
+/** 橋面兩側的護欄：用路線色點綴，橋身本體保持混凝土灰 */
+const RAIL_HALF_W = 0.35;
+const RAIL_HEIGHT = 0.7;
 const PIER_SPACING = 28;
 const PIER_HALF = 1.1;
 const PIER_COLOR = '#8f8b84';
@@ -100,14 +104,29 @@ export function staticStructures(net: NetLine[]): Feature[] {
     const platformLen = platformLenOf(line.cars);
     const canopyLen = platformLen - 10;
     for (let i = 0; i < sp.pts.length - 1; i++) {
+      const a = sp.pts[i];
+      const b = sp.pts[i + 1];
       out.push(
-        prism(
-          quadXY(sp.pts[i], sp.pts[i + 1], DECK_HALF_W, 1),
-          DECK_BASE,
-          DECK_TOP,
-          line.color
-        )
+        prism(quadXY(a, b, DECK_HALF_W, 1), DECK_BASE, DECK_TOP, DECK_COLOR)
       );
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const n: XY = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      const rail = DECK_HALF_W - RAIL_HALF_W;
+      for (const side of [1, -1]) {
+        out.push(
+          prism(
+            quadXY(
+              [a[0] + n[0] * rail * side, a[1] + n[1] * rail * side],
+              [b[0] + n[0] * rail * side, b[1] + n[1] * rail * side],
+              RAIL_HALF_W,
+              1
+            ),
+            DECK_TOP,
+            DECK_TOP + RAIL_HEIGHT,
+            line.color
+          )
+        );
+      }
     }
     const total = sp.cum[sp.cum.length - 1];
     for (let d = PIER_SPACING / 2; d < total; d += PIER_SPACING) {
