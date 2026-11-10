@@ -2,6 +2,7 @@ import type { Feature, FeatureCollection } from 'geojson';
 import { useEffect, useRef } from 'react';
 import type {
   DataDrivenPropertyValueSpecification,
+  ExpressionSpecification,
   GeoJSONSource,
   Map as MlMap,
   Popup
@@ -105,6 +106,43 @@ const PICK_LINE_PX = 14;
 
 /** 乘客的點中心離地高度（公尺） */
 const PERSON_HEIGHT = 0.9;
+
+// 辦公室、工業區：估計就業人數 → 淺米色到橘到深紅；住宅：估計居住人數（人／棟）→ 淡灰到深灰；
+// 商業建築不另上色，商業區由商圈圖層呈現
+const BUILDING_COLOR: ExpressionSpecification = [
+  'case',
+  ['>', ['coalesce', ['get', 'j'], 0], 0],
+  [
+    'interpolate',
+    ['linear'],
+    ['get', 'j'],
+    0,
+    '#e6e1d6',
+    20,
+    '#f1deb0',
+    100,
+    '#f0c066',
+    400,
+    '#e58a3a',
+    1000,
+    '#c24a14',
+    2500,
+    '#7a1f0a'
+  ],
+  [
+    'interpolate',
+    ['linear'],
+    ['coalesce', ['get', 'p'], 0],
+    0,
+    '#e0ddd5',
+    30,
+    '#cbc9c4',
+    300,
+    '#9d9c9a',
+    800,
+    '#6e6e70'
+  ]
+];
 
 const EMPTY = {
   type: 'FeatureCollection',
@@ -492,7 +530,8 @@ export function GameMap({
       'platforms-line',
       'platforms-edge',
       'trains2d',
-      'trains2d-line'
+      'trains2d-line',
+      'buildings-flat'
     ]) {
       m.setLayoutProperty(id, 'visibility', vis2d);
     }
@@ -523,8 +562,6 @@ export function GameMap({
     ]);
     for (const id of ['poi-dot-1', 'poi-1', 'poi-dot-2', 'poi-2'])
       m.setLayoutProperty(id, 'visibility', landmarks ? 'visible' : 'none');
-    m.setPaintProperty('heat', 'heatmap-opacity', 0);
-    m.setPaintProperty('heat-jobs', 'heatmap-opacity', editing ? 0.9 : 0);
   };
 
   // 乘客：步行路徑 worker 與模擬；點由自訂 WebGL 圖層繪製（共用深度緩衝，會被建築遮住）
@@ -851,106 +888,6 @@ export function GameMap({
             'line-width': streetWidth([1.4, 0.9], [9.5, 6.5])
           }
         });
-        m.addLayer({
-          id: 'heat',
-          type: 'heatmap',
-          source: 'zones',
-          paint: {
-            'heatmap-weight': [
-              'interpolate',
-              ['linear'],
-              ['get', 'pop'],
-              0,
-              0,
-              15000,
-              1
-            ],
-            'heatmap-radius': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              9,
-              14,
-              13,
-              40,
-              16,
-              90
-            ],
-            'heatmap-intensity': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              11,
-              1,
-              15,
-              2.6
-            ],
-            'heatmap-opacity': 0.75,
-            'heatmap-color': [
-              'interpolate',
-              ['linear'],
-              ['heatmap-density'],
-              0,
-              'rgba(250,215,110,0)',
-              0.2,
-              'rgba(250,215,110,0.55)',
-              0.55,
-              'rgba(247,196,70,0.8)',
-              1,
-              'rgba(236,160,40,0.8)'
-            ]
-          }
-        });
-        m.addLayer({
-          id: 'heat-jobs',
-          type: 'heatmap',
-          source: 'zones',
-          paint: {
-            'heatmap-weight': [
-              'interpolate',
-              ['linear'],
-              ['get', 'jobs'],
-              0,
-              0,
-              25000,
-              1
-            ],
-            'heatmap-radius': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              9,
-              14,
-              13,
-              40,
-              16,
-              90
-            ],
-            'heatmap-intensity': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              11,
-              1,
-              15,
-              2.6
-            ],
-            'heatmap-opacity': 0.75,
-            'heatmap-color': [
-              'interpolate',
-              ['linear'],
-              ['heatmap-density'],
-              0,
-              'rgba(120,170,235,0)',
-              0.2,
-              'rgba(120,170,235,0.5)',
-              0.55,
-              'rgba(70,125,215,0.75)',
-              1,
-              'rgba(30,75,170,0.8)'
-            ]
-          }
-        });
         m.addSource('buildings', {
           type: 'vector',
           tiles: [`${location.origin}/tiles/b/{z}/{x}/{y}.pbf`],
@@ -966,13 +903,24 @@ export function GameMap({
           minzoom: 13,
           layout: { visibility: 'none' },
           paint: {
-            'fill-extrusion-color': '#d9d5cc',
+            'fill-extrusion-color': BUILDING_COLOR,
             'fill-extrusion-height': ['get', 'h'],
             'fill-extrusion-base': 0,
             'fill-extrusion-opacity': 0.92,
             'fill-extrusion-vertical-gradient': true
           }
         });
+        m.addLayer(
+          {
+            id: 'buildings-flat',
+            type: 'fill',
+            source: 'buildings',
+            'source-layer': 'b',
+            minzoom: 13,
+            paint: { 'fill-color': BUILDING_COLOR }
+          },
+          'roads'
+        );
         m.addSource('structures', { type: 'geojson', data: EMPTY });
         m.addSource('structures-load', { type: 'geojson', data: EMPTY });
         m.addSource('trains', { type: 'geojson', data: EMPTY });

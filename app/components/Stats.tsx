@@ -961,7 +961,7 @@ export function DistrictOps(props: {
   const trips = result
     ? (result.totalTrips * d.pop) / (result.population || 1)
     : 0;
-  const density = (d.pop + d.jobs) / d.areaKm2;
+  const density = d.pop / d.areaKm2;
   return (
     <div className="px-1 py-1">
       <div className="flex items-baseline gap-1.5 text-2xl font-semibold">

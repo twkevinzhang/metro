@@ -55,12 +55,12 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 
 ## 3D 建築
 
-右上角的立方體按鈕切換俯視與傾斜（55°）。傾斜時，縮放 ≥13 會顯示 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
+右上角的立方體按鈕切換俯視與傾斜（55°）。縮放 ≥13 時建築依用途上色：辦公室與工業區建築依估計就業人數（淺米色→橙→深紅），住宅依估計居住人數（淡灰→深灰），商業建築不另上色（商業區由商圈圖層呈現）。俯視為平面足跡，傾斜時為 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
 
-- `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。
+- `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。每棟另算屬性 `p`（估計居住人數；辦公室／工業區建築另有 `j`＝估計就業人數：里就業人數依樓地板面積分給該里內所有非住宅類建築）：各里戶政人口依「足跡面積 × 樓層數」分配給該里內的非商辦類建物（里內無住宅類建物時分配給全部），加總等於戶政人口；里界多邊形與人口對照沿用 `build_data.py` 的 `load_zones()`，所以重新產生建築要等候約 1 分鐘。
 - `scripts/build_park_trees.py` 以 Range 讀取 WRI/Meta 樹冠高度圖（COG，只取臺北市範圍的列，不下載整個 710 MB 檔案），在公園與綠地多邊形內找平滑後高度 ≥ 3 m 的局部高點當樹頂（最小間距約 6 m），輸出 `data/raw/park_trees.json`（約 1.6 萬株）。需要 `rasterio`、`scipy`、`shapely`。
 - `scripts/build_trees.py` 合併樹穴質心（`data/raw/tree_pits.json`，EPSG:3826 轉 WGS84）與公園樹頂，每株產生樹幹加三層樹冠共 4 個多邊形（`data/raw/trees.ndjson`），再以 `tile_features.mjs` 切成只含臺北市的 z15 向量圖磚 `public/tiles/t/`（約 10 MB、644 個檔）；前端傾斜且 zoom ≥ 15 時顯示，可在設定面板關閉。微小幾何要設 `TILE_TOLERANCE=0`、`TILE_EXTENT=8192`，否則簡化會吃掉樹幹。
-- `scripts/tile_features.mjs`（通用的 NDJSON 切圖磚腳本）切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
+- `scripts/tile_features.mjs`（通用的 NDJSON 切圖磚腳本）切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 21 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
 - 高度為估算值，沒有逐棟核對。
 
 ### 路線曲線與 2D 外觀

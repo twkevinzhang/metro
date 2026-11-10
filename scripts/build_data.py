@@ -238,8 +238,8 @@ def round_geo(m):
     return {'type': m['type'], 'coordinates': r(m['coordinates'])}
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
+def load_zones():
+    """里界多邊形 ＋ 戶政人口，回傳 (zones, villages)。"""
     pop, dup, dcounty = load_ris()
     print('RIS villages (雙北):', len(pop), 'dup keys:', len(dup))
 
@@ -266,6 +266,12 @@ def main():
         zones.append({'name': name, 'district': district, 'county': county,
                       'lon': c.x, 'lat': c.y, 'pop': p, 'geom': g})
     print(' matched zones', len(zones), 'unmatched', len(unmatched), unmatched[:8])
+    return zones, villages
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    zones, villages = load_zones()
 
     print('pass 2: buildings / POIs / roads / stations')
     buildings, pois, stations = scan()

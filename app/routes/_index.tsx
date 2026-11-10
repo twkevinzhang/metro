@@ -9,7 +9,7 @@ import {
 import { ClockBar } from '@/components/Hud';
 import { Toolbox } from '@/components/Toolbox';
 import { DEFAULT_SPEED, SPEEDS } from '@/game/systems';
-import { GameMap, type HeatMode } from '@/components/GameMap';
+import { GameMap } from '@/components/GameMap';
 import { trackIds, type TrackKey } from '@/game/network';
 import {
   adjacentPairs,
@@ -164,7 +164,6 @@ export default function Index() {
   const [minutes, setMinutes] = useState(6 * 60);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(DEFAULT_SPEED);
-  const [heat, setHeat] = useState<HeatMode>('pop');
   const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(readLandmarks);
   const [trees, setTrees] = useState(readTrees);
@@ -380,19 +379,6 @@ export default function Index() {
     checker.snap(lon, lat, constraints, range);
   const onHeight = useCallback((h: number) => setInset(h), []);
   const editing = mode.kind !== 'browse';
-  // 設站時自動顯示熱點圖（人口），離開後還原成進入前的選擇
-  const heatBefore = useRef<HeatMode | null>(null);
-  useEffect(() => {
-    if (editing && heatBefore.current === null) {
-      heatBefore.current = heat;
-      if (heat === 'off') setHeat('pop');
-    } else if (!editing && heatBefore.current !== null) {
-      setHeat(heatBefore.current);
-      heatBefore.current = null;
-    }
-    // 只在進出設站模式時處理，heat 的手動切換不重跑
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">
@@ -404,7 +390,6 @@ export default function Index() {
           routes={cur.routes}
           result={result}
           hour={hour}
-          heat={heat}
           mode={mode}
           selection={selection}
           inset={inset}
@@ -447,11 +432,8 @@ export default function Index() {
         minutes={minutes}
         playing={playing}
         speed={speed}
-        heat={heat}
-        editing={editing}
         onPlay={() => setPlaying(p => !p)}
         onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
-        onHeat={setHeat}
       />
       <Toolbox
         stations={cur.stations}
