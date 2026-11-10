@@ -47,8 +47,6 @@ import type {
   Station
 } from '@/game/types';
 
-export type HeatMode = 'pop' | 'jobs' | 'off';
-
 type Props = {
   data: GameData;
   stations: Station[];
@@ -56,14 +54,13 @@ type Props = {
   routes: Routes;
   result: SimResult | null;
   hour: number;
-  heat: HeatMode;
   mode: Mode;
   selection: Selection;
   /** 底部面板遮住的高度（像素），選取時用來把目標推到面板上方 */
-  trees: boolean;
   inset: number;
   tilt: boolean;
   landmarks: boolean;
+  trees: boolean;
   clock: { current: { t: number } };
   onPickStation: (id: number) => void;
   onPickLine: (id: number) => void;
@@ -158,13 +155,12 @@ export function GameMap({
   routes,
   result,
   hour,
-  heat,
   mode,
-  trees,
   selection,
   inset,
   tilt,
   landmarks,
+  trees,
   clock,
   onPickStation,
   onPickLine,
@@ -212,7 +208,6 @@ export function GameMap({
     routes,
     result,
     hour,
-    heat,
     mode,
     selection,
     tilt,
@@ -314,7 +309,6 @@ export function GameMap({
       routes,
       result,
       hour,
-      heat,
       mode,
       selection,
       tilt,
@@ -481,18 +475,18 @@ export function GameMap({
           : [];
     m.setFilter('line-hl', ['in', ['get', 'lineId'], ['literal', hlIds]]);
     m.getCanvas().style.cursor = editing ? 'crosshair' : '';
-    if (m.getLayer('trees'))
-      m.setLayoutProperty(
-        'trees',
-        'visibility',
-        tilt && trees ? 'visible' : 'none'
-      );
     if (!editing) (m.getSource('preview') as GeoJSONSource).setData(EMPTY);
     const vis = tilt ? 'visible' : 'none';
     const vis2d = tilt ? 'none' : 'visible';
     for (const id of ['buildings', 'structures', 'structures-load', 'trains']) {
       if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', vis);
     }
+    if (m.getLayer('trees'))
+      m.setLayoutProperty(
+        'trees',
+        'visibility',
+        tilt && trees ? 'visible' : 'none'
+      );
     for (const id of [
       'platforms',
       'platforms-line',
@@ -514,23 +508,23 @@ export function GameMap({
       m.setPaintProperty('stations', 'circle-opacity', fade);
       m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
     }
-    // 熱力圖只在編輯時依按鈕出現；一般模式以都市用地底色呈現人口密度
+    // 人口熱點圖只在編輯時出現；一般模式以都市用地底色呈現人口密度
+    m.setPaintProperty('land', 'fill-color', editing ? '#ebeae6' : '#eee8da');
+    m.setPaintProperty('landcover', 'fill-color', [
+      'match',
+      ['get', 'c'],
+      'forest',
+      '#b5d18a',
+      'green',
+      '#bfdcaa',
+      'farm',
+      '#e7ebcd',
+      editing ? '#ebeae6' : '#e1dcd1'
+    ]);
     for (const id of ['poi-dot-1', 'poi-1', 'poi-dot-2', 'poi-2'])
       m.setLayoutProperty(id, 'visibility', landmarks ? 'visible' : 'none');
-    m.setPaintProperty(
-      'heat',
-      'heatmap-opacity',
-      !editing || heat === 'off' ? 0 : 0.75
-    );
-    m.setPaintProperty('heat', 'heatmap-weight', [
-      'interpolate',
-      ['linear'],
-      ['get', heat === 'jobs' ? 'jobs' : 'pop'],
-      0,
-      0,
-      heat === 'jobs' ? 30000 : 15000,
-      1
-    ]);
+    m.setPaintProperty('heat', 'heatmap-opacity', 0);
+    m.setPaintProperty('heat-jobs', 'heatmap-opacity', editing ? 0.9 : 0);
   };
 
   // 乘客：步行路徑 worker 與模擬；點由自訂 WebGL 圖層繪製（共用深度緩衝，會被建築遮住）
@@ -739,18 +733,16 @@ export function GameMap({
           source: 'land',
           paint: { 'fill-color': '#eee8da' }
         });
+        // 商圈圖塊獨立成一層；公園畫在商圈之上
         m.addLayer({
           id: 'landcover',
           type: 'fill',
           source: 'landcover',
+          filter: ['!', ['in', ['get', 'c'], ['literal', ['busy', 'park']]]],
           paint: {
             'fill-color': [
               'match',
               ['get', 'c'],
-              'busy',
-              '#f4e2b4',
-              'park',
-              '#c9e5b3',
               'forest',
               '#b5d18a',
               'green',
@@ -760,6 +752,20 @@ export function GameMap({
               '#e1dcd1'
             ]
           }
+        });
+        m.addLayer({
+          id: 'landcover-busy',
+          type: 'fill',
+          source: 'landcover',
+          filter: ['==', ['get', 'c'], 'busy'],
+          paint: { 'fill-color': '#f4e2b4' }
+        });
+        m.addLayer({
+          id: 'landcover-park',
+          type: 'fill',
+          source: 'landcover',
+          filter: ['==', ['get', 'c'], 'park'],
+          paint: { 'fill-color': '#c9e5b3' }
         });
         m.addLayer({
           id: 'water',
@@ -870,20 +876,78 @@ export function GameMap({
               16,
               90
             ],
-            'heatmap-intensity': 1,
+            'heatmap-intensity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              11,
+              1,
+              15,
+              2.6
+            ],
             'heatmap-opacity': 0.75,
             'heatmap-color': [
               'interpolate',
               ['linear'],
               ['heatmap-density'],
               0,
-              'rgba(245,200,120,0)',
-              0.25,
-              'rgba(245,200,120,0.4)',
-              0.6,
-              'rgba(240,170,80,0.6)',
+              'rgba(250,215,110,0)',
+              0.2,
+              'rgba(250,215,110,0.55)',
+              0.55,
+              'rgba(247,196,70,0.8)',
               1,
-              'rgba(232,140,50,0.75)'
+              'rgba(236,160,40,0.8)'
+            ]
+          }
+        });
+        m.addLayer({
+          id: 'heat-jobs',
+          type: 'heatmap',
+          source: 'zones',
+          paint: {
+            'heatmap-weight': [
+              'interpolate',
+              ['linear'],
+              ['get', 'jobs'],
+              0,
+              0,
+              25000,
+              1
+            ],
+            'heatmap-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              9,
+              14,
+              13,
+              40,
+              16,
+              90
+            ],
+            'heatmap-intensity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              11,
+              1,
+              15,
+              2.6
+            ],
+            'heatmap-opacity': 0.75,
+            'heatmap-color': [
+              'interpolate',
+              ['linear'],
+              ['heatmap-density'],
+              0,
+              'rgba(120,170,235,0)',
+              0.2,
+              'rgba(120,170,235,0.5)',
+              0.55,
+              'rgba(70,125,215,0.75)',
+              1,
+              'rgba(30,75,170,0.8)'
             ]
           }
         });
@@ -1608,7 +1672,6 @@ export function GameMap({
       routes,
       result,
       hour,
-      heat,
       mode,
       selection,
       tilt,
@@ -1624,7 +1687,6 @@ export function GameMap({
     routes,
     result,
     hour,
-    heat,
     mode,
     selection,
     tilt,
@@ -1642,7 +1704,7 @@ export function GameMap({
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded.current) return;
-    const { stations, lines, selection, mode } = latest.current;
+    const { stations, selection, mode } = latest.current;
     const pad = { top: 72, bottom: insetRef.current + 16, left: 24, right: 24 };
     if (mode.kind !== 'browse' || selection.kind === 'none') {
       m.easeTo({
@@ -1665,21 +1727,7 @@ export function GameMap({
         });
       return;
     }
-    if (selection.kind === 'district') return;
-    const line = lines.find(l => l.id === selection.id);
-    const pts = (line ? lineStationIds(line) : [])
-      .map(id => stations.find(x => x.id === id))
-      .filter((s): s is Station => !!s);
-    if (!pts.length) return;
-    const lons = pts.map(s => s.lon);
-    const lats = pts.map(s => s.lat);
-    m.fitBounds(
-      [
-        [Math.min(...lons), Math.min(...lats)],
-        [Math.max(...lons), Math.max(...lats)]
-      ],
-      { padding: pad, maxZoom: 15, duration: 500 }
-    );
+    // 區域、路線：不移動鏡頭
   }, [focusKey, data.districts]);
 
   // 列車動畫：逐幀（上限 30 fps）依時鐘更新；傾斜模式畫 3D 車廂，否則畫 2D 車廂
