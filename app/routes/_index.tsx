@@ -24,7 +24,7 @@ import { toXY } from '@/game/geo';
 import { Router } from '@/game/router';
 import type { Routes } from '@/game/path';
 import {
-  NO_CONSTRAINTS,
+  DEFAULT_CONSTRAINTS,
   SiteChecker,
   type Blocked,
   type Constraints
@@ -111,9 +111,9 @@ async function loadData(): Promise<GameData> {
 function readConstraints(): Constraints {
   try {
     const raw = localStorage.getItem('opencity.constraints');
-    return raw ? { ...NO_CONSTRAINTS, ...JSON.parse(raw) } : NO_CONSTRAINTS;
+    return raw ? { ...DEFAULT_CONSTRAINTS, ...JSON.parse(raw) } : DEFAULT_CONSTRAINTS;
   } catch {
-    return NO_CONSTRAINTS;
+    return DEFAULT_CONSTRAINTS;
   }
 }
 
@@ -378,7 +378,6 @@ export default function Index() {
   const snap = (lon: number, lat: number, range: number) =>
     checker.snap(lon, lat, constraints, range);
   const onHeight = useCallback((h: number) => setInset(h), []);
-  const editing = mode.kind !== 'browse';
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">

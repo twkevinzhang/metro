@@ -11,8 +11,8 @@ export type Constraints = {
   open: boolean;
 };
 
-export const NO_CONSTRAINTS: Constraints = {
-  enabled: false,
+export const DEFAULT_CONSTRAINTS: Constraints = {
+  enabled: true,
   road: true,
   park: true,
   open: true
