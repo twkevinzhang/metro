@@ -22,6 +22,7 @@ import {
   staticStructures
 } from '@/game/structures';
 import { DotsLayer } from '@/game/dotsLayer';
+import type { Blocked } from '@/game/constraints';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
 import {
@@ -59,6 +60,10 @@ type Props = {
   onPickNone: (lon: number, lat: number) => void;
   onPlace: (lon: number, lat: number, track: TrackKey, at: Slot) => void;
   onMove: (lon: number, lat: number) => void;
+  /** 位置是否符合建設限制（只檢查站點）；用於游標預覽的顏色 */
+  checkSite: (lon: number, lat: number) => Promise<boolean>;
+  /** 剛被建設限制擋下的位置，短暫以紅色標示 */
+  blocked: Blocked | null;
 };
 
 /** 觸控點選的容許半徑（像素） */
@@ -127,7 +132,9 @@ export function GameMap({
   onPickLine,
   onPickNone,
   onPlace,
-  onMove
+  onMove,
+  checkSite,
+  blocked
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -150,8 +157,10 @@ export function GameMap({
     onPickLine,
     onPickNone,
     onPlace,
-    onMove
+    onMove,
+    checkSite
   });
+  const hoverSeq = useRef(0);
   const latest = useRef({
     stations,
     lines,
@@ -1206,6 +1215,30 @@ export function GameMap({
             'circle-stroke-width': 2.5
           }
         });
+        m.addSource('blocked', { type: 'geojson', data: EMPTY });
+        m.addLayer({
+          id: 'blocked-line',
+          type: 'line',
+          source: 'blocked',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: {
+            'line-color': '#dc2626',
+            'line-width': 5,
+            'line-opacity': 0.85
+          }
+        });
+        m.addLayer({
+          id: 'blocked-pt',
+          type: 'circle',
+          source: 'blocked',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 9,
+            'circle-color': '#dc2626',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 2.5
+          }
+        });
         popup.current = new ml.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -1275,6 +1308,17 @@ export function GameMap({
         if (!src || mode.kind === 'moveStation') return;
         const slot = resolveSlot(m, e.lngLat.lng, e.lngLat.lat);
         const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+        const seq = ++hoverSeq.current;
+        void cb.current.checkSite(at[0], at[1]).then(ok => {
+          if (seq !== hoverSeq.current || !map.current) return;
+          const c = ok ? '#0f172a' : '#dc2626';
+          m.setPaintProperty('preview-pt', 'circle-stroke-color', c);
+          m.setPaintProperty(
+            'preview-pt',
+            'circle-color',
+            ok ? '#ffffff' : '#fecaca'
+          );
+        });
         src.setData({
           type: 'FeatureCollection',
           features: [
@@ -1312,9 +1356,47 @@ export function GameMap({
   }, [data]);
 
   useEffect(() => {
-    cb.current = { onPickStation, onPickLine, onPickNone, onPlace, onMove };
+    cb.current = {
+      onPickStation,
+      onPickLine,
+      onPickNone,
+      onPlace,
+      onMove,
+      checkSite
+    };
     insetRef.current = inset;
   });
+
+  useEffect(() => {
+    const src = map.current?.getSource('blocked') as GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData(
+      blocked
+        ? {
+            type: 'FeatureCollection',
+            features: [
+              ...(blocked.path
+                ? [
+                    {
+                      type: 'Feature' as const,
+                      properties: {},
+                      geometry: {
+                        type: 'LineString' as const,
+                        coordinates: blocked.path
+                      }
+                    }
+                  ]
+                : []),
+              {
+                type: 'Feature' as const,
+                properties: {},
+                geometry: { type: 'Point' as const, coordinates: blocked.at }
+              }
+            ]
+          }
+        : EMPTY
+    );
+  }, [blocked]);
 
   useEffect(() => {
     latest.current = {

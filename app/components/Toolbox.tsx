@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Route,
   Settings2,
+  ShieldCheck,
   Landmark,
   Spline,
   Trash2,
@@ -53,6 +54,7 @@ import {
   terminalTracks,
   type TrackKey
 } from '@/game/network';
+import type { Constraints } from '@/game/constraints';
 import type { Action } from '@/game/state';
 import type { District, Line, SimResult, Station } from '@/game/types';
 import type { Mode, Selection } from '@/game/ui';
@@ -73,6 +75,8 @@ export type ToolboxProps = {
   canRedo: boolean;
   tiltDefault: boolean;
   landmarks: boolean;
+  constraints: Constraints;
+  onConstraints: (v: Constraints) => void;
   dispatch: (a: Action) => void;
   onSelect: (s: Selection) => void;
   onNewLine: () => void;
@@ -386,26 +390,74 @@ function GlobalPanel(props: ToolboxProps) {
           </div>
         )}
         {tab === 'settings' && (
-          <div className="flex gap-2">
-            <ActionButton
-              compact={peek}
-              icon={<Spline />}
-              label={props.tiltDefault ? '預設 3D：開' : '預設 3D：關'}
-              onClick={() => props.onTiltDefault(!props.tiltDefault)}
-            />
-            <ActionButton
-              compact={peek}
-              icon={<Landmark />}
-              label={props.landmarks ? '地標：開' : '地標：關'}
-              onClick={() => props.onLandmarks(!props.landmarks)}
-            />
-            <ConfirmButton
-              compact={peek}
-              label="重新開始"
-              confirmLabel="確定重來"
-              icon={<RotateCcw />}
-              onConfirm={() => props.dispatch({ type: 'reset' })}
-            />
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <ActionButton
+                compact={peek}
+                icon={<Spline />}
+                label={props.tiltDefault ? '預設 3D：開' : '預設 3D：關'}
+                onClick={() => props.onTiltDefault(!props.tiltDefault)}
+              />
+              <ActionButton
+                compact={peek}
+                icon={<Landmark />}
+                label={props.landmarks ? '地標：開' : '地標：關'}
+                onClick={() => props.onLandmarks(!props.landmarks)}
+              />
+              <ConfirmButton
+                compact={peek}
+                label="重新開始"
+                confirmLabel="確定重來"
+                icon={<RotateCcw />}
+                onConfirm={() => props.dispatch({ type: 'reset' })}
+              />
+            </div>
+            <div className="flex gap-2">
+              <ActionButton
+                compact
+                icon={<ShieldCheck />}
+                label={
+                  props.constraints.enabled ? '建設限制：開' : '建設限制：關'
+                }
+                onClick={() =>
+                  props.onConstraints({
+                    ...props.constraints,
+                    enabled: !props.constraints.enabled
+                  })
+                }
+              />
+              {props.constraints.enabled &&
+                (
+                  [
+                    ['road', '道路'],
+                    ['park', '公園'],
+                    ['open', '山坡空地']
+                  ] as const
+                ).map(([k, label]) => (
+                  <ActionButton
+                    key={k}
+                    compact
+                    icon={
+                      <span
+                        className={
+                          props.constraints[k]
+                            ? 'text-emerald-600'
+                            : 'text-slate-300'
+                        }
+                      >
+                        ●
+                      </span>
+                    }
+                    label={label}
+                    onClick={() =>
+                      props.onConstraints({
+                        ...props.constraints,
+                        [k]: !props.constraints[k]
+                      })
+                    }
+                  />
+                ))}
+            </div>
           </div>
         )}
       </Panel>

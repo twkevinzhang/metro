@@ -11,7 +11,21 @@ import { Toolbox } from '@/components/Toolbox';
 import { SPEEDS } from '@/game/systems';
 import { GameMap, type HeatMode } from '@/components/GameMap';
 import { trackIds, type TrackKey } from '@/game/network';
-import { initialStore, reducer, type GameState, type Slot } from '@/game/state';
+import {
+  initialStore,
+  reducer,
+  type Action,
+  type GameState,
+  type Slot
+} from '@/game/state';
+import { buildNetwork } from '@/game/path';
+import { fromXY } from '@/game/geo';
+import {
+  NO_CONSTRAINTS,
+  SiteChecker,
+  type Blocked,
+  type Constraints
+} from '@/game/constraints';
 import {
   BROWSE,
   NONE,
@@ -90,6 +104,15 @@ async function loadData(): Promise<GameData> {
   };
 }
 
+function readConstraints(): Constraints {
+  try {
+    const raw = localStorage.getItem('opencity.constraints');
+    return raw ? { ...NO_CONSTRAINTS, ...JSON.parse(raw) } : NO_CONSTRAINTS;
+  } catch {
+    return NO_CONSTRAINTS;
+  }
+}
+
 function readLandmarks() {
   try {
     return localStorage.getItem('opencity.landmarks') !== '0';
@@ -119,6 +142,10 @@ export default function Index() {
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [inset, setInset] = useState(220);
+  const [constraints, setConstraints] = useState(readConstraints);
+  const [blocked, setBlocked] = useState<Blocked | null>(null);
+  const blockTimer = useRef(0);
+  const checker = useMemo(() => new SiteChecker(), []);
   /** 進入編輯時的快照；放棄時還原到這裡 */
   const [session, setSession] = useState<{
     snapshot: GameState;
@@ -219,9 +246,46 @@ export default function Index() {
     setMode(BROWSE);
     setSelection(saved && line ? { kind: 'line', id: line.id } : s.back);
   };
+  /** 套用 next 後違反建設限制的位置；全部通過則回傳 null */
+  const violation = async (next: GameState): Promise<Blocked | null> => {
+    if (!constraints.enabled) return null;
+    const before = new Map(cur.stations.map(s => [s.id, s]));
+    const changed = next.stations.filter(s => {
+      const o = before.get(s.id);
+      return !o || o.lon !== s.lon || o.lat !== s.lat;
+    });
+    for (const s of changed)
+      if (!(await checker.station(s.lon, s.lat, constraints)))
+        return { at: [s.lon, s.lat] };
+    const ids = new Set(changed.map(s => s.id));
+    for (const nl of buildNetwork(next.stations, next.lines)) {
+      const { stationIds } = nl.line;
+      const { stationIdx, pts } = nl.sp;
+      for (let k = 0; k < stationIds.length; k++) {
+        if (!ids.has(stationIds[k])) continue;
+        // 加入或移動一站，會改變前後各兩段的曲線
+        const seg = pts.slice(
+          stationIdx[Math.max(0, k - 2)],
+          stationIdx[Math.min(stationIds.length - 1, k + 2)] + 1
+        );
+        if (await checker.crossesBuilding(seg)) {
+          const s = next.stations.find(x => x.id === stationIds[k])!;
+          return { at: [s.lon, s.lat], path: seg.map(fromXY) };
+        }
+      }
+    }
+    return null;
+  };
+  const submit = async (action: Action) => {
+    const bad = await violation(reducer(store, action).cur);
+    if (!bad) return dispatch(action);
+    setBlocked(bad);
+    window.clearTimeout(blockTimer.current);
+    blockTimer.current = window.setTimeout(() => setBlocked(null), 2500);
+  };
   const place = (lon: number, lat: number, track: TrackKey, at: Slot) => {
     if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return;
-    dispatch({
+    void submit({
       type: 'place',
       lineId: mode.lineId,
       track,
@@ -259,8 +323,15 @@ export default function Index() {
           onPlace={place}
           onMove={(lon, lat) =>
             mode.kind === 'moveStation' &&
-            dispatch({ type: 'moveStation', id: mode.stationId, lon, lat })
+            void submit({
+              type: 'moveStation',
+              id: mode.stationId,
+              lon,
+              lat
+            })
           }
+          checkSite={(lon, lat) => checker.station(lon, lat, constraints)}
+          blocked={blocked}
         />
       )}
       <ClockBar
@@ -288,6 +359,15 @@ export default function Index() {
         canRedo={store.future.length > 0}
         tiltDefault={tiltDefault}
         landmarks={landmarks}
+        constraints={constraints}
+        onConstraints={v => {
+          setConstraints(v);
+          try {
+            localStorage.setItem('opencity.constraints', JSON.stringify(v));
+          } catch {
+            /* 無法存取儲存空間時，僅此次有效 */
+          }
+        }}
         onLandmarks={v => {
           setLandmarks(v);
           try {
