@@ -21,6 +21,7 @@ import {
   Settings2,
   ShieldCheck,
   Landmark,
+  TreePine,
   Spline,
   Trash2,
   TrendingUp,
@@ -75,6 +76,7 @@ export type ToolboxProps = {
   canUndo: boolean;
   canRedo: boolean;
   landmarks: boolean;
+  trees: boolean;
   constraints: Constraints;
   onConstraints: (v: Constraints) => void;
   dispatch: (a: Action) => void;
@@ -92,6 +94,7 @@ export type ToolboxProps = {
   onSave: () => void;
   onCancel: () => void;
   onLandmarks: (v: boolean) => void;
+  onTrees: (v: boolean) => void;
   onHeight: (h: number) => void;
 };
 
@@ -399,6 +402,12 @@ function GlobalPanel(props: ToolboxProps) {
                 icon={<Landmark />}
                 label={props.landmarks ? '地標：開' : '地標：關'}
                 onClick={() => props.onLandmarks(!props.landmarks)}
+              />
+              <ActionButton
+                compact={peek}
+                icon={<TreePine />}
+                label={props.trees ? '行道樹：開' : '行道樹：關'}
+                onClick={() => props.onTrees(!props.trees)}
               />
               <ConfirmButton
                 compact={peek}

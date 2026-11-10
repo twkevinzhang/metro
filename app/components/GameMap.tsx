@@ -60,6 +60,7 @@ type Props = {
   mode: Mode;
   selection: Selection;
   /** 底部面板遮住的高度（像素），選取時用來把目標推到面板上方 */
+  trees: boolean;
   inset: number;
   tilt: boolean;
   landmarks: boolean;
@@ -89,6 +90,44 @@ type Props = {
   blocked: Blocked | null;
 };
 
+/** 行道樹：樹幹＋三層由寬到窄的樹冠，位置取自人行道樹穴 */
+const TREE_PARTS: { r: number; b: number; t: number; c: string; n: number }[] =
+  [
+    { r: 0.3, b: 0, t: 2.2, c: '#5e5145', n: 4 },
+    { r: 2.7, b: 2.2, t: 4.8, c: '#5c785f', n: 8 },
+    { r: 2.0, b: 4.8, t: 6.8, c: '#6f8c71', n: 8 },
+    { r: 1.2, b: 6.8, t: 8.2, c: '#819e82', n: 8 }
+  ];
+const TREE_MIN_ZOOM = 15;
+
+function treeFeatures(flat: number[]): GeoJSON.FeatureCollection {
+  const dLat = 1 / 111320;
+  const dLon = dLat / Math.cos((25.05 * Math.PI) / 180);
+  const rings = TREE_PARTS.map(p =>
+    Array.from({ length: p.n }, (_, k) => {
+      const a = (k / p.n) * Math.PI * 2;
+      return [Math.cos(a) * p.r * dLon, Math.sin(a) * p.r * dLat];
+    })
+  );
+  const features: GeoJSON.Feature[] = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    // 每株大小差 ±15%，避免整排像複製貼上
+    const s = 0.85 + 0.3 * (((i * 2654435761) >>> 0) / 4294967296);
+    TREE_PARTS.forEach((p, j) => {
+      const c = rings[j].map(([x, y]) => [
+        flat[i] + x * s,
+        flat[i + 1] + y * s
+      ]);
+      c.push(c[0]);
+      features.push({
+        type: 'Feature',
+        properties: { b: p.b * s, t: p.t * s, c: p.c },
+        geometry: { type: 'Polygon', coordinates: [c] }
+      });
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
 /** 傾斜角（度）超過 TILT_ON 進入 3D，低於 TILT_OFF 回到 2D */
 const TILT_ON = 6;
 const TILT_OFF = 3;
@@ -152,6 +191,7 @@ export function GameMap({
   hour,
   heat,
   mode,
+  trees,
   selection,
   inset,
   tilt,
@@ -207,7 +247,8 @@ export function GameMap({
     mode,
     selection,
     tilt,
-    landmarks
+    landmarks,
+    trees
   });
   const insetRef = useRef(inset);
 
@@ -308,7 +349,8 @@ export function GameMap({
       mode,
       selection,
       tilt,
-      landmarks
+      landmarks,
+      trees
     } = latest.current;
     let cached = lastNet.current;
     if (
@@ -470,11 +512,17 @@ export function GameMap({
           : [];
     m.setFilter('line-hl', ['in', ['get', 'lineId'], ['literal', hlIds]]);
     m.getCanvas().style.cursor = editing ? 'crosshair' : '';
+    if (m.getLayer('trees'))
+      m.setLayoutProperty(
+        'trees',
+        'visibility',
+        tilt && trees ? 'visible' : 'none'
+      );
     if (!editing) (m.getSource('preview') as GeoJSONSource).setData(EMPTY);
     const vis = tilt ? 'visible' : 'none';
     const vis2d = tilt ? 'none' : 'visible';
     for (const id of ['buildings', 'structures', 'structures-load', 'trains']) {
-      m.setLayoutProperty(id, 'visibility', vis);
+      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', vis);
     }
     for (const id of [
       'platforms',
@@ -892,6 +940,40 @@ export function GameMap({
             'fill-extrusion-vertical-gradient': true
           }
         });
+        {
+          void fetch(base + 'trees.json')
+            .then(r => r.json() as Promise<number[]>)
+            .then(flat => {
+              m.addSource('trees', {
+                type: 'geojson',
+                data: treeFeatures(flat),
+                tolerance: 0,
+                maxzoom: 17
+              });
+              m.addLayer(
+                {
+                  id: 'trees',
+                  type: 'fill-extrusion',
+                  source: 'trees',
+                  minzoom: TREE_MIN_ZOOM,
+                  layout: {
+                    visibility:
+                      m.getPitch() > TILT_ON && latest.current.trees
+                        ? 'visible'
+                        : 'none'
+                  },
+                  paint: {
+                    'fill-extrusion-color': ['get', 'c'],
+                    'fill-extrusion-height': ['get', 't'],
+                    'fill-extrusion-base': ['get', 'b'],
+                    'fill-extrusion-opacity': 0.92,
+                    'fill-extrusion-vertical-gradient': true
+                  }
+                },
+                m.getLayer('structures') ? 'structures' : undefined
+              );
+            });
+        }
         m.addSource('structures', { type: 'geojson', data: EMPTY });
         m.addSource('structures-load', { type: 'geojson', data: EMPTY });
         m.addSource('trains', { type: 'geojson', data: EMPTY });
@@ -1565,7 +1647,8 @@ export function GameMap({
       mode,
       selection,
       tilt,
-      landmarks
+      landmarks,
+      trees
     };
     sync();
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
@@ -1580,7 +1663,8 @@ export function GameMap({
     mode,
     selection,
     tilt,
-    landmarks
+    landmarks,
+    trees
   ]);
 
   // 選取或進入編輯時，把鏡頭推到不被面板遮住的位置

@@ -25,6 +25,7 @@ React Router（SPA 模式）、TypeScript、Tailwind、shadcn/ui、MapLibre GL�
 | 台鐵各站進出量 | 台鐵統計年報表 6，取自 [Wikimedia Commons 轉錄](https://commons.wikimedia.org/wiki/Data:Taiwan_Railway_station_ridership/2024.tab) |
 | 每個里的人口 | 內政部戶政司的里別人口（[RIS 開放資料 ODRP019，113 年](https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP019/113)） |
 | 一天中各時段的上車分布 | 臺北捷運每日分時各站 OD 流量統計（[data.gov.tw/128506](https://data.gov.tw/dataset/128506)，資料由 [data.taipei](https://data.taipei) 提供）；使用 2025 年 10 月 |
+| 臺北市行道樹位置（3D 地圖上的樹） | 臺北市人行道固定設施物_樹穴（[data.gov.tw/134908](https://data.gov.tw/dataset/134908)，新工處，TWD97；取 5 萬株樹穴質心，不含花圃） |
 
 OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors。其餘為政府公開統計，使用前確認各資料集的授權條款。
 
@@ -54,6 +55,7 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 右上角的立方體按鈕切換俯視與傾斜（55°）。傾斜時，縮放 ≥13 會顯示 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
 
 - `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。
+- `scripts/build_trees.py` 取樹穴質心（`data/raw/tree_pits.json`，EPSG:3826 轉 WGS84）輸出 `public/data/taipei/trees.json`；前端傾斜且 zoom ≥ 15 時，每株畫成樹幹加三層樹冠。
 - `scripts/tile_features.mjs`（通用的 NDJSON 切圖磚腳本）切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
 - 高度為估算值，沒有逐棟核對。
 

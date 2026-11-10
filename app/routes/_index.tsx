@@ -133,6 +133,14 @@ function readLandmarks() {
   }
 }
 
+function readTrees() {
+  try {
+    return localStorage.getItem('opencity.trees') !== '0';
+  } catch {
+    return true;
+  }
+}
+
 export default function Index() {
   const [data, setData] = useState<GameData | null>(null);
   const [store, dispatch] = useReducer(reducer, initialStore);
@@ -142,6 +150,7 @@ export default function Index() {
   const [heat, setHeat] = useState<HeatMode>('pop');
   const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(readLandmarks);
+  const [trees, setTrees] = useState(readTrees);
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [inset, setInset] = useState(220);
@@ -375,6 +384,7 @@ export default function Index() {
           tilt={tilt}
           onTilt={setTilt}
           landmarks={landmarks}
+          trees={trees}
           clock={clock}
           onPickStation={id => setSelection({ kind: 'station', id })}
           onPickLine={id => setSelection({ kind: 'line', id })}
@@ -428,6 +438,7 @@ export default function Index() {
         canUndo={store.past.length > (session?.baseline ?? 0)}
         canRedo={store.future.length > 0}
         landmarks={landmarks}
+        trees={trees}
         constraints={constraints}
         onConstraints={v => {
           setConstraints(v);
@@ -441,6 +452,14 @@ export default function Index() {
           setLandmarks(v);
           try {
             localStorage.setItem('opencity.landmarks', v ? '1' : '0');
+          } catch {
+            /* 無法存取儲存空間時，僅此次有效 */
+          }
+        }}
+        onTrees={v => {
+          setTrees(v);
+          try {
+            localStorage.setItem('opencity.trees', v ? '1' : '0');
           } catch {
             /* 無法存取儲存空間時，僅此次有效 */
           }
