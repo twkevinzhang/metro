@@ -4,6 +4,15 @@ import type { Camera } from './mapView';
 import { EMPTY_STATE, type GameState } from './state';
 import { DEFAULT_SPEED, SPEEDS } from './systems';
 
+/** 存檔卡片上的四個數字；路網還沒跑完模擬時為 null */
+export type Summary = {
+  riders: number;
+  /** 0–1 */
+  share: number;
+  ratio: number | null;
+  quality: number | null;
+};
+
 /** 存檔內容：路網與當下的畫面設定（音樂、音效是裝置偏好，不在其中） */
 export type SaveData = {
   game: GameState;
@@ -13,6 +22,7 @@ export type SaveData = {
   landmarks: boolean;
   trees: boolean;
   camera: Camera | null;
+  summary: Summary | null;
 };
 
 export type SaveRecord = {
@@ -58,6 +68,18 @@ const num = (v: unknown, fallback: number) =>
 
 const flag = (v: unknown) => v !== false;
 
+function summary(v: unknown): Summary | null {
+  const o = v as Partial<Summary> | null;
+  if (!o || typeof o.riders !== 'number' || typeof o.share !== 'number')
+    return null;
+  return {
+    riders: o.riders,
+    share: o.share,
+    ratio: typeof o.ratio === 'number' ? o.ratio : null,
+    quality: typeof o.quality === 'number' ? o.quality : null
+  };
+}
+
 function camera(c: unknown): Camera | null {
   const o = c as Partial<Camera> | null;
   if (
@@ -96,7 +118,8 @@ function normalize(rec: SaveRecord): SaveData | null {
     constraints: { ...DEFAULT_CONSTRAINTS, ...d?.constraints },
     landmarks: flag(d?.landmarks),
     trees: flag(d?.trees),
-    camera: camera(d?.camera)
+    camera: camera(d?.camera),
+    summary: summary(d?.summary)
   };
 }
 

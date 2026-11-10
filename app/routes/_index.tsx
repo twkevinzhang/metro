@@ -18,15 +18,18 @@ import {
   TOO_CLOSE,
   type Action,
   type GameState,
+  EMPTY_STATE,
   type Slot
 } from '@/game/state';
 import { toXY } from '@/game/geo';
 import { mapView } from '@/game/mapView';
+import { Landing } from '@/components/Landing';
 import {
   purgeIncompatible,
   readAuto,
   writeAuto,
-  type SaveData
+  type SaveData,
+  type Summary
 } from '@/game/save';
 import { Router } from '@/game/router';
 import type { Routes } from '@/game/path';
@@ -47,7 +50,8 @@ import {
 import { useSim } from '@/game/useSim';
 import { initAudio, play, setMusic, setSfx } from '@/lib/audio';
 import { withDemandPoints } from '@/game/demand';
-import { computeEconomy } from '@/game/economy';
+import { computeEconomy, ratio } from '@/game/economy';
+import { computeStats } from '@/game/stats';
 import type {
   DemandPoint,
   District,
@@ -118,7 +122,9 @@ async function loadData(): Promise<GameData> {
 function readConstraints(): Constraints {
   try {
     const raw = localStorage.getItem('opencity.constraints');
-    return raw ? { ...DEFAULT_CONSTRAINTS, ...JSON.parse(raw) } : DEFAULT_CONSTRAINTS;
+    return raw
+      ? { ...DEFAULT_CONSTRAINTS, ...JSON.parse(raw) }
+      : DEFAULT_CONSTRAINTS;
   } catch {
     return DEFAULT_CONSTRAINTS;
   }
@@ -175,7 +181,12 @@ export default function Index() {
     boot ? { ...init, cur: boot.game } : init
   );
   const [minutes, setMinutes] = useState(boot?.minutes ?? 6 * 60);
-  const [playing, setPlaying] = useState(true);
+  /** 開場畫面：選存檔或開新遊戲之前，時鐘不走、地圖不可操作 */
+  const [landing, setLanding] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  /** 自動存檔是否生效；新遊戲要等第一次改動才覆蓋舊的自動存檔 */
+  const armed = useRef(false);
+  const summaryRef = useRef<Summary | null>(boot?.summary ?? null);
   const [speed, setSpeed] = useState(boot?.speed ?? DEFAULT_SPEED);
   const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(
@@ -222,8 +233,11 @@ export default function Index() {
   }, []);
 
   useEffect(() => {
-    if (boot?.camera) mapView.restore(boot.camera);
-  }, [boot]);
+    mapView.intro(true);
+  }, []);
+  useEffect(() => {
+    if (!landing && !armed.current && cur !== EMPTY_STATE) armed.current = true;
+  }, [landing, cur]);
 
   const snapshot = (): SaveData => ({
     game: session?.snapshot ?? cur,
@@ -232,7 +246,8 @@ export default function Index() {
     constraints,
     landmarks,
     trees,
-    camera: mapView.camera()
+    camera: mapView.camera(),
+    summary: summaryRef.current
   });
   const snapRef = useRef(snapshot);
   useEffect(() => {
@@ -241,11 +256,14 @@ export default function Index() {
 
   // 自動存檔：編輯中只存進入編輯前的狀態；時間與鏡頭持續在變，另以定時與離開頁面補存
   useEffect(() => {
-    const t = setTimeout(() => writeAuto(snapRef.current()), 400);
+    const t = setTimeout(
+      () => armed.current && writeAuto(snapRef.current()),
+      400
+    );
     return () => clearTimeout(t);
-  }, [cur, session, constraints, landmarks, trees, speed]);
+  }, [cur, session, constraints, landmarks, trees, speed, landing]);
   useEffect(() => {
-    const save = () => writeAuto(snapRef.current());
+    const save = () => armed.current && writeAuto(snapRef.current());
     const id = setInterval(save, 10_000);
     const onHide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', onHide);
@@ -287,6 +305,27 @@ export default function Index() {
     changeTrees(d.trees);
     if (d.camera) mapView.restore(d.camera);
   };
+  const enter = () => {
+    mapView.intro(false);
+    setLanding(false);
+    setPlaying(true);
+  };
+  const continueGame = (d: SaveData) => {
+    armed.current = true;
+    applySave(d);
+    enter();
+  };
+  const newGame = () => {
+    armed.current = false;
+    setSession(null);
+    setMode(BROWSE);
+    setSelection(NONE);
+    dispatch({ type: 'reset' });
+    clock.current.t = 6 * 60;
+    setMinutes(6 * 60);
+    setSpeed(DEFAULT_SPEED);
+    enter();
+  };
 
   useEffect(() => initAudio(), []);
   useEffect(() => setMusic(music), [music]);
@@ -318,6 +357,22 @@ export default function Index() {
     () => (result ? computeEconomy(cur.stations, cur.lines, result) : null),
     [cur.stations, cur.lines, result]
   );
+
+  // 存檔卡片上的數字：編輯中路網未定案，沿用編輯前的結果
+  useEffect(() => {
+    if (!result || session) return;
+    if (result.transitTrips <= 0) {
+      summaryRef.current = { riders: 0, share: 0, ratio: null, quality: null };
+      return;
+    }
+    const st = computeStats(cur.stations, cur.lines, result, 'all');
+    summaryRef.current = {
+      riders: st.riders,
+      share: result.transitTrips / result.totalTrips,
+      ratio: economy ? ratio(economy.total) : null,
+      quality: st.quality.score
+    };
+  }, [cur, result, economy, session]);
 
   const begin = (next: Mode, back: Selection) => {
     setSession({ snapshot: cur, baseline: store.past.length, back });
@@ -466,108 +521,115 @@ export default function Index() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">
       {data && (
-        <GameMap
-          data={data}
-          stations={cur.stations}
-          lines={cur.lines}
-          routes={cur.routes}
-          result={result}
-          hour={hour}
-          mode={mode}
-          selection={selection}
-          inset={inset}
-          tilt={tilt}
-          onTilt={setTilt}
-          landmarks={landmarks}
-          trees={trees}
-          clock={clock}
-          onPickStation={id => setSelection({ kind: 'station', id })}
-          onPickLine={id => setSelection({ kind: 'line', id })}
-          onPickNone={(lon, lat) => {
-            const i = districtAt(data.districts, lon, lat);
-            setSelection(i >= 0 ? { kind: 'district', id: i } : NONE);
-          }}
-          onPlace={place}
-          onMove={(lon, lat) =>
-            mode.kind === 'moveStation' &&
-            void submit({
-              type: 'moveStation',
-              id: mode.stationId,
-              lon,
-              lat
-            })
-          }
-          canPlace={canPlace}
-          snap={snap}
-          buildable={
-            constraints.enabled
-              ? {
-                  road: constraints.road,
-                  park: constraints.park,
-                  open: constraints.open
-                }
-              : null
-          }
-          blocked={blocked}
-        />
+        <div className={landing ? 'pointer-events-none' : undefined}>
+          <GameMap
+            data={data}
+            stations={cur.stations}
+            lines={cur.lines}
+            routes={cur.routes}
+            result={result}
+            hour={hour}
+            mode={mode}
+            selection={selection}
+            inset={inset}
+            tilt={tilt}
+            onTilt={setTilt}
+            landmarks={landmarks}
+            trees={trees}
+            clock={clock}
+            onPickStation={id => setSelection({ kind: 'station', id })}
+            onPickLine={id => setSelection({ kind: 'line', id })}
+            onPickNone={(lon, lat) => {
+              const i = districtAt(data.districts, lon, lat);
+              setSelection(i >= 0 ? { kind: 'district', id: i } : NONE);
+            }}
+            onPlace={place}
+            onMove={(lon, lat) =>
+              mode.kind === 'moveStation' &&
+              void submit({
+                type: 'moveStation',
+                id: mode.stationId,
+                lon,
+                lat
+              })
+            }
+            canPlace={canPlace}
+            snap={snap}
+            buildable={
+              constraints.enabled
+                ? {
+                    road: constraints.road,
+                    park: constraints.park,
+                    open: constraints.open
+                  }
+                : null
+            }
+            blocked={blocked}
+          />
+        </div>
       )}
-      <ClockBar
-        minutes={minutes}
-        playing={playing}
-        speed={speed}
-        onPlay={() => setPlaying(p => !p)}
-        onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
-      />
-      <Toolbox
-        stations={cur.stations}
-        lines={cur.lines}
-        result={result}
-        economy={economy}
-        hour={hour}
-        mode={mode}
-        districts={data?.districts ?? []}
-        selection={selection}
-        canUndo={store.past.length > (session?.baseline ?? 0)}
-        canRedo={store.future.length > 0}
-        landmarks={landmarks}
-        trees={trees}
-        music={music}
-        sfx={sfx}
-        onMusic={v => {
-          setMusicOn(v);
-          saveFlag('opencity.music', v);
-        }}
-        onSfx={v => {
-          setSfxOn(v);
-          saveFlag('opencity.sfx', v);
-        }}
-        constraints={constraints}
-        onConstraints={changeConstraints}
-        onLandmarks={changeLandmarks}
-        onTrees={changeTrees}
-        snapshot={() => snapRef.current()}
-        onLoad={applySave}
-        dispatch={dispatch}
-        onSelect={setSelection}
-        onNewLine={startNewLine}
-        onAddStation={startAdd}
-        onAddBranch={startBranch}
-        onMoveStation={startMove}
-        onRemoveLine={id => {
-          dispatch({ type: 'removeLine', id });
-          setSelection(NONE);
-        }}
-        onRemoveStation={id => {
-          dispatch({ type: 'removeStation', id });
-          setSelection(NONE);
-        }}
-        onSave={() => {
-          play('done');
-          finish(true);
-        }}
-        onCancel={() => finish(false)}
-        onHeight={onHeight}
-      />
+      {landing && <Landing onContinue={continueGame} onNew={newGame} />}
+      {!landing && (
+        <>
+          <ClockBar
+            minutes={minutes}
+            playing={playing}
+            speed={speed}
+            onPlay={() => setPlaying(p => !p)}
+            onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
+          />
+          <Toolbox
+            stations={cur.stations}
+            lines={cur.lines}
+            result={result}
+            economy={economy}
+            hour={hour}
+            mode={mode}
+            districts={data?.districts ?? []}
+            selection={selection}
+            canUndo={store.past.length > (session?.baseline ?? 0)}
+            canRedo={store.future.length > 0}
+            landmarks={landmarks}
+            trees={trees}
+            music={music}
+            sfx={sfx}
+            onMusic={v => {
+              setMusicOn(v);
+              saveFlag('opencity.music', v);
+            }}
+            onSfx={v => {
+              setSfxOn(v);
+              saveFlag('opencity.sfx', v);
+            }}
+            constraints={constraints}
+            onConstraints={changeConstraints}
+            onLandmarks={changeLandmarks}
+            onTrees={changeTrees}
+            snapshot={() => snapRef.current()}
+            onLoad={applySave}
+            dispatch={dispatch}
+            onSelect={setSelection}
+            onNewLine={startNewLine}
+            onAddStation={startAdd}
+            onAddBranch={startBranch}
+            onMoveStation={startMove}
+            onRemoveLine={id => {
+              dispatch({ type: 'removeLine', id });
+              setSelection(NONE);
+            }}
+            onRemoveStation={id => {
+              dispatch({ type: 'removeStation', id });
+              setSelection(NONE);
+            }}
+            onSave={() => {
+              play('done');
+              finish(true);
+            }}
+            onCancel={() => finish(false)}
+            onHeight={onHeight}
+          />
+        </>
+      )}
     </div>
   );
 }

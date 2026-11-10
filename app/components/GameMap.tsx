@@ -48,6 +48,13 @@ import type {
   Station
 } from '@/game/types';
 
+/** 開場動畫的終點：台北車站 */
+const INTRO_TARGET: [number, number] = [121.517, 25.0478];
+const INTRO_ZOOM = 13.6;
+const INTRO_MS = 3200;
+/** 終點往西偏的經度，使車站落在卡片欄右側 */
+const INTRO_SHIFT_DEG = 0.006;
+
 type Props = {
   data: GameData;
   stations: Station[];
@@ -701,6 +708,22 @@ export function GameMap({
       m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
       m.on('resize', () => m.setMinZoom(coverZoom()));
       mapView.setApply(c => m.jumpTo(c));
+      mapView.setIntro(() => {
+        // 版面左側有卡片欄時，把車站推到畫面中間偏右
+        const shift = window.innerWidth >= 768 ? INTRO_SHIFT_DEG : 0;
+        m.jumpTo({
+          center: data.center,
+          zoom: coverZoom(),
+          bearing: 0,
+          pitch: 0
+        });
+        m.easeTo({
+          center: [INTRO_TARGET[0] - shift, INTRO_TARGET[1]],
+          zoom: INTRO_ZOOM,
+          duration: INTRO_MS,
+          easing: t => 1 - (1 - t) ** 3
+        });
+      });
 
       m.addControl(
         new ml.AttributionControl({
@@ -1533,6 +1556,7 @@ export function GameMap({
       disposed = true;
       mapView.setReset(null);
       mapView.setApply(null);
+      mapView.setIntro(null);
       mapView.set({ bearing: 0, pitch: 0 });
       removeLabels.current?.();
       dotsLayer.current = null;

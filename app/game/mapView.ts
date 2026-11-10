@@ -22,6 +22,8 @@ let camera: Camera | null = null;
 /** 最近一次要求還原的鏡頭；地圖每次建立時都套用（開發模式的 StrictMode 會建立兩次） */
 let restored: Camera | null = null;
 let apply: ((c: Camera) => void) | null = null;
+let wantIntro = false;
+let playIntro: (() => void) | null = null;
 
 export const mapView = {
   /** 目前鏡頭；地圖還沒回報前回傳要還原的鏡頭 */
@@ -38,6 +40,15 @@ export const mapView = {
   setApply(fn: ((c: Camera) => void) | null) {
     apply = fn;
     if (fn && restored) fn(restored);
+  },
+  /** 開場動畫：從資料範圍全景拉近到台北車站；地圖尚未建好時，建好後立即播放 */
+  intro(on: boolean) {
+    wantIntro = on;
+    if (on) playIntro?.();
+  },
+  setIntro(fn: (() => void) | null) {
+    playIntro = fn;
+    if (fn && wantIntro) fn();
   },
   set(next: MapView) {
     if (
