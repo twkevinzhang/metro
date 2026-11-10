@@ -55,6 +55,8 @@ const INTRO_ZOOM = 13.6;
 const INTRO_ZOOM_MIN = 13;
 const INTRO_ZOOM_MAX = 15.5;
 const INTRO_RETARGET_MS = 2200;
+/** 從開場進入遊戲的緩動時間；起始速度與環繞銜接 */
+const SETTLE_MS = 1800;
 const INTRO_MS = 3200;
 /** 終點往西偏的經度，使車站落在卡片欄右側 */
 const INTRO_SHIFT_DEG = 0.006;
@@ -715,9 +717,17 @@ export function GameMap({
       m.setMinZoom(coverZoom());
       m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
       m.on('resize', () => m.setMinZoom(coverZoom()));
-      mapView.setApply((c, keepView) =>
-        m.jumpTo(keepView ? { center: c.center, zoom: c.zoom } : c)
-      );
+      mapView.setApply((c, keepView) => {
+        if (!keepView) return void m.jumpTo(c);
+        // 從開場進入遊戲：用同一段緩動滑到存檔位置，傾斜維持；方位順著環繞方向減速到停
+        m.easeTo({
+          center: c.center,
+          zoom: c.zoom,
+          bearing: m.getBearing() + (INTRO_ORBIT_DEG_S * SETTLE_MS) / 2000,
+          duration: SETTLE_MS,
+          easing: t => 1 - (1 - t) ** 2
+        });
+      });
       mapView.setIntro(initial => {
         // 版面左側有卡片欄時，目標要落在畫面中間偏右；環繞時偏移跟著方位轉，目標才不會在畫面上晃
         const shift = window.innerWidth >= 768 ? INTRO_SHIFT_DEG : 0;
