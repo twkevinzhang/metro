@@ -1,5 +1,12 @@
 import type { Feature } from 'geojson';
-import { pathOf, pointOn, type Routes, type SmoothPath, type XY } from './path';
+import {
+  pathOf,
+  stationFrame,
+  type Routes,
+  type SmoothPath,
+  type XY
+} from './path';
+import { TRAIN_HALF_W, offsetAt, trackOffsetFn } from './tracks';
 import { serviceSpan, serviceTrains } from './network';
 import { DECK_TOP, quadXY } from './structures';
 import { doorOffsets } from './station';
@@ -9,17 +16,20 @@ import {
   SYSTEMS,
   TURNAROUND_MIN,
   carLen,
+  maxTrains,
+  platformLen,
   trainLen,
   trainFactor
 } from './systems';
 import type { Line, Station } from './types';
 
-const BODY_HALF_W = 2.0;
+const BODY_HALF_W = TRAIN_HALF_W;
 const BODY_H = 4.0;
 const ROOF_HALF_W = 1.5;
 const ROOF_H = 0.8;
 const BODY_COLOR = '#ffffff';
-const CAR_2D_HALF_W = 2.6;
+// 站外兩軌相距 5 m，2D 車廂不能比 4.4 m 寬，否則錯車時會疊在一起
+const CAR_2D_HALF_W = 2.2;
 /** 站間行駛時間中，加速與減速各佔的比例；其餘為等速巡航 */
 const ACCEL_FRACTION = 0.25;
 
@@ -33,6 +43,8 @@ export type LinePath = {
   trains: number;
   offPeak: number;
   sp: SmoothPath;
+  /** 沿路徑距離處，軌道中心離中線的距離（站內張開、站外靠近） */
+  off: (s: number) => number;
   stationIds: number[];
   /** 各站是否停靠（快車通過不停） */
   stopsAt: boolean[];
@@ -110,19 +122,22 @@ export function buildPaths(
         stopsAt.slice().reverse()
       );
       const oneWay = fwd.arrive[n - 1];
+      const roundTrip = 2 * oneWay + 2 * TURNAROUND_MIN;
       out.push({
         color: line.color,
         cars: line.cars,
-        trains,
+        // 同向列車不能追撞，班次受最短發車間隔限制（與模擬一致）
+        trains: Math.min(trains, maxTrains(roundTrip)),
         offPeak: line.offPeak,
         sp,
+        off: trackOffsetFn(sp, platformLen(line.cars)),
         stationIds: ids,
         stopsAt,
         fwd,
         rev,
         total,
         oneWay,
-        roundTrip: 2 * oneWay + 2 * TURNAROUND_MIN
+        roundTrip
       });
     }
   }
@@ -148,6 +163,14 @@ function distanceAt(leg: Leg, u: number): number {
 
 type Car = { a: XY; b: XY; color: string };
 
+const smoothstep = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+/** 折返停靠中，列車橫移換軌的時間範圍（佔停靠時間的比例）；晚於乘客上車的時段 */
+const SLIDE_FROM = 0.78;
+const SLIDE_TO = 0.98;
+
 /** 時鐘 tMin（分）時，所有列車每一節車廂的起訖點（平面座標） */
 function cars(paths: LinePath[], tMin: number): Car[] {
   const out: Car[] = [];
@@ -162,23 +185,32 @@ function cars(paths: LinePath[], tMin: number): Car[] {
         p.roundTrip;
       let dir = 1;
       let center: number;
+      // 靠右行駛：去程走路徑右側（−1），回程走左側（+1）；折返時在終點站橫移換軌
+      let lane = -1;
+      const slide = (x: number) =>
+        smoothstep((x - SLIDE_FROM) / (SLIDE_TO - SLIDE_FROM));
       if (u < p.oneWay) {
         center = distanceAt(p.fwd, u);
       } else if (u < p.oneWay + TURNAROUND_MIN) {
         center = p.fwd.cum[p.fwd.cum.length - 1];
+        lane = -1 + 2 * slide((u - p.oneWay) / TURNAROUND_MIN);
       } else if (u < 2 * p.oneWay + TURNAROUND_MIN) {
         dir = -1;
+        lane = 1;
         center = distanceAt(p.rev, u - p.oneWay - TURNAROUND_MIN);
       } else {
         dir = -1;
+        lane =
+          1 - 2 * slide((u - 2 * p.oneWay - TURNAROUND_MIN) / TURNAROUND_MIN);
         center = p.rev.cum[p.rev.cum.length - 1];
       }
       const phys = (x: number) => (dir > 0 ? x : p.total - x);
+      const at = (s: number) => offsetAt(p.sp, s, lane * p.off(s));
       for (let k = 0; k < n; k++) {
         const h = center + half - k * (len + CAR_GAP);
         out.push({
-          a: pointOn(p.sp, phys(h - len)).p,
-          b: pointOn(p.sp, phys(h)).p,
+          a: at(phys(h - len)),
+          b: at(phys(h)),
           color: p.color
         });
       }
@@ -247,6 +279,10 @@ export type Arrival = {
   dwell: number;
   /** 各節車廂中心相對於車站中心的沿軌距離（公尺），即車門位置 */
   doors: number[];
+  /** 列車停靠的軌道在路徑的哪一側：−1 右、+1 左，與 u 一起決定車門在月台的哪一邊 */
+  side: number;
+  /** 該路徑在車站處的行進切線 */
+  u: XY;
 };
 
 /**
@@ -269,9 +305,11 @@ export function trainArrivals(
       const offset = (i * p.roundTrip) / count;
       for (let k = 0; k < n; k++) {
         if (!p.stopsAt[k]) continue;
-        const stops: { u: number; dwell: number }[] = [];
+        const tangent = stationFrame(p.sp, k).u;
+        const stops: { u: number; dwell: number; side: number }[] = [];
         if (k >= 1) {
           stops.push({
+            side: -1,
             u: p.fwd.arrive[k],
             dwell:
               k === n - 1 ? TURNAROUND_MIN : p.fwd.depart[k] - p.fwd.arrive[k]
@@ -280,6 +318,7 @@ export function trainArrivals(
         const j = n - 1 - k;
         if (j >= 1) {
           stops.push({
+            side: 1,
             u: p.oneWay + TURNAROUND_MIN + p.rev.arrive[j],
             dwell:
               j === n - 1 ? TURNAROUND_MIN : p.rev.depart[j] - p.rev.arrive[j]
@@ -294,7 +333,9 @@ export function trainArrivals(
               capacity,
               t: T,
               dwell: s.dwell,
-              doors
+              doors,
+              side: s.side,
+              u: tangent
             });
           }
         }

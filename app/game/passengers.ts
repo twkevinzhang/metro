@@ -206,7 +206,7 @@ export class PassengerSim {
     d.y = xy[i * 2 + 1] + (xy[i * 2 + 3] - xy[i * 2 + 1]) * f + d.oy;
   }
 
-  /** 側月台上的等車格位：靠近車門的格子先填，每格以固定雜湊做小幅偏移，避免排成死板的格線 */
+  /** 島式月台上（或橋面外側地面）的等車格位：靠近車門的格子先填，每格以固定雜湊做小幅偏移，避免排成死板的格線 */
   private slotPos(sid: number, side: number, slot: number): XY {
     const f = this.frames.get(sid)!;
     const cells = waitingCells(f.cars);
@@ -322,6 +322,10 @@ export class PassengerSim {
       const gap = (ev.dwell * BOARD_SPAN) / picks.length;
       const nx = -frame.u[1];
       const ny = frame.u[0];
+      // 島式月台：不論乘客站在哪一半，都走到列車所在軌道那一側的月台邊緣上車。
+      // 該路徑的行進方向可能與車站座標系相反，所以用切線內積換算左右。
+      const lane =
+        ev.side * (ev.u[0] * frame.u[0] + ev.u[1] * frame.u[1] >= 0 ? 1 : -1);
       picks.forEach((d, i) => {
         // 走到離自己最近的車門，不必橫越整個月台
         const along =
@@ -330,11 +334,10 @@ export class PassengerSim {
         for (const x of ev.doors) {
           if (Math.abs(x - along) < Math.abs(door - along)) door = x;
         }
-        const sign = d.side === 0 ? 1 : -1;
         d.state = BOARD;
         d.boardAt = ev.t + 0.05 + i * gap;
-        d.tx = frame.p[0] + frame.u[0] * door + nx * sign * DOOR_LATERAL;
-        d.ty = frame.p[1] + frame.u[1] * door + ny * sign * DOOR_LATERAL;
+        d.tx = frame.p[0] + frame.u[0] * door + nx * lane * DOOR_LATERAL;
+        d.ty = frame.p[1] + frame.u[1] * door + ny * lane * DOOR_LATERAL;
       });
     }
   }

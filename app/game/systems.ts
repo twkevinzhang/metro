@@ -50,6 +50,14 @@ export const trainFactor = (hour: number, offPeak: number) =>
 export const serviceMinutes = (offPeak: number) =>
   (PEAK_HOURS.length + (SERVICE_HOURS - PEAK_HOURS.length) * offPeak) * 60;
 export const TURNAROUND_MIN = 3;
+/**
+ * 同向列車的最短發車間隔（分）：終點站折返要佔用月台 TURNAROUND_MIN，
+ * 後一班不能在前一班離開之前進站，再留 0.5 分的安全間隔。
+ */
+export const MIN_HEADWAY_MIN = TURNAROUND_MIN + 0.5;
+/** 一個往返週期內最多能排幾班車而不追撞 */
+export const maxTrains = (roundTripMin: number) =>
+  Math.max(1, Math.floor(roundTripMin / MIN_HEADWAY_MIN));
 export const STATION_SNAP_M = 250;
 export const AUTO_STATION_SPACING_M = 1100;
 export const MIN_STATION_SPACING_M = 350;

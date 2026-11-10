@@ -11,6 +11,7 @@ import {
   SYSTEMS,
   TRIPS_PER_PERSON,
   TURNAROUND_MIN,
+  maxTrains,
   WALK_DETOUR,
   WALK_KMH,
   serviceMinutes
@@ -94,9 +95,9 @@ function simLines(lines: Line[], stationMap: Map<number, Station>): SimLine[] {
     if (line.stationIds.length < 2) continue;
     const sys = SYSTEMS[line.system];
     for (const svc of line.services) {
-      const trains = serviceTrains(line, svc);
+      const wanted = serviceTrains(line, svc);
       const { ids, stops: flags } = serviceSpan(line, svc);
-      if (trains < 1 || ids.length < 2) continue;
+      if (wanted < 1 || ids.length < 2) continue;
       const stopPos = flags.flatMap((f, i) => (f ? [i] : []));
       const segKm = stopPos.slice(0, -1).map((p, k) => {
         let d = 0;
@@ -107,6 +108,8 @@ function simLines(lines: Line[], stationMap: Map<number, Station>): SimLine[] {
       const oneWay =
         (spanKm / sys.speedKmh) * 60 + (stopPos.length - 2) * sys.dwellMin;
       const roundTripMin = 2 * oneWay + 2 * TURNAROUND_MIN;
+      // 同向列車不能追撞，班次受最短發車間隔限制
+      const trains = Math.min(wanted, maxTrains(roundTripMin));
       const headwayMin = roundTripMin / trains;
       out.push({
         line,

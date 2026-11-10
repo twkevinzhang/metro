@@ -134,11 +134,29 @@ export function pointOn(sp: SmoothPath, s: number): { p: XY; u: XY } {
   return { p: lerp(pts[i], pts[i + 1], f), u: dir(pts[i], pts[i + 1]) };
 }
 
-/** 車站 k 處的位置與切線（取前後取樣點的弦向） */
+/** 車站切線取站前後各這麼遠（公尺）的弦向：島式月台是長直條，不能跟著端點附近的小彎轉 */
+const FRAME_SPAN_M = 25;
+
+/**
+ * 車站 k 處的位置與切線：取沿路徑前後各 FRAME_SPAN_M 的弦向；
+ * 終點站只有一側，改取另一側 2 倍距離，方向才是進站的走向而不是最後一小段的朝向。
+ */
 export function stationFrame(sp: SmoothPath, k: number): { p: XY; u: XY } {
   const i = sp.stationIdx[k];
-  const a = sp.pts[Math.max(0, i - 1)];
-  const b = sp.pts[Math.min(sp.pts.length - 1, i + 1)];
+  const total = sp.cum[sp.cum.length - 1];
+  const s = sp.cum[i];
+  let s0 = s - FRAME_SPAN_M;
+  let s1 = s + FRAME_SPAN_M;
+  if (s0 < 0) {
+    s1 = Math.min(total, s1 + (0 - s0));
+    s0 = 0;
+  }
+  if (s1 > total) {
+    s0 = Math.max(0, s0 - (s1 - total));
+    s1 = total;
+  }
+  const a = pointOn(sp, s0).p;
+  const b = pointOn(sp, s1).p;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   return { p: sp.pts[i], u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] };
 }

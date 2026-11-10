@@ -29,7 +29,8 @@ import {
 import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
 import { roadUsable } from '@/game/roadRules';
-import { ACCESS_RADIUS_M } from '@/game/systems';
+import { ACCESS_RADIUS_M, platformLen } from '@/game/systems';
+import { offsetLine, trackOffsetFn } from '@/game/tracks';
 import { loadShade, segmentLoadPct } from '@/game/load';
 import {
   buildPaths,
@@ -336,9 +337,11 @@ export function GameMap({
       const seg = segIndex.get(`${nl.line.id}:${ids[k]}>${ids[k + 1]}`);
       const pct =
         seg && lr ? segmentLoadPct(seg, lr.offPeak, hour) : { fwd: 0, bwd: 0 };
-      const worst = Math.max(pct.fwd, pct.bwd);
+      const shade = (v: number) => loadShade(nl.line.color, lr ? v : 0);
       return {
-        loadColor: loadShade(nl.line.color, lr ? worst : 0),
+        // 去程在路徑右側、回程在左側，各自以該方向的載客率上色
+        cf: shade(pct.fwd),
+        cb: shade(pct.bwd),
         fwd: Math.round(pct.fwd * 100),
         bwd: Math.round(pct.bwd * 100),
         line: nl.line.name
@@ -346,21 +349,33 @@ export function GameMap({
     };
     const lineFeatures: Feature[] = [];
     for (const nl of net) {
+      const off = trackOffsetFn(nl.sp, platformLen(nl.line.cars));
       for (let k = 0; k < nl.sp.stationIdx.length - 1; k++) {
-        lineFeatures.push({
-          type: 'Feature',
-          properties: {
-            color: nl.line.color,
-            lineId: nl.line.id,
-            ...segInfo(nl, k)
-          },
-          geometry: {
-            type: 'LineString',
-            coordinates: nl.sp.pts
-              .slice(nl.sp.stationIdx[k], nl.sp.stationIdx[k + 1] + 1)
-              .map(fromXY)
-          }
-        });
+        const { cf, cb, ...info } = segInfo(nl, k);
+        for (const [side, loadColor] of [
+          [-1, cf],
+          [1, cb]
+        ] as const) {
+          lineFeatures.push({
+            type: 'Feature',
+            properties: {
+              color: nl.line.color,
+              lineId: nl.line.id,
+              loadColor,
+              ...info
+            },
+            geometry: {
+              type: 'LineString',
+              coordinates: offsetLine(
+                nl.sp,
+                nl.sp.stationIdx[k],
+                nl.sp.stationIdx[k + 1],
+                off,
+                side
+              ).map(fromXY)
+            }
+          });
+        }
       }
     }
     (m.getSource('lines') as GeoJSONSource).setData({
@@ -371,7 +386,7 @@ export function GameMap({
       type: 'FeatureCollection',
       features: loadStrips(net, (nl, k) => {
         const i = segInfo(nl, k);
-        return { c: i.loadColor, fwd: i.fwd, bwd: i.bwd, line: i.line };
+        return { cf: i.cf, cb: i.cb, fwd: i.fwd, bwd: i.bwd, line: i.line };
       })
     });
     (m.getSource('stations') as GeoJSONSource).setData({
@@ -1087,20 +1102,23 @@ export function GameMap({
             'line-blur': 1
           }
         });
-        // 軌道由外而內：灰框 → 白邊 → 線色 → 枕木紋 → 載客率細線
+        // 每條軌道由外而內：灰框 → 白邊 → 線色 → 枕木紋 → 載客率細線；去程與回程各一條
         m.addLayer({
           id: 'line-outline',
           type: 'line',
           source: 'lines',
           layout: round,
-          paint: { 'line-color': '#94a3b8', 'line-width': width(3.4, 10, 19) }
+          paint: { 'line-color': '#94a3b8', 'line-width': width(2.4, 7, 13.3) }
         });
         m.addLayer({
           id: 'line-white',
           type: 'line',
           source: 'lines',
           layout: round,
-          paint: { 'line-color': '#ffffff', 'line-width': width(2.6, 8.2, 16) }
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': width(1.8, 5.7, 11.2)
+          }
         });
         m.addLayer({
           id: 'line-casing',
@@ -1109,7 +1127,7 @@ export function GameMap({
           layout: round,
           paint: {
             'line-color': ['get', 'color'],
-            'line-width': width(2, 5.2, 11)
+            'line-width': width(1.4, 3.6, 7.7)
           }
         });
         m.addLayer({
@@ -1120,7 +1138,7 @@ export function GameMap({
           layout: { 'line-join': 'round' },
           paint: {
             'line-color': '#ffffff',
-            'line-width': width(2, 5.2, 11),
+            'line-width': width(1.4, 3.6, 7.7),
             'line-opacity': 0.55,
             'line-dasharray': [0.12, 1.1]
           }
@@ -1132,7 +1150,7 @@ export function GameMap({
           layout: round,
           paint: {
             'line-color': ['get', 'loadColor'],
-            'line-width': width(0.8, 1.8, 3.2)
+            'line-width': width(0.6, 1.3, 2.3)
           }
         });
         m.addLayer({
