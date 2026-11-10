@@ -1336,7 +1336,7 @@ export function GameMap({
             source: 'landcover',
             layout: { visibility: 'none' },
             filter: ['in', ['get', 'c'], ['literal', ['park']]],
-            paint: { 'fill-color': '#16a34a', 'fill-opacity': 0.22 }
+            paint: { 'fill-color': '#8b5cf6', 'fill-opacity': 0.35 }
           },
           'district-line'
         );
@@ -1351,8 +1351,8 @@ export function GameMap({
               'line-join': 'round'
             },
             paint: {
-              'line-color': '#16a34a',
-              'line-opacity': 0.3,
+              'line-color': '#8b5cf6',
+              'line-opacity': 0.4,
               // 寬度 = 路寬（公尺）換算成像素；0.01444 與 14.79 為 z10、z20 在台北緯度的每公尺像素數
               'line-width': [
                 'interpolate',
