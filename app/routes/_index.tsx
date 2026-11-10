@@ -8,10 +8,11 @@ import {
 } from 'react';
 import { ClockBar } from '@/components/Hud';
 import { Toolbox } from '@/components/Toolbox';
-import { SPEEDS } from '@/game/systems';
+import { DEFAULT_SPEED, SPEEDS } from '@/game/systems';
 import { GameMap, type HeatMode } from '@/components/GameMap';
 import { trackIds, type TrackKey } from '@/game/network';
 import {
+  adjacentPairs,
   initialStore,
   reducer,
   TOO_CLOSE,
@@ -19,8 +20,9 @@ import {
   type GameState,
   type Slot
 } from '@/game/state';
-import { buildNetwork } from '@/game/path';
-import { fromXY } from '@/game/geo';
+import { toXY } from '@/game/geo';
+import { Router } from '@/game/router';
+import type { Routes } from '@/game/path';
 import {
   NO_CONSTRAINTS,
   SiteChecker,
@@ -144,7 +146,7 @@ export default function Index() {
   const [store, dispatch] = useReducer(reducer, initialStore);
   const [minutes, setMinutes] = useState(6 * 60);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(0);
+  const [speed, setSpeed] = useState(DEFAULT_SPEED);
   const [heat, setHeat] = useState<HeatMode>('pop');
   const [tiltDefault, setTiltDefault] = useState(readTiltDefault);
   const [tilt, setTilt] = useState(tiltDefault);
@@ -156,6 +158,16 @@ export default function Index() {
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const blockTimer = useRef(0);
   const checker = useMemo(() => new SiteChecker(), []);
+  // 開發模式的 StrictMode 會先執行一次 cleanup，所以 Worker 在用到時才建立
+  const routerRef = useRef<Router | null>(null);
+  const router = () => (routerRef.current ??= new Router());
+  useEffect(
+    () => () => {
+      routerRef.current?.dispose();
+      routerRef.current = null;
+    },
+    []
+  );
   /** 進入編輯時的快照；放棄時還原到這裡 */
   const [session, setSession] = useState<{
     snapshot: GameState;
@@ -256,56 +268,57 @@ export default function Index() {
     setMode(BROWSE);
     setSelection(saved && line ? { kind: 'line', id: line.id } : s.back);
   };
-  /** 套用 next 後違反建設限制的位置；全部通過則回傳 null */
-  const violation = async (next: GameState): Promise<Blocked | null> => {
-    if (!constraints.enabled) return null;
-    const before = new Map(cur.stations.map(s => [s.id, s]));
-    const changed = next.stations.filter(s => {
-      const o = before.get(s.id);
-      return !o || o.lon !== s.lon || o.lat !== s.lat;
-    });
-    for (const s of changed)
-      if (!(await checker.station(s.lon, s.lat, constraints)))
-        return { at: [s.lon, s.lat], message: siteMessage(constraints) };
-    const ids = new Set(changed.map(s => s.id));
-    for (const nl of buildNetwork(next.stations, next.lines)) {
-      const { stationIds } = nl.line;
-      const { stationIdx, pts } = nl.sp;
-      for (let k = 0; k < stationIds.length; k++) {
-        if (!ids.has(stationIds[k])) continue;
-        // 加入或移動一站，會改變前後各兩段的曲線
-        const seg = pts.slice(
-          stationIdx[Math.max(0, k - 2)],
-          stationIdx[Math.min(stationIds.length - 1, k + 2)] + 1
-        );
-        if (await checker.crossesBuilding(seg)) {
-          const s = next.stations.find(x => x.id === stationIds[k])!;
-          return {
-            at: [s.lon, s.lat],
-            path: seg.map(fromXY),
-            message: '軌道不得穿越建築'
-          };
-        }
-      }
-    }
-    return null;
-  };
   const flash = (b: Blocked) => {
     setBlocked(b);
     window.clearTimeout(blockTimer.current);
     blockTimer.current = window.setTimeout(() => setBlocked(null), 2500);
   };
-  const submit = async (action: Action) => {
-    const bad = await violation(reducer(store, action).cur);
-    if (bad) flash(bad);
-    else dispatch(action);
+  /**
+   * 放站或移動站：開啟建設限制時，先確認站點合規並吸附到道路中心線，
+   * 再沿道路為新出現的相鄰站對規劃軌道；任何一段找不到路就整個擋下。
+   */
+  const submit = async (action: Extract<Action, { lon: number }>) => {
+    if (!constraints.enabled) return dispatch(action);
+    const site = await checker.site(action.lon, action.lat, constraints);
+    if (!site.ok)
+      return flash({
+        at: [action.lon, action.lat],
+        message: siteMessage(constraints)
+      });
+    const snapped = { ...action, lon: site.at[0], lat: site.at[1] };
+    const next = reducer(store, snapped).cur;
+    const before = adjacentPairs(cur);
+    const moved = snapped.type === 'moveStation' ? String(snapped.id) : null;
+    const need = [...adjacentPairs(next)].filter(
+      ([k]) => !before.has(k) || (moved && k.split('-').includes(moved))
+    );
+    const smap = new Map(next.stations.map(s => [s.id, s]));
+    const found = await Promise.all(
+      need.map(async ([k, [a, b]]) => {
+        const sa = smap.get(Math.min(a, b))!;
+        const sb = smap.get(Math.max(a, b))!;
+        return [
+          k,
+          await router().route(toXY(sa.lon, sa.lat), toXY(sb.lon, sb.lat), {
+            park: constraints.park,
+            open: constraints.open
+          })
+        ] as const;
+      })
+    );
+    if (found.some(([, pts]) => !pts))
+      return flash({ at: site.at, message: '找不到可行路線' });
+    dispatch({
+      ...snapped,
+      routes: Object.fromEntries(found) as Routes
+    });
   };
   const placeAction = (
     lon: number,
     lat: number,
     track: TrackKey,
     at: Slot
-  ): Action | null =>
+  ): Extract<Action, { type: 'place' }> | null =>
     mode.kind === 'newLine' || mode.kind === 'addStation'
       ? {
           type: 'place',
@@ -333,7 +346,7 @@ export default function Index() {
   ) => {
     const action = slot && placeAction(lon, lat, slot.track, slot.at);
     if (action && reducer(store, action) === store) return false;
-    return checker.station(lon, lat, constraints);
+    return (await checker.site(lon, lat, constraints)).ok;
   };
   const onHeight = useCallback((h: number) => setInset(h), []);
   const editing = mode.kind !== 'browse';
@@ -345,6 +358,7 @@ export default function Index() {
           data={data}
           stations={cur.stations}
           lines={cur.lines}
+          routes={cur.routes}
           result={result}
           hour={hour}
           heat={heat}

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type WheelEvent,
   type ReactNode
 } from 'react';
 import {
@@ -286,6 +287,11 @@ function useLineStats(
 
 // ───────────────────────── 全域 ─────────────────────────
 
+/** 滾輪在橫向捲動的列上直接左右捲 */
+function wheelX(e: WheelEvent<HTMLElement>) {
+  e.currentTarget.scrollLeft += e.deltaY + e.deltaX;
+}
+
 /** 收合時的路線列：單行、可橫向捲動（含滾輪），高度不隨路線數量增加 */
 function LineChips(props: {
   lines: Line[];
@@ -295,9 +301,7 @@ function LineChips(props: {
 }) {
   return (
     <div
-      onWheel={e => {
-        e.currentTarget.scrollLeft += e.deltaY + e.deltaX;
-      }}
+      onWheel={wheelX}
       className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <button
@@ -701,7 +705,12 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
           </span>
         </div>
         {tab === 'ops' && <NetworkOps {...props} scope={lineId} peek={peek} />}
-        {tab === 'settings' && !peek && <LineSettings {...props} line={line} />}
+        {tab === 'settings' &&
+          (peek ? (
+            <LineQuick {...props} line={line} />
+          ) : (
+            <LineSettings {...props} line={line} />
+          ))}
       </Panel>
       <Rail
         tabs={tabs}
@@ -780,6 +789,8 @@ function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
   const { line } = props;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState({ left: 0, bottom: 0 });
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -796,7 +807,17 @@ function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
   return (
     <div ref={root} className="relative">
       <button
-        onClick={() => setOpen(o => !o)}
+        ref={button}
+        onClick={() => {
+          const r = button.current?.getBoundingClientRect();
+          // 彈出層用 fixed 定位，才不會被收合面板的 overflow 裁掉
+          if (r)
+            setPos({
+              left: Math.max(8, Math.min(r.left, innerWidth - 288 - 8)),
+              bottom: innerHeight - r.top + 8
+            });
+          setOpen(o => !o);
+        }}
         aria-expanded={open}
         className="flex h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-base font-semibold shadow-sm"
       >
@@ -808,7 +829,10 @@ function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
         )}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-20 mb-2 w-72 rounded-2xl bg-white p-4 shadow-xl">
+        <div
+          style={pos}
+          className="fixed z-20 w-72 rounded-2xl bg-white p-4 shadow-xl"
+        >
           <div className="text-center">
             <div
               className="text-2xl font-semibold tabular-nums"
@@ -892,6 +916,49 @@ type SettingsView =
   | { kind: 'main' }
   | { kind: 'service'; id: number | null }
   | { kind: 'trains' };
+
+/** 收合時的路線設定：最常調的系統、列車數、班距與增站，單行、可橫向捲動 */
+function LineQuick(props: ToolboxProps & { line: Line }) {
+  const { line, dispatch, result } = props;
+  const lr = result?.lines.find(r => r.lineId === line.id);
+  return (
+    <div
+      onWheel={wheelX}
+      className="flex items-center gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <SystemPicker
+        line={line}
+        onChange={cars => dispatch({ type: 'cars', lineId: line.id, cars })}
+      />
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="text-sm text-slate-500">列車</span>
+        <Stepper
+          label="列車"
+          value={String(line.trains)}
+          onMinus={() =>
+            dispatch({ type: 'trains', lineId: line.id, delta: -1 })
+          }
+          onPlus={() => dispatch({ type: 'trains', lineId: line.id, delta: 1 })}
+        />
+      </div>
+      <span className="shrink-0 text-sm text-slate-500 tabular-nums">
+        班距{' '}
+        <b className="text-slate-900">
+          {lr?.headwayMin ? lr.headwayMin.toFixed(1) : '–'}
+        </b>{' '}
+        分
+      </span>
+      <div className="ml-auto shrink-0">
+        <ActionButton
+          compact
+          icon={<Plus />}
+          label="增站"
+          onClick={() => props.onAddStation(line.id, 'trunk', 'auto')}
+        />
+      </div>
+    </div>
+  );
+}
 
 function LineSettings(props: ToolboxProps & { line: Line }) {
   const { line, dispatch, result } = props;

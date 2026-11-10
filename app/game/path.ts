@@ -5,6 +5,22 @@ import { platformLen } from './systems';
 
 export type XY = [number, number];
 
+/**
+ * 相鄰兩站之間沿道路的中繼點（平面座標），key 為 routeKey；
+ * 點的順序是由較小的站號走向較大的站號。
+ */
+export type Routes = Record<string, XY[]>;
+
+export const routeKey = (a: number, b: number) =>
+  a < b ? `${a}-${b}` : `${b}-${a}`;
+
+/** 由站 a 走向站 b 的中繼點 */
+function viaOf(routes: Routes | undefined, a: number, b: number): XY[] {
+  const pts = routes?.[routeKey(a, b)];
+  if (!pts) return [];
+  return a < b ? pts : [...pts].reverse();
+}
+
 /** 通過每個車站的平滑路徑（以公尺為單位的平面座標） */
 export type SmoothPath = {
   pts: XY[];
@@ -53,18 +69,32 @@ function segment(p0: XY, p1: XY, p2: XY, p3: XY, n: number): XY[] {
   return out;
 }
 
-export function smoothPath(stops: XY[]): SmoothPath {
-  const pts: XY[] = [stops[0]];
+/**
+ * stops 為各車站；via[k] 是第 k 站到第 k+1 站之間的中繼點，曲線會依序通過它們。
+ * stationIdx 只記車站在 pts 中的索引。
+ */
+export function smoothPath(stops: XY[], via: XY[][] = []): SmoothPath {
+  const ctrl: XY[] = [];
+  const isStop: boolean[] = [];
+  stops.forEach((p, k) => {
+    ctrl.push(p);
+    isStop.push(true);
+    for (const v of via[k] ?? []) {
+      ctrl.push(v);
+      isStop.push(false);
+    }
+  });
+  const pts: XY[] = [ctrl[0]];
   const stationIdx = [0];
-  for (let k = 0; k < stops.length - 1; k++) {
-    const p1 = stops[k];
-    const p2 = stops[k + 1];
-    const p0: XY = stops[k - 1] ?? [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
-    const p3: XY = stops[k + 2] ?? [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+  for (let k = 0; k < ctrl.length - 1; k++) {
+    const p1 = ctrl[k];
+    const p2 = ctrl[k + 1];
+    const p0: XY = ctrl[k - 1] ?? [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
+    const p3: XY = ctrl[k + 2] ?? [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
     const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const n = Math.min(60, Math.max(2, Math.ceil(len / SAMPLE_M)));
     pts.push(...segment(p0, p1, p2, p3, n));
-    stationIdx.push(pts.length - 1);
+    if (isStop[k + 1]) stationIdx.push(pts.length - 1);
   }
   const cum = [0];
   for (let i = 1; i < pts.length; i++) {
@@ -116,23 +146,29 @@ export function stationFrame(sp: SmoothPath, k: number): { p: XY; u: XY } {
 /** 站序轉成平滑路徑；少於兩站時回傳 null */
 export function pathOf(
   smap: Map<number, Station>,
-  ids: number[]
+  ids: number[],
+  routes?: Routes
 ): { stops: XY[]; sp: SmoothPath } | null {
   const stops = ids
     .map(id => smap.get(id))
     .filter((s): s is Station => !!s)
     .map(s => toXY(s.lon, s.lat));
   if (stops.length < 2 || stops.length !== ids.length) return null;
-  return { stops, sp: smoothPath(stops) };
+  const via = ids.slice(0, -1).map((id, k) => viaOf(routes, id, ids[k + 1]));
+  return { stops, sp: smoothPath(stops, via) };
 }
 
 /** 把路網轉成每條軌道（幹線、支線）的平滑路徑 */
-export function buildNetwork(stations: Station[], lines: Line[]): NetLine[] {
+export function buildNetwork(
+  stations: Station[],
+  lines: Line[],
+  routes?: Routes
+): NetLine[] {
   const smap = new Map(stations.map(s => [s.id, s]));
   const out: NetLine[] = [];
   for (const line of lines) {
     for (const t of lineTracks(line)) {
-      const p = pathOf(smap, t.stationIds);
+      const p = pathOf(smap, t.stationIds, routes);
       if (p)
         out.push({
           line: { ...line, stationIds: t.stationIds },

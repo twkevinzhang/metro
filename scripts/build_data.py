@@ -2,7 +2,7 @@
 
 Usage: scripts/.venv/bin/python scripts/build_data.py
 Inputs : data/raw/taiwan-latest.osm.pbf, data/raw/ris-village-113-p*.json
-Outputs: public/data/taipei/{zones,roads,water,land,landcover,stations,meta}.json
+Outputs: public/data/taipei/{zones,water,land,landcover,stations,meta}.json（roads.json 與 tertiary.json 由 build_roads.py 產生）
 """
 import glob
 import json
@@ -15,6 +15,7 @@ import osmium
 import shapely
 from shapely.geometry import shape
 from shapely.strtree import STRtree
+
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PBF = os.path.join(ROOT, 'data/raw/taiwan-latest.osm.pbf')
@@ -121,7 +122,6 @@ def ring_area_m2(nodes):
 def scan():
     buildings = []  # (lon, lat, floor_area_weighted)
     pois = []
-    roads = []
     stations = []
     fp = osmium.FileProcessor(PBF).with_locations().with_filter(
         osmium.filter.KeyFilter('building', 'shop', 'office', 'amenity', 'tourism',
@@ -165,12 +165,7 @@ def scan():
                 cy = sum(n.location.lat for n in nodes) / len(nodes)
                 buildings.append((cx, cy, area * levels * f))
                 continue
-            hw = t.get('highway')
-            if hw in ROAD_CLASSES:
-                pl = shapely.geometry.LineString([(n.location.lon, n.location.lat) for n in nodes]).simplify(0.00003)
-                roads.append({'c': hw, 'p': [[round(x, 5), round(y, 5)] for x, y in pl.coords]})
-                continue
-    return buildings, pois, roads, stations
+    return buildings, pois, stations
 
 
 # ---------- pass 3: water ----------
@@ -273,8 +268,8 @@ def main():
     print(' matched zones', len(zones), 'unmatched', len(unmatched), unmatched[:8])
 
     print('pass 2: buildings / POIs / roads / stations')
-    buildings, pois, roads, stations = scan()
-    print(' buildings', len(buildings), 'pois', len(pois), 'roads', len(roads),
+    buildings, pois, stations = scan()
+    print(' buildings', len(buildings), 'pois', len(pois),
           'stations', len(stations))
 
     # jobs weight per zone
@@ -314,9 +309,6 @@ def main():
     def feat(g, props):
         return {'type': 'Feature', 'properties': props, 'geometry': g}
 
-    json.dump({'type': 'FeatureCollection', 'features': [
-        feat({'type': 'LineString', 'coordinates': r['p']}, {'c': r['c']}) for r in roads]},
-        open(os.path.join(OUT, 'roads.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'type': 'FeatureCollection', 'features': [feat(round_geo(w), {}) for w in water]},
               open(os.path.join(OUT, 'water.json'), 'w'), separators=(',', ':'))
     json.dump({'type': 'Feature', 'properties': {}, 'geometry': round_geo(shapely.geometry.mapping(land))},

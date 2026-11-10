@@ -1,5 +1,5 @@
 import type { Feature } from 'geojson';
-import { pathOf, pointOn, type SmoothPath, type XY } from './path';
+import { pathOf, pointOn, type Routes, type SmoothPath, type XY } from './path';
 import { serviceSpan, serviceTrains } from './network';
 import { DECK_TOP, quadXY } from './structures';
 import { doorOffsets } from './station';
@@ -76,7 +76,11 @@ function makeLeg(
  * 預先算好每個區間的行駛時刻表；路網不變時可重用。
  * 站間行駛時間以直線站距計算（與模擬一致），只是沿曲線行走；通過站不停車。
  */
-export function buildPaths(stations: Station[], lines: Line[]): LinePath[] {
+export function buildPaths(
+  stations: Station[],
+  lines: Line[],
+  routes?: Routes
+): LinePath[] {
   const smap = new Map(stations.map(s => [s.id, s]));
   const out: LinePath[] = [];
   for (const line of lines) {
@@ -85,7 +89,7 @@ export function buildPaths(stations: Station[], lines: Line[]): LinePath[] {
     for (const svc of line.services) {
       const trains = serviceTrains(line, svc);
       const { ids, stops: stopsAt } = serviceSpan(line, svc);
-      const path = trains >= 1 ? pathOf(smap, ids) : null;
+      const path = trains >= 1 ? pathOf(smap, ids, routes) : null;
       if (!path) continue;
       const { stops, sp } = path;
       const n = stops.length;

@@ -9,7 +9,8 @@ import {
   systemOfCars
 } from './systems';
 import { distM } from './geo';
-import { lineStationIds, trackIds, type TrackKey } from './network';
+import { lineStationIds, lineTracks, trackIds, type TrackKey } from './network';
+import { routeKey, type Routes } from './path';
 import type { Line, Service, Station } from './types';
 
 export type GameState = {
@@ -17,6 +18,8 @@ export type GameState = {
   lines: Line[];
   nextStationId: number;
   nextLineId: number;
+  /** 相鄰兩站之間沿道路的中繼點；沒有時兩站直接連曲線 */
+  routes: Routes;
 };
 
 /** 放站被站距規則擋下時的提示 */
@@ -40,8 +43,15 @@ export type Action =
       lat: number;
       name: string;
       at: Slot;
+      routes?: Routes;
     }
-  | { type: 'moveStation'; id: number; lon: number; lat: number }
+  | {
+      type: 'moveStation';
+      id: number;
+      lon: number;
+      lat: number;
+      routes?: Routes;
+    }
   | { type: 'renameStation'; id: number; name: string }
   | { type: 'removeStation'; id: number }
   | { type: 'removeLine'; id: number }
@@ -66,7 +76,8 @@ const EMPTY_STATE: GameState = {
   stations: [],
   lines: [],
   nextStationId: 1,
-  nextLineId: 1
+  nextLineId: 1,
+  routes: {}
 };
 
 export const initialStore: Store = { cur: EMPTY_STATE, past: [], future: [] };
@@ -169,7 +180,8 @@ function place(s: GameState, a: Extract<Action, { type: 'place' }>): GameState {
   return {
     ...mapLine(s, line.id, l => writeTrack(l, a.track, ids)),
     stations,
-    nextStationId
+    nextStationId,
+    routes: { ...s.routes, ...a.routes }
   };
 }
 
@@ -246,7 +258,16 @@ function step(s: GameState, a: Action): GameState {
         ...s,
         stations: s.stations.map(st =>
           st.id === a.id ? { ...st, lon: a.lon, lat: a.lat } : st
-        )
+        ),
+        // 站移動後，舊的中繼點不再適用
+        routes: {
+          ...Object.fromEntries(
+            Object.entries(s.routes).filter(
+              ([k]) => !k.split('-').includes(String(a.id))
+            )
+          ),
+          ...a.routes
+        }
       };
     case 'renameStation': {
       const name = a.name.trim();
@@ -333,6 +354,33 @@ function step(s: GameState, a: Action): GameState {
   }
 }
 
+/** 目前路網中相鄰車站的鍵（同一對站被多條線共用時只算一次） */
+export function adjacentPairs(s: GameState): Map<string, [number, number]> {
+  const out = new Map<string, [number, number]>();
+  for (const line of s.lines)
+    for (const t of lineTracks(line))
+      for (let i = 1; i < t.stationIds.length; i++)
+        out.set(routeKey(t.stationIds[i - 1], t.stationIds[i]), [
+          t.stationIds[i - 1],
+          t.stationIds[i]
+        ]);
+  return out;
+}
+
+/** 丟掉已經不相鄰的站對的中繼點 */
+function pruneRoutes(s: GameState): GameState {
+  const keys = Object.keys(s.routes);
+  if (!keys.length) return s;
+  const adj = adjacentPairs(s);
+  if (keys.every(k => adj.has(k))) return s;
+  return {
+    ...s,
+    routes: Object.fromEntries(
+      keys.filter(k => adj.has(k)).map(k => [k, s.routes[k]])
+    )
+  };
+}
+
 export function reducer(store: Store, a: Action): Store {
   if (a.type === 'undo') {
     const prev = store.past[store.past.length - 1];
@@ -356,7 +404,7 @@ export function reducer(store: Store, a: Action): Store {
     return { cur: a.state, past: store.past.slice(0, a.pastLen), future: [] };
   }
   if (a.type === 'reset') return initialStore;
-  const cur = step(store.cur, a);
+  const cur = pruneRoutes(step(store.cur, a));
   if (cur === store.cur) return store;
   return { cur, past: [...store.past, store.cur], future: [] };
 }

@@ -12,7 +12,12 @@ import { distM, fromXY, toXY } from '@/game/geo';
 import type { Slot } from '@/game/state';
 import { lineStationIds, trackIds, type TrackKey } from '@/game/network';
 import type { Mode, Selection } from '@/game/ui';
-import { buildNetwork, stationFrames, type NetLine } from '@/game/path';
+import {
+  buildNetwork,
+  stationFrames,
+  type NetLine,
+  type Routes
+} from '@/game/path';
 import { PassengerSim, type RouteInput } from '@/game/passengers';
 import { withDemandPoints } from '@/game/demand';
 import {
@@ -45,6 +50,7 @@ type Props = {
   data: GameData;
   stations: Station[];
   lines: Line[];
+  routes: Routes;
   result: SimResult | null;
   hour: number;
   heat: HeatMode;
@@ -123,6 +129,7 @@ export function GameMap({
   data,
   stations,
   lines,
+  routes,
   result,
   hour,
   heat,
@@ -148,6 +155,7 @@ export function GameMap({
   const lastNet = useRef<{
     stations: Station[];
     lines: Line[];
+    routes: Routes;
     net: NetLine[];
   } | null>(null);
   const removeLabels = useRef<(() => void) | null>(null);
@@ -169,6 +177,7 @@ export function GameMap({
   const latest = useRef({
     stations,
     lines,
+    routes,
     result,
     hour,
     heat,
@@ -269,6 +278,7 @@ export function GameMap({
     const {
       stations,
       lines,
+      routes,
       result,
       hour,
       heat,
@@ -278,11 +288,16 @@ export function GameMap({
       landmarks
     } = latest.current;
     let cached = lastNet.current;
-    if (!cached || cached.stations !== stations || cached.lines !== lines) {
-      const net = buildNetwork(stations, lines);
-      cached = { stations, lines, net };
+    if (
+      !cached ||
+      cached.stations !== stations ||
+      cached.lines !== lines ||
+      cached.routes !== routes
+    ) {
+      const net = buildNetwork(stations, lines, routes);
+      cached = { stations, lines, routes, net };
       lastNet.current = cached;
-      paths.current = buildPaths(stations, lines);
+      paths.current = buildPaths(stations, lines, routes);
       const frames = stationFrames(net);
       passengers.current?.setNetwork(frames, paths.current);
       requestRoutes(stations, new Set(frames.keys()));
@@ -1222,17 +1237,6 @@ export function GameMap({
         });
         m.addSource('blocked', { type: 'geojson', data: EMPTY });
         m.addLayer({
-          id: 'blocked-line',
-          type: 'line',
-          source: 'blocked',
-          filter: ['==', ['geometry-type'], 'LineString'],
-          paint: {
-            'line-color': '#dc2626',
-            'line-width': 5,
-            'line-opacity': 0.85
-          }
-        });
-        m.addLayer({
           id: 'blocked-pt',
           type: 'circle',
           source: 'blocked',
@@ -1385,18 +1389,6 @@ export function GameMap({
         ? {
             type: 'FeatureCollection',
             features: [
-              ...(blocked.path
-                ? [
-                    {
-                      type: 'Feature' as const,
-                      properties: {},
-                      geometry: {
-                        type: 'LineString' as const,
-                        coordinates: blocked.path
-                      }
-                    }
-                  ]
-                : []),
               {
                 type: 'Feature' as const,
                 properties: {},
@@ -1416,6 +1408,7 @@ export function GameMap({
     latest.current = {
       stations,
       lines,
+      routes,
       result,
       hour,
       heat,
@@ -1427,7 +1420,18 @@ export function GameMap({
     sync();
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations, lines, result, hour, heat, mode, selection, tilt, landmarks]);
+  }, [
+    stations,
+    lines,
+    routes,
+    result,
+    hour,
+    heat,
+    mode,
+    selection,
+    tilt,
+    landmarks
+  ]);
 
   // 選取或進入編輯時，把鏡頭推到不被面板遮住的位置
   const focusKey =

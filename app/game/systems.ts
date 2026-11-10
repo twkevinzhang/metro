@@ -70,8 +70,10 @@ export const BOARD_PENALTY_MIN = 1;
 export const PROFILE_A = HOURLY_A;
 export const PROFILE_B = HOURLY_B;
 
+/** perSec：每個真實秒推進的遊戲分鐘數。10× 是一秒十秒，60× 是一秒一分鐘 */
 export const SPEEDS = [
-  { label: '60×', perSec: 1 },
-  { label: '240×', perSec: 4 },
-  { label: '600×', perSec: 10 }
+  { label: '10×', perSec: 1 / 6 },
+  { label: '60×', perSec: 1 }
 ];
+/** 預設倍速：60× */
+export const DEFAULT_SPEED = 1;
