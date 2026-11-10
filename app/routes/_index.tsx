@@ -353,6 +353,19 @@ export default function Index() {
     checker.snap(lon, lat, constraints, range);
   const onHeight = useCallback((h: number) => setInset(h), []);
   const editing = mode.kind !== 'browse';
+  // 設站時自動顯示熱點圖（人口），離開後還原成進入前的選擇
+  const heatBefore = useRef<HeatMode | null>(null);
+  useEffect(() => {
+    if (editing && heatBefore.current === null) {
+      heatBefore.current = heat;
+      if (heat === 'off') setHeat('pop');
+    } else if (!editing && heatBefore.current !== null) {
+      setHeat(heatBefore.current);
+      heatBefore.current = null;
+    }
+    // 只在進出設站模式時處理，heat 的手動切換不重跑
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">
