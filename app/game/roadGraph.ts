@@ -1,5 +1,11 @@
 import { toXY } from './geo';
-import { cellAt, cellCenter, segmentFree, type FreeArea } from './freeArea';
+import {
+  cellAt,
+  cellCenter,
+  segmentFree,
+  walkable,
+  type FreeArea
+} from './freeArea';
 import type { XY } from './path';
 import { roadUsable } from './roadRules';
 
@@ -16,6 +22,11 @@ export const STUB_MAX_M = 150;
 export const MAX_DETOUR = 2;
 /** 拉直時一次最多往後看幾個路徑點 */
 const STRAIGHT_WINDOW = 40;
+/**
+ * 拉直時，直線可以偏離道路邊緣的距離（公尺）。並排車道合併後的中線在路口會左右錯開約 15–25 m，
+ * 直線要容許這個誤差才拉得直；代價是轉彎處最多多抄 6 m。
+ */
+const STRAIGHT_SLACK_M = 6;
 /** 道路邊切成的最大長度（公尺） */
 const SUB_M = 25;
 /** 道路進出公園、山坡的最大距離（公尺） */
@@ -172,7 +183,10 @@ function onRoad(g: RoadGraph, p: XY): boolean {
   for (let dx = -1; dx <= 1; dx++)
     for (let dy = -1; dy <= 1; dy++)
       for (const [a, b, wi] of g.grid.get(key(cx + dx, cy + dy)) ?? [])
-        if (project(p, [g.x[a], g.y[a]], [g.x[b], g.y[b]]).d <= g.half[wi])
+        if (
+          project(p, [g.x[a], g.y[a]], [g.x[b], g.y[b]]).d <=
+          g.half[wi] + STRAIGHT_SLACK_M
+        )
           return true;
   return false;
 }
@@ -180,8 +194,10 @@ function onRoad(g: RoadGraph, p: XY): boolean {
 /**
  * 路徑沿路口與並排車道會產生左右蛇行：只要兩點之間的直線整段都還在路寬內，
  * 就直接連起來。轉彎處直線會離開路面，所以保留。
+ * 有可穿越的公園、山坡時，落在可通行格子內也算在範圍內；否則只要規劃範圍內有一小塊公園，
+ * 整條路徑都不會被拉直，路口的左右拐彎就留下來了。
  */
-function straighten(g: RoadGraph, pts: XY[]): XY[] {
+function straighten(g: RoadGraph, pts: XY[], free: FreeArea | null): XY[] {
   const out: XY[] = [pts[0]];
   let i = 0;
   while (i < pts.length - 1) {
@@ -194,11 +210,11 @@ function straighten(g: RoadGraph, pts: XY[]): XY[] {
         Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)
       );
       let ok = true;
-      for (let k = 1; k < n && ok; k++)
-        ok = onRoad(g, [
-          p[0] + ((q[0] - p[0]) * k) / n,
-          p[1] + ((q[1] - p[1]) * k) / n
-        ]);
+      for (let k = 1; k < n && ok; k++) {
+        const x = p[0] + ((q[0] - p[0]) * k) / n;
+        const y = p[1] + ((q[1] - p[1]) * k) / n;
+        ok = onRoad(g, [x, y]) || (!!free && walkable(free, x, y));
+      }
       if (ok) break;
     }
     out.push(pts[j]);
@@ -458,8 +474,7 @@ export function routeBetween(
   }
 
   const full: XY[] = [a, ...smoothRuns(seq, free), b];
-  // 純道路路徑才拉直；穿越公園的部分已有自己的視線平滑
-  const route = free ? full : straighten(g, full);
+  const route = straighten(g, full, free);
   if (len(full) > cap) return null;
   const out: XY[] = [];
   for (const p of simplify(route).slice(1, -1)) {
