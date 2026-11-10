@@ -14,6 +14,8 @@ const CELL = 50;
 export const STUB_MAX_M = 150;
 /** 路徑長度上限：兩點直線距離的倍數 */
 export const MAX_DETOUR = 2;
+/** 拉直時一次最多往後看幾個路徑點 */
+const STRAIGHT_WINDOW = 40;
 /** 道路邊切成的最大長度（公尺） */
 const SUB_M = 25;
 /** 道路進出公園、山坡的最大距離（公尺） */
@@ -30,8 +32,10 @@ export type RoadGraph = {
   x: Float64Array;
   y: Float64Array;
   adj: { to: number; w: number }[][];
-  /** 以格子索引的線段：[a 節點, b 節點] */
+  /** 以格子索引的線段：[a 節點, b 節點, 道路編號] */
   grid: Map<number, [number, number, number][]>;
+  /** 各道路的半寬（公尺），以道路編號索引 */
+  half: number[];
 };
 
 const key = (cx: number, cy: number) => cx * 1_000_003 + cy;
@@ -52,6 +56,7 @@ export function buildRoadGraph(features: RoadFeature[]): RoadGraph {
   const xs: number[] = [];
   const ys: number[] = [];
   const ways: number[][] = [];
+  const half: number[] = [];
   for (const f of features) {
     if (!roadUsable(f.properties.c, f.properties.w)) continue;
     const way: number[] = [];
@@ -70,7 +75,10 @@ export function buildRoadGraph(features: RoadFeature[]): RoadGraph {
       }
       if (way[way.length - 1] !== id) way.push(id);
     }
-    if (way.length >= 2) ways.push(way);
+    if (way.length >= 2) {
+      ways.push(way);
+      half.push((f.properties.w ?? 0) / 2);
+    }
   }
   // 長邊切成 SUB_M 一段的中間節點：公園邊界旁的道路上任何一處都能走進園內，不只路口。
   // 格子索引與端點吸附仍用原始線段，切段只影響圖的相連方式。
@@ -154,7 +162,49 @@ export function buildRoadGraph(features: RoadFeature[]): RoadGraph {
       }
     }
   }
-  return { x, y, adj, grid };
+  return { x, y, adj, grid, half };
+}
+
+/** p 是否落在某條道路的路寬內 */
+function onRoad(g: RoadGraph, p: XY): boolean {
+  const cx = Math.floor(p[0] / CELL);
+  const cy = Math.floor(p[1] / CELL);
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dy = -1; dy <= 1; dy++)
+      for (const [a, b, wi] of g.grid.get(key(cx + dx, cy + dy)) ?? [])
+        if (project(p, [g.x[a], g.y[a]], [g.x[b], g.y[b]]).d <= g.half[wi])
+          return true;
+  return false;
+}
+
+/**
+ * 路徑沿路口與並排車道會產生左右蛇行：只要兩點之間的直線整段都還在路寬內，
+ * 就直接連起來。轉彎處直線會離開路面，所以保留。
+ */
+function straighten(g: RoadGraph, pts: XY[]): XY[] {
+  const out: XY[] = [pts[0]];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let j = Math.min(pts.length - 1, i + STRAIGHT_WINDOW);
+    for (; j > i + 1; j--) {
+      const p = pts[i];
+      const q = pts[j];
+      const n = Math.max(
+        1,
+        Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)
+      );
+      let ok = true;
+      for (let k = 1; k < n && ok; k++)
+        ok = onRoad(g, [
+          p[0] + ((q[0] - p[0]) * k) / n,
+          p[1] + ((q[1] - p[1]) * k) / n
+        ]);
+      if (ok) break;
+    }
+    out.push(pts[j]);
+    i = j;
+  }
+  return out;
 }
 
 type Hit = { q: XY; a: number; b: number; d: number };
@@ -408,9 +458,11 @@ export function routeBetween(
   }
 
   const full: XY[] = [a, ...smoothRuns(seq, free), b];
+  // 純道路路徑才拉直；穿越公園的部分已有自己的視線平滑
+  const route = free ? full : straighten(g, full);
   if (len(full) > cap) return null;
   const out: XY[] = [];
-  for (const p of simplify(full).slice(1, -1)) {
+  for (const p of simplify(route).slice(1, -1)) {
     const last = out[out.length - 1] ?? a;
     // 太靠近前一點或終點的點沒有意義，還會讓曲線打結
     if (
