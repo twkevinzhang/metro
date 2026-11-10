@@ -173,7 +173,7 @@ scripts/.venv/bin/python scripts/build_streetnames.py
 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streetnames.ndjson public/tiles/n n 14
 ```
 
-建設限制的路寬：設站與自動規劃的高架軌道共用同一個條件——估計路寬 ≥ 20 m（`app/game/roadRules.ts`），不看道路等級；等級只用來排除國道、快速道路與匝道。OSM 幾乎沒有 `width`，`scripts/road_width.py` 由 `lanes` 估計，車道數是唯一的被乘數：寬度 = 車道數 × 3.5 m，不加邊距、分隔島，不設上限。同一條路常被拆成多條 way（兩個行向各一條單行道，加側車道、公車專用道），所以沿線每 20 m 取一個剖面，把 60 m 內並排、方向相近的同名車行道的 `lanes` 加總，再取各剖面最大值。沒有 `lanes` 的路段不做同路名推估，直接依等級給預設車道數：primary 8（28 m）、secondary 6（21 m）、tertiary 4（14 m）；國道與快速道路沒有 `lanes` 就不給寬度，匝道一律不給。寫入 `roads.json` 與 `tertiary.json` 的 `w`。20 m = 站體寬 25 m 扣掉兩側各 2.5 m 懸挑（假設值）。皆為估計值，非實測。
+建設限制的路寬：設站與自動規劃的高架軌道共用同一個條件——估計路寬 ≥ 14 m（4 車道 × 3.5 m，使用者指定，`app/game/roadRules.ts`），不看道路等級；等級只用來排除國道、快速道路與匝道。OSM 幾乎沒有 `width`，`scripts/road_width.py` 由 `lanes` 估計，車道數是唯一的被乘數：寬度 = 車道數 × 3.5 m，不加邊距、分隔島，不設上限。同一條路常被拆成多條 way（兩個行向各一條單行道，加側車道、公車專用道），所以沿線每 20 m 取一個剖面，把 60 m 內並排、方向相近的同名車行道的 `lanes` 加總，再取各剖面最大值。沒有 `lanes` 的路段不做同路名推估，直接依等級給預設車道數：primary 8（28 m）、secondary 6（21 m）、tertiary 4（14 m）；國道與快速道路沒有 `lanes` 就不給寬度，匝道一律不給。寫入 `roads.json` 與 `tertiary.json` 的 `w`。14 m 小於站體寬 25 m，站體需懸挑在路外，未與站體設計核對。皆為估計值，非實測。
 
 `build_places.py` 重建 `labels.json` 的 `places`：商圈與知名地區（橘色）、聚落與小地名（灰色），放大到行政區名稱隱藏後才顯示。
 

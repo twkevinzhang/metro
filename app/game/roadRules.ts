@@ -1,11 +1,5 @@
-import { PLATFORM_OUTER } from './station';
-
-/** 站體寬度：兩側月台外緣之間 */
-const STATION_WIDTH = PLATFORM_OUTER * 2;
-/** 高架站可懸挑在人行道上方的距離（每側，公尺）；假設值 */
-const OVERHANG = 2.5;
-/** 可設站、可走高架軌道的最小路寬：站體扣掉兩側懸挑 */
-export const MIN_ROAD_WIDTH = STATION_WIDTH - 2 * OVERHANG;
+/** 可設站、可走高架軌道的最小路寬（公尺）；使用者指定，相當於 4 車道 × 3.5 m */
+export const MIN_ROAD_WIDTH = 14;
 
 /** 納入考慮的道路等級；國道、快速道路與匝道不可設站，也不納入自動規劃 */
 const CLASSES = new Set(['primary', 'secondary', 'tertiary']);
