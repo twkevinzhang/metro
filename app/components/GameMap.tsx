@@ -107,11 +107,11 @@ const PICK_LINE_PX = 14;
 /** 乘客的點中心離地高度（公尺） */
 const PERSON_HEIGHT = 0.9;
 
-// 辦公室、工業區：估計就業人數 → 淺米色到橘到深紅；住宅：估計居住人數（人／棟）→ 淡灰到深灰；
+// 工作場所（估計就業人數 ≥ 20）：淺米色到橘到深紅；住宅：估計居住人數（人／棟）→ 淡灰到深灰；
 // 商業建築不另上色，商業區由商圈圖層呈現
 const BUILDING_COLOR: ExpressionSpecification = [
   'case',
-  ['>', ['coalesce', ['get', 'j'], 0], 0],
+  ['>=', ['coalesce', ['get', 'j'], 0], 20],
   [
     'interpolate',
     ['linear'],
