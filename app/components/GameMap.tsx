@@ -152,6 +152,7 @@ export function GameMap({
   const walker = useRef<Worker | null>(null);
   const requested = useRef(new Set<string>());
   const popup = useRef<Popup | null>(null);
+  const tip = useRef<Popup | null>(null);
   const cb = useRef({
     onPickStation,
     onPickLine,
@@ -1239,6 +1240,11 @@ export function GameMap({
             'circle-stroke-width': 2.5
           }
         });
+        tip.current = new ml.Popup({
+          closeButton: false,
+          closeOnClick: false,
+          offset: 14
+        });
         popup.current = new ml.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -1396,6 +1402,10 @@ export function GameMap({
           }
         : EMPTY
     );
+    const m = map.current;
+    if (m && blocked)
+      tip.current?.setLngLat(blocked.at).setText(blocked.message).addTo(m);
+    else tip.current?.remove();
   }, [blocked]);
 
   useEffect(() => {

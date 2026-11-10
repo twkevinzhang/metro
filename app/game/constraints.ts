@@ -22,6 +22,8 @@ export const NO_CONSTRAINTS: Constraints = {
 /** 被建設限制擋下的位置；path 為穿越建築的軌道段 */
 export type Blocked = {
   at: [number, number];
+  /** 顯示在紅點上的原因 */
+  message: string;
   path?: [number, number][];
 };
 

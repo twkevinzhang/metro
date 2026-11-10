@@ -113,6 +113,15 @@ function readConstraints(): Constraints {
   }
 }
 
+function siteMessage(c: Constraints) {
+  const names = [
+    c.road && '主要道路',
+    c.park && '公園',
+    c.open && '山坡空地'
+  ].filter(Boolean);
+  return names.length ? `不可設站：需在${names.join('、')}上` : '不可設站';
+}
+
 function readLandmarks() {
   try {
     return localStorage.getItem('opencity.landmarks') !== '0';
@@ -256,7 +265,7 @@ export default function Index() {
     });
     for (const s of changed)
       if (!(await checker.station(s.lon, s.lat, constraints)))
-        return { at: [s.lon, s.lat] };
+        return { at: [s.lon, s.lat], message: siteMessage(constraints) };
     const ids = new Set(changed.map(s => s.id));
     for (const nl of buildNetwork(next.stations, next.lines)) {
       const { stationIds } = nl.line;
@@ -270,7 +279,11 @@ export default function Index() {
         );
         if (await checker.crossesBuilding(seg)) {
           const s = next.stations.find(x => x.id === stationIds[k])!;
-          return { at: [s.lon, s.lat], path: seg.map(fromXY) };
+          return {
+            at: [s.lon, s.lat],
+            path: seg.map(fromXY),
+            message: '軌道不得穿越建築'
+          };
         }
       }
     }
