@@ -44,7 +44,7 @@ function popWan(n: number) {
 
 const norm = (s: string) => s.replace('臺', '台');
 
-type Hub = {
+export type Hub = {
   name: string;
   lon: number;
   lat: number;
@@ -62,7 +62,7 @@ function hubLabel(h: Hub) {
 }
 
 /** 近距離的高鐵、台鐵合併成同一個樞紐標籤 */
-function clusterDemand(points: DemandPoint[]): Hub[] {
+export function clusterDemand(points: DemandPoint[]): Hub[] {
   const hubs: Hub[] = [];
   for (const p of [...points].sort((a, b) => b.pax - a.pax)) {
     const hit = hubs.find(

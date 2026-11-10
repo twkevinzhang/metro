@@ -8,7 +8,7 @@ import type {
   Popup
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { addDomLabels } from './domLabels';
+import { addDomLabels, clusterDemand } from './domLabels';
 import { distM, fromXY, toXY } from '@/game/geo';
 import type { Slot } from '@/game/state';
 import { lineStationIds, trackIds, type TrackKey } from '@/game/network';
@@ -728,10 +728,13 @@ export function GameMap({
           type: 'geojson',
           data: {
             type: 'FeatureCollection',
-            features: data.demand.map(d => ({
+            features: clusterDemand(data.demand).map(h => ({
               type: 'Feature',
-              properties: { kind: d.kind, pax: d.pax },
-              geometry: { type: 'Point', coordinates: [d.lon, d.lat] }
+              properties: {
+                kind: h.kinds.has('tra') ? 'tra' : [...h.kinds][0],
+                pax: h.pax
+              },
+              geometry: { type: 'Point', coordinates: [h.lon, h.lat] }
             }))
           }
         });
@@ -989,9 +992,7 @@ export function GameMap({
             'circle-color': [
               'match',
               ['get', 'kind'],
-              'hsr',
-              '#f97316',
-              'tra',
+              ['hsr', 'tra'],
               '#0ea5e9',
               'air',
               '#8b5cf6',
