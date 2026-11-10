@@ -74,7 +74,6 @@ export type ToolboxProps = {
   selection: Selection;
   canUndo: boolean;
   canRedo: boolean;
-  tiltDefault: boolean;
   landmarks: boolean;
   constraints: Constraints;
   onConstraints: (v: Constraints) => void;
@@ -92,7 +91,6 @@ export type ToolboxProps = {
   onRemoveStation: (id: number) => void;
   onSave: () => void;
   onCancel: () => void;
-  onTiltDefault: (v: boolean) => void;
   onLandmarks: (v: boolean) => void;
   onHeight: (h: number) => void;
 };
@@ -396,12 +394,6 @@ function GlobalPanel(props: ToolboxProps) {
         {tab === 'settings' && (
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
-              <ActionButton
-                compact={peek}
-                icon={<Spline />}
-                label={props.tiltDefault ? '預設 3D：開' : '預設 3D：關'}
-                onClick={() => props.onTiltDefault(!props.tiltDefault)}
-              />
               <ActionButton
                 compact={peek}
                 icon={<Landmark />}

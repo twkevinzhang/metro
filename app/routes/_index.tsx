@@ -133,14 +133,6 @@ function readLandmarks() {
   }
 }
 
-function readTiltDefault() {
-  try {
-    return localStorage.getItem('opencity.tilt') === '1';
-  } catch {
-    return false;
-  }
-}
-
 export default function Index() {
   const [data, setData] = useState<GameData | null>(null);
   const [store, dispatch] = useReducer(reducer, initialStore);
@@ -148,8 +140,7 @@ export default function Index() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(DEFAULT_SPEED);
   const [heat, setHeat] = useState<HeatMode>('pop');
-  const [tiltDefault, setTiltDefault] = useState(readTiltDefault);
-  const [tilt, setTilt] = useState(tiltDefault);
+  const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(readLandmarks);
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
@@ -382,6 +373,7 @@ export default function Index() {
           selection={selection}
           inset={inset}
           tilt={tilt}
+          onTilt={setTilt}
           landmarks={landmarks}
           clock={clock}
           onPickStation={id => setSelection({ kind: 'station', id })}
@@ -420,8 +412,6 @@ export default function Index() {
         speed={speed}
         heat={heat}
         editing={editing}
-        tilt={tilt}
-        onTilt={() => setTilt(t => !t)}
         onPlay={() => setPlaying(p => !p)}
         onSpeed={() => setSpeed(s => (s + 1) % SPEEDS.length)}
         onHeat={setHeat}
@@ -437,7 +427,6 @@ export default function Index() {
         selection={selection}
         canUndo={store.past.length > (session?.baseline ?? 0)}
         canRedo={store.future.length > 0}
-        tiltDefault={tiltDefault}
         landmarks={landmarks}
         constraints={constraints}
         onConstraints={v => {
@@ -472,14 +461,6 @@ export default function Index() {
         }}
         onSave={() => finish(true)}
         onCancel={() => finish(false)}
-        onTiltDefault={v => {
-          setTiltDefault(v);
-          try {
-            localStorage.setItem('opencity.tilt', v ? '1' : '0');
-          } catch {
-            /* 無法存取儲存空間時，僅此次有效 */
-          }
-        }}
         onHeight={onHeight}
       />
     </div>

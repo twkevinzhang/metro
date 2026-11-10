@@ -1,6 +1,7 @@
-import { Box, Pause, Play } from 'lucide-react';
+import { Navigation2, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SPEEDS } from '@/game/systems';
+import { mapView, useMapView } from '@/game/mapView';
 import type { HeatMode } from './GameMap';
 
 export function ClockBar(props: {
@@ -9,8 +10,6 @@ export function ClockBar(props: {
   speed: number;
   heat: HeatMode;
   editing: boolean;
-  tilt: boolean;
-  onTilt: () => void;
   onPlay: () => void;
   onSpeed: () => void;
   onHeat: (h: HeatMode) => void;
@@ -45,29 +44,47 @@ export function ClockBar(props: {
           {SPEEDS[props.speed].label}
         </Button>
       </div>
-      <div className="pointer-events-auto flex items-center rounded-full bg-white/95 p-1 shadow-md">
-        <Button
-          size="icon"
-          variant={props.tilt ? 'default' : 'ghost'}
-          className="rounded-full"
-          onClick={props.onTilt}
-          aria-label="3D"
-        >
-          <Box />
-        </Button>
-        {props.editing &&
-          heats.map(([k, label]) => (
-            <Button
-              key={k}
-              size="sm"
-              variant={props.heat === k ? 'default' : 'ghost'}
-              className="rounded-full"
-              onClick={() => props.onHeat(k)}
-            >
-              {label}
-            </Button>
-          ))}
+      <div className="flex items-start gap-2">
+        <Compass />
+        {props.editing && (
+          <div className="pointer-events-auto flex items-center rounded-full bg-white/95 p-1 shadow-md">
+            {props.editing &&
+              heats.map(([k, label]) => (
+                <Button
+                  key={k}
+                  size="sm"
+                  variant={props.heat === k ? 'default' : 'ghost'}
+                  className="rounded-full"
+                  onClick={() => props.onHeat(k)}
+                >
+                  {label}
+                </Button>
+              ))}
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** 指北針：地圖傾斜或旋轉時才出現，點一下回到平面與正北 */
+function Compass() {
+  const { bearing, pitch } = useMapView();
+  if (Math.abs(bearing) < 0.5 && pitch < 0.5) return null;
+  return (
+    <div className="pointer-events-auto flex items-center rounded-full bg-white/95 p-1 shadow-md">
+      <Button
+        size="icon"
+        variant="ghost"
+        className="rounded-full"
+        onClick={() => mapView.reset()}
+        aria-label="回到平面與正北"
+      >
+        <Navigation2
+          style={{ transform: `rotate(${-bearing}deg)` }}
+          className="fill-current"
+        />
+      </Button>
     </div>
   );
 }

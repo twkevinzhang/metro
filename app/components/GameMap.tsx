@@ -30,6 +30,7 @@ import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
 import { roadUsable } from '@/game/roadRules';
 import { ACCESS_RADIUS_M, platformLen } from '@/game/systems';
+import { mapView } from '@/game/mapView';
 import { offsetLine, trackOffsetFn } from '@/game/tracks';
 import { loadShade, segmentLoadPct } from '@/game/load';
 import {
@@ -68,6 +69,8 @@ type Props = {
   onPickNone: (lon: number, lat: number) => void;
   onPlace: (lon: number, lat: number, track: TrackKey, at: Slot) => void;
   onMove: (lon: number, lat: number) => void;
+  /** 傾斜超過門檻進入 3D、回到平面離開 3D 時回報；傾斜完全由使用者的手勢決定 */
+  onTilt: (tilt: boolean) => void;
   /** 游標位置能否放站（站距與建設限制）；用於預覽點的顏色 */
   canPlace: (
     lon: number,
@@ -86,6 +89,9 @@ type Props = {
   blocked: Blocked | null;
 };
 
+/** 傾斜角（度）超過 TILT_ON 進入 3D，低於 TILT_OFF 回到 2D */
+const TILT_ON = 6;
+const TILT_OFF = 3;
 /** 設站時游標吸附到道路中心線的範圍（像素） */
 const SNAP_PX = 24;
 /** 觸控點選的容許半徑（像素） */
@@ -156,6 +162,7 @@ export function GameMap({
   onPickNone,
   onPlace,
   onMove,
+  onTilt,
   canPlace,
   snap,
   buildable,
@@ -184,6 +191,7 @@ export function GameMap({
     onPickNone,
     onPlace,
     onMove,
+    onTilt,
     canPlace,
     snap
   });
@@ -488,7 +496,6 @@ export function GameMap({
       }
       m.setPaintProperty('stations', 'circle-opacity', fade);
       m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
-      m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
     }
     // 熱力圖只在編輯時依按鈕出現；一般模式以都市用地底色呈現人口密度
     for (const id of ['poi-dot-1', 'poi-1', 'poi-dot-2', 'poi-2'])
@@ -602,6 +609,22 @@ export function GameMap({
         }
       });
       map.current = m;
+      // 傾斜與旋轉由手勢決定（右鍵或 Ctrl＋拖曳；觸控為兩指）。傾斜超過 TILT_ON 進入 3D，
+      // 回到 TILT_OFF 以下離開 3D，兩個門檻避免在邊界來回閃動。
+      let is3d = false;
+      const onView = () => {
+        const pitch = m.getPitch();
+        mapView.set({ bearing: m.getBearing(), pitch });
+        const next = is3d ? pitch > TILT_OFF : pitch > TILT_ON;
+        if (next !== is3d) {
+          is3d = next;
+          cb.current.onTilt(next);
+        }
+      };
+      m.on('move', onView);
+      mapView.setReset(() => {
+        m.easeTo({ pitch: 0, bearing: 0, duration: 600 });
+      });
 
       const [w, so, e, n] = data.bbox;
       // 以「覆蓋」而非「包含」決定縮放，使畫面內永遠不會出現資料範圍外的空白
@@ -1440,6 +1463,8 @@ export function GameMap({
     })();
     return () => {
       disposed = true;
+      mapView.setReset(null);
+      mapView.set({ bearing: 0, pitch: 0 });
       removeLabels.current?.();
       dotsLayer.current = null;
       map.current?.remove();
@@ -1457,6 +1482,7 @@ export function GameMap({
       onPickNone,
       onPlace,
       onMove,
+      onTilt,
       canPlace,
       snap
     };
