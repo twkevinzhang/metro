@@ -19,6 +19,9 @@ export type GameState = {
   nextLineId: number;
 };
 
+/** 放站被站距規則擋下時的提示 */
+export const TOO_CLOSE = `離車站太近：需相距至少 ${MIN_STATION_SPACING_M} 公尺`;
+
 export type Store = { cur: GameState; past: GameState[]; future: GameState[] };
 
 /** 站在軌道中的位置：頭端、尾端，或插入到指定索引（軌道站序，支線含接點站） */

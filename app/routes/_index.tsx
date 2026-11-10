@@ -14,6 +14,7 @@ import { trackIds, type TrackKey } from '@/game/network';
 import {
   initialStore,
   reducer,
+  TOO_CLOSE,
   type Action,
   type GameState,
   type Slot
@@ -289,24 +290,50 @@ export default function Index() {
     }
     return null;
   };
-  const submit = async (action: Action) => {
-    const bad = await violation(reducer(store, action).cur);
-    if (!bad) return dispatch(action);
-    setBlocked(bad);
+  const flash = (b: Blocked) => {
+    setBlocked(b);
     window.clearTimeout(blockTimer.current);
     blockTimer.current = window.setTimeout(() => setBlocked(null), 2500);
   };
+  const submit = async (action: Action) => {
+    const bad = await violation(reducer(store, action).cur);
+    if (bad) flash(bad);
+    else dispatch(action);
+  };
+  const placeAction = (
+    lon: number,
+    lat: number,
+    track: TrackKey,
+    at: Slot
+  ): Action | null =>
+    mode.kind === 'newLine' || mode.kind === 'addStation'
+      ? {
+          type: 'place',
+          lineId: mode.lineId,
+          track,
+          lon,
+          lat,
+          at,
+          name: data ? defaultStationName(data, cur.stations, lon, lat) : '新站'
+        }
+      : null;
   const place = (lon: number, lat: number, track: TrackKey, at: Slot) => {
-    if (mode.kind !== 'newLine' && mode.kind !== 'addStation') return;
-    void submit({
-      type: 'place',
-      lineId: mode.lineId,
-      track,
-      lon,
-      lat,
-      at,
-      name: data ? defaultStationName(data, cur.stations, lon, lat) : '新站'
-    });
+    const action = placeAction(lon, lat, track, at);
+    if (!action) return;
+    // 站距規則在 reducer 內，被擋下時狀態不變
+    if (reducer(store, action) === store)
+      return flash({ at: [lon, lat], message: TOO_CLOSE });
+    void submit(action);
+  };
+  /** 游標預覽用：這個位置能不能放站 */
+  const canPlace = async (
+    lon: number,
+    lat: number,
+    slot: { track: TrackKey; at: Slot } | null
+  ) => {
+    const action = slot && placeAction(lon, lat, slot.track, slot.at);
+    if (action && reducer(store, action) === store) return false;
+    return checker.station(lon, lat, constraints);
   };
   const onHeight = useCallback((h: number) => setInset(h), []);
   const editing = mode.kind !== 'browse';
@@ -343,7 +370,7 @@ export default function Index() {
               lat
             })
           }
-          checkSite={(lon, lat) => checker.station(lon, lat, constraints)}
+          canPlace={canPlace}
           blocked={blocked}
         />
       )}

@@ -60,8 +60,12 @@ type Props = {
   onPickNone: (lon: number, lat: number) => void;
   onPlace: (lon: number, lat: number, track: TrackKey, at: Slot) => void;
   onMove: (lon: number, lat: number) => void;
-  /** 位置是否符合建設限制（只檢查站點）；用於游標預覽的顏色 */
-  checkSite: (lon: number, lat: number) => Promise<boolean>;
+  /** 游標位置能否放站（站距與建設限制）；用於預覽點的顏色 */
+  canPlace: (
+    lon: number,
+    lat: number,
+    slot: { track: TrackKey; at: Slot } | null
+  ) => Promise<boolean>;
   /** 剛被建設限制擋下的位置，短暫以紅色標示 */
   blocked: Blocked | null;
 };
@@ -133,7 +137,7 @@ export function GameMap({
   onPickNone,
   onPlace,
   onMove,
-  checkSite,
+  canPlace,
   blocked
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -159,7 +163,7 @@ export function GameMap({
     onPickNone,
     onPlace,
     onMove,
-    checkSite
+    canPlace
   });
   const hoverSeq = useRef(0);
   const latest = useRef({
@@ -1315,7 +1319,7 @@ export function GameMap({
         const slot = resolveSlot(m, e.lngLat.lng, e.lngLat.lat);
         const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
         const seq = ++hoverSeq.current;
-        void cb.current.checkSite(at[0], at[1]).then(ok => {
+        void cb.current.canPlace(at[0], at[1], slot).then(ok => {
           if (seq !== hoverSeq.current || !map.current) return;
           const c = ok ? '#0f172a' : '#dc2626';
           m.setPaintProperty('preview-pt', 'circle-stroke-color', c);
@@ -1368,7 +1372,7 @@ export function GameMap({
       onPickNone,
       onPlace,
       onMove,
-      checkSite
+      canPlace
     };
     insetRef.current = inset;
   });
