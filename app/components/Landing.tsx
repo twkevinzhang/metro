@@ -1,20 +1,16 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, RotateCcw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import {
-  readAuto,
-  readSlots,
-  slotData,
-  type SaveData,
-  type Summary
-} from '@/game/save';
+import { play } from '@/lib/audio';
+import { readSlots, removeSlot, slotData, type Summary } from '@/game/save';
+import { Tap } from './Saves';
 import { num, pct } from './format';
 
 type Entry = {
   id: string;
   name: string;
   savedAt: number;
-  data: SaveData;
+  summary: Summary | null;
 };
 
 const stamp = (ms: number) => {
@@ -24,13 +20,16 @@ const stamp = (ms: number) => {
 };
 
 function entries(): Entry[] {
-  const auto = readAuto();
-  const list: Entry[] = auto
-    ? [{ id: 'auto', name: '自動存檔', savedAt: auto.savedAt, data: auto.data }]
-    : [];
+  const list: Entry[] = [];
   for (const s of readSlots()) {
     const data = slotData(s);
-    if (data) list.push({ id: s.id, name: s.name, savedAt: s.savedAt, data });
+    if (data)
+      list.push({
+        id: s.id,
+        name: s.name,
+        savedAt: s.savedAt,
+        summary: data.summary
+      });
   }
   return list.sort((a, b) => b.savedAt - a.savedAt);
 }
@@ -57,12 +56,22 @@ function Figures({ s }: { s: Summary | null }) {
 }
 
 export function Landing(props: {
-  onContinue: (d: SaveData) => void;
-  onNew: () => void;
+  onOpen: (id: string) => void;
+  /** 建立新存檔並進入；失敗回傳 false */
+  onNew: () => boolean;
 }) {
-  const list = useMemo(() => entries(), []);
+  const [list, setList] = useState(entries);
   const [picked, setPicked] = useState(list[0]?.id ?? null);
-  const current = list.find(e => e.id === picked) ?? null;
+  const [failed, setFailed] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const current = list.find(e => e.id === picked) ?? list[0] ?? null;
+  const create = () => {
+    if (props.onNew()) return;
+    setFailed(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setFailed(false), 2000);
+  };
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex">
@@ -73,11 +82,14 @@ export function Landing(props: {
 
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 py-1">
           {list.map(e => (
-            <button
+            <div
               key={e.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setPicked(e.id)}
+              onKeyDown={k => k.key === 'Enter' && setPicked(e.id)}
               className={cn(
-                'rounded-3xl bg-white/95 p-4 text-left shadow-md transition-all active:scale-[0.99]',
+                'cursor-pointer rounded-3xl bg-white/95 p-4 text-left shadow-md transition-all active:scale-[0.99]',
                 e.id === picked
                   ? 'border-[3px] border-slate-900'
                   : 'border-[3px] border-transparent opacity-80 hover:opacity-100'
@@ -87,19 +99,34 @@ export function Landing(props: {
                 <span className="truncate text-2xl font-black text-slate-900">
                   {e.name}
                 </span>
-                <span className="shrink-0 text-sm text-slate-500 tabular-nums">
-                  {stamp(e.savedAt)}
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-sm text-slate-500 tabular-nums">
+                    {stamp(e.savedAt)}
+                  </span>
+                  <span onClick={k => k.stopPropagation()}>
+                    <Tap
+                      danger
+                      aria="刪除"
+                      label={<Trash2 />}
+                      confirm="確定"
+                      onConfirm={() => {
+                        play('delete');
+                        removeSlot(e.id);
+                        setList(entries());
+                      }}
+                    />
+                  </span>
                 </span>
               </div>
-              <Figures s={e.data.summary} />
-            </button>
+              <Figures s={e.summary} />
+            </div>
           ))}
         </div>
 
         <div className="flex gap-3">
           {current && (
             <button
-              onClick={() => props.onContinue(current.data)}
+              onClick={() => props.onOpen(current.id)}
               className="flex h-14 flex-1 items-center justify-between overflow-hidden rounded-2xl bg-white pl-5 text-lg font-black text-slate-900 shadow-lg active:translate-y-px"
             >
               繼續
@@ -109,13 +136,13 @@ export function Landing(props: {
             </button>
           )}
           <button
-            onClick={props.onNew}
+            onClick={create}
             className={cn(
               'flex h-14 items-center justify-between overflow-hidden rounded-2xl bg-white pl-5 text-lg font-black text-slate-900 shadow-lg active:translate-y-px',
               current ? 'w-44' : 'flex-1'
             )}
           >
-            {current ? '新遊戲' : '開始新遊戲'}
+            {failed ? '無法建立' : current ? '新遊戲' : '開始新遊戲'}
             <span
               className={cn(
                 'flex h-full w-14 items-center justify-center [&_svg]:size-6',
@@ -128,6 +155,27 @@ export function Landing(props: {
             </span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function NotFound(props: { onHome: () => void }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex">
+      <div className="pointer-events-auto flex h-full w-full max-w-md flex-col justify-end gap-3 p-4 sm:p-6">
+        <h1 className="text-3xl font-black tracking-tight text-slate-900 drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
+          找不到存檔
+        </h1>
+        <button
+          onClick={props.onHome}
+          className="flex h-14 items-center justify-between overflow-hidden rounded-2xl bg-white pl-5 text-lg font-black text-slate-900 shadow-lg active:translate-y-px"
+        >
+          回首頁
+          <span className="flex h-full w-14 items-center justify-center bg-slate-900 text-white [&_svg]:size-6">
+            <ArrowRight />
+          </span>
+        </button>
       </div>
     </div>
   );

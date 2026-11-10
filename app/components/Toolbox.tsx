@@ -107,11 +107,19 @@ export type ToolboxProps = {
   onLandmarks: (v: boolean) => void;
   onTrees: (v: boolean) => void;
   snapshot: () => SaveData;
-  onLoad: (d: SaveData) => void;
+  saveId: string;
+  onOpen: (id: string) => void;
+  /** 網址上的分頁；null 表示預設分頁 */
+  tab: string | null;
+  onTab: (t: string) => void;
   onHeight: (h: number) => void;
 };
 
 type TabDef = { id: string; label: string; icon: ReactNode };
+
+/** 網址上的分頁不在清單內時，退回第一個 */
+const pickTab = (tab: string | null, tabs: TabDef[]) =>
+  tabs.find(t => t.id === tab)?.id ?? tabs[0].id;
 
 /** 面板的兩段式收合：peek 只露出頁籤與第一排卡片，展開則顯示完整內容 */
 const SheetContext = createContext<{
@@ -356,13 +364,16 @@ function LineChips(props: {
 function GlobalPanel(props: ToolboxProps) {
   const { lines, result } = props;
   const { peek } = useContext(SheetContext);
-  const [tab, setTab] = useState('ops');
-  const [saves, setSaves] = useState(false);
   const tabs: TabDef[] = [
     { id: 'ops', label: '營運', icon: <TrendingUp /> },
     { id: 'lines', label: '路線', icon: <Route /> },
     { id: 'settings', label: '設定', icon: <Settings2 /> }
   ];
+  // 存檔是設定底下的子頁，網址以 saves 表示
+  const saves = props.tab === 'saves';
+  const tab = saves ? 'settings' : pickTab(props.tab, tabs);
+  const setTab = props.onTab;
+  const setSaves = (v: boolean) => props.onTab(v ? 'saves' : 'settings');
   return (
     <>
       <Panel>
@@ -414,8 +425,9 @@ function GlobalPanel(props: ToolboxProps) {
         )}
         {tab === 'settings' && saves && (
           <SavesPage
+            currentId={props.saveId}
             snapshot={props.snapshot}
-            onLoad={props.onLoad}
+            onOpen={props.onOpen}
             onBack={() => setSaves(false)}
           />
         )}
@@ -546,7 +558,6 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
   const { stationId, stations, lines, result } = props;
   const st = stations.find(s => s.id === stationId);
   const through = lines.filter(l => lineStationIds(l).includes(stationId));
-  const [tab, setTab] = useState('ops');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<Option[] | null>(null);
   const { peek } = useContext(SheetContext);
@@ -574,6 +585,8 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
     { id: 'ops', label: '車站營運', icon: <ChartColumn /> },
     { id: 'lines', label: '車站路線', icon: <Route /> }
   ];
+  const tab = pickTab(props.tab, tabs);
+  const setTab = props.onTab;
 
   const header = (
     <div className="mb-3 flex items-center gap-2">
@@ -727,13 +740,14 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
   const { lineId, lines, result, hour } = props;
   const line = lines.find(l => l.id === lineId);
   const stats = useLineStats(line, result, hour);
-  const [tab, setTab] = useState('ops');
   const { peek } = useContext(SheetContext);
   if (!line) return null;
   const tabs: TabDef[] = [
     { id: 'ops', label: '路線營運', icon: <ChartColumn /> },
     { id: 'settings', label: '路線設定', icon: <Settings2 /> }
   ];
+  const tab = pickTab(props.tab, tabs);
+  const setTab = props.onTab;
   return (
     <>
       <Panel closable>

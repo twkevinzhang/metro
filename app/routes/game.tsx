@@ -18,16 +18,19 @@ import {
   TOO_CLOSE,
   type Action,
   type GameState,
-  EMPTY_STATE,
   type Slot
 } from '@/game/state';
 import { toXY } from '@/game/geo';
 import { mapView } from '@/game/mapView';
-import { Landing } from '@/components/Landing';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Landing, NotFound } from '@/components/Landing';
 import {
+  addSlot,
+  blankSave,
+  overwriteSlot,
   purgeIncompatible,
-  readAuto,
-  writeAuto,
+  readSlot,
+  readSlots,
   type SaveData,
   type Summary
 } from '@/game/save';
@@ -44,6 +47,8 @@ import {
   NONE,
   defaultStationName,
   districtAt,
+  formatPanel,
+  parsePanel,
   type Mode,
   type Selection
 } from '@/game/ui';
@@ -171,36 +176,32 @@ function readTrees() {
   }
 }
 
-export default function Index() {
-  const [boot] = useState(() => {
-    purgeIncompatible();
-    return readAuto()?.data ?? null;
-  });
+export default function Game() {
+  useState(purgeIncompatible);
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [data, setData] = useState<GameData | null>(null);
-  const [store, dispatch] = useReducer(reducer, initialStore, init =>
-    boot ? { ...init, cur: boot.game } : init
-  );
-  const [minutes, setMinutes] = useState(boot?.minutes ?? 6 * 60);
-  /** 開場畫面：選存檔或開新遊戲之前，時鐘不走、地圖不可操作 */
-  const [landing, setLanding] = useState(true);
+  const [store, dispatch] = useReducer(reducer, initialStore);
+  const [minutes, setMinutes] = useState(6 * 60);
+  /** 目前已載入遊戲的存檔編號；網址在 / 或編號找不到時為 null，時鐘不走、地圖不可操作 */
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const ready = !!id && loaded === id;
   const [playing, setPlaying] = useState(false);
-  /** 自動存檔是否生效；新遊戲要等第一次改動才覆蓋舊的自動存檔 */
-  const armed = useRef(false);
-  const summaryRef = useRef<Summary | null>(boot?.summary ?? null);
-  const [speed, setSpeed] = useState(boot?.speed ?? DEFAULT_SPEED);
+  /** 自動存檔寫入的存檔編號；載入完成前為 null */
+  const saveId = useRef<string | null>(null);
+  const summaryRef = useRef<Summary | null>(null);
+  const [speed, setSpeed] = useState(DEFAULT_SPEED);
   const [tilt, setTilt] = useState(false);
-  const [landmarks, setLandmarks] = useState(
-    () => boot?.landmarks ?? readLandmarks()
-  );
-  const [trees, setTrees] = useState(() => boot?.trees ?? readTrees());
+  const [landmarks, setLandmarks] = useState(readLandmarks);
+  const [trees, setTrees] = useState(readTrees);
   const [music, setMusicOn] = useState(() => readFlag('opencity.music'));
   const [sfx, setSfxOn] = useState(() => readFlag('opencity.sfx'));
   const [mode, setMode] = useState<Mode>(BROWSE);
-  const [selection, setSelection] = useState<Selection>(NONE);
+  const panel = useMemo(() => parsePanel(params.get('panel')), [params]);
   const [inset, setInset] = useState(220);
-  const [constraints, setConstraints] = useState(
-    () => boot?.constraints ?? readConstraints()
-  );
+  const [constraints, setConstraints] = useState(readConstraints);
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const blockTimer = useRef(0);
   const checker = useMemo(() => new SiteChecker(), []);
@@ -220,7 +221,7 @@ export default function Index() {
     baseline: number;
     back: Selection;
   } | null>(null);
-  const clock = useRef({ t: boot?.minutes ?? 6 * 60 });
+  const clock = useRef({ t: 6 * 60 });
   const zones = useMemo(
     () => (data ? withDemandPoints(data.zones, data.demand) : null),
     [data]
@@ -232,12 +233,38 @@ export default function Index() {
     loadData().then(setData);
   }, []);
 
+  /** 網址上的選取若指向已不存在的路線、車站或區域，視為沒有選取 */
+  const selection = useMemo<Selection>(() => {
+    const s = panel.selection;
+    const ok =
+      s.kind === 'line'
+        ? cur.lines.some(l => l.id === s.id)
+        : s.kind === 'station'
+          ? cur.stations.some(t => t.id === s.id)
+          : s.kind === 'district'
+            ? !data || s.id < data.districts.length
+            : true;
+    return ok && ready ? s : NONE;
+  }, [panel, cur, data, ready]);
+  const writePanel = (sel: Selection, tab: string | null) =>
+    setParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        const v = formatPanel(sel, tab);
+        if (v) next.set('panel', v);
+        else next.delete('panel');
+        return next;
+      },
+      { replace: true }
+    );
+  const setSelection = (s: Selection) => writePanel(s, null);
+  const panelTab = selection === panel.selection ? panel.tab : null;
+  // 清掉指向不存在物件的 ?panel=
   useEffect(() => {
-    mapView.intro(true);
-  }, []);
-  useEffect(() => {
-    if (!landing && !armed.current && cur !== EMPTY_STATE) armed.current = true;
-  }, [landing, cur]);
+    if (ready && mode.kind === 'browse' && selection !== panel.selection)
+      writePanel(NONE, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, selection, panel, mode]);
 
   const snapshot = (): SaveData => ({
     game: session?.snapshot ?? cur,
@@ -253,17 +280,22 @@ export default function Index() {
   useEffect(() => {
     snapRef.current = snapshot;
   });
+  // 放在 snapRef 更新之後：確保寫入存檔的一定是已載入的內容
+  useEffect(() => {
+    saveId.current = loaded;
+  }, [loaded]);
 
   // 自動存檔：編輯中只存進入編輯前的狀態；時間與鏡頭持續在變，另以定時與離開頁面補存
   useEffect(() => {
     const t = setTimeout(
-      () => armed.current && writeAuto(snapRef.current()),
+      () => saveId.current && overwriteSlot(saveId.current, snapRef.current()),
       400
     );
     return () => clearTimeout(t);
-  }, [cur, session, constraints, landmarks, trees, speed, landing]);
+  }, [cur, session, constraints, landmarks, trees, speed, loaded]);
   useEffect(() => {
-    const save = () => armed.current && writeAuto(snapRef.current());
+    const save = () =>
+      saveId.current && overwriteSlot(saveId.current, snapRef.current());
     const id = setInterval(save, 10_000);
     const onHide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', onHide);
@@ -293,9 +325,6 @@ export default function Index() {
   };
   /** 讀取存檔：換掉整個遊戲狀態，編輯中的內容與復原歷史一併丟棄 */
   const applySave = (d: SaveData) => {
-    setSession(null);
-    setMode(BROWSE);
-    setSelection(NONE);
     dispatch({ type: 'load', state: d.game });
     clock.current.t = d.minutes;
     setMinutes(d.minutes);
@@ -305,27 +334,29 @@ export default function Index() {
     changeTrees(d.trees);
     if (d.camera) mapView.restore(d.camera);
   };
-  const enter = () => {
-    mapView.intro(false);
-    setLanding(false);
-    setPlaying(true);
-  };
-  const continueGame = (d: SaveData) => {
-    armed.current = true;
-    applySave(d);
-    enter();
-  };
-  const newGame = () => {
-    armed.current = false;
+  /** 網址決定畫面：/ 是存檔清單，/save/:id 載入該存檔 */
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (saveId.current) overwriteSlot(saveId.current, snapRef.current());
     setSession(null);
     setMode(BROWSE);
-    setSelection(NONE);
-    dispatch({ type: 'reset' });
-    clock.current.t = 6 * 60;
-    setMinutes(6 * 60);
-    setSpeed(DEFAULT_SPEED);
-    enter();
-  };
+    const slot = id ? readSlot(id) : null;
+    setMissing(!!id && !slot);
+    if (!slot) {
+      setLoaded(null);
+      setPlaying(false);
+      mapView.intro(true);
+      return;
+    }
+    applySave(slot.data);
+    summaryRef.current = slot.data.summary;
+    setLoaded(id!);
+    setPlaying(true);
+    mapView.intro(false);
+    // 只在網址的存檔編號變動時同步；applySave 只用到 state 的 setter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => initAudio(), []);
   useEffect(() => setMusic(music), [music]);
@@ -516,12 +547,26 @@ export default function Index() {
   /** 游標吸附到道路中心線（建設限制開啟時）；範圍內沒有可設站的路則回傳 null */
   const snap = (lon: number, lat: number, range: number) =>
     checker.snap(lon, lat, constraints, range);
+  /** 換到另一個存檔：先把目前的進度寫回去 */
+  const open = (to: string) => {
+    if (saveId.current) overwriteSlot(saveId.current, snapRef.current());
+    navigate(`/save/${to}`);
+  };
+  /** 開新遊戲：立刻建立存檔並進入；已滿或空間不足時回傳 false */
+  const create = () => {
+    const sid = addSlot(
+      `存檔 ${readSlots().length + 1}`,
+      blankSave(constraints, landmarks, trees)
+    );
+    if (sid) navigate(`/save/${sid}`);
+    return !!sid;
+  };
   const onHeight = useCallback((h: number) => setInset(h), []);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 font-sans">
       {data && (
-        <div className={landing ? 'pointer-events-none' : undefined}>
+        <div className={ready ? undefined : 'pointer-events-none'}>
           <GameMap
             data={data}
             stations={cur.stations}
@@ -568,8 +613,9 @@ export default function Index() {
           />
         </div>
       )}
-      {landing && <Landing onContinue={continueGame} onNew={newGame} />}
-      {!landing && (
+      {!id && <Landing onOpen={open} onNew={create} />}
+      {id && missing && <NotFound onHome={() => navigate('/')} />}
+      {ready && (
         <>
           <ClockBar
             minutes={minutes}
@@ -606,9 +652,12 @@ export default function Index() {
             onLandmarks={changeLandmarks}
             onTrees={changeTrees}
             snapshot={() => snapRef.current()}
-            onLoad={applySave}
             dispatch={dispatch}
             onSelect={setSelection}
+            tab={panelTab}
+            onTab={t => writePanel(selection, t)}
+            saveId={id!}
+            onOpen={open}
             onNewLine={startNewLine}
             onAddStation={startAdd}
             onAddBranch={startBranch}

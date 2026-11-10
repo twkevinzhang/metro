@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { play } from '@/lib/audio';
 import {
   MAX_SLOTS,
   addSlot,
-  overwriteSlot,
-  readAuto,
   readSlots,
   removeSlot,
-  slotData,
   type SaveData
 } from '@/game/save';
 
@@ -20,7 +17,7 @@ const stamp = (ms: number) => {
 };
 
 /** 二次確認按鈕：第一次點擊變成確認字樣，3 秒內再點一次才執行 */
-function Tap(props: {
+export function Tap(props: {
   label: ReactNode;
   confirm: string;
   danger?: boolean;
@@ -60,20 +57,18 @@ function Tap(props: {
 }
 
 export function SavesPage(props: {
+  /** 目前遊玩中的存檔；持續自動存入，所以不能讀取或刪除 */
+  currentId: string;
   snapshot: () => SaveData;
-  onLoad: (d: SaveData) => void;
+  onOpen: (id: string) => void;
   onBack: () => void;
 }) {
-  const { snapshot, onLoad, onBack } = props;
+  const { currentId, snapshot, onOpen, onBack } = props;
   const [slots, setSlots] = useState(readSlots);
-  const [auto, setAuto] = useState(readAuto);
   const [naming, setNaming] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const failTimer = useRef(0);
-  const refresh = () => {
-    setSlots(readSlots());
-    setAuto(readAuto());
-  };
+  const refresh = () => setSlots(readSlots());
   const fail = () => {
     setFailed(true);
     window.clearTimeout(failTimer.current);
@@ -101,27 +96,15 @@ export function SavesPage(props: {
         存檔
       </button>
 
-      {auto && (
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
-          <RefreshCw className="size-4 text-slate-400" />
-          <span className="flex-1 font-semibold">自動存檔</span>
-          <span className="text-sm text-slate-500 tabular-nums">
-            {stamp(auto.savedAt)}
-          </span>
-          <Tap
-            label="讀取"
-            confirm="確定"
-            onConfirm={() => onLoad(auto.data)}
-          />
-        </div>
-      )}
-
       {slots.map(s => {
-        const data = slotData(s);
+        const here = s.id === currentId;
         return (
           <div
             key={s.id}
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 px-3 py-2"
+            className={cn(
+              'flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2',
+              here ? 'border-slate-900' : 'border-slate-200'
+            )}
           >
             <span className="min-w-0 flex-1 truncate font-semibold">
               {s.name}
@@ -129,33 +112,26 @@ export function SavesPage(props: {
             <span className="text-sm text-slate-500 tabular-nums">
               {stamp(s.savedAt)}
             </span>
-            <Tap
-              label="讀取"
-              confirm="確定"
-              disabled={!data}
-              onConfirm={() => data && onLoad(data)}
-            />
-            <Tap
-              label="覆蓋"
-              confirm="確定"
-              onConfirm={() => {
-                if (overwriteSlot(s.id, snapshot())) {
-                  play('done');
-                  refresh();
-                } else fail();
-              }}
-            />
-            <Tap
-              danger
-              aria="刪除"
-              label={<Trash2 />}
-              confirm="確定"
-              onConfirm={() => {
-                play('delete');
-                removeSlot(s.id);
-                refresh();
-              }}
-            />
+            {!here && (
+              <>
+                <Tap
+                  label="讀取"
+                  confirm="確定"
+                  onConfirm={() => onOpen(s.id)}
+                />
+                <Tap
+                  danger
+                  aria="刪除"
+                  label={<Trash2 />}
+                  confirm="確定"
+                  onConfirm={() => {
+                    play('delete');
+                    removeSlot(s.id);
+                    refresh();
+                  }}
+                />
+              </>
+            )}
           </div>
         );
       })}
@@ -167,7 +143,7 @@ export function SavesPage(props: {
           className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 disabled:opacity-40 [&_svg]:size-5"
         >
           <Plus />
-          {failed ? '無法儲存' : '新存檔'}
+          {failed ? '無法儲存' : '另存副本'}
           <span className="ml-auto text-sm font-normal text-slate-500 tabular-nums">
             {slots.length}/{MAX_SLOTS}
           </span>

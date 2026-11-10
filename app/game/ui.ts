@@ -23,6 +23,31 @@ export type Selection =
 export const BROWSE: Mode = { kind: 'browse' };
 export const NONE: Selection = { kind: 'none' };
 
+export type Panel = { selection: Selection; tab: string | null };
+
+/**
+ * 面板狀態與 ?panel= 的對應：
+ * 全域面板是分頁名（ops、lines、settings、saves），其餘為 種類.編號[.分頁]。
+ */
+export function formatPanel(selection: Selection, tab: string | null) {
+  if (selection.kind === 'none') return tab && tab !== 'ops' ? tab : null;
+  const head = `${selection.kind}.${selection.id}`;
+  return tab ? `${head}.${tab}` : head;
+}
+
+export function parsePanel(raw: string | null): Panel {
+  if (!raw) return { selection: NONE, tab: null };
+  const [kind, id, tab] = raw.split('.');
+  const n = Number(id);
+  if (
+    (kind === 'line' || kind === 'station' || kind === 'district') &&
+    Number.isInteger(n) &&
+    n >= 0
+  )
+    return { selection: { kind, id: n }, tab: tab ?? null };
+  return { selection: NONE, tab: raw };
+}
+
 /** 依序嘗試：地名（街區）、近處的知名地標、最近的里；前者命中就不看後者 */
 const PLACE_RADIUS_M = 800;
 const LANDMARK_RADIUS_M = 250;

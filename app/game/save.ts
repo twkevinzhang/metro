@@ -34,7 +34,7 @@ export type SaveRecord = {
 
 export type Slot = SaveRecord & { id: string; name: string };
 
-export const MAX_SLOTS = 10;
+export const MAX_SLOTS = 20;
 
 const AUTO_KEY = 'opencity.save.auto';
 const SLOTS_KEY = 'opencity.save.slots';
@@ -129,14 +129,20 @@ function records(raw: unknown): Slot[] {
     : [];
 }
 
-/** 啟動時呼叫：主版號不同的存檔直接移除 */
+/** 啟動時呼叫：主版號不同的存檔直接移除；舊版的單一自動存檔轉成一般存檔 */
 export function purgeIncompatible() {
-  const auto = read(AUTO_KEY) as SaveRecord | null;
-  if (auto && !compatible(auto.v)) write(AUTO_KEY, null);
   const raw = read(SLOTS_KEY);
-  if (Array.isArray(raw) && records(raw).length !== raw.length)
-    write(SLOTS_KEY, records(raw));
+  const kept = records(raw);
+  const auto = read(AUTO_KEY) as SaveRecord | null;
+  if (auto && compatible(auto.v) && kept.length < MAX_SLOTS)
+    kept.push({ id: newId(), name: '自動存檔', ...auto });
+  if (auto) write(AUTO_KEY, null);
+  if (auto || (Array.isArray(raw) && kept.length !== raw.length))
+    write(SLOTS_KEY, kept);
 }
+
+const newId = () =>
+  `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export const record = (data: SaveData): SaveRecord => ({
   v: APP_VERSION,
@@ -144,29 +150,31 @@ export const record = (data: SaveData): SaveRecord => ({
   data
 });
 
-export function readAuto(): { savedAt: number; data: SaveData } | null {
-  const rec = read(AUTO_KEY) as SaveRecord | null;
-  if (!rec || !compatible(rec.v)) return null;
-  const data = normalize(rec);
-  return data ? { savedAt: rec.savedAt, data } : null;
-}
-
-export const writeAuto = (data: SaveData) => write(AUTO_KEY, record(data));
-
 export const readSlots = (): Slot[] => records(read(SLOTS_KEY));
 
 export function slotData(slot: Slot): SaveData | null {
   return normalize(slot);
 }
 
-/** 新增槽位，已滿或空間不足時回傳 false */
-export function addSlot(name: string, data: SaveData): boolean {
-  const slots = readSlots();
-  if (slots.length >= MAX_SLOTS) return false;
-  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  return write(SLOTS_KEY, [...slots, { id, name, ...record(data) }]);
+export function readSlot(
+  id: string
+): { name: string; savedAt: number; data: SaveData } | null {
+  const slot = readSlots().find(s => s.id === id);
+  const data = slot && normalize(slot);
+  return slot && data ? { name: slot.name, savedAt: slot.savedAt, data } : null;
 }
 
+/** 新增存檔並回傳編號，已滿或空間不足時回傳 null */
+export function addSlot(name: string, data: SaveData): string | null {
+  const slots = readSlots();
+  if (slots.length >= MAX_SLOTS) return null;
+  const id = newId();
+  return write(SLOTS_KEY, [...slots, { id, name, ...record(data) }])
+    ? id
+    : null;
+}
+
+/** 把目前內容寫回既有存檔，名稱不變 */
 export function overwriteSlot(id: string, data: SaveData): boolean {
   return write(
     SLOTS_KEY,
@@ -179,3 +187,19 @@ export const removeSlot = (id: string) =>
     SLOTS_KEY,
     readSlots().filter(s => s.id !== id)
   );
+
+/** 新遊戲的初始內容 */
+export const blankSave = (
+  constraints: Constraints,
+  landmarks: boolean,
+  trees: boolean
+): SaveData => ({
+  game: EMPTY_STATE,
+  minutes: 6 * 60,
+  speed: DEFAULT_SPEED,
+  constraints,
+  landmarks,
+  trees,
+  camera: null,
+  summary: null
+});
