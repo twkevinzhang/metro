@@ -195,7 +195,7 @@ TILE_BBOX=121.45,24.96,121.67,25.21 TILE_EXTENT=8192 TILE_TOLERANCE=0 node --max
 
 `build_places.py` 重建 `labels.json` 的 `places`：商圈與知名地區（橘色）、聚落與小地名（灰色），放大到行政區名稱隱藏後才顯示。
 
-`build_overlays.py` 在 `landcover.json` 補上公園綠地與商圈（OSM 店家、餐飲、辦公、景點等 POI 的核密度，25 m 網格、σ=150 m，≥ 約 530 個/km² 的連續區塊，泛黃色），並補上 `labels.json` 缺少的大型公園名稱；`build_districts.py` 輸出行政區界 `districts.json`（點選區域時顯示總覽）。兩者皆自 OSM 取資料。
+`build_overlays.py` 在 `landcover.json` 補上公園綠地與商圈（OSM 店家、餐飲、景點等 POI（不含辦公室）的核密度，25 m 網格、σ=150 m，≥ 約 530 個/km² 的連續區塊，泛黃色），並補上 `labels.json` 缺少的大型公園名稱；`build_districts.py` 輸出行政區界 `districts.json`（點選區域時顯示總覽）。兩者皆自 OSM 取資料。
 
 `build_streetnames.py` 輸出有名稱的道路（路名、街名、巷弄名），地圖放大到一定程度才依序顯示。
 

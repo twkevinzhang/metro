@@ -4,7 +4,7 @@ Usage: scripts/.venv/bin/python scripts/build_overlays.py   (run after build_dat
 Inputs : data/raw/taiwan-latest.osm.pbf, public/data/taipei/{landcover,labels}.json
 Outputs: public/data/taipei/landcover.json
            c='park' ：公園、花園、綠地（leisure=park/garden/recreation_ground，landuse=grass/recreation_ground/village_green）
-           c='busy' ：商圈。OSM 店家、餐飲、辦公、景點等 POI 的核密度（25 m 網格、σ=150 m 高斯平滑）達門檻的連續區塊
+           c='busy' ：商圈。OSM 店家、餐飲、景點等 POI（不含辦公室）的核密度（25 m 網格、σ=150 m 高斯平滑）達門檻的連續區塊
          public/data/taipei/labels.json（補上 landcover 找到、但 pois 缺少的大型公園名稱）
 可重複執行：每次先移除舊的 park／busy 圖徵。名稱含 商圈／商場／夜市／老街／商店街 的景點標籤一併移除。
 """
@@ -25,6 +25,7 @@ from build_labels import fullwidth
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, 'public/data/taipei')
 COMMERCIAL_NAME = re.compile('商圈|商場|夜市|老街|商店街')  # 商業類名稱暫不顯示
+BUSY_KEYS = tuple(k for k in POI_KEYS if k != 'office')  # 商圈不計辦公室
 PARK_MIN_M2 = 1500
 LABEL_MIN_M2 = 30000
 LABEL_BIG_M2 = 120000
@@ -73,12 +74,12 @@ def parks():
 def busy_area():
     """POI 核密度達門檻的格子，合併並平滑成多邊形。"""
     pts = []
-    fp = osmium.FileProcessor(PBF).with_locations().with_filter(osmium.filter.KeyFilter(*POI_KEYS))
+    fp = osmium.FileProcessor(PBF).with_locations().with_filter(osmium.filter.KeyFilter(*BUSY_KEYS))
     for o in fp:
         if not o.is_node():
             continue
         loc, t = o.location, o.tags
-        if loc.valid() and in_bbox(loc.lon, loc.lat) and any(k in t and t[k] not in POI_SKIP for k in POI_KEYS):
+        if loc.valid() and in_bbox(loc.lon, loc.lat) and any(k in t and t[k] not in POI_SKIP for k in BUSY_KEYS):
             pts.append((loc.lon, loc.lat))
     x0, y0 = BBOX[0], BBOX[1]
     nx = int((BBOX[2] - x0) * KX / CELL_M) + 1
