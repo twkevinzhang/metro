@@ -55,8 +55,8 @@ const INTRO_ZOOM = 13.6;
 const INTRO_ZOOM_MIN = 13;
 const INTRO_ZOOM_MAX = 15.5;
 const INTRO_RETARGET_MS = 2200;
-/** 從開場進入遊戲的緩動時間；起始速度與環繞銜接 */
-const SETTLE_MS = 1800;
+/** 從開場進入遊戲、轉成 2D 的緩動時間 */
+const SETTLE_MS = 2000;
 const INTRO_MS = 3200;
 /** 終點往西偏的經度，使車站落在卡片欄右側 */
 const INTRO_SHIFT_DEG = 0.006;
@@ -717,16 +717,24 @@ export function GameMap({
       m.setMinZoom(coverZoom());
       m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
       m.on('resize', () => m.setMinZoom(coverZoom()));
-      mapView.setApply((c, keepView) => {
-        if (!keepView) return void m.jumpTo(c);
-        // 從開場進入遊戲：用同一段緩動滑到存檔位置，傾斜維持；方位順著環繞方向減速到停
+      // 進入遊戲：滑順過渡到平面（傾斜 0°、正北朝上）。從存檔進入時終點是存檔的位置與縮放
+      let settling = false;
+      const settle = (center: [number, number], zoom: number) => {
+        settling = true;
         m.easeTo({
-          center: c.center,
-          zoom: c.zoom,
-          bearing: m.getBearing() + (INTRO_ORBIT_DEG_S * SETTLE_MS) / 2000,
+          center,
+          zoom,
+          pitch: 0,
+          bearing: 0,
           duration: SETTLE_MS,
-          easing: t => 1 - (1 - t) ** 2
+          easing: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
         });
+        // 必須在啟動後才註冊：啟動時被中斷的舊動畫會同步送出 moveend
+        m.once('moveend', () => (settling = false));
+      };
+      mapView.setApply((c, keepView) => {
+        if (keepView) settle(c.center, c.zoom);
+        else m.jumpTo(c);
       });
       mapView.setIntro(initial => {
         // 版面左側有卡片欄時，目標要落在畫面中間偏右；環繞時偏移跟著方位轉，目標才不會在畫面上晃
@@ -790,6 +798,8 @@ export function GameMap({
           stop() {
             stopped = true;
             cancelAnimationFrame(raf);
+            // 新遊戲沒有存檔視角：就地回到平面；從存檔進入時已由 apply 處理
+            if (!settling) settle(to.center, m.getZoom());
           },
           retarget(t) {
             to = resolve(t);
