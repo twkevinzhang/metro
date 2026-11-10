@@ -6,9 +6,9 @@ Output: data/raw/buildings.ndjson  (one GeoJSON Feature per line; tiled by tile_
         屬性 h＝高度（m）、p＝估計居住人數、j＝估計就業人數（稅籍登記依地址落在該建物內者加總，> 0 才輸出）
 
 高度（公尺）優先序：OSM height 標籤 → building:levels × 3.2 → 依建物類型的預設值。
-只處理單一路徑（way）的建物；以關聯（relation）建模的複雜建物目前略去。
+單一路徑（way）與以關聯（multipolygon）建模的複雜建物都處理；關聯建物輸出 MultiPolygon。
 就業：data/raw/workplaces.json（build_workplaces.py 以稅籍地址比對 OSM 門牌點得到的座標與人數），
-落在建物足跡內（或 12 m 內最近者）的點加總成 j。j ≥ 20 視為工作場所：不分配居住人口，畫面以橘紅色呈現。
+落在建物足跡內（或 50 m 內最近者）的點加總成 j。j ≥ 20 視為工作場所：不分配居住人口，畫面以橘紅色呈現。
 人口：每個里的戶政人口，依「足跡面積 × 樓層數（高度 ÷ 3.2）」分配給該里內的住宅類建物（排除工作場所）；
 里內沒有任何住宅可用的建物時改分配給全部建物。
 """
@@ -38,7 +38,7 @@ TYPE_H = {
 }
 DEFAULT_H = 10
 WORKPLACE_MIN_JOBS = 20  # 建物內估計就業人數達此值視為工作場所
-SNAP_DEG = 0.0001  # 約 11 m：門牌點落在建物外時，歸給最近的建物
+SNAP_DEG = 0.00045  # 約 50 m：門牌點多標在臨路門口、落在建物外，歸給最近的建物
 NON_RESIDENT = {'commercial', 'retail', 'office', 'industrial', 'warehouse', 'factory', 'hospital', 'school',
                 'university', 'public', 'civic', 'government', 'hotel', 'church', 'temple', 'shed', 'garage',
                 'garages', 'roof', 'service', 'kindergarten', 'train_station', 'transportation', 'parking',
@@ -74,28 +74,44 @@ def ring_area_m2(pts):
 def main():
     zones, _ = load_zones()
     ztree = STRtree([z['geom'] for z in zones])
-    feats = []  # (ring, h, building, area)
-    fp = osmium.FileProcessor(PBF).with_locations().with_filter(osmium.filter.KeyFilter('building'))
+    feats = []  # (GeoJSON 幾何, h, building, area, shapely 幾何)
+    wkb = osmium.geom.WKBFactory()
+    fp = osmium.FileProcessor(PBF).with_locations().with_areas(osmium.filter.KeyFilter('building'))
     for o in fp:
-        if not o.is_way():
-            continue
         b = o.tags.get('building')
         if not b or b == 'no':
             continue
-        try:
-            pts = [(n_.location.lon, n_.location.lat) for n_ in o.nodes if n_.location.valid()]
-        except osmium.InvalidLocationError:
-            continue
-        if len(pts) < 4 or pts[0] != pts[-1] or not in_bbox(*pts[0]):
-            continue
-        area = ring_area_m2(pts)
-        if area < MIN_AREA_M2 or area > MAX_AREA_M2:
-            continue
-        h = min(height(o.tags), MAX_H)
-        feats.append(([[round(x, 5), round(y, 5)] for x, y in pts], h, b, area))
+        if o.is_way():
+            try:
+                pts = [(n_.location.lon, n_.location.lat) for n_ in o.nodes if n_.location.valid()]
+            except osmium.InvalidLocationError:
+                continue
+            if len(pts) < 4 or pts[0] != pts[-1] or not in_bbox(*pts[0]):
+                continue
+            area = ring_area_m2(pts)
+            if area < MIN_AREA_M2 or area > MAX_AREA_M2:
+                continue
+            ring = [[round(x, 5), round(y, 5)] for x, y in pts]
+            feats.append(({'type': 'Polygon', 'coordinates': [ring]}, min(height(o.tags), MAX_H), b, area,
+                          shapely.Polygon(ring)))
+        elif o.is_area() and not o.from_way():  # 以關聯（multipolygon）建模的複雜建物
+            try:
+                g = shapely.from_wkb(wkb.create_multipolygon(o))
+            except RuntimeError:
+                continue
+            c = g.centroid
+            area = g.area * KX * KY
+            if not in_bbox(c.x, c.y) or area < MIN_AREA_M2 or area > MAX_AREA_M2:
+                continue
+            g = shapely.set_precision(g, 0.00001)
+            if g.is_empty:
+                continue
+            geo = shapely.geometry.mapping(g)
+            feats.append((json.loads(json.dumps(geo)), min(height(o.tags), MAX_H), b, area, g))
+    print('footprints', len(feats))
 
     # 稅籍登記（已轉成座標）落入建物 → 建物就業人數
-    polys = shapely.polygons([shapely.linearrings(f[0]) for f in feats])
+    polys = [f[4] for f in feats]
     btree = STRtree(polys)
     wp = json.load(open(os.path.join(ROOT, 'data/raw/workplaces.json')))
     wpts = shapely.points([(x, y) for x, y, _ in wp])
@@ -115,7 +131,7 @@ def main():
     print('workplace points', len(wp), 'inside', len(placed), 'jobs placed', round(sum(jobs)))
 
     # 里人口依住宅類建物樓地板面積分配（工作場所不分配）
-    cent = shapely.points([(sum(p[0] for p in f[0]) / len(f[0]), sum(p[1] for p in f[0]) / len(f[0])) for f in feats])
+    cent = shapely.centroid(polys)
     qi, zi = ztree.query(cent, predicate='within')
     zone_of = {}
     for i, j in zip(qi, zi):
@@ -124,7 +140,7 @@ def main():
     wall = [0.0] * len(zones)
     weight = []
     resident = []
-    for i, (_, h, b, area) in enumerate(feats):
+    for i, (_, h, b, area, _g) in enumerate(feats):
         w = area * max(1.0, h / LEVEL_M)
         weight.append(w)
         ok = b not in NON_RESIDENT and jobs[i] < WORKPLACE_MIN_JOBS
@@ -138,7 +154,7 @@ def main():
 
     n = 0
     with open(OUT, 'w') as out:
-        for i, (ring, h, b, _) in enumerate(feats):
+        for i, (geom, h, b, _, _g) in enumerate(feats):
             j = zone_of.get(i)
             people = 0
             if j is not None:
@@ -150,7 +166,7 @@ def main():
             if jobs[i] >= 1:
                 props['j'] = round(jobs[i])
             out.write(json.dumps({'type': 'Feature', 'properties': props,
-                                  'geometry': {'type': 'Polygon', 'coordinates': [ring]}},
+                                  'geometry': geom},
                                  separators=(',', ':')) + '\n')
             n += 1
     print('buildings', n, 'size MB', round(os.path.getsize(OUT) / 1e6, 1), 'bbox', BBOX)

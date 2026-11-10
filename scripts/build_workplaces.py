@@ -25,9 +25,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, 'data/raw')
 OUT = os.path.join(RAW, 'workplaces.json')
 
-HALF = str.maketrans('０１２３４５６７８９－', '0123456789-')
+HALF = str.maketrans('０１２３４５６７８９－―–—‐−', '0123456789------')
 CITY = '|'.join(COUNTIES + ('台北市', '台中市', '台南市'))
-ADDR = re.compile(r'(' + CITY + r')(.{1,3}?[區鄉鎮市])(?:[^\d路街大道段巷弄號]{1,4}?[里村])?(?:\d+鄰)?(.*?)(\d+(?:[-之]\d+)?)號')
+ADDR = re.compile(r'(' + CITY + r')(.{1,3}?[區鄉鎮市])(?:[^\d路街段巷弄號]{1,4}?[里村])?(?:\d+鄰)?(.*?)(\d+(?:[-之]\d+)?)號')
 
 
 def key_of(addr):
@@ -36,6 +36,7 @@ def key_of(addr):
     if not m:
         return None
     city, dist, street, num = m.groups()
+    street = re.sub(r'\d+鄰', '', street)
     street = re.sub(r'[^一-鿿\d]', '', street).replace('台', '臺')
     street = re.sub(r'(\d)段', lambda m: '一二三四五六七八九'[int(m.group(1)) - 1] + '段' if m.group(1) != '0' else '0段', street)  # 稅籍寫「５段」，OSM 寫「五段」
     if re.match(r'^.{1,4}?里.+[路街道]', street):
