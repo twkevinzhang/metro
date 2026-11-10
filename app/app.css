@@ -127,4 +127,15 @@
   html {
     @apply font-sans;
   }
+  button:not(:disabled),
+  [role='button'],
+  [role='slider'],
+  a[href],
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
 }
