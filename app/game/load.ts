@@ -51,3 +51,48 @@ export function loadColor(pct: number) {
   if (pct < 1) return '#f97316';
   return '#dc2626';
 }
+
+const hexToHsl = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h =
+    max === r
+      ? (g - b) / d + (g < b ? 6 : 0)
+      : max === g
+        ? (b - r) / d + 2
+        : (r - g) / d + 4;
+  return [h * 60, sat, l];
+};
+
+const hslToHex = (h: number, s: number, l: number) => {
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+};
+
+/** 載客率深淺目標：滿載時的明度 */
+const FULL_LIGHTNESS = 0.2;
+
+/**
+ * 載客率細線的顏色：保留路線色的色相，載客率 0% 時等於路線色（與底下的線色同色，看不出來），
+ * 隨載客率升高逐步加深，≥ 100% 最深。
+ */
+export function loadShade(lineColor: string, pct: number) {
+  const [h, s, l] = hexToHsl(lineColor);
+  const t = Math.max(0, Math.min(1, pct));
+  return hslToHex(h, s, l + (Math.min(l, FULL_LIGHTNESS) - l) * t);
+}

@@ -29,13 +29,14 @@ export const trainLen = (cars: number) =>
 /** 月台長度（公尺），略長於編組車身 */
 export const platformLen = (cars: number) => trainLen(cars) + 8;
 
+/** 新路線的顏色：刻意取淺色，載客率細線在空車時與底色同色，載客率升高時才由深淺顯現 */
 export const LINE_COLORS = [
-  '#2563eb',
-  '#dc2626',
-  '#16a34a',
-  '#ea580c',
-  '#9333ea',
-  '#0891b2'
+  '#60a5fa',
+  '#f87171',
+  '#4ade80',
+  '#fb923c',
+  '#c084fc',
+  '#22d3ee'
 ];
 
 export const MAX_TRAINS = 40;

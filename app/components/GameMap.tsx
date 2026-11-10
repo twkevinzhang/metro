@@ -30,7 +30,7 @@ import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
 import { roadUsable } from '@/game/roadRules';
 import { ACCESS_RADIUS_M } from '@/game/systems';
-import { loadColor, segmentLoadPct } from '@/game/load';
+import { loadShade, segmentLoadPct } from '@/game/load';
 import {
   buildPaths,
   trainFeatures,
@@ -338,7 +338,7 @@ export function GameMap({
         seg && lr ? segmentLoadPct(seg, lr.offPeak, hour) : { fwd: 0, bwd: 0 };
       const worst = Math.max(pct.fwd, pct.bwd);
       return {
-        loadColor: lr ? loadColor(worst) : '#ffffff',
+        loadColor: loadShade(nl.line.color, lr ? worst : 0),
         fwd: Math.round(pct.fwd * 100),
         bwd: Math.round(pct.bwd * 100),
         line: nl.line.name
