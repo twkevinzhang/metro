@@ -25,7 +25,8 @@ React Router（SPA 模式）、TypeScript、Tailwind、shadcn/ui、MapLibre GL�
 | 台鐵各站進出量 | 台鐵統計年報表 6，取自 [Wikimedia Commons 轉錄](https://commons.wikimedia.org/wiki/Data:Taiwan_Railway_station_ridership/2024.tab) |
 | 每個里的人口 | 內政部戶政司的里別人口（[RIS 開放資料 ODRP019，113 年](https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP019/113)） |
 | 一天中各時段的上車分布 | 臺北捷運每日分時各站 OD 流量統計（[data.gov.tw/128506](https://data.gov.tw/dataset/128506)，資料由 [data.taipei](https://data.taipei) 提供）；使用 2025 年 10 月 |
-| 臺北市行道樹位置（3D 地圖上的樹） | 臺北市人行道固定設施物_樹穴（[data.gov.tw/134908](https://data.gov.tw/dataset/134908)，新工處，TWD97；取 5 萬株樹穴質心，不含花圃） |
+| 3D 地圖上的行道樹位置 | 臺北市人行道固定設施物_樹穴（[data.gov.tw/134908](https://data.gov.tw/dataset/134908)，新工處，TWD97；取 5 萬株樹穴質心，不含花圃） |
+| 3D 地圖上的公園樹位置與高度 | [High Resolution Canopy Height Maps by WRI and Meta](https://registry.opendata.aws/dataforgood-fb-forests/)（1 m 樹冠高度，CC BY 4.0，影像 Maxar）；只取臺北市公園與綠地內的樹頂，為模型推算的近似位置，不是樹籍 |
 
 OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors。其餘為政府公開統計，使用前確認各資料集的授權條款。
 
@@ -55,7 +56,8 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 右上角的立方體按鈕切換俯視與傾斜（55°）。傾斜時，縮放 ≥13 會顯示 MapLibre `fill-extrusion` 建築，牆面上亮下暗。
 
 - `scripts/build_buildings.py` 從 OSM 取出建物足跡（單一路徑的建物，約 21 萬棟），高度依序取 `height` 標籤、`building:levels × 3.2 m`、建物類型預設值；以關聯建模的複雜建物目前略去。
-- `scripts/build_trees.py` 取樹穴質心（`data/raw/tree_pits.json`，EPSG:3826 轉 WGS84）輸出 `public/data/taipei/trees.json`；前端傾斜且 zoom ≥ 15 時，每株畫成樹幹加三層樹冠。
+- `scripts/build_park_trees.py` 以 Range 讀取 WRI/Meta 樹冠高度圖（COG，只取臺北市範圍的列，不下載整個 710 MB 檔案），在公園與綠地多邊形內找平滑後高度 ≥ 3 m 的局部高點當樹頂（最小間距約 6 m），輸出 `data/raw/park_trees.json`（約 1.6 萬株）。需要 `rasterio`、`scipy`、`shapely`。
+- `scripts/build_trees.py` 合併樹穴質心（`data/raw/tree_pits.json`，EPSG:3826 轉 WGS84）與公園樹頂，每株產生樹幹加三層樹冠共 4 個多邊形（`data/raw/trees.ndjson`），再以 `tile_features.mjs` 切成只含臺北市的 z15 向量圖磚 `public/tiles/t/`（約 10 MB、644 個檔）；前端傾斜且 zoom ≥ 15 時顯示，可在設定面板關閉。微小幾何要設 `TILE_TOLERANCE=0`、`TILE_EXTENT=8192`，否則簡化會吃掉樹幹。
 - `scripts/tile_features.mjs`（通用的 NDJSON 切圖磚腳本）切成 z13、z14 向量圖磚，輸出到 `public/tiles/b/`（約 12 MB、2600 個檔）。範圍外擴一格並為空白圖磚寫入合法的空檔，避免靜態主機對不存在的路徑回傳 index.html。
 - 高度為估算值，沒有逐棟核對。
 
@@ -181,6 +183,9 @@ scripts/.venv/bin/python scripts/build_streets.py
 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streets.ndjson public/tiles/s s 14
 scripts/.venv/bin/python scripts/build_streetnames.py
 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streetnames.ndjson public/tiles/n n 14
+scripts/.venv/bin/python scripts/build_park_trees.py
+scripts/.venv/bin/python scripts/build_trees.py
+TILE_BBOX=121.45,24.96,121.67,25.21 TILE_EXTENT=8192 TILE_TOLERANCE=0 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/trees.ndjson public/tiles/t t 15
 ```
 
 建設限制的路寬：設站與自動規劃的高架軌道共用同一個條件——估計路寬 ≥ 14 m（4 車道 × 3.5 m，使用者指定，`app/game/roadRules.ts`），不看道路等級；等級只用來排除國道、快速道路與匝道。OSM 幾乎沒有 `width`，`scripts/road_width.py` 由 `lanes` 估計，車道數是唯一的被乘數：寬度 = 車道數 × 3.5 m，不加邊距、分隔島，不設上限。同一條路常被拆成多條 way（兩個行向各一條單行道，加側車道、公車專用道），所以沿線每 20 m 取一個剖面，把 60 m 內並排、方向相近的同名車行道的 `lanes` 加總，再取各剖面最大值。沒有 `lanes` 的路段不做同路名推估，直接依等級給預設車道數：primary 8（28 m）、secondary 6（21 m）、tertiary 4（14 m）；國道與快速道路沒有 `lanes` 就不給寬度，匝道一律不給。寫入 `roads.json` 與 `tertiary.json` 的 `w`。站內橋面寬 16 m，14 m 的路兩側各懸挑約 1 m，懸挑量未與站體設計核對。並排道路（邊緣空隙 = 中心距 − 兩側路寬各半 ≤ 3.5 m，或 ≤ 30 m 且路名相同；方向近平行，不看行向）由 `scripts/road_merge.py` 移到同一條中心線（兩條都保留、座標重疊，路網拓撲不變），路寬取兩者較大值，輸出 `corridors.json`；設站與自動規劃讀它，底圖仍畫 `roads.json`。皆為估計值，非實測。

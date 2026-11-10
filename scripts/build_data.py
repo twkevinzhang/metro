@@ -321,7 +321,7 @@ def main():
         'center': MAP_CENTER,
         'zones': len(zones), 'pop': total_pop, 'jobs': round(total_jobs),
         'jobsPerPerson': JOBS_PER_PERSON,
-        'attribution': '© OpenStreetMap contributors (ODbL 1.0)；人口：內政部戶政司村里戶數及人口數（113 年）'
+        'attribution': '© OpenStreetMap contributors (ODbL 1.0)；人口：內政部戶政司村里戶數及人口數（113 年）；樹木：臺北市工務局新建工程處樹穴、High Resolution Canopy Height Maps by WRI and Meta（CC BY 4.0，影像 Maxar）'
     }, open(os.path.join(OUT, 'meta.json'), 'w'), ensure_ascii=False, indent=1)
     for f in sorted(os.listdir(OUT)):
         print(f, os.path.getsize(os.path.join(OUT, f)) // 1024, 'KB')
