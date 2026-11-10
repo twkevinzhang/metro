@@ -152,7 +152,20 @@ export type Labels = {
   }[];
 };
 
+/** 行政區界；pop、jobs 為區內各里加總 */
+export type District = {
+  county: string;
+  name: string;
+  areaKm2: number;
+  /** polygons[多邊形][環][點] = [lon, lat]；第一環為外環 */
+  polygons: [number, number][][][];
+  bbox: [number, number, number, number];
+  pop: number;
+  jobs: number;
+};
+
 export type GameData = {
+  districts: District[];
   bbox: [number, number, number, number];
   labels: Labels;
   zones: Zone[];

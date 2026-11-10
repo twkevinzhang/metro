@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode
+} from 'react';
 import {
   Check,
   ChevronRight,
@@ -10,6 +18,7 @@ import {
   RotateCcw,
   Route,
   Settings2,
+  Landmark,
   Spline,
   Trash2,
   TrendingUp,
@@ -27,9 +36,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
-  PROFILE_A,
-  PROFILE_B,
-  trainFactor,
   MAX_CARS,
   MIN_CARS,
   SYSTEMS,
@@ -37,7 +43,7 @@ import {
   systemOfCars
 } from '@/game/systems';
 import { lineNow, linePeak, loadColor } from '@/game/load';
-import { ratio, type Economy, type Money } from '@/game/economy';
+import type { Economy } from '@/game/economy';
 import {
   lineStationIds,
   serviceRoute,
@@ -48,22 +54,11 @@ import {
   type TrackKey
 } from '@/game/network';
 import type { Action } from '@/game/state';
-import type { Line, SimResult, Station } from '@/game/types';
+import type { District, Line, SimResult, Station } from '@/game/types';
 import type { Mode, Selection } from '@/game/ui';
 import { Excavator } from './Excavator';
-
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-const num = (v: number) => Math.round(v).toLocaleString();
-const ratioColor = (m: Money | undefined) => {
-  const r = m ? ratio(m) : null;
-  return r === null ? undefined : r >= 1 ? '#16a34a' : '#dc2626';
-};
-const ratioText = (m: Money | undefined) => {
-  const r = m ? ratio(m) : null;
-  return r === null ? '–' : pct(r);
-};
-const share = (part: number | undefined, whole: number | undefined) =>
-  part === undefined || !whole ? '–' : pct(part / whole);
+import { pct } from './format';
+import { Dot, DistrictOps, NetworkOps, StationOps } from './Stats';
 
 export type ToolboxProps = {
   stations: Station[];
@@ -72,10 +67,12 @@ export type ToolboxProps = {
   economy: Economy | null;
   hour: number;
   mode: Mode;
+  districts: District[];
   selection: Selection;
   canUndo: boolean;
   canRedo: boolean;
   tiltDefault: boolean;
+  landmarks: boolean;
   dispatch: (a: Action) => void;
   onSelect: (s: Selection) => void;
   onNewLine: () => void;
@@ -91,10 +88,52 @@ export type ToolboxProps = {
   onSave: () => void;
   onCancel: () => void;
   onTiltDefault: (v: boolean) => void;
+  onLandmarks: (v: boolean) => void;
   onHeight: (h: number) => void;
 };
 
 type TabDef = { id: string; label: string; icon: ReactNode };
+
+/** 面板的兩段式收合：peek 只露出頁籤與第一排卡片，展開則顯示完整內容 */
+const SheetContext = createContext<{
+  peek: boolean;
+  setPeek: (v: boolean) => void;
+}>({ peek: false, setPeek: () => {} });
+
+/** 上下拖曳放開後吸附到對應的一段；位移很小視為點擊，切換兩段 */
+function useSheetDrag() {
+  const { peek, setPeek } = useContext(SheetContext);
+  const y0 = useRef<number | null>(null);
+  return {
+    onPointerDown(e: ReactPointerEvent<HTMLElement>) {
+      if ((e.target as HTMLElement).closest('button')) return;
+      y0.current = e.clientY;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerUp(e: ReactPointerEvent<HTMLElement>) {
+      if (y0.current === null) return;
+      const dy = e.clientY - y0.current;
+      y0.current = null;
+      if (Math.abs(dy) < 6) setPeek(!peek);
+      else setPeek(dy > 0);
+    },
+    onPointerCancel() {
+      y0.current = null;
+    }
+  };
+}
+
+function Grabber() {
+  const drag = useSheetDrag();
+  return (
+    <div
+      {...drag}
+      className="-mt-1 mb-1 flex h-4 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+    >
+      <span className="h-1 w-10 rounded-full bg-slate-300" />
+    </div>
+  );
+}
 
 /** 資料夾式頁籤：作用中的顯示圖示與文字，其餘只留圖示 */
 function Rail(props: {
@@ -102,18 +141,22 @@ function Rail(props: {
   value: string;
   onChange: (id: string) => void;
   onClose?: () => void;
-  /** 頁籤列右端的浮動按鈕（怪手），貼著面板右上角 */
-  fab?: ReactNode;
 }) {
+  const { peek, setPeek } = useContext(SheetContext);
+  const drag = useSheetDrag();
   return (
-    <div className="flex items-end justify-between">
+    <div {...drag} className="flex touch-none items-end justify-between">
       <div className="flex items-end gap-1">
         {props.tabs.map(t => {
           const on = t.id === props.value;
           return (
             <button
               key={t.id}
-              onClick={() => props.onChange(t.id)}
+              onClick={() => {
+                if (on) return setPeek(!peek);
+                props.onChange(t.id);
+                setPeek(false);
+              }}
               aria-label={t.label}
               className={cn(
                 'flex items-center gap-1.5 rounded-t-2xl px-3.5 text-sm font-semibold transition-all [&_svg]:size-5',
@@ -129,12 +172,11 @@ function Rail(props: {
         })}
       </div>
       <div className="flex items-end gap-1">
-        {props.fab}
         {props.onClose && (
           <button
             onClick={props.onClose}
             aria-label="關閉"
-            className="mb-0 flex h-9 w-11 items-center justify-center rounded-t-2xl bg-white/70 text-slate-500 backdrop-blur hover:bg-white/90 [&_svg]:size-5"
+            className="flex h-11 w-12 items-center justify-center rounded-t-2xl bg-white text-slate-500 shadow-[0_-4px_10px_-6px_rgba(0,0,0,0.25)] hover:text-slate-900 [&_svg]:size-5"
           >
             <X />
           </button>
@@ -144,29 +186,24 @@ function Rail(props: {
   );
 }
 
-function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-2xl rounded-tl-none bg-white p-3 shadow-xl">
-      {children}
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  color
+function Panel({
+  children,
+  closable
 }: {
-  label: string;
-  value: string;
-  color?: string;
+  children: ReactNode;
+  closable?: boolean;
 }) {
+  const { peek } = useContext(SheetContext);
   return (
-    <div className="flex flex-col">
-      <span className="text-xl font-semibold tabular-nums" style={{ color }}>
-        {value}
-      </span>
-      <span className="text-xs text-slate-500">{label}</span>
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl rounded-tl-none bg-white p-3 shadow-xl transition-[max-height] duration-200',
+        closable && 'rounded-tr-none',
+        peek ? 'max-h-[210px]' : 'max-h-[75vh]'
+      )}
+    >
+      <Grabber />
+      {children}
     </div>
   );
 }
@@ -222,15 +259,6 @@ function ActionButton(props: {
   );
 }
 
-function Dot({ color, className }: { color: string; className?: string }) {
-  return (
-    <span
-      className={cn('inline-block size-3 shrink-0 rounded-full', className)}
-      style={{ background: color }}
-    />
-  );
-}
-
 function useLineStats(
   line: Line | undefined,
   result: SimResult | null,
@@ -246,10 +274,8 @@ function useLineStats(
 
 // ───────────────────────── 全域 ─────────────────────────
 
-type WithFab = { fab: ReactNode };
-
-function GlobalPanel(props: ToolboxProps & WithFab) {
-  const { lines, result, hour } = props;
+function GlobalPanel(props: ToolboxProps) {
+  const { lines, result } = props;
   const [tab, setTab] = useState('ops');
   const tabs: TabDef[] = [
     { id: 'ops', label: '營運', icon: <TrendingUp /> },
@@ -258,67 +284,22 @@ function GlobalPanel(props: ToolboxProps & WithFab) {
   ];
   return (
     <>
-      <Rail tabs={tabs} value={tab} onChange={setTab} fab={props.fab} />
+      <Rail tabs={tabs} value={tab} onChange={setTab} />
       <Panel>
-        {tab === 'ops' &&
-          (result && result.transitTrips > 0 ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex gap-6">
-                <Stat label="日運量" value={num(result.transitTrips)} />
-                <Stat
-                  label="運具占比"
-                  value={`${((result.transitTrips / result.totalTrips) * 100).toFixed(2)}%`}
-                />
-                <Stat
-                  label="收支比"
-                  value={ratioText(props.economy?.total)}
-                  color={ratioColor(props.economy?.total)}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                {result.lines.map(r => {
-                  const l = lines.find(x => x.id === r.lineId);
-                  if (!l) return null;
-                  const now = lineNow(r, hour);
-                  return (
-                    <div
-                      key={r.lineId}
-                      className="flex items-center gap-3 text-sm"
-                    >
-                      <span className="flex w-20 items-center gap-2 font-medium">
-                        <Dot color={l.color} />
-                        {l.name}
-                      </span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${Math.min(100, now * 100)}%`,
-                            background: loadColor(now)
-                          }}
-                        />
-                      </div>
-                      <span className="w-12 text-right tabular-nums">
-                        {pct(now)}
-                      </span>
-                      <span
-                        className="w-14 text-right font-semibold tabular-nums"
-                        style={{
-                          color: ratioColor(props.economy?.lines.get(l.id))
-                        }}
-                      >
-                        {ratioText(props.economy?.lines.get(l.id))}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="h-14" />
-          ))}
+        {tab === 'ops' && (
+          <div className="max-h-[46vh] overflow-y-auto">
+            <NetworkOps {...props} scope="all" />
+          </div>
+        )}
         {tab === 'lines' && (
           <div className="flex min-h-14 flex-col gap-1.5">
+            <button
+              onClick={props.onNewLine}
+              className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100 [&_svg]:size-5"
+            >
+              <Plus />
+              新增路線
+            </button>
             {lines.map(l => {
               const lr = result?.lines.find(r => r.lineId === l.id);
               const peak = lr ? linePeak(lr) : null;
@@ -355,6 +336,11 @@ function GlobalPanel(props: ToolboxProps & WithFab) {
               label={props.tiltDefault ? '預設 3D：開' : '預設 3D：關'}
               onClick={() => props.onTiltDefault(!props.tiltDefault)}
             />
+            <ActionButton
+              icon={<Landmark />}
+              label={props.landmarks ? '地標：開' : '地標：關'}
+              onClick={() => props.onLandmarks(!props.landmarks)}
+            />
             <ConfirmButton
               label="重新開始"
               confirmLabel="確定重來"
@@ -368,254 +354,33 @@ function GlobalPanel(props: ToolboxProps & WithFab) {
   );
 }
 
+// ───────────────────────── 區域 ─────────────────────────
+
+function DistrictPanel(props: ToolboxProps & { districtId: number }) {
+  const d = props.districts[props.districtId];
+  if (!d) return null;
+  return (
+    <>
+      <Rail
+        tabs={[{ id: 'ops', label: '營運', icon: <TrendingUp /> }]}
+        value="ops"
+        onChange={() => {}}
+        onClose={() => props.onSelect({ kind: 'none' })}
+      />
+      <Panel closable>
+        <DistrictOps
+          district={d}
+          stations={props.stations}
+          result={props.result}
+        />
+      </Panel>
+    </>
+  );
+}
+
 // ───────────────────────── 車站 ─────────────────────────
 
-// ───────────────────────── 車站營運 ─────────────────────────
-
-const CHART_HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="mb-4 last:mb-0">
-      <div className="mb-1.5 text-sm font-semibold text-slate-500">{title}</div>
-      {children}
-    </div>
-  );
-}
-
-function Card(props: {
-  label: string;
-  color: string;
-  children: ReactNode;
-  className?: string;
-  aside?: string;
-}) {
-  return (
-    <div className={cn('rounded-2xl bg-slate-100 p-3', props.className)}>
-      <div className="flex items-baseline justify-between">
-        <span className="text-sm font-semibold" style={{ color: props.color }}>
-          {props.label}
-        </span>
-        {props.aside && (
-          <span className="text-xs text-slate-500 tabular-nums">
-            {props.aside}
-          </span>
-        )}
-      </div>
-      {props.children}
-    </div>
-  );
-}
-
-/** 車站營運：摘要、逐時進出站與主要目的站、經過的路線、候車品質 */
-function StationOps(
-  props: ToolboxProps & {
-    stationId: number;
-    through: Line[];
-    board: { a: number; b: number } | undefined;
-    money: Money | undefined;
-  }
-) {
-  const { stationId, stations, through, board, money, result, hour } = props;
-  const a = board?.a ?? 0;
-  const b = board?.b ?? 0;
-  // 進站：住→工作向在早高峰、返程向在晚高峰；出站則相反
-  const inflow = (h: number) => a * PROFILE_A[h] + b * PROFILE_B[h];
-  const outflow = (h: number) => b * PROFILE_A[h] + a * PROFILE_B[h];
-  const top = Math.max(
-    1e-9,
-    ...CHART_HOURS.map(h => Math.max(inflow(h), outflow(h)))
-  );
-  const now = Math.floor(hour) % 24;
-  const total = (h: number) => inflow(h) + outflow(h);
-  const peak = CHART_HOURS.reduce(
-    (best, h) => (total(h) > total(best) ? h : best),
-    CHART_HOURS[0]
-  );
-  const morningIn = inflow(7) + inflow(8);
-  const morningOut = outflow(7) + outflow(8);
-
-  // 候車：每分鐘進站人數 × 平均候車時間（各線班距合併後的一半）
-  const frequency = (h: number) =>
-    through.reduce((x, l) => {
-      const lr = result?.lines.find(r => r.lineId === l.id);
-      return lr?.headwayMin ? x + trainFactor(h, l.offPeak) / lr.headwayMin : x;
-    }, 0);
-  const waiting = (h: number) => {
-    const f = frequency(h);
-    return f > 0 ? inflow(h) / 60 / (2 * f) : 0;
-  };
-  const worst = CHART_HOURS.reduce(
-    (best, h) => (waiting(h) > waiting(best) ? h : best),
-    CHART_HOURS[0]
-  );
-  const tapIns = CHART_HOURS.reduce((x, h) => x + inflow(h), 0);
-  const avgWait = tapIns
-    ? CHART_HOURS.reduce((x, h) => {
-        const f = frequency(h);
-        return f > 0 ? x + (inflow(h) / tapIns) * (1 / (2 * f)) : x;
-      }, 0)
-    : 0;
-
-  const transfers = result?.stationTransfers[stationId] ?? 0;
-  const dest = result?.stationOD[stationId] ?? [];
-  const nameOf = (id: number) => stations.find(s => s.id === id)?.name ?? '';
-  const sum = props.economy?.total;
-  return (
-    <div className="flex flex-col">
-      <Section title="摘要">
-        <div className="grid grid-cols-2 gap-2">
-          <Card label="日運量" color="#047857">
-            <div className="mt-1 text-3xl font-bold tabular-nums">
-              {result ? num(result.stationEntries[stationId] ?? 0) : '–'}
-            </div>
-            {morningIn > 0 && (
-              <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                早尖峰進出比 1 : {(morningOut / morningIn).toFixed(1)}
-              </div>
-            )}
-          </Card>
-          {through.length > 1 && (
-            <Card label="轉乘" color="#047857">
-              <div className="mt-1 text-3xl font-bold tabular-nums">
-                {num(transfers)}
-              </div>
-              <div className="mt-0.5 truncate text-xs text-slate-500">
-                {through.map(l => l.name).join('・')}
-              </div>
-            </Card>
-          )}
-          <Card label="票收佔比" color="#0369a1">
-            <div className="mt-1 text-3xl font-bold tabular-nums">
-              {share(money?.revenue, sum?.revenue)}
-            </div>
-          </Card>
-          <Card label="成本佔比" color="#0369a1">
-            <div className="mt-1 text-3xl font-bold tabular-nums">
-              {share(money?.cost, sum?.cost)}
-            </div>
-          </Card>
-        </div>
-      </Section>
-      <Section title="人流">
-        <div className="flex flex-col gap-2">
-          <Card
-            label="逐時進出站"
-            color="#047857"
-            aside={tapIns > 0 ? `尖峰 ${peak} 時` : undefined}
-          >
-            <div className="relative mt-2 h-28">
-              <div className="absolute inset-x-0 top-1/2 border-t border-slate-300" />
-              <div className="absolute inset-0 flex gap-0.5">
-                {CHART_HOURS.map(h => (
-                  <div
-                    key={h}
-                    className={cn(
-                      'flex flex-1 flex-col rounded-sm',
-                      h === now && 'bg-slate-200'
-                    )}
-                  >
-                    <div className="flex flex-1 items-end">
-                      <div
-                        className="w-full rounded-t-sm bg-emerald-700"
-                        style={{ height: `${(inflow(h) / top) * 100}%` }}
-                      />
-                    </div>
-                    <div className="flex flex-1 items-start">
-                      <div
-                        className="w-full rounded-b-sm bg-emerald-300"
-                        style={{ height: `${(outflow(h) / top) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="mt-1 flex justify-between text-xs text-slate-500 tabular-nums">
-              <span>06</span>
-              <span>12</span>
-              <span>18</span>
-              <span>00</span>
-            </div>
-            <div className="mt-1.5 flex gap-4 text-xs text-slate-600">
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-sm bg-emerald-700" />
-                進站
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-sm bg-emerald-300" />
-                出站
-              </span>
-            </div>
-          </Card>
-          {dest.length > 0 && (
-            <Card label="主要目的站" color="#047857" aside="每日人次">
-              <div className="mt-1.5 flex flex-col gap-1.5">
-                {dest.map(d => (
-                  <div key={d.to} className="flex items-center gap-2">
-                    <span className="flex-1 truncate font-semibold">
-                      {nameOf(d.to)}
-                    </span>
-                    <span className="font-bold tabular-nums">
-                      {num(d.trips)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
-      </Section>
-      <Section title="經過的路線">
-        <div className="flex flex-col gap-1.5">
-          {through.map(l => {
-            const lr = result?.lines.find(r => r.lineId === l.id);
-            return (
-              <button
-                key={l.id}
-                onClick={() => props.onSelect({ kind: 'line', id: l.id })}
-                className="flex items-center gap-3 rounded-2xl bg-slate-100 px-3 py-3 text-left active:bg-slate-200"
-              >
-                <Dot color={l.color} className="size-4" />
-                <span className="flex-1 font-semibold">{l.name}</span>
-                <span className="text-sm text-slate-500 tabular-nums">
-                  {lr ? num(lr.dailyRiders) : '–'}
-                </span>
-                <ChevronRight className="size-4 text-slate-400" />
-              </button>
-            );
-          })}
-        </div>
-      </Section>
-      <Section title="品質分">
-        <div className="flex flex-col gap-2">
-          <Card
-            label="月台滯留"
-            color="#b45309"
-            aside={`${String(worst).padStart(2, '0')} 時`}
-          >
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-3xl font-bold tabular-nums">
-                {num(waiting(worst))}
-              </span>
-              <span className="text-sm text-slate-500">人</span>
-            </div>
-          </Card>
-          <Card label="月台等候時間" color="#b45309">
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-3xl font-bold tabular-nums">
-                {avgWait.toFixed(1)}
-              </span>
-              <span className="text-sm text-slate-500">分鐘</span>
-            </div>
-          </Card>
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-function StationPanel(props: ToolboxProps & WithFab & { stationId: number }) {
+function StationPanel(props: ToolboxProps & { stationId: number }) {
   const { stationId, stations, lines, result } = props;
   const st = stations.find(s => s.id === stationId);
   const through = lines.filter(l => lineStationIds(l).includes(stationId));
@@ -658,7 +423,7 @@ function StationPanel(props: ToolboxProps & WithFab & { stationId: number }) {
           />
         ))}
       </span>
-      <span className="text-lg font-bold">{st.name}</span>
+      <span className="text-lg font-semibold">{st.name}</span>
     </div>
   );
 
@@ -668,10 +433,10 @@ function StationPanel(props: ToolboxProps & WithFab & { stationId: number }) {
         tabs={tabs}
         value={tab}
         onChange={setTab}
-        fab={props.fab}
+
         onClose={() => props.onSelect({ kind: 'none' })}
       />
-      <Panel>
+      <Panel closable>
         {header}
         {tab === 'ops' && (
           <div className="max-h-[46vh] overflow-y-auto">
@@ -791,7 +556,7 @@ function StationPanel(props: ToolboxProps & WithFab & { stationId: number }) {
 
 // ───────────────────────── 路線 ─────────────────────────
 
-function LinePanel(props: ToolboxProps & WithFab & { lineId: number }) {
+function LinePanel(props: ToolboxProps & { lineId: number }) {
   const { lineId, lines, result, hour } = props;
   const line = lines.find(l => l.id === lineId);
   const stats = useLineStats(line, result, hour);
@@ -807,48 +572,26 @@ function LinePanel(props: ToolboxProps & WithFab & { lineId: number }) {
         tabs={tabs}
         value={tab}
         onChange={setTab}
-        fab={props.fab}
+
         onClose={() => props.onSelect({ kind: 'none' })}
       />
-      <Panel>
+      <Panel closable>
         <div className="mb-3 flex items-center gap-3">
           <span
-            className="flex size-9 items-center justify-center rounded-xl text-lg font-bold text-white shadow"
+            className="flex size-9 items-center justify-center rounded-xl text-lg font-semibold text-white shadow"
             style={{ background: line.color }}
           >
             {line.id}
           </span>
-          <span className="text-lg font-bold">{line.name}</span>
+          <span className="text-lg font-semibold">{line.name}</span>
           <span className="ml-auto text-sm text-slate-500 tabular-nums">
             {lineStationIds(line).length} 站 ·{' '}
             {stats.lr ? stats.lr.lengthKm.toFixed(1) : '0.0'} 公里
           </span>
         </div>
         {tab === 'ops' && (
-          <div className="flex gap-6">
-            <Stat
-              label="日運量"
-              value={stats.lr ? num(stats.lr.dailyRiders) : '–'}
-            />
-            <Stat
-              label="目前載客率"
-              value={stats.now === null ? '–' : pct(stats.now)}
-              color={stats.now === null ? undefined : loadColor(stats.now)}
-            />
-            <Stat
-              label="尖峰載客率"
-              value={stats.peak === null ? '–' : pct(stats.peak)}
-              color={stats.peak === null ? undefined : loadColor(stats.peak)}
-            />
-            <Stat
-              label="班距 分"
-              value={stats.lr ? stats.lr.headwayMin.toFixed(1) : '–'}
-            />
-            <Stat
-              label="收支比"
-              value={ratioText(props.economy?.lines.get(lineId))}
-              color={ratioColor(props.economy?.lines.get(lineId))}
-            />
+          <div className="max-h-[46vh] overflow-y-auto">
+            <NetworkOps {...props} scope={lineId} />
           </div>
         )}
         {tab === 'settings' && <LineSettings {...props} line={line} />}
@@ -954,7 +697,7 @@ function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
         <div className="absolute bottom-full left-0 z-20 mb-2 w-72 rounded-2xl bg-white p-4 shadow-xl">
           <div className="text-center">
             <div
-              className="text-2xl font-bold tabular-nums"
+              className="text-2xl font-semibold tabular-nums"
               style={{ color: line.color }}
             >
               {line.cars} 節
@@ -1007,7 +750,7 @@ function CarSlider(props: {
         set(e);
       }}
       onPointerMove={e => e.buttons && set(e)}
-      className="relative mt-3 h-10 cursor-pointer touch-none select-none rounded-full bg-slate-100"
+      className="relative mt-4 mb-1 h-7 cursor-pointer touch-none select-none rounded-full bg-slate-100"
     >
       <div
         className="absolute inset-y-0 left-0 rounded-full"
@@ -1441,6 +1184,7 @@ function EditBar(props: ToolboxProps) {
 // ───────────────────────── 外殼 ─────────────────────────
 
 export function Toolbox(props: ToolboxProps) {
+  const [peek, setPeek] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const { onHeight } = props;
   useEffect(() => {
@@ -1459,40 +1203,26 @@ export function Toolbox(props: ToolboxProps) {
       ? 'global'
       : `${selection.kind}:${selection.id}`;
 
-  const fab = (
-    <button
-      onClick={props.onNewLine}
-      aria-label="蓋新路線"
-      className={cn(
-        'mb-2 flex size-14 items-center justify-center rounded-full bg-amber-400 text-slate-900 shadow-xl active:translate-y-px',
-        props.lines.length === 0 && 'animate-pulse ring-4 ring-amber-300/60'
-      )}
-    >
-      <Excavator className="size-8" />
-    </button>
-  );
-
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0">
-      <div
-        ref={root}
-        className="pointer-events-auto relative mx-auto w-full max-w-xl px-3 pb-9"
-      >
-        {editing ? (
-          <EditBar {...props} />
-        ) : selection.kind === 'station' ? (
-          <StationPanel
-            key={key}
-            {...props}
-            fab={fab}
-            stationId={selection.id}
-          />
-        ) : selection.kind === 'line' ? (
-          <LinePanel key={key} {...props} fab={fab} lineId={selection.id} />
-        ) : (
-          <GlobalPanel key={key} {...props} fab={fab} />
-        )}
+    <SheetContext.Provider value={{ peek, setPeek }}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0">
+        <div
+          ref={root}
+          className="pointer-events-auto relative mx-auto w-full max-w-xl px-3 pb-9"
+        >
+          {editing ? (
+            <EditBar {...props} />
+          ) : selection.kind === 'station' ? (
+            <StationPanel key={key} {...props} stationId={selection.id} />
+          ) : selection.kind === 'district' ? (
+            <DistrictPanel key={key} {...props} districtId={selection.id} />
+          ) : selection.kind === 'line' ? (
+            <LinePanel key={key} {...props} lineId={selection.id} />
+          ) : (
+            <GlobalPanel key={key} {...props} />
+          )}
+        </div>
       </div>
-    </div>
+    </SheetContext.Provider>
   );
 }

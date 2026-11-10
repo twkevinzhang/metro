@@ -52,10 +52,11 @@ type Props = {
   /** 底部面板遮住的高度（像素），選取時用來把目標推到面板上方 */
   inset: number;
   tilt: boolean;
+  landmarks: boolean;
   clock: { current: { t: number } };
   onPickStation: (id: number) => void;
   onPickLine: (id: number) => void;
-  onPickNone: () => void;
+  onPickNone: (lon: number, lat: number) => void;
   onPlace: (lon: number, lat: number, track: TrackKey, at: Slot) => void;
   onMove: (lon: number, lat: number) => void;
 };
@@ -120,6 +121,7 @@ export function GameMap({
   selection,
   inset,
   tilt,
+  landmarks,
   clock,
   onPickStation,
   onPickLine,
@@ -158,7 +160,8 @@ export function GameMap({
     heat,
     mode,
     selection,
-    tilt
+    tilt,
+    landmarks
   });
   const insetRef = useRef(inset);
 
@@ -249,8 +252,17 @@ export function GameMap({
   const sync = () => {
     const m = map.current;
     if (!m || !loaded.current) return;
-    const { stations, lines, result, hour, heat, mode, selection, tilt } =
-      latest.current;
+    const {
+      stations,
+      lines,
+      result,
+      hour,
+      heat,
+      mode,
+      selection,
+      tilt,
+      landmarks
+    } = latest.current;
     let cached = lastNet.current;
     if (!cached || cached.stations !== stations || cached.lines !== lines) {
       const net = buildNetwork(stations, lines);
@@ -367,6 +379,20 @@ export function GameMap({
           ]
         : []
     });
+    const area =
+      selection.kind === 'district' ? data.districts[selection.id] : undefined;
+    (m.getSource('district') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: area
+        ? [
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'MultiPolygon', coordinates: area.polygons }
+            }
+          ]
+        : []
+    });
     const hlIds = editLine
       ? [editLine.id]
       : selection.kind === 'line'
@@ -406,6 +432,9 @@ export function GameMap({
       m.setPaintProperty('stations', 'circle-stroke-opacity', fade);
       m.easeTo({ pitch: tilt ? 55 : 0, duration: 700 });
     }
+    // 熱力圖只在編輯時依按鈕出現；一般模式以都市用地底色呈現人口密度
+    for (const id of ['poi-dot-1', 'poi-1', 'poi-dot-2', 'poi-2'])
+      m.setLayoutProperty(id, 'visibility', landmarks ? 'visible' : 'none');
     m.setPaintProperty(
       'heat',
       'heatmap-opacity',
@@ -582,7 +611,7 @@ export function GameMap({
             type: 'FeatureCollection',
             features: data.labels.places.map(p => ({
               type: 'Feature',
-              properties: { n: p.n },
+              properties: { n: p.n, k: p.k, t: p.t ?? 0 },
               geometry: { type: 'Point', coordinates: [p.lon, p.lat] }
             }))
           }
@@ -600,6 +629,7 @@ export function GameMap({
         });
         m.addSource('catchment', { type: 'geojson', data: EMPTY });
         m.addSource('sel', { type: 'geojson', data: EMPTY });
+        m.addSource('district', { type: 'geojson', data: EMPTY });
         m.addSource('preview', { type: 'geojson', data: EMPTY });
         m.addSource('lines', { type: 'geojson', data: EMPTY });
         m.addSource('stations', { type: 'geojson', data: EMPTY });
@@ -617,10 +647,14 @@ export function GameMap({
             'fill-color': [
               'match',
               ['get', 'c'],
+              'busy',
+              '#f4e2b4',
+              'park',
+              '#c9e5b3',
               'forest',
-              '#c3d79b',
+              '#b5d18a',
               'green',
-              '#d6e4b6',
+              '#bfdcaa',
               'farm',
               '#e7ebcd',
               '#e1dcd1'
@@ -743,13 +777,13 @@ export function GameMap({
               ['linear'],
               ['heatmap-density'],
               0,
-              'rgba(253,224,71,0)',
-              0.2,
-              'rgba(253,224,71,0.35)',
-              0.5,
-              'rgba(251,160,40,0.55)',
+              'rgba(245,200,120,0)',
+              0.25,
+              'rgba(245,200,120,0.4)',
+              0.6,
+              'rgba(240,170,80,0.6)',
               1,
-              'rgba(234,110,20,0.75)'
+              'rgba(232,140,50,0.75)'
             ]
           }
         });
@@ -892,23 +926,92 @@ export function GameMap({
             'text-halo-width': 1.4
           }
         });
-        m.addLayer({
-          id: 'places',
-          type: 'symbol',
-          source: 'places',
-          minzoom: 11.5,
-          layout: {
-            'text-field': ['get', 'n'],
-            'text-font': ['sans'],
-            'text-size': 13,
-            'text-optional': true
-          },
-          paint: {
-            'text-color': '#b45309',
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 1.4
-          }
+        m.addSource('street-names', {
+          type: 'vector',
+          tiles: [`${location.origin}/tiles/n/{z}/{x}/{y}.pbf`],
+          minzoom: 14,
+          maxzoom: 14,
+          bounds: data.bbox
         });
+        // 路名 → 街名 → 巷名，隨放大逐級出現
+        const nameTiers: [string, string, number][] = [
+          ['r', 'road-names', 14],
+          ['s', 'street-names', 15],
+          ['a', 'lane-names', 16.5]
+        ];
+        for (const [k, id, minzoom] of nameTiers) {
+          m.addLayer({
+            id,
+            type: 'symbol',
+            source: 'street-names',
+            'source-layer': 'n',
+            minzoom,
+            filter: ['==', ['get', 'k'], k],
+            layout: {
+              'symbol-placement': 'line',
+              'symbol-spacing': 320,
+              'text-field': ['get', 'n'],
+              'text-font': ['sans'],
+              'text-size': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                14,
+                10,
+                18,
+                13
+              ],
+              'text-letter-spacing': 0.05,
+              'text-padding': 4,
+              'text-max-angle': 40
+            },
+            paint: {
+              'text-color': '#6b665a',
+              'text-halo-color': '#f7f4ec',
+              'text-halo-width': 1.4
+            }
+          });
+        }
+        // 行政區標籤（約 13.2 級）退場後，接著顯示商圈與較大的地名（suburb／village 等）；聚落（hamlet）再放大才出現
+        const placeLayers: [string, unknown[], number, string, number][] = [
+          ['places-busy', ['==', ['get', 'k'], 'busy'], 13.2, '#b45309', 13],
+          ['places-area', ['==', ['get', 'k'], 'area'], 13.2, '#7c8591', 12],
+          [
+            'places-local-1',
+            ['all', ['==', ['get', 'k'], 'place'], ['==', ['get', 't'], 1]],
+            13.2,
+            '#7c8591',
+            12
+          ],
+          [
+            'places-local-2',
+            ['all', ['==', ['get', 'k'], 'place'], ['==', ['get', 't'], 2]],
+            14.5,
+            '#8a929c',
+            12
+          ]
+        ];
+        for (const [id, filter, minzoom, color, size] of placeLayers) {
+          m.addLayer({
+            id,
+            type: 'symbol',
+            source: 'places',
+            minzoom,
+            filter: filter as never,
+            layout: {
+              'text-field': ['get', 'n'],
+              'text-font': ['sans'],
+              'text-size': size,
+              'text-optional': true,
+              'text-padding': 3
+            },
+            paint: {
+              'text-color': color,
+              'text-halo-color': '#ffffff',
+              'text-halo-width': 1.4
+            }
+          });
+        }
         m.addLayer({
           id: 'catchment',
           type: 'fill',
@@ -1062,6 +1165,13 @@ export function GameMap({
           }
         });
         m.addLayer({
+          id: 'district-line',
+          type: 'line',
+          source: 'district',
+          layout: { 'line-join': 'round' },
+          paint: { 'line-color': '#0f172a', 'line-width': 2.5 }
+        });
+        m.addLayer({
           id: 'sel-ring',
           type: 'circle',
           source: 'sel',
@@ -1121,8 +1231,28 @@ export function GameMap({
         loaded.current = true;
         sync();
       });
+      /** 一般模式下游標位置可點選的車站或路線 */
+      const pickAt = (e: {
+        point: { x: number; y: number };
+        lngLat: { lng: number; lat: number };
+      }) => {
+        let near: { id: number; d: number } | null = null;
+        for (const s of latest.current.stations) {
+          const p = m.project([s.lon, s.lat]);
+          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+          if (d <= PICK_PX && (!near || d < near.d)) near = { id: s.id, d };
+        }
+        if (near) return { kind: 'station' as const, id: near.id };
+        const maxD = PICK_LINE_PX * metersPerPx(m);
+        let hit: { id: number; d: number } | null = null;
+        for (const nl of lastNet.current?.net ?? []) {
+          const { d } = nearestOnPath(nl, e.lngLat.lng, e.lngLat.lat);
+          if (d <= maxD && (!hit || d < hit.d)) hit = { id: nl.line.id, d };
+        }
+        return hit ? { kind: 'line' as const, id: hit.id } : null;
+      };
       m.on('click', e => {
-        const { mode, stations } = latest.current;
+        const { mode } = latest.current;
         const { lng, lat } = e.lngLat;
         if (mode.kind === 'moveStation') return cb.current.onMove(lng, lat);
         if (mode.kind !== 'browse') {
@@ -1130,27 +1260,19 @@ export function GameMap({
           if (slot) cb.current.onPlace(lng, lat, slot.track, slot.at);
           return;
         }
-        let near: { id: number; d: number } | null = null;
-        for (const s of stations) {
-          const p = m.project([s.lon, s.lat]);
-          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
-          if (d <= PICK_PX && (!near || d < near.d)) near = { id: s.id, d };
-        }
-        if (near) return cb.current.onPickStation(near.id);
-        const maxD = PICK_LINE_PX * metersPerPx(m);
-        let hit: { id: number; d: number } | null = null;
-        for (const nl of lastNet.current?.net ?? []) {
-          const { d } = nearestOnPath(nl, lng, lat);
-          if (d <= maxD && (!hit || d < hit.d)) hit = { id: nl.line.id, d };
-        }
-        if (hit) return cb.current.onPickLine(hit.id);
-        cb.current.onPickNone();
+        const hit = pickAt(e);
+        if (hit?.kind === 'station') return cb.current.onPickStation(hit.id);
+        if (hit?.kind === 'line') return cb.current.onPickLine(hit.id);
+        cb.current.onPickNone(lng, lat);
       });
       m.on('mousemove', e => {
         const { mode } = latest.current;
-        const src = m.getSource('preview') as GeoJSONSource | undefined;
-        if (!src || mode.kind === 'browse' || mode.kind === 'moveStation')
+        if (mode.kind === 'browse') {
+          m.getCanvas().style.cursor = pickAt(e) ? 'pointer' : '';
           return;
+        }
+        const src = m.getSource('preview') as GeoJSONSource | undefined;
+        if (!src || mode.kind === 'moveStation') return;
         const slot = resolveSlot(m, e.lngLat.lng, e.lngLat.lat);
         const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
         src.setData({
@@ -1203,12 +1325,13 @@ export function GameMap({
       heat,
       mode,
       selection,
-      tilt
+      tilt,
+      landmarks
     };
     sync();
     // sync 只讀取 latest ref；僅在狀態實際變化時重繪圖層
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stations, lines, result, hour, heat, mode, selection, tilt]);
+  }, [stations, lines, result, hour, heat, mode, selection, tilt, landmarks]);
 
   // 選取或進入編輯時，把鏡頭推到不被面板遮住的位置
   const focusKey =
@@ -1243,6 +1366,18 @@ export function GameMap({
         });
       return;
     }
+    if (selection.kind === 'district') {
+      const d = data.districts[selection.id];
+      if (d)
+        m.fitBounds(
+          [
+            [d.bbox[0], d.bbox[1]],
+            [d.bbox[2], d.bbox[3]]
+          ],
+          { padding: pad, maxZoom: 14, duration: 500 }
+        );
+      return;
+    }
     const line = lines.find(l => l.id === selection.id);
     const pts = (line ? lineStationIds(line) : [])
       .map(id => stations.find(x => x.id === id))
@@ -1257,7 +1392,7 @@ export function GameMap({
       ],
       { padding: pad, maxZoom: 15, duration: 500 }
     );
-  }, [focusKey]);
+  }, [focusKey, data.districts]);
 
   // 列車動畫：逐幀（上限 30 fps）依時鐘更新；傾斜模式畫 3D 車廂，否則畫 2D 車廂
   useEffect(() => {

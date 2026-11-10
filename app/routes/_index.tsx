@@ -16,22 +16,30 @@ import {
   BROWSE,
   NONE,
   defaultStationName,
+  districtAt,
   type Mode,
   type Selection
 } from '@/game/ui';
 import { useSim } from '@/game/useSim';
 import { withDemandPoints } from '@/game/demand';
 import { computeEconomy } from '@/game/economy';
-import type { DemandPoint, GameData, Labels, Zone } from '@/game/types';
+import type {
+  DemandPoint,
+  District,
+  GameData,
+  Labels,
+  Zone
+} from '@/game/types';
 
 async function loadData(): Promise<GameData> {
-  const [zr, demand, labels, meta] = await Promise.all([
+  const [zr, demand, labels, meta, dr] = await Promise.all([
     fetch('/data/taipei/zones.json').then(r => r.json()),
     fetch('/data/taipei/demand.json').then(
       r => r.json() as Promise<DemandPoint[]>
     ),
     fetch('/data/taipei/labels.json').then(r => r.json() as Promise<Labels>),
-    fetch('/data/taipei/meta.json').then(r => r.json())
+    fetch('/data/taipei/meta.json').then(r => r.json()),
+    fetch('/data/taipei/districts.json').then(r => r.json())
   ]);
   const zones: Zone[] = zr.rows.map(
     (r: [string, string, number, number, number, number]) => ({
@@ -43,7 +51,36 @@ async function loadData(): Promise<GameData> {
       jobs: r[5]
     })
   );
+  const districts: District[] = dr.rows.map(
+    (r: [string, string, number, [number, number][][][]]) => {
+      const pts = r[3].flatMap(p => p[0]);
+      const xs = pts.map(q => q[0]);
+      const ys = pts.map(q => q[1]);
+      return {
+        county: r[0],
+        name: r[1],
+        areaKm2: r[2],
+        polygons: r[3],
+        bbox: [
+          Math.min(...xs),
+          Math.min(...ys),
+          Math.max(...xs),
+          Math.max(...ys)
+        ],
+        pop: 0,
+        jobs: 0
+      };
+    }
+  );
+  for (const z of zones) {
+    const i = districtAt(districts, z.lon, z.lat);
+    if (i >= 0) {
+      districts[i].pop += z.pop;
+      districts[i].jobs += z.jobs;
+    }
+  }
   return {
+    districts,
     zones,
     demand,
     labels,
@@ -51,6 +88,14 @@ async function loadData(): Promise<GameData> {
     center: meta.center,
     attribution: meta.attribution
   };
+}
+
+function readLandmarks() {
+  try {
+    return localStorage.getItem('opencity.landmarks') !== '0';
+  } catch {
+    return true;
+  }
 }
 
 function readTiltDefault() {
@@ -70,6 +115,7 @@ export default function Index() {
   const [heat, setHeat] = useState<HeatMode>('pop');
   const [tiltDefault, setTiltDefault] = useState(readTiltDefault);
   const [tilt, setTilt] = useState(tiltDefault);
+  const [landmarks, setLandmarks] = useState(readLandmarks);
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [inset, setInset] = useState(220);
@@ -202,10 +248,14 @@ export default function Index() {
           selection={selection}
           inset={inset}
           tilt={tilt}
+          landmarks={landmarks}
           clock={clock}
           onPickStation={id => setSelection({ kind: 'station', id })}
           onPickLine={id => setSelection({ kind: 'line', id })}
-          onPickNone={() => setSelection(NONE)}
+          onPickNone={(lon, lat) => {
+            const i = districtAt(data.districts, lon, lat);
+            setSelection(i >= 0 ? { kind: 'district', id: i } : NONE);
+          }}
           onPlace={place}
           onMove={(lon, lat) =>
             mode.kind === 'moveStation' &&
@@ -232,10 +282,20 @@ export default function Index() {
         economy={economy}
         hour={hour}
         mode={mode}
+        districts={data?.districts ?? []}
         selection={selection}
         canUndo={store.past.length > (session?.baseline ?? 0)}
         canRedo={store.future.length > 0}
         tiltDefault={tiltDefault}
+        landmarks={landmarks}
+        onLandmarks={v => {
+          setLandmarks(v);
+          try {
+            localStorage.setItem('opencity.landmarks', v ? '1' : '0');
+          } catch {
+            /* 無法存取儲存空間時，僅此次有效 */
+          }
+        }}
         dispatch={dispatch}
         onSelect={setSelection}
         onNewLine={startNewLine}

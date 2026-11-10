@@ -1,6 +1,6 @@
 import { distM } from './geo';
 import type { TrackKey } from './network';
-import type { GameData, Station } from './types';
+import type { District, GameData, Station } from './types';
 
 /** 編輯模式：進入後所有改動都在「儲存／放棄」之間完成 */
 export type Mode =
@@ -17,7 +17,8 @@ export type Mode =
 export type Selection =
   | { kind: 'none' }
   | { kind: 'line'; id: number }
-  | { kind: 'station'; id: number };
+  | { kind: 'station'; id: number }
+  | { kind: 'district'; id: number };
 
 export const BROWSE: Mode = { kind: 'browse' };
 export const NONE: Selection = { kind: 'none' };
@@ -89,4 +90,34 @@ export function defaultStationName(
     const name = `${base}${i}`;
     if (!taken.has(name)) return name;
   }
+}
+
+function inRing(ring: [number, number][], lon: number, lat: number) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (
+      yi > lat !== yj > lat &&
+      lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    )
+      inside = !inside;
+  }
+  return inside;
+}
+
+/** 點落在哪個行政區（回傳索引），不在任何區界內回傳 -1 */
+export function districtAt(
+  districts: District[],
+  lon: number,
+  lat: number
+): number {
+  return districts.findIndex(d => {
+    const [x0, y0, x1, y1] = d.bbox;
+    if (lon < x0 || lon > x1 || lat < y0 || lat > y1) return false;
+    // 偶奇規則：外環與內環（孔）交疊的次數為奇數即在區內
+    return d.polygons.some(
+      rings => rings.filter(r => inRing(r, lon, lat)).length % 2 === 1
+    );
+  });
 }
