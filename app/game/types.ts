@@ -85,6 +85,18 @@ export type LineResult = {
   segments: SegmentLoad[];
   services: ServiceResult[];
   dailyRiders: number;
+  /** 使用此路線的站對站人次最多的前三組（單向每日人次） */
+  od: OdPair[];
+};
+
+export type OdPair = { a: number; b: number; trips: number };
+
+/** 在 at 站由 from 線換到 to 線的每日轉乘人次 */
+export type TransferFlow = {
+  from: number;
+  to: number;
+  at: number;
+  trips: number;
 };
 
 export type SimResult = {
@@ -96,8 +108,18 @@ export type SimResult = {
   stationTransfers: Record<number, number>;
   /** 每站每日人次最多的前三個目的站（雙向合計） */
   stationOD: Record<number, { to: number; trips: number }[]>;
+  /** 全網站對站人次最多的前十組 */
+  odPairs: OdPair[];
+  transferFlows: TransferFlow[];
+  /** 至少換乘一次的每日人次、與平均每趟換乘等候（分鐘） */
+  transferTrips: number;
+  transferWaitMin: number;
+  /** 車站步行範圍涵蓋的人口比例 */
+  coverage: number;
   totalTrips: number;
   transitTrips: number;
+  /** 模擬範圍內的總人口 */
+  population: number;
 };
 
 export type DemandKind = 'hsr' | 'tra' | 'air' | 'port';
@@ -112,7 +134,15 @@ export type DemandPoint = {
 
 export type Labels = {
   districts: { n: string; lon: number; lat: number; pop: number }[];
-  places: { n: string; lon: number; lat: number }[];
+  /** area：地區名（suburb／neighbourhood／quarter）；place：聚落與小地名 */
+  places: {
+    n: string;
+    lon: number;
+    lat: number;
+    k: 'busy' | 'area' | 'place';
+    /** 小地名等級：1 為 village，2 為 hamlet／locality；決定出現的縮放層級 */
+    t?: 1 | 2;
+  }[];
   pois: {
     n: string;
     lon: number;

@@ -20,10 +20,12 @@ import { lineTracks, serviceSpan, serviceTrains } from './network';
 import type {
   Line,
   LineResult,
+  OdPair,
   SegmentLoad,
   Service,
   SimResult,
   Station,
+  TransferFlow,
   Zone
 } from './types';
 
@@ -130,7 +132,8 @@ function summarize(
   sls: SimLine[],
   stationMap: Map<number, Station>,
   seg: Array<Array<[number, number]>>,
-  riders: number[]
+  riders: number[],
+  lineOd: Map<number, OdPair[]> = new Map()
 ): LineResult[] {
   const out: LineResult[] = [];
   for (const line of lines) {
@@ -196,7 +199,8 @@ function summarize(
       trainKm,
       segments,
       services,
-      dailyRiders
+      dailyRiders,
+      od: lineOd.get(line.id) ?? []
     });
   }
   return out;
@@ -211,7 +215,8 @@ export function solve(
 ): SimResult {
   const stationMap = new Map(stations.map(s => [s.id, s]));
   const sls = simLines(lines, stationMap);
-  const totalTrips = 2 * TRIPS_PER_PERSON * zi.pop.reduce((a, b) => a + b, 0);
+  const population = zi.pop.reduce((a, b) => a + b, 0);
+  const totalTrips = 2 * TRIPS_PER_PERSON * population;
   if (!sls.length)
     return {
       lines: summarize(lines, sls, stationMap, [], []),
@@ -219,7 +224,13 @@ export function solve(
       stationBoard: {},
       stationTransfers: {},
       stationOD: {},
+      odPairs: [],
+      transferFlows: [],
+      transferTrips: 0,
+      transferWaitMin: 0,
+      coverage: 0,
       totalTrips,
+      population,
       transitTrips: 0
     };
 
@@ -346,6 +357,11 @@ export function solve(
   );
   const lineRiders = new Array(sls.length).fill(0);
   const transfers = new Float64Array(N);
+  const flowMap = new Map<string, TransferFlow>();
+  const lineOdMap = new Map<number, Map<string, OdPair>>();
+  let transferTrips = 0;
+  let transferWait = 0;
+  let transferCount = 0;
   const entries = new Float64Array(N);
   const boardA = new Float64Array(N);
   const boardB = new Float64Array(N);
@@ -358,14 +374,38 @@ export function solve(
       boardA[a] += f;
       boardB[b] += f;
       let cur = b;
+      let changed = false;
+      const used = new Set<number>();
       while (cur !== a) {
         const p = prev[a * V + cur];
         if (p < 0) break;
         const mp = meta[p];
         const mc = meta[cur];
         // 中途經過的轉運節點＝在該站下車再換車
-        if (!mp && p !== a) transfers[p] += f * 2;
+        if (!mp && p !== a && mc) {
+          transfers[p] += f * 2;
+          changed = true;
+          const pn = prev[a * V + p];
+          const before = pn >= 0 ? meta[pn] : null;
+          const to = sls[mc[0]];
+          transferCount += f * 2;
+          transferWait += f * 2 * (to.headwayMin / 2);
+          if (before) {
+            const from = sls[before[0]].line.id;
+            const key = `${from}>${to.line.id}@${hubStations[p].id}`;
+            const hit = flowMap.get(key);
+            if (hit) hit.trips += f * 2;
+            else
+              flowMap.set(key, {
+                from,
+                to: to.line.id,
+                at: hubStations[p].id,
+                trips: f * 2
+              });
+          }
+        }
         if (mp && mc) {
+          used.add(sls[mp[0]].line.id);
           const [li, k1] = mp;
           const k2 = mc[1];
           if (k2 === k1 + 1) seg[li][k1][0] += f;
@@ -375,8 +415,37 @@ export function solve(
         }
         cur = p;
       }
+      if (changed) transferTrips += f * 2;
+      const [lo, hi] = a < b ? [a, b] : [b, a];
+      const key = `${lo}-${hi}`;
+      for (const id of used) {
+        const m = lineOdMap.get(id) ?? new Map<string, OdPair>();
+        lineOdMap.set(id, m);
+        const hit = m.get(key);
+        if (hit) hit.trips += f;
+        else
+          m.set(key, {
+            a: hubStations[lo].id,
+            b: hubStations[hi].id,
+            trips: f
+          });
+      }
     }
   }
+  const top = (m: Iterable<OdPair>, n: number) =>
+    [...m].sort((x, y) => y.trips - x.trips).slice(0, n);
+  const lineOd = new Map<number, OdPair[]>(
+    [...lineOdMap].map(([id, m]) => [id, top(m.values(), 3)])
+  );
+  const pairs: OdPair[] = [];
+  for (let a = 0; a < N; a++)
+    for (let b = a + 1; b < N; b++) {
+      const trips = F[a * N + b] + F[b * N + a];
+      if (trips > 0)
+        pairs.push({ a: hubStations[a].id, b: hubStations[b].id, trips });
+    }
+  const popAll = zi.pop.reduce((x, y) => x + y, 0);
+  const popCovered = accessible.reduce((x, i) => x + zi.pop[i], 0);
 
   const od: SimResult['stationOD'] = {};
   hubStations.forEach((st, s) => {
@@ -389,7 +458,7 @@ export function solve(
   });
 
   return {
-    lines: summarize(lines, sls, stationMap, seg, lineRiders),
+    lines: summarize(lines, sls, stationMap, seg, lineRiders, lineOd),
     stationEntries: Object.fromEntries(
       hubStations.map((s, i) => [s.id, entries[i] * 2])
     ),
@@ -400,7 +469,13 @@ export function solve(
       hubStations.map((s, i) => [s.id, transfers[i]])
     ),
     stationOD: od,
+    odPairs: top(pairs, 10),
+    transferFlows: [...flowMap.values()],
+    transferTrips,
+    transferWaitMin: transferCount ? transferWait / transferCount : 0,
+    coverage: popAll ? popCovered / popAll : 0,
     totalTrips,
+    population,
     transitTrips: transitOneWay * 2
   };
 }

@@ -20,6 +20,8 @@ export type Money = { revenue: number; cost: number };
 
 export type Economy = {
   total: Money;
+  /** 全網成本中，列車與車站各占多少 */
+  split: { train: number; station: number };
   lines: Map<number, Money>;
   stations: Map<number, Money>;
 };
@@ -109,5 +111,9 @@ export function computeEconomy(
       cost: (stationDay.get(id) ?? 0) + trains
     });
   }
-  return { total, lines: lineMoney, stations: stationMoney };
+  const split = {
+    train: [...trainCost.values()].reduce((x, y) => x + y, 0),
+    station: [...stationDay.values()].reduce((x, y) => x + y, 0)
+  };
+  return { total, split, lines: lineMoney, stations: stationMoney };
 }
