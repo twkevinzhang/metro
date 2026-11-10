@@ -82,6 +82,7 @@ export function StationOps(
     through: Line[];
     board: { a: number; b: number } | undefined;
     money: Money | undefined;
+    peek?: boolean;
   }
 ) {
   const { stationId, stations, through, board, money, result, hour } = props;
@@ -129,6 +130,29 @@ export function StationOps(
   const dest = result?.stationOD[stationId] ?? [];
   const nameOf = (id: number) => stations.find(s => s.id === id)?.name ?? '';
   const sum = props.economy?.total;
+  if (props.peek)
+    return (
+      <PeekRow>
+        <Headline
+          compact
+          label="日運量"
+          value={result ? num(result.stationEntries[stationId] ?? 0) : '–'}
+        />
+        {through.length > 1 && (
+          <Headline compact label="轉乘" value={num(transfers)} />
+        )}
+        <Headline
+          compact
+          label="票收佔比"
+          value={share(money?.revenue, sum?.revenue)}
+        />
+        <Headline
+          compact
+          label="成本佔比"
+          value={share(money?.cost, sum?.cost)}
+        />
+      </PeekRow>
+    );
   return (
     <div className="flex flex-col">
       <Section title="摘要">
@@ -422,12 +446,16 @@ export function Headline(props: {
   value: string;
   unit?: string;
   color?: string;
+  compact?: boolean;
 }) {
   return (
     <div>
       <div className="text-xs text-slate-500">{props.label}</div>
       <div
-        className="mt-2 whitespace-nowrap text-[28px] font-semibold leading-none tabular-nums"
+        className={cn(
+          'whitespace-nowrap font-semibold leading-none tabular-nums',
+          props.compact ? 'mt-1.5 text-xl' : 'mt-2 text-[28px]'
+        )}
         style={{ color: props.color }}
       >
         {props.value}
@@ -439,7 +467,14 @@ export function Headline(props: {
   );
 }
 
-type OpsProps = ToolboxProps & { scope: 'all' | number };
+/** 面板收合時的一排關鍵數字 */
+function PeekRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-2">{children}</div>
+  );
+}
+
+type OpsProps = ToolboxProps & { scope: 'all' | number; peek?: boolean };
 
 /** 全域與路線共用的營運統計；路線層只彙整該路線 */
 export function NetworkOps(props: OpsProps) {
@@ -449,19 +484,30 @@ export function NetworkOps(props: OpsProps) {
     [stations, lines, result, scope]
   );
   if (!result || !stats) return <div className="h-14" />;
-  if (result.transitTrips <= 0)
-    return scope === 'all' ? (
-      <CityHeader population={result.population}>
-        <div className="mt-3 grid grid-cols-4 gap-2">
-          <Headline label="日運量" value="0" />
-          <Headline label="佔有率" value="0.0%" color="#047857" />
-          <Headline label="收支比" value="–" />
-          <Headline label="品質分" value="–" />
-        </div>
-      </CityHeader>
-    ) : (
-      <div className="h-14" />
+  if (result.transitTrips <= 0) {
+    if (scope !== 'all') return <div className="h-14" />;
+    const compact = !!props.peek;
+    const row = (
+      <>
+        <Headline compact={compact} label="日運量" value="0" />
+        <Headline
+          compact={compact}
+          label="佔有率"
+          value="0.0%"
+          color="#047857"
+        />
+        <Headline compact={compact} label="收支比" value="–" />
+        <Headline compact={compact} label="品質分" value="–" />
+      </>
     );
+    return compact ? (
+      <PeekRow>{row}</PeekRow>
+    ) : (
+      <CityHeader population={result.population}>
+        <div className="mt-3 grid grid-cols-4 gap-2">{row}</div>
+      </CityHeader>
+    );
+  }
 
   const scoped = lines.filter(l => scope === 'all' || l.id === scope);
   const nameOf = (id: number) => stations.find(s => s.id === id)?.name ?? '';
@@ -483,6 +529,34 @@ export function NetworkOps(props: OpsProps) {
   const lineRes =
     scope === 'all' ? null : result.lines.find(x => x.lineId === scope);
   const line = scope === 'all' ? null : lineOf(scope);
+
+  if (props.peek)
+    return (
+      <PeekRow>
+        <Headline compact label="日運量" value={num(stats.riders)} />
+        {scope === 'all' ? (
+          <Headline
+            compact
+            label="佔有率"
+            value={`${((result.transitTrips / result.totalTrips) * 100).toFixed(2)}%`}
+          />
+        ) : (
+          <Headline
+            compact
+            label="尖峰混雜率"
+            value={pct1(stats.peakLoad.pct)}
+            color={loadColor(stats.peakLoad.pct)}
+          />
+        )}
+        <Headline
+          compact
+          label="收支比"
+          value={ratioText(money)}
+          color={ratioColor(money)}
+        />
+        <Headline compact label="品質分" value={String(stats.quality.score)} />
+      </PeekRow>
+    );
 
   const stationRows: Row[] = stats.topStations.map(s => ({
     dot: colorOfStation(s.id),

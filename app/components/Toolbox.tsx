@@ -145,23 +145,19 @@ function Rail(props: {
   const { peek, setPeek } = useContext(SheetContext);
   const drag = useSheetDrag();
   return (
-    <div {...drag} className="flex touch-none items-end justify-between">
-      <div className="flex items-end gap-1">
+    <div {...drag} className="flex touch-none items-start justify-between">
+      <div className="flex items-start gap-1">
         {props.tabs.map(t => {
           const on = t.id === props.value;
           return (
             <button
               key={t.id}
-              onClick={() => {
-                if (on) return setPeek(!peek);
-                props.onChange(t.id);
-                setPeek(false);
-              }}
+              onClick={() => (on ? setPeek(!peek) : props.onChange(t.id))}
               aria-label={t.label}
               className={cn(
-                'flex items-center gap-1.5 rounded-t-2xl px-3.5 text-sm font-semibold transition-all [&_svg]:size-5',
+                'flex items-center gap-1.5 rounded-b-2xl px-3.5 text-sm font-semibold transition-all [&_svg]:size-5',
                 on
-                  ? 'h-11 bg-white text-slate-900 shadow-[0_-4px_10px_-6px_rgba(0,0,0,0.25)]'
+                  ? 'h-11 bg-white text-slate-900 shadow-[0_4px_10px_-6px_rgba(0,0,0,0.25)]'
                   : 'h-9 bg-white/70 text-slate-500 backdrop-blur hover:bg-white/90'
               )}
             >
@@ -171,12 +167,12 @@ function Rail(props: {
           );
         })}
       </div>
-      <div className="flex items-end gap-1">
+      <div className="flex items-start gap-1">
         {props.onClose && (
           <button
             onClick={props.onClose}
             aria-label="關閉"
-            className="flex h-11 w-12 items-center justify-center rounded-t-2xl bg-white text-slate-500 shadow-[0_-4px_10px_-6px_rgba(0,0,0,0.25)] hover:text-slate-900 [&_svg]:size-5"
+            className="flex h-11 w-12 items-center justify-center rounded-b-2xl bg-white text-slate-500 shadow-[0_4px_10px_-6px_rgba(0,0,0,0.25)] hover:text-slate-900 [&_svg]:size-5"
           >
             <X />
           </button>
@@ -186,24 +182,31 @@ function Rail(props: {
   );
 }
 
+/** 展開時頂端留白與底部（pb-9）相同；窄螢幕再多留出左上時鐘與右上按鈕 */
+const FULL =
+  'min-h-[calc(100dvh-9rem)] max-h-[calc(100dvh-9rem)] min-[1000px]:min-h-[calc(100dvh-7.25rem)] min-[1000px]:max-h-[calc(100dvh-7.25rem)]';
+
 function Panel({
   children,
-  closable
+  closable,
+  fixed
 }: {
   children: ReactNode;
   closable?: boolean;
+  /** 內容本來就短、沒有可展開的部分：不顯示把手，高度由內容決定 */
+  fixed?: boolean;
 }) {
   const { peek } = useContext(SheetContext);
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-2xl rounded-tl-none bg-white p-3 shadow-xl transition-[max-height] duration-200',
-        closable && 'rounded-tr-none',
-        peek ? 'max-h-[210px]' : 'max-h-[75vh]'
+        'flex flex-col overflow-hidden rounded-2xl rounded-bl-none bg-white p-3 shadow-xl transition-[min-height,max-height] duration-200',
+        closable && 'rounded-br-none',
+        !fixed && (peek ? 'min-h-0 max-h-[260px]' : FULL)
       )}
     >
-      <Grabber />
-      {children}
+      {!fixed && <Grabber />}
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }
@@ -213,6 +216,7 @@ function ConfirmButton(props: {
   label: string;
   confirmLabel: string;
   icon: ReactNode;
+  compact?: boolean;
   onConfirm: () => void;
 }) {
   const [armed, setArmed] = useState(false);
@@ -227,6 +231,7 @@ function ConfirmButton(props: {
       onClick={() => (armed ? props.onConfirm() : setArmed(true))}
       onBlur={() => setArmed(false)}
       icon={props.icon}
+      compact={props.compact}
       label={armed ? props.confirmLabel : props.label}
     />
   );
@@ -236,6 +241,8 @@ function ActionButton(props: {
   icon: ReactNode;
   label: string;
   tone?: 'default' | 'danger' | 'danger-solid';
+  /** 圖示在左、文字在右的低矮版型 */
+  compact?: boolean;
   disabled?: boolean;
   onClick: () => void;
   onBlur?: () => void;
@@ -247,7 +254,8 @@ function ActionButton(props: {
       onBlur={props.onBlur}
       disabled={props.disabled}
       className={cn(
-        'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-sm font-semibold shadow-sm transition-colors active:translate-y-px disabled:opacity-40 [&_svg]:size-5',
+        'flex min-w-0 flex-1 items-center justify-center rounded-xl border px-2 text-sm font-semibold shadow-sm transition-colors active:translate-y-px disabled:opacity-40 [&_svg]:size-5',
+        props.compact ? 'gap-2 py-2' : 'flex-col gap-1 py-2.5',
         tone === 'default' && 'border-slate-200 bg-white text-slate-800',
         tone === 'danger' && 'border-slate-200 bg-white text-red-600',
         tone === 'danger-solid' && 'border-red-600 bg-red-600 text-white'
@@ -274,8 +282,54 @@ function useLineStats(
 
 // ───────────────────────── 全域 ─────────────────────────
 
+/** 收合時的路線列：單行、可橫向捲動（含滾輪），高度不隨路線數量增加 */
+function LineChips(props: {
+  lines: Line[];
+  result: SimResult | null;
+  onNew: () => void;
+  onSelect: (id: number) => void;
+}) {
+  return (
+    <div
+      onWheel={e => {
+        e.currentTarget.scrollLeft += e.deltaY + e.deltaX;
+      }}
+      className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <button
+        onClick={props.onNew}
+        className="flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 [&_svg]:size-4"
+      >
+        <Plus />
+        新增路線
+      </button>
+      {props.lines.map(l => {
+        const lr = props.result?.lines.find(r => r.lineId === l.id);
+        const peak = lr ? linePeak(lr) : null;
+        return (
+          <button
+            key={l.id}
+            onClick={() => props.onSelect(l.id)}
+            className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm active:bg-slate-50"
+          >
+            <Dot color={l.color} className="size-3" />
+            <span className="font-semibold">{l.name}</span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{ color: peak === null ? undefined : loadColor(peak) }}
+            >
+              {peak === null ? '–' : pct(peak)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function GlobalPanel(props: ToolboxProps) {
   const { lines, result } = props;
+  const { peek } = useContext(SheetContext);
   const [tab, setTab] = useState('ops');
   const tabs: TabDef[] = [
     { id: 'ops', label: '營運', icon: <TrendingUp /> },
@@ -284,14 +338,17 @@ function GlobalPanel(props: ToolboxProps) {
   ];
   return (
     <>
-      <Rail tabs={tabs} value={tab} onChange={setTab} />
       <Panel>
-        {tab === 'ops' && (
-          <div className="max-h-[46vh] overflow-y-auto">
-            <NetworkOps {...props} scope="all" />
-          </div>
+        {tab === 'ops' && <NetworkOps {...props} scope="all" peek={peek} />}
+        {tab === 'lines' && peek && (
+          <LineChips
+            lines={lines}
+            result={result}
+            onNew={props.onNewLine}
+            onSelect={id => props.onSelect({ kind: 'line', id })}
+          />
         )}
-        {tab === 'lines' && (
+        {tab === 'lines' && !peek && (
           <div className="flex min-h-14 flex-col gap-1.5">
             <button
               onClick={props.onNewLine}
@@ -331,17 +388,19 @@ function GlobalPanel(props: ToolboxProps) {
         {tab === 'settings' && (
           <div className="flex gap-2">
             <ActionButton
-              tone={props.tiltDefault ? 'default' : 'default'}
+              compact={peek}
               icon={<Spline />}
               label={props.tiltDefault ? '預設 3D：開' : '預設 3D：關'}
               onClick={() => props.onTiltDefault(!props.tiltDefault)}
             />
             <ActionButton
+              compact={peek}
               icon={<Landmark />}
               label={props.landmarks ? '地標：開' : '地標：關'}
               onClick={() => props.onLandmarks(!props.landmarks)}
             />
             <ConfirmButton
+              compact={peek}
               label="重新開始"
               confirmLabel="確定重來"
               icon={<RotateCcw />}
@@ -350,6 +409,7 @@ function GlobalPanel(props: ToolboxProps) {
           </div>
         )}
       </Panel>
+      <Rail tabs={tabs} value={tab} onChange={setTab} />
     </>
   );
 }
@@ -361,19 +421,19 @@ function DistrictPanel(props: ToolboxProps & { districtId: number }) {
   if (!d) return null;
   return (
     <>
-      <Rail
-        tabs={[{ id: 'ops', label: '營運', icon: <TrendingUp /> }]}
-        value="ops"
-        onChange={() => {}}
-        onClose={() => props.onSelect({ kind: 'none' })}
-      />
-      <Panel closable>
+      <Panel closable fixed>
         <DistrictOps
           district={d}
           stations={props.stations}
           result={props.result}
         />
       </Panel>
+      <Rail
+        tabs={[{ id: 'ops', label: '營運', icon: <TrendingUp /> }]}
+        value="ops"
+        onChange={() => {}}
+        onClose={() => props.onSelect({ kind: 'none' })}
+      />
     </>
   );
 }
@@ -387,6 +447,7 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
   const [tab, setTab] = useState('ops');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<Option[] | null>(null);
+  const { peek } = useContext(SheetContext);
   if (!st) return null;
 
   type Option = { line: Line; run: () => void };
@@ -429,21 +490,18 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
 
   return (
     <>
-      <Rail
-        tabs={tabs}
-        value={tab}
-        onChange={setTab}
-
-        onClose={() => props.onSelect({ kind: 'none' })}
-      />
       <Panel closable>
         {header}
         {tab === 'ops' && (
-          <div className="max-h-[46vh] overflow-y-auto">
-            <StationOps {...props} through={through} board={board} money={m} />
-          </div>
+          <StationOps
+            {...props}
+            through={through}
+            board={board}
+            money={m}
+            peek={peek}
+          />
         )}
-        {tab === 'lines' && (
+        {tab === 'lines' && !peek && (
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               {through.map(l => (
@@ -550,6 +608,13 @@ function StationPanel(props: ToolboxProps & { stationId: number }) {
           </div>
         )}
       </Panel>
+      <Rail
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+
+        onClose={() => props.onSelect({ kind: 'none' })}
+      />
     </>
   );
 }
@@ -561,6 +626,7 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
   const line = lines.find(l => l.id === lineId);
   const stats = useLineStats(line, result, hour);
   const [tab, setTab] = useState('ops');
+  const { peek } = useContext(SheetContext);
   if (!line) return null;
   const tabs: TabDef[] = [
     { id: 'ops', label: '路線營運', icon: <ChartColumn /> },
@@ -568,13 +634,6 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
   ];
   return (
     <>
-      <Rail
-        tabs={tabs}
-        value={tab}
-        onChange={setTab}
-
-        onClose={() => props.onSelect({ kind: 'none' })}
-      />
       <Panel closable>
         <div className="mb-3 flex items-center gap-3">
           <span
@@ -589,13 +648,16 @@ function LinePanel(props: ToolboxProps & { lineId: number }) {
             {stats.lr ? stats.lr.lengthKm.toFixed(1) : '0.0'} 公里
           </span>
         </div>
-        {tab === 'ops' && (
-          <div className="max-h-[46vh] overflow-y-auto">
-            <NetworkOps {...props} scope={lineId} />
-          </div>
-        )}
-        {tab === 'settings' && <LineSettings {...props} line={line} />}
+        {tab === 'ops' && <NetworkOps {...props} scope={lineId} peek={peek} />}
+        {tab === 'settings' && !peek && <LineSettings {...props} line={line} />}
       </Panel>
+      <Rail
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+
+        onClose={() => props.onSelect({ kind: 'none' })}
+      />
     </>
   );
 }
