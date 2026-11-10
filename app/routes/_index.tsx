@@ -389,6 +389,15 @@ export default function Index() {
           }
           canPlace={canPlace}
           snap={snap}
+          buildable={
+            constraints.enabled
+              ? {
+                  road: constraints.road,
+                  park: constraints.park,
+                  open: constraints.open
+                }
+              : null
+          }
           blocked={blocked}
         />
       )}

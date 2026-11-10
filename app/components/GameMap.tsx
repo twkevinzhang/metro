@@ -28,6 +28,7 @@ import {
 } from '@/game/structures';
 import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
+import { roadUsable } from '@/game/roadRules';
 import { ACCESS_RADIUS_M } from '@/game/systems';
 import { loadColor, segmentLoadPct } from '@/game/load';
 import {
@@ -78,6 +79,8 @@ type Props = {
     lat: number,
     range: number
   ) => Promise<[number, number] | null>;
+  /** 建設限制開啟時，勾選的可設站地點；設站模式下畫在地圖上，未開啟為 null */
+  buildable: { road: boolean; park: boolean; open: boolean } | null;
   /** 剛被建設限制擋下的位置，短暫以紅色標示 */
   blocked: Blocked | null;
 };
@@ -154,6 +157,7 @@ export function GameMap({
   onMove,
   canPlace,
   snap,
+  buildable,
   blocked
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -183,6 +187,7 @@ export function GameMap({
     snap
   });
   const hoverSeq = useRef(0);
+  const buildableLoaded = useRef(false);
   const latest = useRef({
     stations,
     lines,
@@ -671,6 +676,7 @@ export function GameMap({
         m.addSource('district', { type: 'geojson', data: EMPTY });
         m.addSource('preview', { type: 'geojson', data: EMPTY });
         m.addSource('lines', { type: 'geojson', data: EMPTY });
+        m.addSource('buildable', { type: 'geojson', data: EMPTY });
         m.addSource('stations', { type: 'geojson', data: EMPTY });
         m.addLayer({
           id: 'land',
@@ -1222,6 +1228,45 @@ export function GameMap({
             'circle-stroke-width': 2.5
           }
         });
+        // 建設限制：可設站的地方。公園與山坡沿用底圖的 landcover，道路依路寬畫成色帶
+        m.addLayer(
+          {
+            id: 'buildable-area',
+            type: 'fill',
+            source: 'landcover',
+            layout: { visibility: 'none' },
+            filter: ['in', ['get', 'c'], ['literal', ['park']]],
+            paint: { 'fill-color': '#16a34a', 'fill-opacity': 0.22 }
+          },
+          'district-line'
+        );
+        m.addLayer(
+          {
+            id: 'buildable-road',
+            type: 'line',
+            source: 'buildable',
+            layout: {
+              visibility: 'none',
+              'line-cap': 'round',
+              'line-join': 'round'
+            },
+            paint: {
+              'line-color': '#16a34a',
+              'line-opacity': 0.3,
+              // 寬度 = 路寬（公尺）換算成像素；0.01444 與 14.79 為 z10、z20 在台北緯度的每公尺像素數
+              'line-width': [
+                'interpolate',
+                ['exponential', 2],
+                ['zoom'],
+                10,
+                ['*', ['get', 'w'], 0.01444],
+                20,
+                ['*', ['get', 'w'], 14.79]
+              ]
+            }
+          },
+          'district-line'
+        );
         m.addLayer({
           id: 'preview-line',
           type: 'line',
@@ -1399,6 +1444,52 @@ export function GameMap({
     };
     insetRef.current = inset;
   });
+
+  const browsing = mode.kind === 'browse';
+  useEffect(() => {
+    const m = map.current;
+    const src = m?.getSource('buildable') as GeoJSONSource | undefined;
+    if (!m || !src || !m.getLayer('buildable-road')) return;
+    const show = !browsing && buildable !== null;
+    const road = show && buildable.road;
+    const types: string[] = [];
+    if (show && buildable.park) types.push('park');
+    if (show && buildable.open) types.push('forest', 'green');
+    m.setLayoutProperty(
+      'buildable-road',
+      'visibility',
+      road ? 'visible' : 'none'
+    );
+    m.setLayoutProperty(
+      'buildable-area',
+      'visibility',
+      types.length ? 'visible' : 'none'
+    );
+    m.setFilter('buildable-area', ['in', ['get', 'c'], ['literal', types]]);
+    if (road && !buildableLoaded.current) {
+      buildableLoaded.current = true;
+      void fetch('/data/taipei/corridors.json')
+        .then(r => r.json())
+        .then(j =>
+          src.setData({
+            type: 'FeatureCollection',
+            features: j.features.filter(
+              (f: { properties: { c: string; w?: number } }) =>
+                roadUsable(f.properties.c, f.properties.w)
+            )
+          })
+        )
+        .catch(() => {
+          buildableLoaded.current = false;
+        });
+    }
+  }, [
+    browsing,
+    buildable?.road,
+    buildable?.park,
+    buildable?.open,
+    buildable === null
+  ]);
 
   useEffect(() => {
     const src = map.current?.getSource('blocked') as GeoJSONSource | undefined;
