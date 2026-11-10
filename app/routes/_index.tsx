@@ -348,6 +348,9 @@ export default function Index() {
     if (action && reducer(store, action) === store) return false;
     return (await checker.site(lon, lat, constraints)).ok;
   };
+  /** 游標吸附到道路中心線（建設限制開啟時）；範圍內沒有可設站的路則回傳 null */
+  const snap = (lon: number, lat: number, range: number) =>
+    checker.snap(lon, lat, constraints, range);
   const onHeight = useCallback((h: number) => setInset(h), []);
   const editing = mode.kind !== 'browse';
 
@@ -385,6 +388,7 @@ export default function Index() {
             })
           }
           canPlace={canPlace}
+          snap={snap}
           blocked={blocked}
         />
       )}

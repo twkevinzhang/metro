@@ -25,6 +25,8 @@ export type Blocked = {
 };
 
 const CELL = 100;
+/** 游標吸附的距離上限（公尺）：縮得很小時不讓一個游標吸到很遠的路 */
+const SNAP_MAX_M = 200;
 
 type Poly = { box: [number, number, number, number]; rings: XY[][] };
 type RoadSeg = { a: XY; b: XY; half: number };
@@ -114,6 +116,33 @@ export class SiteChecker {
           else this.roads.set(k, [seg]);
         }
     }
+  }
+
+  /**
+   * 游標吸附：range 公尺內離 (lon, lat) 最近、可設站的道路中心線上的點；
+   * 未啟用建設限制、沒勾道路或範圍內沒有可設站的道路時回傳 null（不吸附）。
+   */
+  async snap(
+    lon: number,
+    lat: number,
+    rules: Constraints,
+    range: number
+  ): Promise<[number, number] | null> {
+    if (!rules.enabled || !rules.road) return null;
+    await this.load();
+    const r = Math.min(range, SNAP_MAX_M);
+    const p = toXY(lon, lat);
+    const cx = Math.floor(p[0] / CELL);
+    const cy = Math.floor(p[1] / CELL);
+    const n = Math.ceil(r / CELL);
+    let best: { q: XY; d: number } | null = null;
+    for (let dx = -n; dx <= n; dx++)
+      for (let dy = -n; dy <= n; dy++)
+        for (const s of this.roads.get(key(cx + dx, cy + dy)) ?? []) {
+          const hit = project(p, s.a, s.b);
+          if (hit.d <= r && (!best || hit.d < best.d)) best = hit;
+        }
+    return best ? fromXY(best.q) : null;
   }
 
   /**

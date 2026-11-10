@@ -72,10 +72,18 @@ type Props = {
     lat: number,
     slot: { track: TrackKey; at: Slot } | null
   ) => Promise<boolean>;
+  /** 游標吸附：range 公尺內最近的可設站中線點；不吸附時回傳 null */
+  snap: (
+    lon: number,
+    lat: number,
+    range: number
+  ) => Promise<[number, number] | null>;
   /** 剛被建設限制擋下的位置，短暫以紅色標示 */
   blocked: Blocked | null;
 };
 
+/** 設站時游標吸附到道路中心線的範圍（像素） */
+const SNAP_PX = 24;
 /** 觸控點選的容許半徑（像素） */
 const PICK_PX = 18;
 const PICK_LINE_PX = 14;
@@ -145,6 +153,7 @@ export function GameMap({
   onPlace,
   onMove,
   canPlace,
+  snap,
   blocked
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
@@ -164,14 +173,14 @@ export function GameMap({
   const walker = useRef<Worker | null>(null);
   const requested = useRef(new Set<string>());
   const popup = useRef<Popup | null>(null);
-  const tip = useRef<Popup | null>(null);
   const cb = useRef({
     onPickStation,
     onPickLine,
     onPickNone,
     onPlace,
     onMove,
-    canPlace
+    canPlace,
+    snap
   });
   const hoverSeq = useRef(0);
   const latest = useRef({
@@ -573,6 +582,7 @@ export function GameMap({
         }
       });
       map.current = m;
+
       const [w, so, e, n] = data.bbox;
       // 以「覆蓋」而非「包含」決定縮放，使畫面內永遠不會出現資料範圍外的空白
       const coverZoom = () => {
@@ -1248,11 +1258,6 @@ export function GameMap({
             'circle-stroke-width': 2.5
           }
         });
-        tip.current = new ml.Popup({
-          closeButton: false,
-          closeOnClick: false,
-          offset: 14
-        });
         popup.current = new ml.Popup({
           closeButton: false,
           closeOnClick: false,
@@ -1303,8 +1308,11 @@ export function GameMap({
         const { lng, lat } = e.lngLat;
         if (mode.kind === 'moveStation') return cb.current.onMove(lng, lat);
         if (mode.kind !== 'browse') {
-          const slot = resolveSlot(m, lng, lat);
-          if (slot) cb.current.onPlace(lng, lat, slot.track, slot.at);
+          void cb.current.snap(lng, lat, SNAP_PX * metersPerPx(m)).then(to => {
+            const [x, y] = to ?? [lng, lat];
+            const slot = resolveSlot(m, x, y);
+            if (slot) cb.current.onPlace(x, y, slot.track, slot.at);
+          });
           return;
         }
         const hit = pickAt(e);
@@ -1320,41 +1328,51 @@ export function GameMap({
         }
         const src = m.getSource('preview') as GeoJSONSource | undefined;
         if (!src || mode.kind === 'moveStation') return;
-        const slot = resolveSlot(m, e.lngLat.lng, e.lngLat.lat);
-        const at: [number, number] = [e.lngLat.lng, e.lngLat.lat];
-        const seq = ++hoverSeq.current;
-        void cb.current.canPlace(at[0], at[1], slot).then(ok => {
-          if (seq !== hoverSeq.current || !map.current) return;
-          const c = ok ? '#0f172a' : '#dc2626';
-          m.setPaintProperty('preview-pt', 'circle-stroke-color', c);
-          m.setPaintProperty(
-            'preview-pt',
-            'circle-color',
-            ok ? '#ffffff' : '#fecaca'
-          );
-        });
-        src.setData({
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              properties: {},
-              geometry: { type: 'Point', coordinates: at }
-            },
-            ...(slot?.anchor
-              ? [
-                  {
-                    type: 'Feature' as const,
-                    properties: {},
-                    geometry: {
-                      type: 'LineString' as const,
-                      coordinates: [slot.anchor, at]
+        const show = (at: [number, number]) => {
+          const slot = resolveSlot(m, at[0], at[1]);
+          const seq = ++hoverSeq.current;
+          void cb.current.canPlace(at[0], at[1], slot).then(ok => {
+            if (seq !== hoverSeq.current || !map.current) return;
+            const c = ok ? '#0f172a' : '#dc2626';
+            m.setPaintProperty('preview-pt', 'circle-stroke-color', c);
+            m.setPaintProperty(
+              'preview-pt',
+              'circle-color',
+              ok ? '#ffffff' : '#fecaca'
+            );
+          });
+          src.setData({
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'Point', coordinates: at }
+              },
+              ...(slot?.anchor
+                ? [
+                    {
+                      type: 'Feature' as const,
+                      properties: {},
+                      geometry: {
+                        type: 'LineString' as const,
+                        coordinates: [slot.anchor, at]
+                      }
                     }
-                  }
-                ]
-              : [])
-          ]
-        });
+                  ]
+                : [])
+            ]
+          });
+        };
+        const raw: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+        show(raw);
+        // 建設限制開啟時，游標靠近可設站的道路就吸附到中心線
+        const mine = hoverSeq.current;
+        void cb.current
+          .snap(raw[0], raw[1], SNAP_PX * metersPerPx(m))
+          .then(to => {
+            if (to && mine === hoverSeq.current && map.current) show(to);
+          });
       });
     })();
     return () => {
@@ -1376,7 +1394,8 @@ export function GameMap({
       onPickNone,
       onPlace,
       onMove,
-      canPlace
+      canPlace,
+      snap
     };
     insetRef.current = inset;
   });
@@ -1398,10 +1417,6 @@ export function GameMap({
           }
         : EMPTY
     );
-    const m = map.current;
-    if (m && blocked)
-      tip.current?.setLngLat(blocked.at).setText(blocked.message).addTo(m);
-    else tip.current?.remove();
   }, [blocked]);
 
   useEffect(() => {
@@ -1466,18 +1481,7 @@ export function GameMap({
         });
       return;
     }
-    if (selection.kind === 'district') {
-      const d = data.districts[selection.id];
-      if (d)
-        m.fitBounds(
-          [
-            [d.bbox[0], d.bbox[1]],
-            [d.bbox[2], d.bbox[3]]
-          ],
-          { padding: pad, maxZoom: 14, duration: 500 }
-        );
-      return;
-    }
+    if (selection.kind === 'district') return;
     const line = lines.find(l => l.id === selection.id);
     const pts = (line ? lineStationIds(line) : [])
       .map(id => stations.find(x => x.id === id))
@@ -1533,6 +1537,14 @@ export function GameMap({
   return (
     <div className="absolute inset-0">
       <div ref={el} className="h-full w-full" />
+      {blocked && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-16 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl bg-slate-900/95 px-5 py-3 text-center text-base font-bold text-white shadow-lg"
+        >
+          {blocked.message}
+        </div>
+      )}
     </div>
   );
 }
