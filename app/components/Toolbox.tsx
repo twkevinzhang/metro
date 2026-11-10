@@ -805,7 +805,7 @@ function SystemPicker(props: { line: Line; onChange: (cars: number) => void }) {
     };
   }, [open]);
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative shrink-0">
       <button
         ref={button}
         onClick={() => {
@@ -922,38 +922,49 @@ function LineQuick(props: ToolboxProps & { line: Line }) {
   const { line, dispatch, result } = props;
   const lr = result?.lines.find(r => r.lineId === line.id);
   return (
-    <div
-      onWheel={wheelX}
-      className="flex items-center gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <SystemPicker
-        line={line}
-        onChange={cars => dispatch({ type: 'cars', lineId: line.id, cars })}
-      />
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="text-sm text-slate-500">列車</span>
-        <Stepper
-          label="列車"
-          value={String(line.trains)}
-          onMinus={() =>
-            dispatch({ type: 'trains', lineId: line.id, delta: -1 })
-          }
-          onPlus={() => dispatch({ type: 'trains', lineId: line.id, delta: 1 })}
+    <div className="flex flex-col gap-3">
+      <div
+        onWheel={wheelX}
+        className="flex items-center justify-between gap-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <SystemPicker
+          line={line}
+          onChange={cars => dispatch({ type: 'cars', lineId: line.id, cars })}
         />
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-sm text-slate-500">列車</span>
+          <Stepper
+            label="列車"
+            value={String(line.trains)}
+            onMinus={() =>
+              dispatch({ type: 'trains', lineId: line.id, delta: -1 })
+            }
+            onPlus={() =>
+              dispatch({ type: 'trains', lineId: line.id, delta: 1 })
+            }
+          />
+        </div>
+        <span className="shrink-0 text-sm text-slate-500 tabular-nums">
+          班距{' '}
+          <b className="text-slate-900">
+            {lr?.headwayMin ? lr.headwayMin.toFixed(1) : '–'}
+          </b>{' '}
+          分
+        </span>
       </div>
-      <span className="shrink-0 text-sm text-slate-500 tabular-nums">
-        班距{' '}
-        <b className="text-slate-900">
-          {lr?.headwayMin ? lr.headwayMin.toFixed(1) : '–'}
-        </b>{' '}
-        分
-      </span>
-      <div className="ml-auto shrink-0">
+      <div className="flex gap-2">
         <ActionButton
           compact
           icon={<Plus />}
           label="增站"
           onClick={() => props.onAddStation(line.id, 'trunk', 'auto')}
+        />
+        <ConfirmButton
+          compact
+          label="刪除"
+          confirmLabel="確定刪除"
+          icon={<Trash2 />}
+          onConfirm={() => props.onRemoveLine(line.id)}
         />
       </div>
     </div>
