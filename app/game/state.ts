@@ -68,11 +68,12 @@ export type Action =
   | { type: 'removeService'; lineId: number; serviceId: number }
   | { type: 'share'; lineId: number; serviceId: number; delta: number }
   | { type: 'restore'; state: GameState; pastLen: number }
+  | { type: 'load'; state: GameState }
   | { type: 'reset' }
   | { type: 'undo' }
   | { type: 'redo' };
 
-const EMPTY_STATE: GameState = {
+export const EMPTY_STATE: GameState = {
   stations: [],
   lines: [],
   nextStationId: 1,
@@ -403,6 +404,7 @@ export function reducer(store: Store, a: Action): Store {
   if (a.type === 'restore') {
     return { cur: a.state, past: store.past.slice(0, a.pastLen), future: [] };
   }
+  if (a.type === 'load') return { cur: a.state, past: [], future: [] };
   if (a.type === 'reset') return initialStore;
   const cur = pruneRoutes(step(store.cur, a));
   if (cur === store.cur) return store;

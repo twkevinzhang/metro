@@ -21,6 +21,13 @@ import {
   type Slot
 } from '@/game/state';
 import { toXY } from '@/game/geo';
+import { mapView } from '@/game/mapView';
+import {
+  purgeIncompatible,
+  readAuto,
+  writeAuto,
+  type SaveData
+} from '@/game/save';
 import { Router } from '@/game/router';
 import type { Routes } from '@/game/path';
 import {
@@ -159,20 +166,30 @@ function readTrees() {
 }
 
 export default function Index() {
+  const [boot] = useState(() => {
+    purgeIncompatible();
+    return readAuto()?.data ?? null;
+  });
   const [data, setData] = useState<GameData | null>(null);
-  const [store, dispatch] = useReducer(reducer, initialStore);
-  const [minutes, setMinutes] = useState(6 * 60);
+  const [store, dispatch] = useReducer(reducer, initialStore, init =>
+    boot ? { ...init, cur: boot.game } : init
+  );
+  const [minutes, setMinutes] = useState(boot?.minutes ?? 6 * 60);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(DEFAULT_SPEED);
+  const [speed, setSpeed] = useState(boot?.speed ?? DEFAULT_SPEED);
   const [tilt, setTilt] = useState(false);
-  const [landmarks, setLandmarks] = useState(readLandmarks);
-  const [trees, setTrees] = useState(readTrees);
+  const [landmarks, setLandmarks] = useState(
+    () => boot?.landmarks ?? readLandmarks()
+  );
+  const [trees, setTrees] = useState(() => boot?.trees ?? readTrees());
   const [music, setMusicOn] = useState(() => readFlag('opencity.music'));
   const [sfx, setSfxOn] = useState(() => readFlag('opencity.sfx'));
   const [mode, setMode] = useState<Mode>(BROWSE);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [inset, setInset] = useState(220);
-  const [constraints, setConstraints] = useState(readConstraints);
+  const [constraints, setConstraints] = useState(
+    () => boot?.constraints ?? readConstraints()
+  );
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const blockTimer = useRef(0);
   const checker = useMemo(() => new SiteChecker(), []);
@@ -192,7 +209,7 @@ export default function Index() {
     baseline: number;
     back: Selection;
   } | null>(null);
-  const clock = useRef({ t: 6 * 60 });
+  const clock = useRef({ t: boot?.minutes ?? 6 * 60 });
   const zones = useMemo(
     () => (data ? withDemandPoints(data.zones, data.demand) : null),
     [data]
@@ -203,6 +220,73 @@ export default function Index() {
   useEffect(() => {
     loadData().then(setData);
   }, []);
+
+  useEffect(() => {
+    if (boot?.camera) mapView.restore(boot.camera);
+  }, [boot]);
+
+  const snapshot = (): SaveData => ({
+    game: session?.snapshot ?? cur,
+    minutes: clock.current.t,
+    speed,
+    constraints,
+    landmarks,
+    trees,
+    camera: mapView.camera()
+  });
+  const snapRef = useRef(snapshot);
+  useEffect(() => {
+    snapRef.current = snapshot;
+  });
+
+  // 自動存檔：編輯中只存進入編輯前的狀態；時間與鏡頭持續在變，另以定時與離開頁面補存
+  useEffect(() => {
+    const t = setTimeout(() => writeAuto(snapRef.current()), 400);
+    return () => clearTimeout(t);
+  }, [cur, session, constraints, landmarks, trees, speed]);
+  useEffect(() => {
+    const save = () => writeAuto(snapRef.current());
+    const id = setInterval(save, 10_000);
+    const onHide = () => document.visibilityState === 'hidden' && save();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
+
+  const changeConstraints = (v: Constraints) => {
+    setConstraints(v);
+    try {
+      localStorage.setItem('opencity.constraints', JSON.stringify(v));
+    } catch {
+      /* 無法存取儲存空間時，僅此次有效 */
+    }
+  };
+  const changeLandmarks = (v: boolean) => {
+    setLandmarks(v);
+    saveFlag('opencity.landmarks', v);
+  };
+  const changeTrees = (v: boolean) => {
+    setTrees(v);
+    saveFlag('opencity.trees', v);
+  };
+  /** 讀取存檔：換掉整個遊戲狀態，編輯中的內容與復原歷史一併丟棄 */
+  const applySave = (d: SaveData) => {
+    setSession(null);
+    setMode(BROWSE);
+    setSelection(NONE);
+    dispatch({ type: 'load', state: d.game });
+    clock.current.t = d.minutes;
+    setMinutes(d.minutes);
+    setSpeed(d.speed);
+    changeConstraints(d.constraints);
+    changeLandmarks(d.landmarks);
+    changeTrees(d.trees);
+    if (d.camera) mapView.restore(d.camera);
+  };
 
   useEffect(() => initAudio(), []);
   useEffect(() => setMusic(music), [music]);
@@ -458,30 +542,11 @@ export default function Index() {
           saveFlag('opencity.sfx', v);
         }}
         constraints={constraints}
-        onConstraints={v => {
-          setConstraints(v);
-          try {
-            localStorage.setItem('opencity.constraints', JSON.stringify(v));
-          } catch {
-            /* 無法存取儲存空間時，僅此次有效 */
-          }
-        }}
-        onLandmarks={v => {
-          setLandmarks(v);
-          try {
-            localStorage.setItem('opencity.landmarks', v ? '1' : '0');
-          } catch {
-            /* 無法存取儲存空間時，僅此次有效 */
-          }
-        }}
-        onTrees={v => {
-          setTrees(v);
-          try {
-            localStorage.setItem('opencity.trees', v ? '1' : '0');
-          } catch {
-            /* 無法存取儲存空間時，僅此次有效 */
-          }
-        }}
+        onConstraints={changeConstraints}
+        onLandmarks={changeLandmarks}
+        onTrees={changeTrees}
+        snapshot={() => snapRef.current()}
+        onLoad={applySave}
         dispatch={dispatch}
         onSelect={setSelection}
         onNewLine={startNewLine}

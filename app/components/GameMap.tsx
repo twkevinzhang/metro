@@ -662,6 +662,13 @@ export function GameMap({
       let is3d = false;
       const onView = () => {
         const pitch = m.getPitch();
+        const c = m.getCenter();
+        mapView.report({
+          center: [c.lng, c.lat],
+          zoom: m.getZoom(),
+          bearing: m.getBearing(),
+          pitch
+        });
         mapView.set({ bearing: m.getBearing(), pitch });
         const next = is3d ? pitch > TILT_OFF : pitch > TILT_ON;
         if (next !== is3d) {
@@ -693,6 +700,7 @@ export function GameMap({
       m.setMinZoom(coverZoom());
       m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
       m.on('resize', () => m.setMinZoom(coverZoom()));
+      mapView.setApply(c => m.jumpTo(c));
 
       m.addControl(
         new ml.AttributionControl({
@@ -1524,6 +1532,7 @@ export function GameMap({
     return () => {
       disposed = true;
       mapView.setReset(null);
+      mapView.setApply(null);
       mapView.set({ bearing: 0, pitch: 0 });
       removeLabels.current?.();
       dotsLayer.current = null;

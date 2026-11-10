@@ -10,7 +10,35 @@ let view: MapView = { bearing: 0, pitch: 0 };
 let reset: (() => void) | null = null;
 const subs = new Set<() => void>();
 
+/** 存檔用的完整鏡頭 */
+export type Camera = {
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+  pitch: number;
+};
+
+let camera: Camera | null = null;
+/** 最近一次要求還原的鏡頭；地圖每次建立時都套用（開發模式的 StrictMode 會建立兩次） */
+let restored: Camera | null = null;
+let apply: ((c: Camera) => void) | null = null;
+
 export const mapView = {
+  /** 目前鏡頭；地圖還沒回報前回傳要還原的鏡頭 */
+  camera: (): Camera | null => camera ?? restored,
+  report(c: Camera) {
+    camera = c;
+  },
+  restore(c: Camera) {
+    camera = null;
+    restored = c;
+    apply?.(c);
+  },
+  /** 由地圖註冊鏡頭套用函式；註冊時若有要還原的鏡頭立即套用 */
+  setApply(fn: ((c: Camera) => void) | null) {
+    apply = fn;
+    if (fn && restored) fn(restored);
+  },
   set(next: MapView) {
     if (
       Math.abs(next.bearing - view.bearing) < 0.05 &&

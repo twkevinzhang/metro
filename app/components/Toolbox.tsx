@@ -36,6 +36,7 @@ import {
   Square,
   SquareCheck,
   Music,
+  Save,
   Volume2,
   VolumeX
 } from 'lucide-react';
@@ -64,7 +65,9 @@ import type { Constraints } from '@/game/constraints';
 import type { Action } from '@/game/state';
 import type { District, Line, SimResult, Station } from '@/game/types';
 import type { Mode, Selection } from '@/game/ui';
+import type { SaveData } from '@/game/save';
 import { Excavator } from './Excavator';
+import { SavesPage } from './Saves';
 import { pct } from './format';
 import { Dot, DistrictOps, NetworkOps, StationOps } from './Stats';
 
@@ -103,6 +106,8 @@ export type ToolboxProps = {
   onCancel: () => void;
   onLandmarks: (v: boolean) => void;
   onTrees: (v: boolean) => void;
+  snapshot: () => SaveData;
+  onLoad: (d: SaveData) => void;
   onHeight: (h: number) => void;
 };
 
@@ -352,6 +357,7 @@ function GlobalPanel(props: ToolboxProps) {
   const { lines, result } = props;
   const { peek } = useContext(SheetContext);
   const [tab, setTab] = useState('ops');
+  const [saves, setSaves] = useState(false);
   const tabs: TabDef[] = [
     { id: 'ops', label: '營運', icon: <TrendingUp /> },
     { id: 'lines', label: '路線', icon: <Route /> },
@@ -406,7 +412,14 @@ function GlobalPanel(props: ToolboxProps) {
             })}
           </div>
         )}
-        {tab === 'settings' && (
+        {tab === 'settings' && saves && (
+          <SavesPage
+            snapshot={props.snapshot}
+            onLoad={props.onLoad}
+            onBack={() => setSaves(false)}
+          />
+        )}
+        {tab === 'settings' && !saves && (
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
               <ActionButton
@@ -430,6 +443,12 @@ function GlobalPanel(props: ToolboxProps) {
               />
             </div>
             <div className="flex gap-2">
+              <ActionButton
+                compact
+                icon={<Save />}
+                label="存檔"
+                onClick={() => setSaves(true)}
+              />
               <ActionButton
                 compact
                 icon={<Music />}
