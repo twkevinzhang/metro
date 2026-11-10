@@ -24,6 +24,8 @@ React Router（SPA 模式）、TypeScript、Tailwind、shadcn/ui、MapLibre GL�
 | 高鐵各站進出量 | 交通部統計查詢網 |
 | 台鐵各站進出量 | 台鐵統計年報表 6，取自 [Wikimedia Commons 轉錄](https://commons.wikimedia.org/wiki/Data:Taiwan_Railway_station_ridership/2024.tab) |
 | 每個里的人口 | 內政部戶政司的里別人口（[RIS 開放資料 ODRP019，113 年](https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP019/113)） |
+| 各里就業（營業家數估計） | 財政部全國營業（稅籍）登記資料集（[eip.fia.gov.tw/data/BGMOPEN1.zip](https://eip.fia.gov.tw/data/BGMOPEN1.zip)，含地址與組織別；不含公家機關、診所與多數學校） |
+| 各校學生數（就學） | 教育部統計處：大專院校校別學生數（[data.gov.tw/6231](https://data.gov.tw/dataset/6231)）、各級學校縣市別學生人數（[data.gov.tw/40121](https://data.gov.tw/dataset/40121)），113 學年 |
 | 一天中各時段的上車分布 | 臺北捷運每日分時各站 OD 流量統計（[data.gov.tw/128506](https://data.gov.tw/dataset/128506)，資料由 [data.taipei](https://data.taipei) 提供）；使用 2025 年 10 月 |
 | 3D 地圖上的行道樹位置 | 臺北市人行道固定設施物_樹穴（[data.gov.tw/134908](https://data.gov.tw/dataset/134908)，新工處，TWD97；取 5 萬株樹穴質心，不含花圃） |
 | 3D 地圖上的公園樹位置與高度 | [High Resolution Canopy Height Maps by WRI and Meta](https://registry.opendata.aws/dataforgood-fb-forests/)（1 m 樹冠高度，CC BY 4.0，影像 Maxar）；只取臺北市公園與綠地內的樹頂，為模型推算的近似位置，不是樹籍 |
@@ -149,7 +151,7 @@ OSM 資料依 ODbL 1.0 授權，頁面必須標註 © OpenStreetMap contributors
 
 ## 模型假設
 
-- 就業：RIS 沒有里別就業數，以 OSM 建物樓地板面積（依建物類型加權）與 POI 數估算各里就業權重，總就業定為總人口的 0.5 倍。
+- 就業：RIS 沒有里別就業數。`build_data.py` 先以 OSM 建物樓地板面積與 POI 數粗估；`build_jobs.py` 再以營業登記家數（依組織別假設每家人數：股份有限公司 8、有限公司 5、獨資 1.5 等，同址第 6 家起計 10%，地址含里名者 76% 直接歸戶，其餘按區內比例分攤）加上 OSM 醫院院區面積估計的醫院人員，縮放到總人口的 0.5 倍；再加上實際學生數（大專依校別人數對應 OSM 校地，幼兒園至高中職把縣市學生數分到同縣市同級校地）。公家機關未單獨計入，各校教職員、醫院床數無資料。每家人數與醫院人員係數為假設值。
 - 需求：重力模型（距離衰減 8 km），每人每日各方向 1.8 趟；日內分布取自臺北捷運分時進出站統計（見下節），不是憑空假設。
 - 步行：以直線距離乘 1.3 的繞行係數，未使用步行路網；車站服務半徑 1000 m。
 - 運具選擇：以大眾運輸與汽機車的旅行時間差做 logit 分配。
@@ -174,6 +176,7 @@ scripts/.venv/bin/python scripts/build_labels.py
 scripts/.venv/bin/python scripts/build_places.py
 scripts/.venv/bin/python scripts/build_overlays.py
 scripts/.venv/bin/python scripts/build_districts.py
+scripts/.venv/bin/python scripts/build_jobs.py    # 需先下載營業登記與教育部學生數到 data/raw/biz/（moe_college.csv、moe_county.csv 為上列兩資料集的 CSV）
 scripts/.venv/bin/python scripts/build_buildings.py
 scripts/.venv/bin/python scripts/build_roads.py   # roads.json 與 tertiary.json（含估計路寬 w）
 python3 scripts/build_corridors.py                # corridors.json：並排道路合併後的路網，軌道規劃與設站專用
