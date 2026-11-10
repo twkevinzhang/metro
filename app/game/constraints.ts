@@ -75,12 +75,11 @@ export class SiteChecker {
 
   private load(): Promise<void> {
     this.ready ??= (async () => {
-      const [roads, tertiary, cover] = await Promise.all([
-        fetch('/data/taipei/roads.json').then(r => r.json()),
-        fetch('/data/taipei/tertiary.json').then(r => r.json()),
+      const [roads, cover] = await Promise.all([
+        fetch('/data/taipei/corridors.json').then(r => r.json()),
         fetch('/data/taipei/landcover.json').then(r => r.json())
       ]);
-      for (const f of [...roads.features, ...tertiary.features]) {
+      for (const f of roads.features) {
         const width: number | undefined = f.properties.w;
         if (!roadUsable(f.properties.c, width)) continue;
         this.addRoad(

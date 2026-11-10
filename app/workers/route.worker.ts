@@ -11,7 +11,7 @@ import type { XY } from '@/game/path';
 
 /**
  * 沿道路中心線找兩點之間的路徑。
- * 路網 = roads.json 與 tertiary.json 中估計路寬達標的道路（見 roadRules.ts）。
+ * 路網 = corridors.json（並排道路已合併成單一中心線）中估計路寬達標的道路（見 roadRules.ts）。
  */
 export type RouteReq = {
   id: number;
@@ -62,12 +62,8 @@ const loadCover = () =>
 
 async function handle({ id, a, b, free }: RouteReq) {
   if (!base) {
-    const [a, b] = await Promise.all(
-      ['roads', 'tertiary'].map(n =>
-        fetch(`/data/taipei/${n}.json`).then(r => r.json())
-      )
-    );
-    base = [...a.features, ...b.features] as RoadFeature[];
+    const j = await fetch('/data/taipei/corridors.json').then(r => r.json());
+    base = j.features as RoadFeature[];
   }
   const roads = base;
   // 繞行上限為直線的 2 倍，橢圓離兩點連線最遠約 0.87 倍直線距離
