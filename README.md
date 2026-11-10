@@ -156,16 +156,27 @@ npm run build
 重建資料（需先下載 `data/raw/taiwan-latest.osm.pbf` 與 RIS 里別人口，並建立 `scripts/.venv`）：
 
 ```bash
-scripts/.venv/bin/pip install osmium shapely numpy
+scripts/.venv/bin/pip install osmium shapely numpy scipy
 scripts/.venv/bin/python scripts/build_data.py
 scripts/.venv/bin/python scripts/build_demand.py
 scripts/.venv/bin/python scripts/build_labels.py
+scripts/.venv/bin/python scripts/build_places.py
+scripts/.venv/bin/python scripts/build_overlays.py
+scripts/.venv/bin/python scripts/build_districts.py
 scripts/.venv/bin/python scripts/build_buildings.py
 scripts/.venv/bin/python scripts/build_walk.py
 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/buildings.ndjson public/tiles/b b 13,14
 scripts/.venv/bin/python scripts/build_streets.py
 node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streets.ndjson public/tiles/s s 14
+scripts/.venv/bin/python scripts/build_streetnames.py
+node --max-old-space-size=6144 scripts/tile_features.mjs data/raw/streetnames.ndjson public/tiles/n n 14
 ```
+
+`build_places.py` 重建 `labels.json` 的 `places`：商圈與知名地區（橘色）、聚落與小地名（灰色），放大到行政區名稱隱藏後才顯示。
+
+`build_overlays.py` 在 `landcover.json` 補上公園綠地與商圈（OSM 店家、餐飲、辦公、景點等 POI 的核密度，25 m 網格、σ=150 m，≥ 約 530 個/km² 的連續區塊，泛黃色），並補上 `labels.json` 缺少的大型公園名稱；`build_districts.py` 輸出行政區界 `districts.json`（點選區域時顯示總覽）。兩者皆自 OSM 取資料。
+
+`build_streetnames.py` 輸出有名稱的道路（路名、街名、巷弄名），地圖放大到一定程度才依序顯示。
 
 `build_demand.py` 另需 `data/raw/` 內的 `hsr-motc.txt`（由 MOTC 月報 PDF 以 `pdftotext -layout` 轉出）、`tra-<年>.json`（Wikimedia Commons `jsondata` API）、`airport-latest.bin`（民航局 ODS）、`port.csv`。
 
