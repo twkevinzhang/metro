@@ -31,7 +31,7 @@ import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
 import { roadUsable } from '@/game/roadRules';
 import { ACCESS_RADIUS_M, platformLen } from '@/game/systems';
-import { mapView } from '@/game/mapView';
+import { mapView, type IntroTarget } from '@/game/mapView';
 import { offsetLine, trackOffsetFn } from '@/game/tracks';
 import { loadShade, segmentLoadPct } from '@/game/load';
 import {
@@ -51,6 +51,10 @@ import type {
 /** 開場動畫的終點：台北車站 */
 const INTRO_TARGET: [number, number] = [121.517, 25.0478];
 const INTRO_ZOOM = 13.6;
+/** 以存檔視角為目標時的縮放範圍：太遠看不出 3D，太近看不到周圍 */
+const INTRO_ZOOM_MIN = 13;
+const INTRO_ZOOM_MAX = 15.5;
+const INTRO_RETARGET_MS = 2200;
 const INTRO_MS = 3200;
 /** 終點往西偏的經度，使車站落在卡片欄右側 */
 const INTRO_SHIFT_DEG = 0.006;
@@ -714,21 +718,31 @@ export function GameMap({
       mapView.setApply((c, keepView) =>
         m.jumpTo(keepView ? { center: c.center, zoom: c.zoom } : c)
       );
-      mapView.setIntro(() => {
-        // 版面左側有卡片欄時，車站要落在畫面中間偏右；環繞時偏移跟著方位轉，車站才不會在畫面上晃
+      mapView.setIntro(initial => {
+        // 版面左側有卡片欄時，目標要落在畫面中間偏右；環繞時偏移跟著方位轉，目標才不會在畫面上晃
         const shift = window.innerWidth >= 768 ? INTRO_SHIFT_DEG : 0;
+        const resolve = (t: IntroTarget | null): IntroTarget =>
+          t
+            ? {
+                center: t.center,
+                zoom: Math.min(INTRO_ZOOM_MAX, Math.max(INTRO_ZOOM_MIN, t.zoom))
+              }
+            : { center: INTRO_TARGET, zoom: INTRO_ZOOM };
+        let to = resolve(initial);
         const centerFor = (bearing: number): [number, number] => {
           const r = (bearing * Math.PI) / 180;
-          const k = Math.cos((INTRO_TARGET[1] * Math.PI) / 180);
+          const k = Math.cos((to.center[1] * Math.PI) / 180);
           return [
-            INTRO_TARGET[0] - shift * Math.cos(r),
-            INTRO_TARGET[1] + shift * k * Math.sin(r)
+            to.center[0] - shift * Math.cos(r),
+            to.center[1] + shift * k * Math.sin(r)
           ];
         };
         let stopped = false;
         let raf = 0;
+        let gen = 0;
         const orbit = () => {
           if (stopped) return;
+          cancelAnimationFrame(raf);
           let last = performance.now();
           const tick = (now: number) => {
             const b =
@@ -739,24 +753,38 @@ export function GameMap({
           };
           raf = requestAnimationFrame(tick);
         };
+        /** 飛到目標；結束後才開始環繞。新的飛行會中斷舊的，舊的結束事件以 gen 排除 */
+        const fly = (bearing: number, ms: number, far: boolean) => {
+          cancelAnimationFrame(raf);
+          const mine = ++gen;
+          const opts = {
+            center: centerFor(bearing),
+            zoom: to.zoom,
+            pitch: INTRO_PITCH,
+            bearing,
+            duration: ms
+          };
+          if (far) m.flyTo({ ...opts, essential: true });
+          else m.easeTo({ ...opts, easing: t => 1 - (1 - t) ** 3 });
+          // 必須在啟動後才註冊：啟動時被中斷的舊動畫會同步送出 moveend
+          m.once('moveend', () => mine === gen && orbit());
+        };
         m.jumpTo({
           center: data.center,
           zoom: coverZoom(),
           bearing: 0,
           pitch: 0
         });
-        m.once('moveend', orbit);
-        m.easeTo({
-          center: centerFor(INTRO_BEARING),
-          zoom: INTRO_ZOOM,
-          pitch: INTRO_PITCH,
-          bearing: INTRO_BEARING,
-          duration: INTRO_MS,
-          easing: t => 1 - (1 - t) ** 3
-        });
-        return () => {
-          stopped = true;
-          cancelAnimationFrame(raf);
+        fly(INTRO_BEARING, INTRO_MS, false);
+        return {
+          stop() {
+            stopped = true;
+            cancelAnimationFrame(raf);
+          },
+          retarget(t) {
+            to = resolve(t);
+            if (!stopped) fly(m.getBearing(), INTRO_RETARGET_MS, true);
+          }
         };
       });
 

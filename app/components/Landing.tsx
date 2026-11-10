@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, RotateCcw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { play } from '@/lib/audio';
+import { mapView } from '@/game/mapView';
 import { readSlots, removeSlot, slotData, type Summary } from '@/game/save';
 import { Tap } from './Saves';
 import { num, pct } from './format';
@@ -11,6 +12,8 @@ type Entry = {
   name: string;
   savedAt: number;
   summary: Summary | null;
+  /** 存檔時的視角地點；背景以此為中心展示 3D */
+  place: { lon: number; lat: number; zoom: number } | null;
 };
 
 const stamp = (ms: number) => {
@@ -28,7 +31,12 @@ function entries(): Entry[] {
         id: s.id,
         name: s.name,
         savedAt: s.savedAt,
-        summary: data.summary
+        summary: data.summary,
+        place: data.camera && {
+          lon: data.camera.center[0],
+          lat: data.camera.center[1],
+          zoom: data.camera.zoom
+        }
       });
   }
   return list.sort((a, b) => b.savedAt - a.savedAt);
@@ -66,6 +74,17 @@ export function Landing(props: {
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const current = list.find(e => e.id === picked) ?? list[0] ?? null;
+  const lon = current?.place?.lon;
+  const lat = current?.place?.lat;
+  const zoom = current?.place?.zoom;
+  // 背景展示選中存檔的視角地點；沒有存檔或沒有視角時回到台北車站
+  useEffect(() => {
+    mapView.focus(
+      lon === undefined || lat === undefined || zoom === undefined
+        ? null
+        : { center: [lon, lat], zoom }
+    );
+  }, [lon, lat, zoom]);
   const create = () => {
     if (props.onNew()) return;
     setFailed(true);

@@ -24,9 +24,17 @@ let restored: Camera | null = null;
 /** keepView：只套用位置與縮放，傾斜與方位維持現狀 */
 let apply: ((c: Camera, keepView?: boolean) => void) | null = null;
 let wantIntro = false;
-/** 播放開場動畫並回傳停止環繞的函式；拉近中的動畫不會被中斷 */
-let playIntro: (() => () => void) | null = null;
-let stopIntro: (() => void) | null = null;
+/** 開場動畫要停在哪裡；null 表示預設的台北車站 */
+export type IntroTarget = { center: [number, number]; zoom: number };
+export type IntroHandle = {
+  /** 停止環繞；拉近中的動畫不會被中斷 */
+  stop: () => void;
+  /** 改飛往新的目標，到了之後繼續環繞 */
+  retarget: (t: IntroTarget | null) => void;
+};
+let introTarget: IntroTarget | null = null;
+let playIntro: ((t: IntroTarget | null) => IntroHandle) | null = null;
+let introHandle: IntroHandle | null = null;
 
 export const mapView = {
   /** 目前鏡頭；地圖還沒回報前回傳要還原的鏡頭 */
@@ -45,17 +53,22 @@ export const mapView = {
     apply = fn;
     if (fn && restored) fn(restored);
   },
-  /** 開場動畫：從資料範圍全景拉近到台北車站；地圖尚未建好時，建好後立即播放 */
+  /** 開場動畫：從資料範圍全景拉近到目標；地圖尚未建好時，建好後立即播放 */
   intro(on: boolean) {
     wantIntro = on;
-    stopIntro?.();
-    stopIntro = on ? (playIntro?.() ?? null) : null;
+    introHandle?.stop();
+    introHandle = on ? (playIntro?.(introTarget) ?? null) : null;
   },
-  setIntro(fn: (() => () => void) | null) {
-    stopIntro?.();
-    stopIntro = null;
+  /** 設定開場動畫的目標（例如選中存檔的視角地點）；動畫進行中會改飛過去 */
+  focus(t: IntroTarget | null) {
+    introTarget = t;
+    introHandle?.retarget(t);
+  },
+  setIntro(fn: ((t: IntroTarget | null) => IntroHandle) | null) {
+    introHandle?.stop();
+    introHandle = null;
     playIntro = fn;
-    if (fn && wantIntro) stopIntro = fn();
+    if (fn && wantIntro) introHandle = fn(introTarget);
   },
   set(next: MapView) {
     if (
