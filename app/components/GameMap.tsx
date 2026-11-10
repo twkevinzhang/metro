@@ -667,7 +667,7 @@ export function GameMap({
           ]
         }
       });
-      map.current = m; (window as any).__map = m; // TEMP-DEBUG
+      map.current = m;
       // 傾斜與旋轉由手勢決定（右鍵或 Ctrl＋拖曳；觸控為兩指）。傾斜超過 TILT_ON 進入 3D，
       // 回到 TILT_OFF 以下離開 3D，兩個門檻避免在邊界來回閃動。
       let is3d = false;
@@ -711,7 +711,9 @@ export function GameMap({
       m.setMinZoom(coverZoom());
       m.jumpTo({ center: data.center, zoom: Math.max(coverZoom(), 10) });
       m.on('resize', () => m.setMinZoom(coverZoom()));
-      mapView.setApply(c => m.jumpTo(c));
+      mapView.setApply((c, keepView) =>
+        m.jumpTo(keepView ? { center: c.center, zoom: c.zoom } : c)
+      );
       mapView.setIntro(() => {
         // 版面左側有卡片欄時，車站要落在畫面中間偏右；環繞時偏移跟著方位轉，車站才不會在畫面上晃
         const shift = window.innerWidth >= 768 ? INTRO_SHIFT_DEG : 0;

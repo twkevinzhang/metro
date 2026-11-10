@@ -21,7 +21,8 @@ export type Camera = {
 let camera: Camera | null = null;
 /** 最近一次要求還原的鏡頭；地圖每次建立時都套用（開發模式的 StrictMode 會建立兩次） */
 let restored: Camera | null = null;
-let apply: ((c: Camera) => void) | null = null;
+/** keepView：只套用位置與縮放，傾斜與方位維持現狀 */
+let apply: ((c: Camera, keepView?: boolean) => void) | null = null;
 let wantIntro = false;
 /** 播放開場動畫並回傳停止環繞的函式；拉近中的動畫不會被中斷 */
 let playIntro: (() => () => void) | null = null;
@@ -36,10 +37,11 @@ export const mapView = {
   restore(c: Camera) {
     camera = null;
     restored = c;
-    apply?.(c);
+    // 還在開場畫面時（從 landing 進入），保留開場的傾斜與方位
+    apply?.(c, wantIntro);
   },
   /** 由地圖註冊鏡頭套用函式；註冊時若有要還原的鏡頭立即套用 */
-  setApply(fn: ((c: Camera) => void) | null) {
+  setApply(fn: ((c: Camera, keepView?: boolean) => void) | null) {
     apply = fn;
     if (fn && restored) fn(restored);
   },
