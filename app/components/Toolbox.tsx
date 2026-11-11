@@ -209,9 +209,9 @@ function Rail(props: {
   );
 }
 
-/** 展開時頂端留白與底部（pb-9）相同；窄螢幕再多留出左上時鐘與右上按鈕 */
+/** 展開時頂端留白；窄螢幕底部貼近螢幕（pb-2），頂端留出左上時鐘與右上按鈕 */
 const FULL =
-  'min-h-[calc(100dvh-9rem)] max-h-[calc(100dvh-9rem)] min-[1000px]:min-h-[calc(100dvh-7.25rem)] min-[1000px]:max-h-[calc(100dvh-7.25rem)]';
+  'min-h-[calc(100dvh-7.25rem)] max-h-[calc(100dvh-7.25rem)] min-[1000px]:min-h-[calc(100dvh-7.25rem)] min-[1000px]:max-h-[calc(100dvh-7.25rem)]';
 
 function Panel({
   children,
@@ -1461,7 +1461,7 @@ export function Toolbox(props: ToolboxProps) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0">
         <div
           ref={root}
-          className="pointer-events-auto relative mx-auto w-full max-w-xl px-3 pb-9"
+          className="pointer-events-auto relative mx-auto w-full max-w-xl px-3 pb-2 min-[1000px]:pb-9"
         >
           {editing ? (
             <EditBar {...props} />
