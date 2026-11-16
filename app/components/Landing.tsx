@@ -96,7 +96,7 @@ export function Landing(props: {
     <div className="pointer-events-none absolute inset-0 z-10 flex">
       <div className="pointer-events-auto flex h-full w-full max-w-md flex-col gap-3 p-4 sm:p-6">
         <h1 className="text-3xl font-black tracking-tight text-slate-900 drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
-          opencity 捷運規劃
+          metro 捷運規劃
         </h1>
 
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 py-1">

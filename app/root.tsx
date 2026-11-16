@@ -8,7 +8,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>opencity 捷運規劃</title>
+        <title>metro 捷運規劃</title>
         <Meta />
         <Links />
       </head>

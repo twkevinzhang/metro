@@ -126,7 +126,7 @@ async function loadData(): Promise<GameData> {
 
 function readConstraints(): Constraints {
   try {
-    const raw = localStorage.getItem('opencity.constraints');
+    const raw = localStorage.getItem('metro.constraints');
     return raw
       ? { ...DEFAULT_CONSTRAINTS, ...JSON.parse(raw) }
       : DEFAULT_CONSTRAINTS;
@@ -146,7 +146,7 @@ function siteMessage(c: Constraints) {
 
 function readLandmarks() {
   try {
-    return localStorage.getItem('opencity.landmarks') !== '0';
+    return localStorage.getItem('metro.landmarks') !== '0';
   } catch {
     return true;
   }
@@ -170,7 +170,7 @@ function saveFlag(key: string, v: boolean) {
 
 function readTrees() {
   try {
-    return localStorage.getItem('opencity.trees') !== '0';
+    return localStorage.getItem('metro.trees') !== '0';
   } catch {
     return true;
   }
@@ -196,8 +196,8 @@ export default function Game() {
   const [tilt, setTilt] = useState(false);
   const [landmarks, setLandmarks] = useState(readLandmarks);
   const [trees, setTrees] = useState(readTrees);
-  const [music, setMusicOn] = useState(() => readFlag('opencity.music'));
-  const [sfx, setSfxOn] = useState(() => readFlag('opencity.sfx'));
+  const [music, setMusicOn] = useState(() => readFlag('metro.music'));
+  const [sfx, setSfxOn] = useState(() => readFlag('metro.sfx'));
   const [mode, setMode] = useState<Mode>(BROWSE);
   const panel = useMemo(() => parsePanel(params.get('panel')), [params]);
   const [inset, setInset] = useState(220);
@@ -310,18 +310,18 @@ export default function Game() {
   const changeConstraints = (v: Constraints) => {
     setConstraints(v);
     try {
-      localStorage.setItem('opencity.constraints', JSON.stringify(v));
+      localStorage.setItem('metro.constraints', JSON.stringify(v));
     } catch {
       /* 無法存取儲存空間時，僅此次有效 */
     }
   };
   const changeLandmarks = (v: boolean) => {
     setLandmarks(v);
-    saveFlag('opencity.landmarks', v);
+    saveFlag('metro.landmarks', v);
   };
   const changeTrees = (v: boolean) => {
     setTrees(v);
-    saveFlag('opencity.trees', v);
+    saveFlag('metro.trees', v);
   };
   /** 讀取存檔：換掉整個遊戲狀態，編輯中的內容與復原歷史一併丟棄 */
   const applySave = (d: SaveData) => {
@@ -641,11 +641,11 @@ export default function Game() {
             sfx={sfx}
             onMusic={v => {
               setMusicOn(v);
-              saveFlag('opencity.music', v);
+              saveFlag('metro.music', v);
             }}
             onSfx={v => {
               setSfxOn(v);
-              saveFlag('opencity.sfx', v);
+              saveFlag('metro.sfx', v);
             }}
             constraints={constraints}
             onConstraints={changeConstraints}

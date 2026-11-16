@@ -36,8 +36,25 @@ export type Slot = SaveRecord & { id: string; name: string };
 
 export const MAX_SLOTS = 20;
 
-const AUTO_KEY = 'opencity.save.auto';
-const SLOTS_KEY = 'opencity.save.slots';
+const AUTO_KEY = 'metro.save.auto';
+const SLOTS_KEY = 'metro.save.slots';
+
+// 專案由 opencity 改名為 metro：把舊鍵搬到新鍵，既有存檔與偏好不遺失
+if (typeof localStorage !== 'undefined') {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const old = localStorage.key(i);
+      if (!old?.startsWith('opencity.')) continue;
+      const next = `metro.${old.slice('opencity.'.length)}`;
+      if (localStorage.getItem(next) === null) {
+        localStorage.setItem(next, localStorage.getItem(old)!);
+      }
+      localStorage.removeItem(old);
+    }
+  } catch {
+    // 儲存空間不可用時略過
+  }
+}
 
 /** 主版號相同才相容；小版本與修補版的存檔一律保留 */
 const major = (v: string) => v.split('.')[0];

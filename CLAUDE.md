@@ -1,4 +1,4 @@
-# opencity
+# metro
 
 捷運規劃 Web 遊戲（自己的版本，台北 POC）。專案目標、範圍與資料源見 [README.md](README.md)。
 
