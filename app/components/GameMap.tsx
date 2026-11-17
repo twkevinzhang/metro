@@ -1543,6 +1543,17 @@ export function GameMap({
         removeLabels.current = addDomLabels(ml, m, data);
         loaded.current = true;
         sync();
+        // 閒置時先讓 worker 載入建設限制路網，首次進入編輯時不必再等
+        const preload = () => {
+          if (map.current !== m || buildableLoaded.current) return;
+          buildableLoaded.current = true;
+          (m.getSource('buildable') as GeoJSONSource).setData(
+            '/data/taipei/corridors.json'
+          );
+        };
+        if ('requestIdleCallback' in window)
+          window.requestIdleCallback(preload, { timeout: 8000 });
+        else setTimeout(preload, 3000);
       });
       /** 一般模式下游標位置可點選的車站或路線 */
       const pickAt = (e: {
