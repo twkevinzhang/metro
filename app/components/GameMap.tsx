@@ -29,7 +29,7 @@ import {
 } from '@/game/structures';
 import { DotsLayer } from '@/game/dotsLayer';
 import type { Blocked } from '@/game/constraints';
-import { roadUsable } from '@/game/roadRules';
+import { ROAD_USABLE_FILTER } from '@/game/roadRules';
 import { ACCESS_RADIUS_M, platformLen } from '@/game/systems';
 import { mapView, type IntroTarget } from '@/game/mapView';
 import { offsetLine, trackOffsetFn } from '@/game/tracks';
@@ -1460,6 +1460,7 @@ export function GameMap({
             id: 'buildable-road',
             type: 'line',
             source: 'buildable',
+            filter: ROAD_USABLE_FILTER,
             layout: {
               visibility: 'none',
               'line-cap': 'round',
@@ -1688,20 +1689,8 @@ export function GameMap({
     m.setFilter('buildable-area', ['in', ['get', 'c'], ['literal', types]]);
     if (road && !buildableLoaded.current) {
       buildableLoaded.current = true;
-      void fetch('/data/taipei/corridors.json')
-        .then(r => r.json())
-        .then(j =>
-          src.setData({
-            type: 'FeatureCollection',
-            features: j.features.filter(
-              (f: { properties: { c: string; w?: number } }) =>
-                roadUsable(f.properties.c, f.properties.w)
-            )
-          })
-        )
-        .catch(() => {
-          buildableLoaded.current = false;
-        });
+      // 傳網址讓 maplibre worker 自行下載、解析；過濾交給圖層 filter，主執行緒不碰 17MB
+      src.setData('/data/taipei/corridors.json');
     }
   }, [
     browsing,

@@ -1,3 +1,5 @@
+import type { FilterSpecification } from 'maplibre-gl';
+
 /** 可設站、可走高架軌道的最小路寬（公尺）；使用者指定，相當於 4 車道 × 3.5 m */
 export const MIN_ROAD_WIDTH = 14;
 
@@ -10,3 +12,10 @@ const CLASSES = new Set(['primary', 'secondary', 'tertiary']);
  */
 export const roadUsable = (c: string, w: number | undefined) =>
   CLASSES.has(c) && w !== undefined && w >= MIN_ROAD_WIDTH;
+
+/** roadUsable 的 maplibre 圖層 filter 版本，讓 worker 過濾，主執行緒不必處理整份路網；缺 w 視為 0 */
+export const ROAD_USABLE_FILTER = [
+  'all',
+  ['in', ['get', 'c'], ['literal', [...CLASSES]]],
+  ['>=', ['to-number', ['get', 'w'], 0], MIN_ROAD_WIDTH]
+] as FilterSpecification;
