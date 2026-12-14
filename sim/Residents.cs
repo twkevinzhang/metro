@@ -1,0 +1,55 @@
+namespace OpenCity.Sim;
+
+public enum ResidentState : byte { Home, ToWork, Work, ToHome, ToShop, Shop, FromShop }
+
+/// <summary>Struct-of-arrays store. Home/Job: building id, or <see cref="Outside"/> for off-map, or -1 for none.</summary>
+public sealed class Residents
+{
+    public const int Outside = -2;
+    public const int None = -1;
+
+    public int[] Home = [], Job = [], ShopAt = [];
+    public short[] WorkMinute = [], HomeMinute = [];
+    public ResidentState[] State = [];
+    public byte[] FailDays = [], UnemployedDays = [];
+    public float[] LastCommute = [];
+    public bool[] Alive = [];
+    private readonly Stack<int> _free = new();
+
+    public int Capacity { get; private set; }
+    public int AliveCount { get; private set; }
+
+    public Residents() => Grow(1024);
+
+    public int Add(int home, int job, short workMinute, short homeMinute)
+    {
+        if (_free.Count == 0) Grow(Capacity * 2);
+        var r = _free.Pop();
+        Home[r] = home; Job[r] = job; ShopAt[r] = None;
+        WorkMinute[r] = workMinute; HomeMinute[r] = homeMinute;
+        State[r] = ResidentState.Home;
+        FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0;
+        Alive[r] = true;
+        AliveCount++;
+        return r;
+    }
+
+    public void Remove(int r)
+    {
+        if (!Alive[r]) return;
+        Alive[r] = false;
+        AliveCount--;
+        _free.Push(r);
+    }
+
+    private void Grow(int cap)
+    {
+        var old = Capacity;
+        Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
+        Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
+        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap);
+        Array.Resize(ref Alive, cap);
+        for (var i = cap - 1; i >= old; i--) _free.Push(i);
+        Capacity = cap;
+    }
+}

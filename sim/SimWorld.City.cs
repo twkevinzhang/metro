@@ -1,0 +1,485 @@
+namespace OpenCity.Sim;
+
+public sealed partial class SimWorld
+{
+    private readonly int[] _component = new int[Grid.CellCount];
+    private readonly bool[] _powerReach = new bool[Grid.CellCount];
+    private readonly bool[] _waterReach = new bool[Grid.CellCount];
+    private int _powerSpare, _waterSpare;
+    private readonly List<int> _commercial = [];
+    private readonly List<int> _vacant = [];
+
+    public int PowerSpare => _powerSpare;
+    public int WaterSpare => _waterSpare;
+    public bool PowerReaches(int roadCell) => _powerReach[roadCell];
+    public bool WaterReaches(int roadCell) => _waterReach[roadCell];
+
+    internal void AfterRoadsChanged()
+    {
+        Traffic.OnRoadsChanged();
+        ComputeComponents();
+        foreach (var b in Buildings)
+            if (b is not null) b.AccessCell = FindAccess(b);
+        RecomputeUtilities();
+        CityVersion++;
+    }
+
+    private void ComputeComponents()
+    {
+        Array.Fill(_component, -1);
+        var next = 0;
+        var stack = new Stack<int>();
+        for (var c = 0; c < Grid.CellCount; c++)
+        {
+            if (Roads.Lanes[c] == 0 || _component[c] >= 0) continue;
+            _component[c] = next;
+            stack.Push(c);
+            while (stack.Count > 0)
+            {
+                var u = stack.Pop();
+                for (var d = 0; d < 4; d++)
+                {
+                    var n = Grid.Neighbor(u, d);
+                    if (n < 0 || Roads.Lanes[n] == 0 || _component[n] >= 0) continue;
+                    _component[n] = next;
+                    stack.Push(n);
+                }
+            }
+            next++;
+        }
+    }
+
+    public int ComponentOf(int roadCell) => roadCell < 0 ? -1 : _component[roadCell];
+
+    internal int FindAccess(Building b)
+    {
+        for (var dy = -1; dy <= b.Size; dy++)
+        for (var dx = -1; dx <= b.Size; dx++)
+        {
+            var inside = dx >= 0 && dy >= 0 && dx < b.Size && dy < b.Size;
+            var corner = (dx == -1 || dx == b.Size) && (dy == -1 || dy == b.Size);
+            if (inside || corner) continue;
+            var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
+            if (Roads.IsRoad(c)) return Grid.Index(c);
+        }
+        return -1;
+    }
+
+    private int AdjacentRoad(int cell)
+    {
+        for (var d = 0; d < 4; d++)
+        {
+            var n = Grid.Neighbor(cell, d);
+            if (n >= 0 && Roads.Lanes[n] > 0) return n;
+        }
+        return -1;
+    }
+
+    internal void RecomputeUtilities()
+    {
+        Array.Clear(_powerReach);
+        Array.Clear(_waterReach);
+        foreach (var b in Buildings)
+        {
+            if (b is null) continue;
+            b.Powered = b.Kind == BuildingKind.PowerPlant;
+            b.Watered = b.Kind == BuildingKind.WaterPump;
+        }
+        _powerSpare = Supply(BuildingKind.PowerPlant, _powerReach, static b => b.Powered = true);
+        _waterSpare = Supply(BuildingKind.WaterPump, _waterReach, static b => b.Watered = true);
+    }
+
+    /// <summary>BFS along roads from each plant; nearer buildings get served first until capacity runs out.</summary>
+    private int Supply(BuildingKind kind, bool[] reach, Action<Building> mark)
+    {
+        var capacity = 0;
+        var queue = new Queue<int>();
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Kind != kind) continue;
+            capacity += Specs.UtilityCapacity;
+            for (var dy = -1; dy <= b.Size; dy++)
+            for (var dx = -1; dx <= b.Size; dx++)
+            {
+                var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
+                if (!Roads.IsRoad(c)) continue;
+                var i = Grid.Index(c);
+                if (reach[i]) continue;
+                reach[i] = true;
+                queue.Enqueue(i);
+            }
+        }
+        if (capacity == 0) return 0;
+        var served = new HashSet<int>();
+        while (queue.Count > 0)
+        {
+            var u = queue.Dequeue();
+            for (var d = 0; d < 4; d++)
+            {
+                var n = Grid.Neighbor(u, d);
+                if (n < 0) continue;
+                if (Roads.Lanes[n] > 0)
+                {
+                    if (!reach[n]) { reach[n] = true; queue.Enqueue(n); }
+                    continue;
+                }
+                var id = BuildingAt[n];
+                if (id < 0 || !served.Add(id)) continue;
+                var b = Buildings[id]!;
+                var load = b.UtilityLoad;
+                if (load == 0 || load > capacity) continue;
+                capacity -= load;
+                mark(b);
+            }
+        }
+        return capacity;
+    }
+
+    private void CityStep()
+    {
+        RecomputeUtilities();
+        UpdateDemand();
+        Grow();
+        MoveIn();
+        MatchJobs();
+        SendFreight();
+        CityVersion++;
+    }
+
+    private void UpdateDemand()
+    {
+        int pop = 0, employed = 0, unemployed = 0, external = 0;
+        var p = People;
+        for (var r = 0; r < p.Capacity; r++)
+        {
+            if (!p.Alive[r]) continue;
+            if (p.Home[r] == Residents.Outside) { external++; continue; }
+            pop++;
+            if (p.Job[r] == Residents.None) unemployed++;
+            else employed++;
+        }
+        int jobsC = 0, jobsI = 0, filled = 0;
+        _commercial.Clear();
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned) continue;
+            if (b.Zone == ZoneType.Commercial) { jobsC += b.Capacity; _commercial.Add(b.Id); }
+            if (b.Zone == ZoneType.Industrial) jobsI += b.Capacity;
+            if (b.Zone != ZoneType.Residential) filled += b.Occupants;
+        }
+        Population = pop;
+        Employed = employed;
+        Unemployed = unemployed;
+        ExternalWorkers = external;
+        Jobs = jobsC + jobsI;
+        var vacant = Jobs - filled;
+        DemandR = Math.Clamp((vacant - unemployed + 30 + pop * 0.05f) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
+        DemandC = Math.Clamp((pop * 0.22f - jobsC + 10) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
+        DemandI = Math.Clamp((pop * 0.30f - jobsI + unemployed * 0.5f + 20) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxI - 9) * 0.04f;
+    }
+
+    public float Demand(ZoneType z) => z switch
+    {
+        ZoneType.Residential => DemandR,
+        ZoneType.Commercial => DemandC,
+        ZoneType.Industrial => DemandI,
+        _ => 0,
+    };
+
+    private void Grow()
+    {
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            var z = Zones[i];
+            if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0) continue;
+            var demand = Demand(z);
+            if (demand <= 0) continue;
+            var road = AdjacentRoad(i);
+            if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
+            if (Rng.NextDouble() > demand * 0.15) continue;
+            var load = z == ZoneType.Industrial ? 2 : 1;
+            _powerSpare -= load;
+            _waterSpare -= load;
+            var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
+            BuildingAt[i] = b.Id;
+            b.AccessCell = road;
+            b.Powered = b.Watered = true;
+        }
+
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities) continue;
+            if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f) continue;
+            if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
+            var extra = b.Zone == ZoneType.Industrial ? 2 : 1;
+            if (_powerSpare < extra || _waterSpare < extra) continue;
+            _powerSpare -= extra;
+            _waterSpare -= extra;
+            b.Level++;
+            CityVersion++;
+        }
+    }
+
+    private void MoveIn()
+    {
+        if (DemandR <= -0.2f) return;
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Zone != ZoneType.Residential || b.Abandoned || !b.HasUtilities) continue;
+            var room = b.Capacity - b.Occupants;
+            if (room <= 0) continue;
+            var n = Math.Min(room, Math.Max(1, b.Capacity / 6));
+            for (var k = 0; k < n; k++) NewResident(b.Id, Residents.None);
+        }
+    }
+
+    private int NewResident(int home, int job)
+    {
+        var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111));
+        if (home >= 0) Buildings[home]!.Occupants++;
+        if (job >= 0) Buildings[job]!.Occupants++;
+        _departWork[People.WorkMinute[r]].Add(r);
+        _departHome[People.HomeMinute[r]].Add(r);
+        return r;
+    }
+
+    private void MatchJobs()
+    {
+        _vacant.Clear();
+        foreach (var b in Buildings)
+            if (b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone != ZoneType.Residential && b.HasUtilities && b.Occupants < b.Capacity && b.AccessCell >= 0)
+                _vacant.Add(b.Id);
+
+        var p = People;
+        var outsideComp = ComponentOf(OutsideCell);
+        for (var r = 0; r < p.Capacity; r++)
+        {
+            if (!p.Alive[r] || p.Job[r] != Residents.None || p.Home[r] < 0) continue;
+            var home = Buildings[p.Home[r]]!;
+            var comp = ComponentOf(home.AccessCell);
+            if (comp < 0) continue;
+            var best = -1;
+            var bestDist = int.MaxValue;
+            for (var k = 0; k < 6 && _vacant.Count > 0; k++)
+            {
+                var idx = Rng.Next(_vacant.Count);
+                var j = Buildings[_vacant[idx]]!;
+                if (j.Occupants >= j.Capacity)
+                {
+                    _vacant[idx] = _vacant[^1];
+                    _vacant.RemoveAt(_vacant.Count - 1);
+                    continue;
+                }
+                if (ComponentOf(j.AccessCell) != comp) continue;
+                var dist = j.Cell.ManhattanTo(home.Cell);
+                if (dist < bestDist) { bestDist = dist; best = j.Id; }
+            }
+            if (best >= 0)
+            {
+                p.Job[r] = best;
+                Buildings[best]!.Occupants++;
+                p.UnemployedDays[r] = 0;
+            }
+            else if (_vacant.Count == 0 && comp == outsideComp && Rng.NextDouble() < 0.25)
+            {
+                p.Job[r] = Residents.Outside;
+                p.UnemployedDays[r] = 0;
+            }
+        }
+
+        // Commuters from outside fill what locals leave open.
+        if (outsideComp < 0 || Unemployed > Population / 20) return;
+        var budget = 40;
+        foreach (var id in _vacant)
+        {
+            var j = Buildings[id]!;
+            if (ComponentOf(j.AccessCell) != outsideComp) continue;
+            var room = (j.Capacity - j.Occupants) / 4;
+            for (var k = 0; k < room && budget > 0; k++, budget--) NewResident(Residents.Outside, id);
+            if (budget == 0) break;
+        }
+    }
+
+    private void SendFreight()
+    {
+        if (_commercial.Count == 0 && OutsideCell < 0) return;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
+            if (Rng.NextDouble() > 0.15 * b.Level) continue;
+            var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
+                ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
+                : OutsideCell;
+            if (dest < 0) continue;
+            Traffic.Spawn(b.AccessCell, dest, -1, KindTruck, Clock.PhysicsSeconds);
+        }
+    }
+
+    private int CellOf(int place) => place == Residents.Outside ? OutsideCell : place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
+
+    private void OnMinute(int minute)
+    {
+        var p = People;
+        var now = Clock.PhysicsSeconds;
+        foreach (var r in _departWork[minute])
+        {
+            if (!p.Alive[r] || p.WorkMinute[r] != minute || p.State[r] != ResidentState.Home || p.Job[r] == Residents.None) continue;
+            p.State[r] = ResidentState.ToWork;
+            StartTrip(r, CellOf(p.Home[r]), CellOf(p.Job[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+        }
+        foreach (var r in _departHome[minute])
+        {
+            if (!p.Alive[r] || p.HomeMinute[r] != minute || p.State[r] != ResidentState.Work) continue;
+            p.State[r] = ResidentState.ToHome;
+            StartTrip(r, CellOf(p.Job[r]), CellOf(p.Home[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+        }
+        var shop = _shopBucket[minute];
+        foreach (var r in shop)
+        {
+            if (!p.Alive[r]) continue;
+            if (p.State[r] == ResidentState.Home && _commercial.Count > 0)
+            {
+                p.ShopAt[r] = _commercial[Rng.Next(_commercial.Count)];
+                p.State[r] = ResidentState.ToShop;
+                StartTrip(r, CellOf(p.Home[r]), CellOf(p.ShopAt[r]), KindCar, now);
+            }
+            else if (p.State[r] == ResidentState.Shop)
+            {
+                p.State[r] = ResidentState.FromShop;
+                StartTrip(r, CellOf(p.ShopAt[r]), CellOf(p.Home[r]), KindCar, now);
+            }
+        }
+        shop.Clear();
+    }
+
+    private void StartTrip(int r, int from, int to, byte kind, double now)
+    {
+        if (from < 0 || to < 0) OnArrive(r, true, 0);
+        else Traffic.Spawn(from, to, r, kind, now);
+    }
+
+    private void OnArrive(int r, bool failed, float travelPhysics)
+    {
+        if (r < 0) return;
+        var p = People;
+        if (!p.Alive[r]) return;
+        var minutes = failed ? Specs.CommuteFailMinutes : travelPhysics * (float)SimClock.CalendarPerPhysics / 60f;
+        switch (p.State[r])
+        {
+            case ResidentState.ToWork:
+                p.State[r] = ResidentState.Work;
+                p.LastCommute[r] = minutes;
+                var bad = failed || minutes > Specs.CommuteFailMinutes;
+                if (p.Job[r] >= 0 && !bad) Buildings[p.Job[r]]!.ArrivalsToday++;
+                if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home)
+                {
+                    home.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);
+                    home.CommuteCountToday++;
+                }
+                p.FailDays[r] = bad ? (byte)(p.FailDays[r] + 1) : (byte)0;
+                if (p.FailDays[r] >= 3) QuitJob(r);
+                break;
+            case ResidentState.ToHome:
+                p.State[r] = ResidentState.Home;
+                if (p.Home[r] == Residents.Outside && p.Job[r] == Residents.None) RemoveResident(r);
+                break;
+            case ResidentState.ToShop:
+                p.State[r] = ResidentState.Shop;
+                if (failed) goto case ResidentState.FromShop;
+                _shopBucket[(Clock.MinuteOfDay + 30) % 1440].Add(r);
+                break;
+            case ResidentState.FromShop:
+                p.State[r] = ResidentState.Home;
+                break;
+        }
+    }
+
+    private void QuitJob(int r)
+    {
+        var p = People;
+        if (p.Job[r] >= 0 && Buildings[p.Job[r]] is { } job) job.Occupants--;
+        p.FailDays[r] = 0;
+        if (p.Home[r] == Residents.Outside)
+        {
+            // off-map commuters simply stop coming
+            p.Job[r] = Residents.None;
+            if (p.State[r] != ResidentState.ToHome) RemoveResident(r);
+            return;
+        }
+        p.Job[r] = Residents.None;
+    }
+
+    private void DailyStep()
+    {
+        long income = 0, expense = 0;
+        var p = People;
+
+        foreach (var b in Buildings)
+        {
+            if (b is null) continue;
+            if (b.Kind != BuildingKind.Zoned)
+            {
+                expense += Specs.UtilityUpkeep(b.Kind);
+                continue;
+            }
+            if (b.Abandoned)
+            {
+                if (++b.AbandonedDays >= 3) Demolish(b.Id);
+                continue;
+            }
+            bool bad;
+            if (b.Zone == ZoneType.Residential)
+            {
+                if (b.CommuteCountToday > 0)
+                {
+                    var avg = b.CommuteSumToday / b.CommuteCountToday;
+                    var target = Math.Clamp(1.15f - avg / 60f, 0.1f, 1f);
+                    b.LandValue = b.LandValue * 0.5f + target * 0.5f;
+                    bad = avg > 75;
+                }
+                else bad = false;
+                income += (long)(b.Occupants * 0.25 * Budget.TaxR);
+            }
+            else
+            {
+                b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
+                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance, 0.1f, 1f) * 0.5f;
+                bad = b.Occupants > 0 && b.Attendance < 0.3f;
+                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone));
+            }
+            if (!b.HasUtilities) bad = true;
+            b.BadDays = bad ? b.BadDays + 1 : 0;
+            if (b.BadDays >= 4) Abandon(b);
+            b.ArrivalsToday = 0;
+            b.CommuteSumToday = 0;
+            b.CommuteCountToday = 0;
+        }
+
+        for (var c = 0; c < Grid.CellCount; c++)
+            if (Roads.Lanes[c] > 0 && c != OutsideCell)
+                expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2);
+
+        for (var r = 0; r < p.Capacity; r++)
+        {
+            if (!p.Alive[r] || p.Home[r] < 0) continue;
+            if (p.Job[r] == Residents.None)
+            {
+                if (++p.UnemployedDays[r] >= 5) RemoveResident(r);
+                continue;
+            }
+            if (_commercial.Count > 0 && Rng.NextDouble() < 0.1)
+                _shopBucket[Rng.Next(600, 1200)].Add(r);
+        }
+
+        if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
+        CityVersion++;
+    }
+
+    private void Abandon(Building b)
+    {
+        EvictOccupants(b);
+        b.Abandoned = true;
+        b.AbandonedDays = 0;
+        CityVersion++;
+    }
+}

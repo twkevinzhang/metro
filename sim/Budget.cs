@@ -1,0 +1,71 @@
+namespace OpenCity.Sim;
+
+public sealed class Budget
+{
+    public long Money = Specs.StartMoney;
+    public int TaxR = 9, TaxC = 9, TaxI = 9;
+    public int Loans;
+    public int NegativeDays;
+    public bool Bankrupt;
+    public readonly List<long> DailyHistory = [];
+    public long LastIncome, LastExpense;
+
+    public int Tax(ZoneType z) => z switch
+    {
+        ZoneType.Residential => TaxR,
+        ZoneType.Commercial => TaxC,
+        ZoneType.Industrial => TaxI,
+        _ => 0,
+    };
+
+    public void SetTax(ZoneType z, int percent)
+    {
+        percent = Math.Clamp(percent, 0, 20);
+        switch (z)
+        {
+            case ZoneType.Residential: TaxR = percent; break;
+            case ZoneType.Commercial: TaxC = percent; break;
+            case ZoneType.Industrial: TaxI = percent; break;
+        }
+    }
+
+    public bool TrySpend(long amount)
+    {
+        if (amount > Money) return false;
+        Money -= amount;
+        return true;
+    }
+
+    /// <summary>Applies one day's books; returns true if this settle made the city bankrupt.</summary>
+    public bool Settle(long income, long expense)
+    {
+        LastIncome = income;
+        LastExpense = expense + (long)Math.Round(Loans * Specs.LoanAmount * Specs.LoanDailyInterest);
+        Money += LastIncome - LastExpense;
+        DailyHistory.Add(Money);
+        if (DailyHistory.Count > 365) DailyHistory.RemoveAt(0);
+        NegativeDays = Money < 0 && Loans >= Specs.MaxLoans ? NegativeDays + 1 : 0;
+        if (NegativeDays >= Specs.BankruptDays && !Bankrupt)
+        {
+            Bankrupt = true;
+            return true;
+        }
+        return false;
+    }
+
+    public bool TakeLoan()
+    {
+        if (Loans >= Specs.MaxLoans) return false;
+        Loans++;
+        Money += Specs.LoanAmount;
+        return true;
+    }
+
+    public bool RepayLoan()
+    {
+        if (Loans == 0 || Money < Specs.LoanAmount) return false;
+        Loans--;
+        Money -= Specs.LoanAmount;
+        return true;
+    }
+}

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/sim.tests/">
+    <Project Path="sim.tests/OpenCity.Sim.Tests.csproj" />
+  </Folder>
+  <Folder Name="/sim/">
+    <Project Path="sim/OpenCity.Sim.csproj" />
+  </Folder>
+</Solution>

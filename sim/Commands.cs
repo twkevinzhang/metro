@@ -1,0 +1,48 @@
+namespace OpenCity.Sim;
+
+public interface ISimCommand
+{
+    void Apply(SimWorld w);
+}
+
+public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt, LoanTaken }
+
+public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceRoad(A, B, Lanes);
+}
+
+public sealed record Bulldoze(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Bulldoze(A, B);
+}
+
+public sealed record ToggleOneWay(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ToggleOneWay(Cell);
+}
+
+public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PaintZone(A, B, Zone);
+}
+
+public sealed record PlaceUtility(Int2 Cell, BuildingKind Kind) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceUtility(Cell, Kind);
+}
+
+public sealed record SetTax(ZoneType Zone, int Percent) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Budget.SetTax(Zone, Percent);
+}
+
+public sealed record TakeLoan : ISimCommand
+{
+    public void Apply(SimWorld w) => w.TakeLoan();
+}
+
+public sealed record RepayLoan : ISimCommand
+{
+    public void Apply(SimWorld w) => w.RepayLoan();
+}

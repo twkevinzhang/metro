@@ -1,0 +1,58 @@
+using OpenCity.Sim;
+
+namespace OpenCity.Sim.Tests.City;
+
+public class BudgetTests
+{
+    [Fact]
+    public void DailySettle_AddsTaxMinusUpkeep()
+    {
+        var b = new Budget { Money = 1000 };
+        b.Settle(500, 200);
+        Assert.Equal(1300, b.Money);
+        Assert.Single(b.DailyHistory);
+    }
+
+    [Fact]
+    public void TakeLoan_Adds50000_MaxThree()
+    {
+        var b = new Budget { Money = 0 };
+        Assert.True(b.TakeLoan());
+        Assert.True(b.TakeLoan());
+        Assert.True(b.TakeLoan());
+        Assert.False(b.TakeLoan());
+        Assert.Equal(150_000, b.Money);
+    }
+
+    [Fact]
+    public void ThreeDaysNegativeWithMaxLoans_Bankrupt()
+    {
+        var b = new Budget { Money = -10, Loans = 3 };
+        Assert.False(b.Settle(0, 0));
+        Assert.False(b.Settle(0, 0));
+        Assert.True(b.Settle(0, 0));
+        Assert.True(b.Bankrupt);
+    }
+
+    [Fact]
+    public void NegativeWithoutMaxLoans_NotBankrupt()
+    {
+        var b = new Budget { Money = -10, Loans = 1 };
+        for (var i = 0; i < 10; i++) b.Settle(0, 0);
+        Assert.False(b.Bankrupt);
+    }
+
+    [Fact]
+    public void HigherTax_LowersDemand()
+    {
+        var w = SimWorld.CreateNew(1);
+        w.Budget.Money = 1_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(40, y), 4);
+        for (var i = 0; i < SimWorld.CityStepTicks; i++) w.Step();
+        var r0 = w.DemandR;
+        w.Budget.SetTax(ZoneType.Residential, 20);
+        for (var i = 0; i < SimWorld.CityStepTicks; i++) w.Step();
+        Assert.True(w.DemandR < r0);
+    }
+}
