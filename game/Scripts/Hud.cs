@@ -34,6 +34,16 @@ public partial class Hud : CanvasLayer
     private TextureRect _insOccIcon = null!;
     private ProgressBar _insValue = null!;
 
+    // bus line panel
+    private PanelContainer _line = null!;
+    private ColorRect _lineSwatch = null!;
+    private TextureRect _lineBroken = null!;
+    private HSlider _lineBuses = null!;
+    private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!, _busRiders = null!;
+    private TextureRect _busRidersIcon = null!;
+    private ProgressBar _lineLoad = null!;
+    private int _lineId = -1;
+
     public bool OverlayOn => _overlay.ButtonPressed;
 
     public override void _Ready()
@@ -49,6 +59,7 @@ public partial class Hud : CanvasLayer
         BuildBudget(root);
         BuildSettings(root);
         BuildInspector(root);
+        BuildLine(root);
         BuildBankrupt(root);
         BuildStart(root);
 
@@ -146,6 +157,8 @@ public partial class Hud : CanvasLayer
         _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
         _ridersIcon = NewIcon(row, "metro", 20, new Color(0.45f, 0.75f, 1f));
         _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f));
+        _busRidersIcon = NewIcon(row, "bus", 20, Palette.Bus);
+        _busRiders = NewLabel(row, 17, Palette.Bus.Lightened(0.3f));
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -222,6 +235,10 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Add(Tool.Station, "metro", new Color(0.45f, 0.75f, 1f));
         Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
+        row.AddChild(new VSeparator());
+        Add(Tool.BusStop, "busStop", Palette.Bus);
+        Add(Tool.BusLine, "busLine", Palette.Bus);
+        Add(Tool.BusLane, "busLane", new Color(0.95f, 0.45f, 0.36f));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
@@ -361,6 +378,69 @@ public partial class Hud : CanvasLayer
         col.AddChild(_insValue);
     }
 
+    private static ProgressBar NewBar(Control parent, float width)
+    {
+        var bar = new ProgressBar { MinValue = 0, MaxValue = 1, ShowPercentage = false, CustomMinimumSize = new Vector2(width, 10), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        bar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = Palette.Good, CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 });
+        bar.AddThemeStyleboxOverride("background", new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.12f), CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 });
+        parent.AddChild(bar);
+        return bar;
+    }
+
+    private void BuildLine(Control root)
+    {
+        _line = NewPanel(root, 0.9f);
+        _line.Visible = false;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 10);
+        _line.AddChild(col);
+
+        HBoxContainer Row()
+        {
+            var r = new HBoxContainer();
+            r.AddThemeConstantOverride("separation", 10);
+            col.AddChild(r);
+            return r;
+        }
+        static void Spacer(Control r) => r.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+
+        var head = Row();
+        _lineSwatch = new ColorRect { CustomMinimumSize = new Vector2(44, 22), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        head.AddChild(_lineSwatch);
+        _lineBroken = NewIcon(head, "broken", 22, Palette.Bad);
+        Spacer(head);
+        NewIcon(head, "busStop", 20);
+        _lineWaiting = NewLabel(head, 18);
+        var del = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
+        del.Pressed += () => _main.DeleteLine(_lineId);
+
+        var buses = Row();
+        NewIcon(buses, "bus", 22, Palette.Bus);
+        _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        buses.AddChild(_lineBuses);
+        _lineBusCount = NewLabel(buses, 18);
+        _lineBusCount.CustomMinimumSize = new Vector2(30, 0);
+        _lineBuses.ValueChanged += val =>
+        {
+            if (!_syncingSliders && _lineId >= 0) _main.Host.Enqueue(new SetLineBuses(_lineId, (int)val));
+        };
+
+        var riders = Row();
+        NewIcon(riders, "people", 20);
+        _lineRiders = NewLabel(riders, 18);
+        Spacer(riders);
+        _lineLoad = NewBar(riders, 110);
+        _lineLoadPct = NewLabel(riders, 16);
+        _lineLoadPct.CustomMinimumSize = new Vector2(46, 0);
+
+        var cost = Row();
+        NewIcon(cost, "clock", 20);
+        _lineHeadway = NewLabel(cost, 18);
+        Spacer(cost);
+        NewIcon(cost, "coin", 20, new Color(1f, 0.82f, 0.3f));
+        _lineUpkeep = NewLabel(cost, 18, Palette.Bad);
+    }
+
     private void BuildBankrupt(Control root)
     {
         _bankrupt = NewPanel(root, 0.95f);
@@ -392,6 +472,15 @@ public partial class Hud : CanvasLayer
 
     public void ShowSettings() => _settings.Visible = true;
 
+    public void HideSettings() => _settings.Visible = false;
+
+    /// <summary>Screen point at a fraction along the bus-count slider (for the automated playtest).</summary>
+    public Vector2 LineSliderPoint(float t)
+    {
+        var r = _lineBuses.GetGlobalRect();
+        return new Vector2(r.Position.X + r.Size.X * t, r.Position.Y + r.Size.Y / 2);
+    }
+
     public void SetOverlay(bool on) => _overlay.ButtonPressed = on;
 
     // ---------- per-frame ----------
@@ -409,6 +498,8 @@ public partial class Hud : CanvasLayer
         _cars.Text = Fmt(d.Cars);
         _riders.Text = Fmt(d.Riders);
         _riders.Visible = _ridersIcon.Visible = d.HasMetro;
+        _busRiders.Text = Fmt(d.BusRiders);
+        _busRiders.Visible = _busRidersIcon.Visible = d.HasBus;
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{d.Day}  {h:00}:{m:00}";
@@ -468,6 +559,30 @@ public partial class Hud : CanvasLayer
         }
         else _inspector.Visible = false;
 
+        if (d.Line is { } line)
+        {
+            _line.Visible = true;
+            _lineId = line.Id;
+            _lineSwatch.Color = Palette.BusLine(line.Color);
+            _lineBroken.Visible = line.Broken;
+            _lineWaiting.Text = Fmt(line.Waiting);
+            _syncingSliders = true;
+            if ((int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
+            _syncingSliders = false;
+            _lineBusCount.Text = line.Buses.ToString();
+            _lineRiders.Text = Fmt(line.Riders);
+            _lineLoad.Value = line.PeakLoad;
+            ((StyleBoxFlat)_lineLoad.GetThemeStylebox("fill")).BgColor = line.PeakLoad > 0.95f ? Palette.Bad : line.PeakLoad > 0.75f ? Palette.Power : Palette.Good;
+            _lineLoadPct.Text = $"{line.PeakLoad * 100:0}%";
+            _lineHeadway.Text = line.HeadwayMinutes < 10 ? $"{line.HeadwayMinutes:0.0}" : $"{line.HeadwayMinutes:0}";
+            _lineUpkeep.Text = "-" + Fmt(line.Upkeep);
+        }
+        else
+        {
+            _line.Visible = false;
+            _lineId = -1;
+        }
+
         var tools = _main.Tools;
         if (tools.PreviewCost > 0 && tools.Hover is not null)
         {
@@ -483,14 +598,17 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _inspector, _bankrupt, _start }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _inspector, _line, _bankrupt, _start }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
         _budget.Position = new Vector2(vp.X - _budget.Size.X - m, m + _topRight.Size.Y + 8);
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
-        _inspector.Position = new Vector2(m, vp.Y - _inspector.Size.Y - m);
+        // bottom-left panels sit above the toolbar when the window is too narrow for both
+        float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;
+        _inspector.Position = new Vector2(m, Bottom(_inspector) - _inspector.Size.Y);
+        _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _start.Position = (vp - _start.Size) / 2;
     }

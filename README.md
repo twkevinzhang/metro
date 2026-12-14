@@ -25,6 +25,8 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 
 With the inspect tool, clicking a road shows where the cars on it are coming from (green) and going to (orange). Clicking a building shows its details.
 
+Buses use the three orange tools at the right of the toolbar. Bus stop: click a road cell to place a stop, click it again to remove it. Bus line: click stops in order; click the first stop again to close a loop, or right-click (or Enter) to finish as a back-and-forth line; Esc discards it. Bus lane: drag along a road to reserve the kerb lane for buses (needs at least two lanes each way); drag starting on a bus lane to remove it. With the inspect tool, click a stop or a route to open its line panel: number of buses, riders per day, peak load, minutes between buses, daily cost. Click again to step to the next line sharing that road.
+
 In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity and graphics quality; lower the quality if the frame rate drops.
 
 ## Development

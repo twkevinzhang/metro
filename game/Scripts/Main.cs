@@ -22,6 +22,7 @@ public partial class Main : Node3D
     private FlowLines _flowLines = null!;
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
+    private BusRenderer _bus = null!;
     private Hud _hud = null!;
 
     private readonly List<VehicleView> _views = new();
@@ -29,6 +30,7 @@ public partial class Main : Node3D
     private readonly List<(int origin, int dest)> _flows = new();
     private Int2? _selected;
     private int _selectedRoad = -1;
+    private int _selectedLine = -1;
     private double _flowTimer, _sceneryTimer;
     private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
     private SimWorld? _shownWorld;
@@ -49,6 +51,7 @@ public partial class Main : Node3D
         _flowLines = Add(new FlowLines());
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
+        _bus = Add(new BusRenderer());
         Tools = Add(new ToolController());
         _hud = Add(new Hud());
         Tools.ToolChanged += _hud.OnToolChanged;
@@ -142,19 +145,38 @@ public partial class Main : Node3D
     {
         _selected = null;
         _selectedRoad = -1;
+        _selectedLine = -1;
         _flowLines.Clear();
+    }
+
+    public void DeleteLine(int id)
+    {
+        if (id < 0) return;
+        Host.Enqueue(new DeleteBusLine(id));
+        ClearSelection();
     }
 
     private void OnInspect(Int2 cell)
     {
         var road = -1;
         var building = false;
+        var line = -1;
+        var previousLine = _selectedLine;
         Host.ReadLocked(w =>
         {
             if (w.Roads.IsRoad(cell)) road = Grid.Index(cell);
             else building = w.BuildingOn(cell) is not null;
+            // a bus line: click its route, one of its buses, or (generously) right beside one of its stops
+            if (road >= 0) line = _bus.LineAt(road, previousLine);
+            for (var d = 0; d < 4 && line < 0; d++)
+            {
+                var n = Grid.Neighbor(Grid.Index(cell), d);
+                if (n >= 0 && w.Buses.Stops.ContainsKey(n)) line = _bus.LineAt(n, previousLine);
+            }
         });
         ClearSelection();
+        _selectedLine = line;
+        if (line >= 0) return;
         if (road >= 0)
         {
             _selectedRoad = road;
@@ -204,9 +226,13 @@ public partial class Main : Node3D
             _buildings.Sync(w);
             _metro.Sync(w);
             _underground.Sync(w);
+            if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
+            _bus.ShowRoutes = Tools.Tool is Tool.BusStop or Tool.BusLine or Tool.BusLane || _selectedLine >= 0;
+            _bus.SelectedLine = _selectedLine;
+            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion);
             if (refreshScenery) _scenery.Sync(w);
-            w.Traffic.Snapshot(_views);
-            _data.Capture(w, _selected);
+            w.SnapshotVehicles(_views);
+            _data.Capture(w, _selected, _selectedLine);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
             if (refreshFlows)
@@ -268,6 +294,22 @@ public partial class Main : Node3D
             img.SavePng(Path.Combine(dir, s.name + ".png"));
             GD.Print($"shot {s.name} fps={Engine.GetFramesPerSecond()}");
         }
+        // bus lines: routes on, at the stop the two demo lines share
+        Tools.SetTool(Tool.BusLine);
+        SetOverlay(false);
+        Rig.Target = new Vector3(50 * 24, 0, 80 * 24);
+        Rig.Distance = 300;
+        Rig.Pitch = Mathf.DegToRad(48);
+        Rig.Yaw = Mathf.DegToRad(-15);
+        await Wait(2.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "06-bus-routes.png"));
+        Tools.SetTool(Tool.Inspect);
+        Rig.Target = new Vector3(40 * 24, 0, 80 * 24);
+        Rig.Distance = 95;
+        Rig.Pitch = Mathf.DegToRad(50);
+        Rig.Yaw = 0;
+        await Wait(2.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "07-bus-stop.png"));
         GetTree().Quit();
     }
 
@@ -324,12 +366,28 @@ public partial class Main : Node3D
         await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
         await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
         await Drag(Tool.MetroLine, new Int2(33, 77), new Int2(43, 83));
+
+        async Task Click(Int2 c)
+        {
+            await Mouse(c, false);
+            await Mouse(c, true);
+            await Mouse(c, false);
+        }
+        Int2[] busStops = [new(31, 80), new(42, 80), new(35, 84)];
+        Tools.SetTool(Tool.BusStop);
+        foreach (var s in busStops) await Click(s);
+        Tools.SetTool(Tool.BusLine);
+        foreach (var s in busStops) await Click(s);
+        await Wait(0.3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p0-drawing-line.png"));
+        await Click(busStops[0]); // back on the first stop: closes the loop
+        await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
         await Wait(25);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
         Rig.Distance = 420;
         Rig.Pitch = Mathf.DegToRad(45);
         Rig.Yaw = Mathf.DegToRad(-30);
@@ -350,6 +408,44 @@ public partial class Main : Node3D
         _hud.ShowSettings();
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p5-settings.png"));
+        _hud.HideSettings();
+        // click a stop: the line panel opens and the route shows
+        SetSpeed(GameSpeed.Normal);
+        Rig.Target = new Vector3(36 * 24, 0, 81 * 24);
+        Rig.Distance = 330;
+        Rig.Pitch = Mathf.DegToRad(55);
+        Rig.Yaw = 0;
+        await Wait(0.5);
+        await Click(new Int2(42, 80));
+        await Wait(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
+
+        async Task Button(Vector2 at, MouseButton button)
+        {
+            Input.WarpMouse(at);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            await Wait(0.12);
+            foreach (var pressed in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at });
+                await Wait(0.12);
+            }
+        }
+        // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
+        await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
+        Tools.SetTool(Tool.BusLine);
+        await Click(busStops[1]);
+        await Click(busStops[2]);
+        await Button(Rig.Camera.UnprojectPosition(new Vector3(38 * 24, 0, 83 * 24)), MouseButton.Right);
+        await Wait(0.5);
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loop1={(w.Buses.Lines.Count > 1 ? w.Buses.Lines[1].Loop : null)} tool={Tools.Tool}"));
+        Tools.SetTool(Tool.Inspect);
+        Rig.Target = new Vector3(42 * 24, 0, 80 * 24);
+        Rig.Distance = 70;
+        Rig.Pitch = Mathf.DegToRad(28);
+        Rig.Yaw = Mathf.DegToRad(-25);
+        await Wait(4);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p7-bus-stop.png"));
         GetTree().Quit();
     }
 
@@ -376,6 +472,7 @@ public partial class Main : Node3D
         _buildings.Visible = !on;
         _scenery.Visible = !on;
         _vehicles.Visible = !on;
+        _bus.Visible = !on;
         _roads.SetUnderground(on);
     }
 

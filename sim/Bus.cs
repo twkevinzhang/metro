@@ -109,6 +109,9 @@ public sealed class BusNetwork
 
     public BusLine? Line(int id) => Lines.Find(l => l.Id == id);
 
+    /// <summary>Colour the next new line will get (for previews).</summary>
+    public int FreeColorOrDefault() => Math.Max(0, FreeColor());
+
     internal int FreeColor()
     {
         for (var c = 0; c < MaxLines; c++)

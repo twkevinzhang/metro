@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OpenCity.Sim;
 
@@ -17,6 +18,16 @@ public sealed class HudData
     public readonly List<long> History = new();
     public readonly List<SimEvent> Events = new();
     public BuildingInfo? Selected;
+    public int BusRiders;
+    public bool HasBus;
+    public LineInfo? Line;
+
+    public sealed class LineInfo
+    {
+        public int Id, Color, Buses, Riders, Waiting, Upkeep;
+        public float PeakLoad, HeadwayMinutes;
+        public bool Broken;
+    }
 
     public sealed class BuildingInfo
     {
@@ -27,7 +38,7 @@ public sealed class HudData
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
     }
 
-    public void Capture(SimWorld w, Int2? selected)
+    public void Capture(SimWorld w, Int2? selected, int selectedLine)
     {
         Money = w.Budget.Money;
         Income = w.Budget.LastIncome;
@@ -53,6 +64,22 @@ public sealed class HudData
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();
+        BusRiders = w.Buses.RidersToday;
+        HasBus = w.Buses.Lines.Count > 0;
+        Line = null;
+        if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
+        {
+            var waiting = 0;
+            foreach (var stopCell in line.Stops)
+                if (w.Buses.Stops.TryGetValue(stopCell, out var stop)) waiting += stop.Waiting;
+            Line = new LineInfo
+            {
+                Id = line.Id, Color = line.Color, Buses = line.Buses, Waiting = waiting, Broken = line.Broken,
+                Riders = Math.Max(line.RidersToday, line.RidersYesterday),
+                PeakLoad = Math.Max(line.PeakLoadToday, line.PeakLoadYesterday),
+                HeadwayMinutes = w.BusHeadwayMinutes(line), Upkeep = line.Buses * BusNetwork.BusUpkeep,
+            };
+        }
         Selected = null;
         if (selected is { } c && w.BuildingOn(c) is { } b)
         {

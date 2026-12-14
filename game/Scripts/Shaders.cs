@@ -194,6 +194,25 @@ public static class Shaders
         }
         """;
 
+    public static readonly string Bus = """
+        shader_type spatial;
+        global uniform float night;
+        varying vec3 lpos;
+        void vertex() { lpos = VERTEX; }
+        void fragment() {
+            ALBEDO = COLOR.rgb;
+            ROUGHNESS = 0.35;
+            METALLIC = 0.1;
+            // window band along the sides and across the windscreen, white roof
+            float side = step(1.2, abs(lpos.z)) * step(abs(lpos.x), 5.2);
+            float glass = step(1.55, lpos.y) * step(lpos.y, 2.65) * max(side * step(0.35, fract(lpos.x * 0.55)), step(5.45, lpos.x));
+            if (glass > 0.5) { ALBEDO = mix(vec3(0.07, 0.1, 0.13), vec3(1.0, 0.9, 0.65), night * 0.55); ROUGHNESS = 0.08; EMISSION = vec3(1.0, 0.88, 0.6) * night * 0.9; }
+            else if (lpos.y > 3.05) ALBEDO = vec3(0.93);
+            float band = step(0.5, lpos.y) * step(lpos.y, 1.0) * step(0.6, abs(lpos.z));
+            EMISSION += step(5.45, lpos.x) * band * vec3(1.0, 0.95, 0.8) * (0.15 + night * 6.0) + step(lpos.x, -5.45) * band * vec3(1.0, 0.08, 0.04) * (0.1 + night * 3.0);
+        }
+        """;
+
     public static readonly string Ground = """
         shader_type spatial;
         render_mode diffuse_burley;

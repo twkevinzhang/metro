@@ -1,0 +1,221 @@
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>Bus stops (a shelter on each kerb, with the people waiting) and, on demand, each line's route as a coloured ribbon on the road.</summary>
+public partial class BusRenderer : Node3D
+{
+    private const int MaxFiguresPerStop = 20;
+
+    private MultiMesh _shelters = null!, _people = null!;
+    private MeshInstance3D _routes = null!;
+    private readonly MeshKit _kit = new();
+    private readonly List<(int cell, Vector3 center, bool horizontal, float hw)> _stops = new();
+    private readonly List<int> _path = new();
+    private readonly Dictionary<int, List<int>> _lineCells = new();
+    private int _version = -1, _roadVersion = -1, _pendingVersion = -1, _shownLine = -2, _waitingSig = -1;
+    private bool _shownRoutes;
+
+    /// <summary>Draw the route ribbons (a bus tool is in hand, or a line is selected).</summary>
+    public bool ShowRoutes;
+    public int SelectedLine = -1;
+
+    private static readonly Color[] Coats =
+    {
+        new(0.2f, 0.3f, 0.5f), new(0.6f, 0.2f, 0.2f), new(0.25f, 0.45f, 0.3f), new(0.75f, 0.6f, 0.3f), new(0.35f, 0.35f, 0.38f), new(0.55f, 0.35f, 0.55f),
+    };
+
+    public override void _Ready()
+    {
+        // local frame: the road runs along X, the shelter stands on the +Z kerb facing the road
+        var frame = new Color(0.25f, 0.27f, 0.3f);
+        var s = new MeshKit();
+        s.Box(new Vector3(-2.3f, 0.3f, 0.55f), new Vector3(2.3f, 2.3f, 0.62f), new Color(0.62f, 0.8f, 0.88f));
+        s.Box(new Vector3(-2.6f, 2.4f, -0.6f), new Vector3(2.6f, 2.56f, 0.8f), frame);
+        foreach (var x in new[] { -2.4f, 2.4f })
+            s.Box(new Vector3(x - 0.07f, 0, 0.5f), new Vector3(x + 0.07f, 2.4f, 0.66f), frame);
+        s.Box(new Vector3(-1.3f, 0.45f, 0.15f), new Vector3(1.3f, 0.56f, 0.5f), new Color(0.6f, 0.45f, 0.3f));
+        s.Box(new Vector3(3.25f, 0, -0.05f), new Vector3(3.35f, 3.1f, 0.05f), frame);
+        s.Box(new Vector3(2.95f, 2.45f, -0.07f), new Vector3(3.65f, 3.15f, 0.07f), Palette.Bus);
+        _shelters = NewMulti(s.ToMesh(Shaders.VertexColor(0.6f)), colors: false);
+
+        var p = new MeshKit();
+        p.Box(new Vector3(-0.22f, 0, -0.15f), new Vector3(0.22f, 1.25f, 0.15f), Colors.White);
+        p.Box(new Vector3(-0.15f, 1.3f, -0.15f), new Vector3(0.15f, 1.62f, 0.15f), new Color(1.6f, 1.3f, 1.1f));
+        _people = NewMulti(p.ToMesh(Shaders.VertexColor(0.9f)), colors: true);
+
+        _routes = new MeshInstance3D
+        {
+            Mesh = new ArrayMesh(),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            },
+        };
+        AddChild(_routes);
+    }
+
+    private MultiMesh NewMulti(Mesh mesh, bool colors)
+    {
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = colors, Mesh = mesh };
+        AddChild(new MultiMeshInstance3D { Multimesh = mm });
+        return mm;
+    }
+
+    private static Vector3 Center(int cell, float y = 0)
+    {
+        var c = Grid.FromIndex(cell);
+        return new Vector3((c.X + 0.5f) * Grid.CellMeters, y, (c.Y + 0.5f) * Grid.CellMeters);
+    }
+
+    /// <summary>
+    /// The line whose route passes a cell. Repeated clicks cycle: the line after <paramref name="after"/>,
+    /// and after the last one -1, so the road underneath can still be inspected.
+    /// </summary>
+    public int LineAt(int cell, int after)
+    {
+        var first = -1;
+        var takeNext = false;
+        foreach (var (id, cells) in _lineCells)
+        {
+            if (!cells.Contains(cell)) continue;
+            if (first < 0) first = id;
+            if (takeNext) return id;
+            if (id == after) takeNext = true;
+        }
+        return takeNext ? -1 : first;
+    }
+
+    /// <summary>Kerb placement for one side of a stop (side = ±1).</summary>
+    private static Transform3D Kerb(Vector3 center, bool horizontal, float hw, int side, Vector3 local)
+    {
+        var angle = horizontal ? (side > 0 ? 0 : Mathf.Pi) : (side > 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2);
+        var basis = new Basis(Vector3.Up, angle);
+        var away = horizontal ? new Vector3(0, 0, side) : new Vector3(side, 0, 0);
+        return new Transform3D(basis, center + away * (hw + 1.1f) + basis * local);
+    }
+
+    /// <summary>Call under the sim lock.</summary>
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion)
+    {
+        var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version;
+        if (changed)
+        {
+            _version = w.Buses.Version;
+            _roadVersion = w.Roads.Version;
+            _stops.Clear();
+            foreach (var cell in w.Buses.Stops.Keys)
+            {
+                var horizontal = w.Roads.IsRoad(Grid.Neighbor(cell, 0)) || w.Roads.IsRoad(Grid.Neighbor(cell, 2));
+                _stops.Add((cell, Center(cell), horizontal, w.Roads.Lanes[cell] * 3.5f / 2));
+            }
+            _shelters.InstanceCount = _stops.Count * 2;
+            for (var i = 0; i < _stops.Count; i++)
+            {
+                var (_, center, horizontal, hw) = _stops[i];
+                _shelters.SetInstanceTransform(i * 2, Kerb(center, horizontal, hw, 1, Vector3.Zero));
+                _shelters.SetInstanceTransform(i * 2 + 1, Kerb(center, horizontal, hw, -1, Vector3.Zero));
+            }
+            _lineCells.Clear();
+            foreach (var line in w.Buses.Lines)
+            {
+                w.BusRoutePath(line, _path);
+                _lineCells[line.Id] = new List<int>(_path);
+            }
+            _waitingSig = -1;
+        }
+
+        // people waiting: a few figures on each kerb, in two rows facing the road
+        var sig = 17;
+        foreach (var (cell, _, _, _) in _stops) sig = sig * 31 + w.Buses.Stops[cell].Waiting;
+        if (sig != _waitingSig)
+        {
+            _waitingSig = sig;
+            var total = 0;
+            foreach (var (cell, _, _, _) in _stops) total += Mathf.Min(w.Buses.Stops[cell].Waiting, MaxFiguresPerStop);
+            _people.InstanceCount = total;
+            var n = 0;
+            foreach (var (cell, center, horizontal, hw) in _stops)
+            {
+                var count = Mathf.Min(w.Buses.Stops[cell].Waiting, MaxFiguresPerStop);
+                for (var k = 0; k < count; k++)
+                {
+                    var side = k % 2 == 0 ? 1 : -1;
+                    var slot = k / 2;
+                    var local = new Vector3(-1.9f + slot % 5 * 0.85f + (slot / 5) * 0.3f, 0, -0.35f - slot / 5 * 0.7f);
+                    _people.SetInstanceTransform(n, Kerb(center, horizontal, hw, side, local));
+                    _people.SetInstanceColor(n, Coats[(cell * 7 + k * 13) % Coats.Length]);
+                    n++;
+                }
+            }
+        }
+
+        if (!changed && _pendingVersion == pendingVersion && _shownLine == SelectedLine && _shownRoutes == ShowRoutes) return;
+        _pendingVersion = pendingVersion;
+        _shownLine = SelectedLine;
+        _shownRoutes = ShowRoutes;
+        _kit.Clear();
+        if (ShowRoutes)
+        {
+            foreach (var line in w.Buses.Lines)
+            {
+                var col = Palette.BusLine3D(line.Color);
+                var dim = SelectedLine >= 0 && SelectedLine != line.Id;
+                col.A = dim ? 0.25f : 0.92f;
+                if (line.Broken) col = new Color(Palette.Bad, col.A);
+                Ribbon(_lineCells[line.Id], 0.5f + line.Color % 3 * 1.9f, dim ? 1.0f : 1.7f, col);
+            }
+            foreach (var (_, center, _, _) in _stops) Ring(center, 5.2f, 6.4f, new Color(1, 1, 1, 0.85f));
+            var next = Palette.BusLine3D(w.Buses.FreeColorOrDefault());
+            for (var i = 0; i < pending.Count; i++)
+            {
+                var c = Center(Grid.Index(pending[i]), 0.2f);
+                Ring(c, 0, 5.2f, new Color(next, 0.85f));
+                if (i == 0) Ring(c, 6.4f, 7.6f, new Color(next, 0.95f));
+                if (i > 0) Strip(Center(Grid.Index(pending[i - 1]), 0.25f), c, 0.9f, new Color(next, 0.9f));
+            }
+        }
+        _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
+    }
+
+    /// <summary>A band along consecutive cells, shifted to the right of travel so both directions of a line show side by side.</summary>
+    private void Ribbon(List<int> cells, float offset, float width, Color col)
+    {
+        for (var i = 1; i < cells.Count; i++)
+        {
+            int a = cells[i - 1], b = cells[i];
+            if (a < 0 || b < 0) continue;
+            Vector3 pa = Center(a, 0.11f), pb = Center(b, 0.11f);
+            var dir = (pb - pa).Normalized();
+            var right = new Vector3(-dir.Z, 0, dir.X);
+            // overlap a little so corners close up
+            Strip(pa + right * (offset + width / 2) - dir * offset, pb + right * (offset + width / 2) + dir * offset, width, col);
+        }
+    }
+
+    private void Strip(Vector3 a, Vector3 b, float width, Color col)
+    {
+        var dir = (b - a).Normalized();
+        var side = new Vector3(-dir.Z, 0, dir.X) * (width / 2);
+        _kit.Quad(a - side, a + side, b + side, b - side, Vector3.Up, col);
+    }
+
+    private void Ring(Vector3 c, float r0, float r1, Color col)
+    {
+        c.Y = Mathf.Max(c.Y, 0.13f);
+        const int n = 20;
+        for (var i = 0; i < n; i++)
+        {
+            float a0 = Mathf.Tau * i / n, a1 = Mathf.Tau * (i + 1) / n;
+            var p0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0));
+            var p1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+            _kit.Quad(c + p0 * r0, c + p1 * r0, c + p1 * r1, c + p0 * r1, Vector3.Up, col);
+        }
+    }
+}

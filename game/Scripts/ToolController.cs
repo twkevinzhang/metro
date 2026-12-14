@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -24,6 +24,11 @@ public partial class ToolController : Node3D
     private Int2? _lastPreviewEnd;
     private Int2? _lastPreviewStart;
     private Tool _lastPreviewTool;
+    private readonly List<Int2> _lineStops = new();
+
+    /// <summary>Stops clicked so far for the bus line being drawn.</summary>
+    public IReadOnlyList<Int2> PendingLine => _lineStops;
+    public int PendingVersion { get; private set; }
 
     public override void _Ready()
     {
@@ -37,6 +42,7 @@ public partial class ToolController : Node3D
     public void SetTool(Tool t)
     {
         Tool = t;
+        ClearLine();
         _dragStart = null;
         _lastPreviewEnd = null;
         ToolChanged?.Invoke(t);
@@ -46,9 +52,14 @@ public partial class ToolController : Node3D
     {
         switch (e)
         {
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool == Tool.BusLine:
+                if (Hover is { } stopAt) ClickLineStop(stopAt);
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } when Tool == Tool.BusLine:
+                break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Tool is Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump or Tool.Station or Tool.OneWay or Tool.Inspect) Commit();
+                if (Tool is Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump or Tool.Station or Tool.OneWay or Tool.BusStop or Tool.Inspect) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -56,13 +67,55 @@ public partial class ToolController : Node3D
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: false }:
                 if (_main.Rig.RotatedThisDrag) break;
                 if (_dragStart is not null) _dragStart = null;
+                else if (_lineStops.Count > 0) FinishLine(false);
                 else SetTool(Tool.Inspect);
+                break;
+            case InputEventKey { Pressed: true, Keycode: Key.Enter or Key.KpEnter } when _lineStops.Count > 0:
+                FinishLine(false);
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
                 if (_dragStart is not null) _dragStart = null;
+                else if (_lineStops.Count > 0) ClearLine();
                 else SetTool(Tool.Inspect);
                 break;
         }
+    }
+
+    private void ClearLine()
+    {
+        if (_lineStops.Count == 0) return;
+        _lineStops.Clear();
+        PendingVersion++;
+    }
+
+    /// <summary>Add the stop under (or right next to) the cursor to the line; clicking the first stop again closes a loop.</summary>
+    private void ClickLineStop(Int2 at)
+    {
+        Int2? stop = null;
+        _main.Host.ReadLocked(w =>
+        {
+            var best = 2;
+            foreach (var cell in w.Buses.Stops.Keys)
+            {
+                var d = Grid.FromIndex(cell).ManhattanTo(at);
+                if (d < best) { best = d; stop = Grid.FromIndex(cell); }
+            }
+        });
+        if (stop is not { } s) return;
+        if (_lineStops.Count >= 2 && s == _lineStops[0])
+        {
+            FinishLine(true);
+            return;
+        }
+        if (_lineStops.Count > 0 && _lineStops[^1] == s) return;
+        _lineStops.Add(s);
+        PendingVersion++;
+    }
+
+    private void FinishLine(bool loop)
+    {
+        if (_lineStops.Count >= 2) _main.Host.Enqueue(new CreateBusLine(_lineStops.ToArray(), loop));
+        ClearLine();
     }
 
     private static Int2 CellAt(Vector3 p) => new((int)Mathf.Floor(p.X / Grid.CellMeters), (int)Mathf.Floor(p.Z / Grid.CellMeters));
@@ -92,11 +145,21 @@ public partial class ToolController : Node3D
             Tool.OneWay => new ToggleOneWay(h),
             Tool.Station => new PlaceStation(h),
             Tool.MetroLine => new ConnectMetro(a, h),
+            Tool.BusStop => new ToggleBusStop(h),
+            Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
         };
         if (cmd is not null) _main.Host.Enqueue(cmd);
         if (Tool == Tool.Inspect) Inspected?.Invoke(h);
         _lastPreviewEnd = null;
+    }
+
+    /// <summary>The first cell decides: drag from a plain road to paint, from a bus lane to remove.</summary>
+    private PaintBusLane BusLaneCommand(Int2 a, Int2 b)
+    {
+        var on = true;
+        _main.Host.ReadLocked(w => on = !w.Roads.BusLane[Grid.Index(a)]);
+        return new PaintBusLane(a, b, on);
     }
 
     public override void _Process(double delta)
@@ -172,6 +235,31 @@ public partial class ToolController : Node3D
                 col = new Color(0.3f, 0.65f, 1f, 0.5f);
                 height = 4;
                 if (_dragStart is not null) _main.Host.ReadLocked(w => cost = w.QuoteMetro(a, h));
+                break;
+            case Tool.BusStop:
+                cells.Add(h);
+                col = new Color(Palette.Bus, 0.55f);
+                height = 3;
+                _main.Host.ReadLocked(w => cost = w.Roads.IsRoad(h) && !w.Buses.Stops.ContainsKey(Grid.Index(h)) ? BusNetwork.StopCost : 0);
+                break;
+            case Tool.BusLane:
+            {
+                var b = RoadEnd(a, h);
+                Rect(a, b, cells);
+                col = new Color(0.85f, 0.3f, 0.22f, 0.5f);
+                height = 0.5f;
+                _main.Host.ReadLocked(w =>
+                {
+                    if (w.Roads.BusLane[Grid.Index(a)]) return;
+                    foreach (var c in cells)
+                        if (w.Roads.IsRoad(c) && !w.Roads.BusLane[Grid.Index(c)]) cost += BusNetwork.LaneCostPerCell;
+                });
+                break;
+            }
+            case Tool.BusLine:
+                cells.Add(h);
+                col = new Color(1, 1, 1, 0.3f);
+                height = 0.4f;
                 break;
             default:
                 cells.Add(h);

@@ -15,6 +15,7 @@ public partial class RoadRenderer : Node3D
     private static readonly Color Sidewalk = new(0.52f, 0.51f, 0.49f);
     private static readonly Color White = new(0.92f, 0.92f, 0.9f);
     private static readonly Color Yellow = new(0.95f, 0.75f, 0.2f);
+    private static readonly Color BusLanePaint = new(0.33f, 0.12f, 0.1f);
 
     private readonly MeshInstance3D[] _chunks = new MeshInstance3D[Chunks * Chunks];
     private readonly ulong[] _signature = new ulong[Chunks * Chunks];
@@ -127,7 +128,7 @@ public partial class RoadRenderer : Node3D
         {
             if (x < 0 || y < 0 || x >= Grid.Size || y >= Grid.Size) continue;
             var i = Grid.Index(x, y);
-            ulong v = r.Lanes[i] | (ulong)(byte)r.OneWay[i] << 8;
+            ulong v = r.Lanes[i] | (ulong)(byte)r.OneWay[i] << 8 | (r.BusLane[i] ? 1UL << 16 : 0);
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
@@ -212,6 +213,12 @@ public partial class RoadRenderer : Node3D
         {
             if (!conn[d]) continue;
             var start = intersection ? hw + (r.Lanes[i] <= 4 ? 4.6f : 0.5f) : 0;
+
+            // bus lanes: the kerb lane of each direction that has one, painted red
+            var nb = Grid.Neighbor(i, d);
+            var armHw = (intersection ? r.Lanes[nb] : r.Lanes[i]) * 3.5f / 2;
+            if (r.BusLaneActive(RoadNetwork.LinkId(i, d))) Arm(cx, cz, d, start, H, armHw - 3.3f, armHw - 0.25f, 0.03f, BusLanePaint);
+            if (r.BusLaneActive(RoadNetwork.LinkId(nb, (d + 2) & 3))) Arm(cx, cz, d, start, H, -armHw + 0.25f, -armHw + 3.3f, 0.03f, BusLanePaint);
             if (oneWay < 0)
             {
                 Arm(cx, cz, d, start, H, -0.12f, 0.12f, 0.04f, Yellow);

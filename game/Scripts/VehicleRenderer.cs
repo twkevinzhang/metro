@@ -14,8 +14,8 @@ public partial class VehicleRenderer : Node3D
         new(0.95f, 0.95f, 0.95f), new(0.55f, 0.1f, 0.25f),
     };
 
-    private MultiMesh _cars = null!, _trucks = null!;
-    private float[] _carBuf = [], _truckBuf = [];
+    private MultiMesh _cars = null!, _trucks = null!, _buses = null!;
+    private float[] _carBuf = [], _truckBuf = [], _busBuf = [];
 
     public override void _Ready()
     {
@@ -33,6 +33,12 @@ public partial class VehicleRenderer : Node3D
         var truckMesh = truck.ToMesh(mat);
         AddBeam(truckMesh, 3.2f);
         _trucks = NewMulti(truckMesh);
+
+        var bus = new MeshKit();
+        bus.Box(new Vector3(-5.5f, 0.4f, -1.25f), new Vector3(5.5f, 3.1f, 1.25f), Colors.White);
+        var busMesh = bus.ToMesh(Shaders.Make(Shaders.Bus));
+        AddBeam(busMesh, 5.5f);
+        _buses = NewMulti(busMesh);
     }
 
     /// <summary>Headlight beam on the road ahead, drawn as an extra surface so it shares the car's instance transform.</summary>
@@ -56,28 +62,33 @@ public partial class VehicleRenderer : Node3D
 
     public void Draw(List<VehicleView> views)
     {
-        int nc = 0, nt = 0;
+        int nc = 0, nt = 0, nb = 0;
         foreach (var v in views)
-            if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage) nt++;
+            if (v.Kind == SimWorld.KindBus) nb++;
+            else if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage) nt++;
             else nc++;
         Ensure(_cars, ref _carBuf, nc);
         Ensure(_trucks, ref _truckBuf, nt);
-        int ic = 0, it = 0;
+        Ensure(_buses, ref _busBuf, nb);
+        int ic = 0, it = 0, ib = 0;
         foreach (var v in views)
         {
             var truck = v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage;
-            var buf = truck ? _truckBuf : _carBuf;
-            var o = (truck ? it++ : ic++) * 16;
+            var bus = v.Kind == SimWorld.KindBus;
+            var buf = bus ? _busBuf : truck ? _truckBuf : _carBuf;
+            var o = (bus ? ib++ : truck ? it++ : ic++) * 16;
             var (s, c) = v.Dir switch { 0 => (0f, 1f), 1 => (-1f, 0f), 2 => (0f, -1f), _ => (1f, 0f) };
             buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
             buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
             buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
             var col = v.Kind == SimWorld.KindGarbage ? new Color(0.3f, 0.6f, 0.25f) : truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
             if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
+            if (bus) col = Palette.BusLine3D(v.Tag);
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = 1;
         }
         Commit(_cars, _carBuf, nc);
         Commit(_trucks, _truckBuf, nt);
+        Commit(_buses, _busBuf, nb);
     }
 
     private static Color TruckColor(int seed) => (seed % 3) switch

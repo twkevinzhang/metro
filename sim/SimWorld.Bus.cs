@@ -163,7 +163,11 @@ public sealed partial class SimWorld
         return changed;
     }
 
-    /// <summary>Road cells a line's buses drive right now, stop to stop (for drawing).</summary>
+    /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
+    public float BusHeadwayMinutes(BusLine line) =>
+        (float)(BusNetwork.CycleSeconds(line, Drive) / Math.Max(1, line.Buses) * SimClock.CalendarPerPhysics / 60);
+
+    /// <summary>Road cells a line's buses drive, stop to stop (for drawing).</summary>
     public void BusRoutePath(BusLine line, List<int> cells)
     {
         cells.Clear();
