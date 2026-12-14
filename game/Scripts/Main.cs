@@ -32,6 +32,8 @@ public partial class Main : Node3D
     private double _flowTimer, _sceneryTimer;
     private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
     private SimWorld? _shownWorld;
+    private string _frameSplit = "";
+    private bool _probing;
 
     private static string SavePath => ProjectSettings.GlobalizePath("user://city.json");
 
@@ -60,6 +62,7 @@ public partial class Main : Node3D
         if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
         var shot = Array.Find(args, a => a.StartsWith("--shot="));
         if (shot is not null) _ = Autopilot(shot["--shot=".Length..]);
+        if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -184,8 +187,11 @@ public partial class Main : Node3D
         var refreshScenery = _sceneryTimer <= 0;
         if (refreshScenery) _sceneryTimer = 0.5;
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        double tLock = 0, tSync = 0;
         Host.ReadLocked(w =>
         {
+            tLock = sw.Elapsed.TotalMilliseconds;
             if (!ReferenceEquals(w, _shownWorld))
             {
                 // a new or loaded city may reuse version numbers of the previous one
@@ -201,6 +207,7 @@ public partial class Main : Node3D
             if (refreshScenery) _scenery.Sync(w);
             w.Traffic.Snapshot(_views);
             _data.Capture(w, _selected);
+            tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
             if (refreshFlows)
             {
@@ -209,9 +216,12 @@ public partial class Main : Node3D
             }
         });
 
+        var tIn = sw.Elapsed.TotalMilliseconds;
         _vehicles.Draw(_views);
+        var tVeh = sw.Elapsed.TotalMilliseconds;
         _dayNight.Apply(hour, Rig.Distance);
         _hud.Refresh(_data, delta);
+        if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
         if (refreshFlows)
         {
             if (_selectedRoad >= 0) _flowLines.Show(_selectedRoad, _flows);
@@ -256,12 +266,29 @@ public partial class Main : Node3D
             await Wait(2.5);
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(Path.Combine(dir, s.name + ".png"));
-            GD.Print($"shot {s.name}");
+            GD.Print($"shot {s.name} fps={Engine.GetFramesPerSecond()}");
         }
         GetTree().Quit();
     }
 
     // ---------- input-driven playtest: builds a small town through the real mouse path ----------
+    /// <summary>Demo city at 1×, street-level view: print frame rate and frame-time split, then quit.</summary>
+    private async Task FpsProbe()
+    {
+        _probing = true;
+        _hud.HideStart();
+        NewCity(true);
+        Rig.Distance = 420;
+        Rig.Pitch = Mathf.DegToRad(42);
+        await Wait(6);
+        for (var i = 0; i < 4; i++)
+        {
+            await Wait(2);
+            GD.Print($"FPS {Engine.GetFramesPerSecond()} process={Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0}ms draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} {_frameSplit}");
+        }
+        GetTree().Quit();
+    }
+
     private async Task Playtest(string dir)
     {
         Directory.CreateDirectory(dir);

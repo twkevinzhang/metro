@@ -7,14 +7,15 @@ namespace OpenCity.Game;
 public partial class DayNight : Node3D
 {
     private DirectionalLight3D _sun = null!, _moon = null!;
-    private ProceduralSkyMaterial _sky = null!;
+    private ShaderMaterial _sky = null!;
     private Godot.Environment _env = null!;
 
     public float Night { get; private set; }
 
     public override void _Ready()
     {
-        _sky = new ProceduralSkyMaterial { SunAngleMax = 20, SunCurve = 0.1f };
+        _sky = new ShaderMaterial { Shader = new Shader { Code = Shaders.Sky } };
+        _sky.SetShaderParameter("panorama", GD.Load<Texture2D>("res://assets/sky.hdr"));
         _env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -26,19 +27,19 @@ public partial class DayNight : Node3D
             TonemapWhite = 6f,
             GlowEnabled = true,
             GlowIntensity = 0.55f,
-            GlowBloom = 0.05f,
+            GlowBloom = 0.08f,
             GlowHdrThreshold = 1.1f,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight,
             FogEnabled = true,
             FogDensity = 0.000035f,
-            FogAerialPerspective = 0.1f,
+            FogAerialPerspective = 0.0f,
             FogSkyAffect = 0.0f,
             SsaoEnabled = true,
-            SsaoRadius = 2.5f,
-            SsaoIntensity = 1.6f,
+            SsaoRadius = 3f,
+            SsaoIntensity = 2.2f,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.2f,
-            AdjustmentContrast = 1.12f,
+            AdjustmentSaturation = 1.3f,
+            AdjustmentContrast = 1.16f,
         };
         AddChild(new WorldEnvironment { Environment = _env });
 
@@ -90,8 +91,8 @@ public partial class DayNight : Node3D
         _sun.RotationDegrees = new Vector3(-Mathf.Max(elev, 2), azimuth, 0);
         var dusk = Mathf.Clamp(1 - Mathf.Abs(elev) / 18f, 0, 1);
         var day = Mathf.Clamp(elev / 12f, 0, 1);
-        _sun.LightEnergy = day * 1.2f;
-        _sun.LightColor = new Color(1, 0.96f, 0.9f).Lerp(new Color(1f, 0.55f, 0.3f), dusk * 0.85f);
+        _sun.LightEnergy = day * 1.8f;
+        _sun.LightColor = new Color(1, 0.95f, 0.86f).Lerp(new Color(1f, 0.55f, 0.3f), dusk * 0.85f);
         _sun.Visible = elev > -2;
         _sun.DirectionalShadowMaxDistance = Mathf.Clamp(cameraDistance * 3.2f, 250, 2600);
         _moon.LightEnergy = Night * 0.1f;
@@ -105,12 +106,15 @@ public partial class DayNight : Node3D
 
         var top = dayTop.Lerp(duskTop, dusk).Lerp(nightTop, Night);
         var hor = dayHorizon.Lerp(duskHorizon, dusk).Lerp(nightHorizon, Night);
-        _sky.SkyTopColor = top;
-        _sky.SkyHorizonColor = hor;
-        _sky.GroundHorizonColor = hor;
-        _sky.GroundBottomColor = top * 0.5f;
-        _env.AmbientLightEnergy = Mathf.Lerp(0.65f, 0.4f, Night);
-        _env.FogLightColor = hor;
-        _env.TonemapExposure = Mathf.Lerp(1.0f, 1.25f, Night);
+        _sky.SetShaderParameter("tint", Colors.White.Lerp(new Color(1f, 0.6f, 0.42f), dusk * 0.9f));
+        _sky.SetShaderParameter("energy", Mathf.Lerp(1f, 0.45f, dusk));
+        _sky.SetShaderParameter("night_mix", Night);
+        _sky.SetShaderParameter("night_top", new Vector3(nightTop.R, nightTop.G, nightTop.B));
+        _sky.SetShaderParameter("night_horizon", new Vector3(nightHorizon.R, nightHorizon.G, nightHorizon.B));
+        // low daytime ambient keeps shadow sides readable: the city should look lit, not flat
+        _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night);
+        _env.AmbientLightSkyContribution = 1f;
+        _env.FogLightColor = hor.Darkened(0.25f);
+        _env.TonemapExposure = Mathf.Lerp(0.85f, 1.25f, Night);
     }
 }

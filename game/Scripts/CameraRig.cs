@@ -24,7 +24,7 @@ public partial class CameraRig : Node3D
         {
             DofBlurFarEnabled = true,
             DofBlurNearEnabled = true,
-            DofBlurAmount = 0.06f,
+            DofBlurAmount = 0.11f,
         };
         Camera = new Camera3D { Far = 16000, Near = 1, Fov = 40, Attributes = _attrs };
         AddChild(Camera);
@@ -99,10 +99,10 @@ public partial class CameraRig : Node3D
         Camera.GlobalTransform = new Transform3D(Basis.Identity, pos).LookingAt(_target, Vector3.Up);
 
         // miniature look: sharp at the focus, soft before and beyond it
-        _attrs.DofBlurFarDistance = _distance * 1.25f;
-        _attrs.DofBlurFarTransition = _distance * 1.4f;
-        _attrs.DofBlurNearDistance = _distance * 0.45f;
-        _attrs.DofBlurNearTransition = _distance * 0.35f;
+        _attrs.DofBlurFarDistance = _distance * 1.12f;
+        _attrs.DofBlurFarTransition = _distance * 0.9f;
+        _attrs.DofBlurNearDistance = _distance * 0.62f;
+        _attrs.DofBlurNearTransition = _distance * 0.38f;
     }
 
     /// <summary>Mouse ray hit on the ground plane (y = 0).</summary>

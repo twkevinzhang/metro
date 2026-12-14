@@ -7,7 +7,11 @@ namespace OpenCity.Game;
 public partial class Scenery : Node3D
 {
     private const int Ring = 14;
-    private MultiMesh _pines = null!, _broad = null!;
+    private const int ChunkCells = 16;
+    private const int ChunksPerSide = (Grid.Size + 2 * Ring + ChunkCells - 1) / ChunkCells;
+    // one MultiMesh per chunk and species, so off-screen and far chunks are culled (and skipped in shadow passes)
+    private readonly MultiMesh[] _pines = new MultiMesh[ChunksPerSide * ChunksPerSide];
+    private readonly MultiMesh[] _broad = new MultiMesh[ChunksPerSide * ChunksPerSide];
     private ulong _sig;
 
     public override void _Ready()
@@ -17,30 +21,37 @@ public partial class Scenery : Node3D
         {
             Mesh = ground,
             Position = new Vector3(1920, -0.05f, 1920),
-            MaterialOverride = Shaders.Make(Shaders.Ground),
+            MaterialOverride = GroundMaterial(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
 
         var trunk = new Color(0.5f, 0.42f, 0.35f);
         var pine = new MeshKit();
-        pine.Prism(Vector3.Zero, 0.35f, 0.3f, 2.5f, 6, trunk);
-        pine.Prism(new Vector3(0, 2, 0), 3.2f, 0, 6, 8, Colors.White);
-        pine.Prism(new Vector3(0, 5, 0), 2.4f, 0, 5, 8, Colors.White);
-        _pines = NewMulti(pine.ToMesh(Shaders.VertexColor(0.9f)));
+        pine.Prism(Vector3.Zero, 0.35f, 0.3f, 2.5f, 4, trunk, cap: false);
+        pine.Prism(new Vector3(0, 2, 0), 3.2f, 0, 6, 7, Colors.White);
+        pine.Prism(new Vector3(0, 5, 0), 2.4f, 0, 5, 7, Colors.White);
+        var pineMesh = pine.ToMesh(Shaders.VertexColor(0.9f));
 
         var broad = new MeshKit();
-        broad.Prism(Vector3.Zero, 0.4f, 0.3f, 3f, 6, trunk);
-        broad.Prism(new Vector3(0, 2.6f, 0), 2.2f, 3.6f, 2.2f, 8, Colors.White, cap: false);
-        broad.Prism(new Vector3(0, 4.8f, 0), 3.6f, 1.2f, 3.2f, 8, Colors.White);
-        _broad = NewMulti(broad.ToMesh(Shaders.VertexColor(0.9f)));
+        broad.Prism(Vector3.Zero, 0.4f, 0.3f, 3f, 4, trunk, cap: false);
+        broad.Prism(new Vector3(0, 2.6f, 0), 2.2f, 3.6f, 2.2f, 7, Colors.White, cap: false);
+        broad.Prism(new Vector3(0, 4.8f, 0), 3.6f, 1.2f, 3.2f, 7, Colors.White);
+        var broadMesh = broad.ToMesh(Shaders.VertexColor(0.9f));
+        for (var i = 0; i < _pines.Length; i++)
+        {
+            _pines[i] = NewMulti(pineMesh);
+            _broad[i] = NewMulti(broadMesh);
+        }
     }
 
     private MultiMesh NewMulti(Mesh mesh)
     {
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh };
-        AddChild(new MultiMeshInstance3D { Multimesh = mm });
+        AddChild(new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 3200, VisibilityRangeEndMargin = 200 });
         return mm;
     }
+
+    private static int ChunkOf(int x, int y) => (y + Ring) / ChunkCells * ChunksPerSide + (x + Ring) / ChunkCells;
 
     private static float Hash(int x, int y, int salt)
     {
@@ -74,8 +85,9 @@ public partial class Scenery : Node3D
         if (sig == _sig) return;
         _sig = sig;
 
-        var pines = new System.Collections.Generic.List<(Transform3D, Color)>();
-        var broads = new System.Collections.Generic.List<(Transform3D, Color)>();
+        var pines = new System.Collections.Generic.List<(Transform3D, Color)>[_pines.Length];
+        var broads = new System.Collections.Generic.List<(Transform3D, Color)>[_broad.Length];
+        for (var i = 0; i < pines.Length; i++) { pines[i] = new(); broads[i] = new(); }
         for (var y = -Ring; y < Grid.Size + Ring; y++)
         for (var x = -Ring; x < Grid.Size + Ring; x++)
         {
@@ -108,11 +120,14 @@ public partial class Scenery : Node3D
                 var isPine = Hash(x, y, 100 + k) < density - 0.1f;
                 var col = isPine ? new Color(0.2f * g, 0.38f * g, 0.22f * g) : new Color(0.35f * g, 0.55f * g, 0.25f * g);
                 if (Hash(x, y, 120 + k) < 0.06f && !isPine) col = new Color(0.8f * g, 0.5f * g, 0.25f * g);
-                (isPine ? pines : broads).Add((t, col));
+                (isPine ? pines : broads)[ChunkOf(x, y)].Add((t, col));
             }
         }
-        Fill(_pines, pines);
-        Fill(_broad, broads);
+        for (var i = 0; i < _pines.Length; i++)
+        {
+            Fill(_pines[i], pines[i]);
+            Fill(_broad[i], broads[i]);
+        }
     }
 
     private static bool NearRoad(SimWorld w, int i)
@@ -130,5 +145,12 @@ public partial class Scenery : Node3D
             mm.SetInstanceTransform(i, list[i].t);
             mm.SetInstanceColor(i, list[i].c);
         }
+    }
+
+    private static ShaderMaterial GroundMaterial()
+    {
+        var m = Shaders.Make(Shaders.Ground);
+        m.SetShaderParameter("grass_c", Shaders.Tex("grass_c"));
+        return m;
     }
 }

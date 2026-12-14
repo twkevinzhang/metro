@@ -12,7 +12,7 @@ public partial class RoadRenderer : Node3D
     private const float H = Grid.CellMeters / 2;
 
     private static readonly Color Asphalt = new(0.17f, 0.17f, 0.18f);
-    private static readonly Color Sidewalk = new(0.62f, 0.61f, 0.58f);
+    private static readonly Color Sidewalk = new(0.52f, 0.51f, 0.49f);
     private static readonly Color White = new(0.92f, 0.92f, 0.9f);
     private static readonly Color Yellow = new(0.95f, 0.75f, 0.2f);
 
@@ -28,7 +28,7 @@ public partial class RoadRenderer : Node3D
 
     public override void _Ready()
     {
-        _mat = Shaders.VertexColor(0.85f);
+        _mat = Shaders.TexturedMaterial("asphalt", 6f, 0.55f, 0.35f, keepBright: true);
         for (var i = 0; i < _chunks.Length; i++)
         {
             _chunks[i] = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
