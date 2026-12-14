@@ -1,0 +1,86 @@
+using OpenCity.Sim;
+
+namespace OpenCity.Sim.Tests.City;
+
+public class MetroTests
+{
+    [Fact]
+    public void Connect_RequiresTwoStations_AndCharges()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = 100_000;
+        Assert.True(w.PlaceStation(new(10, 10)));
+        Assert.False(w.ConnectMetro(new(10, 10), new(30, 10)));
+        Assert.True(w.PlaceStation(new(30, 10)));
+        var before = w.Budget.Money;
+        Assert.True(w.ConnectMetro(new(10, 10), new(30, 10)));
+        Assert.Equal(before - 20 * MetroNetwork.LineCostPerCell, w.Budget.Money);
+        Assert.False(w.ConnectMetro(new(30, 10), new(10, 10)));
+    }
+
+    [Fact]
+    public void Commuters_TakeMetro_WhenDrivingIsALongDetour()
+    {
+        // homes on row y, jobs on row y+10: neighbours by metro, a 5 km detour by road
+        var w = SimWorld.CreateNew(7);
+        w.Budget.Money = 5_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(150, y), 2);
+        w.PlaceRoad(new(150, y), new(150, y + 10), 2);
+        w.PlaceRoad(new(30, y + 10), new(150, y + 10), 2);
+        w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
+        w.PaintZone(new(32, y - 1), new(40, y - 1), ZoneType.Residential);
+        w.PaintZone(new(32, y + 11), new(40, y + 11), ZoneType.Industrial);
+        w.PlaceStation(new(36, y + 1));
+        w.PlaceStation(new(36, y + 9));
+        w.ConnectMetro(new(36, y + 1), new(36, y + 9));
+        for (var i = 0; i < 72000 * 2; i++) w.Step();
+        Assert.True(w.Metro.RidersYesterday > 0, "nobody rode the metro");
+    }
+
+    [Fact]
+    public void Commuters_Drive_WhenRoadIsShortAndClear()
+    {
+        var w = SimWorld.CreateNew(7);
+        w.Budget.Money = 5_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(60, y), 2);
+        w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
+        w.PaintZone(new(30, y - 1), new(34, y - 1), ZoneType.Residential);
+        w.PaintZone(new(36, y - 1), new(40, y - 1), ZoneType.Industrial);
+        w.PlaceStation(new(31, y + 1));
+        w.PlaceStation(new(39, y + 1));
+        w.ConnectMetro(new(31, y + 1), new(39, y + 1));
+        for (var i = 0; i < 72000 * 2; i++) w.Step();
+        Assert.Equal(0, w.Metro.RidersYesterday);
+    }
+
+    [Fact]
+    public void BulldozeStation_RemovesLines()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = 100_000;
+        w.PlaceStation(new(10, 10));
+        w.PlaceStation(new(20, 10));
+        w.ConnectMetro(new(10, 10), new(20, 10));
+        w.Bulldoze(new(10, 10), new(10, 10));
+        Assert.Empty(w.Metro.Lines);
+    }
+
+    [Fact]
+    public void SaveLoad_KeepsLines()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = 100_000;
+        w.PlaceStation(new(10, 10));
+        w.PlaceStation(new(20, 10));
+        w.ConnectMetro(new(10, 10), new(20, 10));
+        var ms = new MemoryStream();
+        SaveGame.Save(w, ms);
+        ms.Position = 0;
+        var l = SaveGame.Load(ms);
+        Assert.Single(l.Metro.Lines);
+    }
+}

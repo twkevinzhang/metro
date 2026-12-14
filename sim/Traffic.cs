@@ -181,7 +181,14 @@ public sealed class Traffic
                 var target = _queues[link * RoadNetwork.MaxLanes + lanes - 1] ??= [];
                 foreach (var v in q) { _lane[v] = lanes - 1; target.Add(v); }
                 q.Clear();
-                target.Sort((a, b) => _pos[b].CompareTo(_pos[a]));
+                var ordered = target.OrderByDescending(v => _pos[v]).ToList();
+                target.Clear();
+                // keep the gap after merging: anyone too close to the car ahead drops back
+                foreach (var v in ordered)
+                {
+                    if (target.Count > 0) _pos[v] = Math.Min(_pos[v], _pos[target[^1]] - Gap);
+                    target.Add(v);
+                }
             }
         }
     }

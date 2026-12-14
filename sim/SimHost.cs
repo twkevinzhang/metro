@@ -19,6 +19,9 @@ public sealed class SimHost
     public GameSpeed Speed { get; set; } = GameSpeed.Normal;
     /// <summary>Measured ms spent per real second simulating (load indicator).</summary>
     public double LastPumpMs { get; private set; }
+    /// <summary>Last exception swallowed by the loop (the city keeps running).</summary>
+    public Exception? LastError { get; private set; }
+    public Action<Exception>? OnError { get; set; }
 
     public void Enqueue(ISimCommand c)
     {
@@ -49,7 +52,8 @@ public sealed class SimHost
                 ISimCommand? c;
                 lock (_commands) c = _commands.Count > 0 ? _commands.Dequeue() : null;
                 if (c is null) break;
-                c.Apply(World);
+                try { c.Apply(World); }
+                catch (Exception e) { Report(e); }
             }
 
             if (Speed == GameSpeed.Paused || World.Budget.Bankrupt)
@@ -61,9 +65,22 @@ public sealed class SimHost
             _tickDebt += Math.Min(realSeconds, MaxCatchUpSeconds) * SimClock.TicksPerRealSecond * (int)Speed;
             var n = (int)Math.Floor(_tickDebt + 1e-9);
             _tickDebt -= n;
-            for (var i = 0; i < n; i++) World.Step();
+            try
+            {
+                for (var i = 0; i < n; i++) World.Step();
+            }
+            catch (Exception e)
+            {
+                Report(e);
+            }
             return n;
         }
+    }
+
+    private void Report(Exception e)
+    {
+        LastError = e;
+        OnError?.Invoke(e);
     }
 
     public void Start()

@@ -11,6 +11,7 @@ public sealed partial class SimWorld
     public Budget Budget { get; } = new();
     public Traffic Traffic { get; }
     public Residents People { get; } = new();
+    public MetroNetwork Metro { get; } = new();
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
@@ -103,6 +104,10 @@ public sealed partial class SimWorld
             w._departWork[rd.WorkMinute].Add(r);
             w._departHome[rd.HomeMinute].Add(r);
         }
+        foreach (var l in d.MetroLines)
+            if (l.Length == 2 && w.Buildings.ElementAtOrDefault(l[0]) is { Kind: BuildingKind.MetroStation } && w.Buildings.ElementAtOrDefault(l[1]) is { Kind: BuildingKind.MetroStation })
+                w.Metro.Lines.Add((l[0], l[1]));
+        w.Metro.Touch();
         w.AfterRoadsChanged();
         w.UpdateDemand();
         return w;
@@ -112,6 +117,7 @@ public sealed partial class SimWorld
     {
         Clock.Advance();
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
+        DeliverMetroRiders();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
         if (Clock.Tick % CityStepTicks == 0) CityStep();

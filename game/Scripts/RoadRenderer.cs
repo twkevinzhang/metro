@@ -58,6 +58,12 @@ public partial class RoadRenderer : Node3D
         return mmi;
     }
 
+    public void Invalidate()
+    {
+        System.Array.Fill(_signature, 0UL);
+        _lightsVersion = -1;
+    }
+
     /// <summary>Rebuild only chunks whose road data (or congestion, in overlay mode) changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {

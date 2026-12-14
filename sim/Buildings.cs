@@ -2,7 +2,7 @@ namespace OpenCity.Sim;
 
 public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industrial = 3 }
 
-public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2 }
+public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3 }
 
 public sealed class Building
 {
@@ -58,6 +58,16 @@ public static class Specs
         _ => 0,
     };
 
-    public static int UtilityCost(BuildingKind k) => k == BuildingKind.PowerPlant ? PowerPlantCost : WaterPumpCost;
-    public static int UtilityUpkeep(BuildingKind k) => k == BuildingKind.PowerPlant ? PowerPlantUpkeep : WaterPumpUpkeep;
+    public static int UtilityCost(BuildingKind k) => k switch
+    {
+        BuildingKind.PowerPlant => PowerPlantCost,
+        BuildingKind.MetroStation => MetroNetwork.StationCost,
+        _ => WaterPumpCost,
+    };
+    public static int UtilityUpkeep(BuildingKind k) => k switch
+    {
+        BuildingKind.PowerPlant => PowerPlantUpkeep,
+        BuildingKind.MetroStation => MetroNetwork.StationUpkeep,
+        _ => WaterPumpUpkeep,
+    };
 }

@@ -46,3 +46,13 @@ public sealed record RepayLoan : ISimCommand
 {
     public void Apply(SimWorld w) => w.RepayLoan();
 }
+
+public sealed record PlaceStation(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceStation(Cell);
+}
+
+public sealed record ConnectMetro(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ConnectMetro(A, B);
+}

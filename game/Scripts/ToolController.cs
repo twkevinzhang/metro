@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Station, MetroLine }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -48,7 +48,7 @@ public partial class ToolController : Node3D
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Tool is Tool.Power or Tool.Water or Tool.OneWay or Tool.Inspect) Commit();
+                if (Tool is Tool.Power or Tool.Water or Tool.Station or Tool.OneWay or Tool.Inspect) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -88,6 +88,8 @@ public partial class ToolController : Node3D
             Tool.Power => new PlaceUtility(h, BuildingKind.PowerPlant),
             Tool.Water => new PlaceUtility(h, BuildingKind.WaterPump),
             Tool.OneWay => new ToggleOneWay(h),
+            Tool.Station => new PlaceStation(h),
+            Tool.MetroLine => new ConnectMetro(a, h),
             _ => null,
         };
         if (cmd is not null) _main.Host.Enqueue(cmd);
@@ -148,6 +150,19 @@ public partial class ToolController : Node3D
                 col.A = 0.5f;
                 height = 10;
                 cost = Specs.UtilityCost(Tool == Tool.Power ? BuildingKind.PowerPlant : BuildingKind.WaterPump);
+                break;
+            case Tool.Station:
+                cells.Add(h);
+                col = new Color(0.3f, 0.65f, 1f, 0.5f);
+                height = 6;
+                cost = MetroNetwork.StationCost;
+                break;
+            case Tool.MetroLine:
+                cells.Add(a);
+                cells.Add(h);
+                col = new Color(0.3f, 0.65f, 1f, 0.5f);
+                height = 4;
+                if (_dragStart is not null) _main.Host.ReadLocked(w => cost = w.QuoteMetro(a, h));
                 break;
             default:
                 cells.Add(h);

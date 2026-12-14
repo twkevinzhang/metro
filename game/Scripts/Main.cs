@@ -20,6 +20,7 @@ public partial class Main : Node3D
     private VehicleRenderer _vehicles = null!;
     private Scenery _scenery = null!;
     private FlowLines _flowLines = null!;
+    private MetroRenderer _metro = null!;
     private Hud _hud = null!;
 
     private readonly List<VehicleView> _views = new();
@@ -29,6 +30,7 @@ public partial class Main : Node3D
     private int _selectedRoad = -1;
     private double _flowTimer, _sceneryTimer;
     private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
+    private SimWorld? _shownWorld;
 
     private static string SavePath => ProjectSettings.GlobalizePath("user://city.json");
 
@@ -41,13 +43,14 @@ public partial class Main : Node3D
         _buildings = Add(new BuildingRenderer());
         _vehicles = Add(new VehicleRenderer());
         _flowLines = Add(new FlowLines());
+        _metro = Add(new MetroRenderer());
         Tools = Add(new ToolController());
         _hud = Add(new Hud());
         Tools.ToolChanged += _hud.OnToolChanged;
         Tools.ToolChanged += _ => ClearSelection();
         Tools.Inspected += OnInspect;
 
-        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused };
+        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
         var args = OS.GetCmdlineUserArgs();
@@ -180,9 +183,17 @@ public partial class Main : Node3D
 
         Host.ReadLocked(w =>
         {
+            if (!ReferenceEquals(w, _shownWorld))
+            {
+                // a new or loaded city may reuse version numbers of the previous one
+                _shownWorld = w;
+                _roads.Invalidate();
+                _buildings.Invalidate();
+            }
             _roads.Overlay = _hud.OverlayOn || _selectedRoad >= 0;
             _roads.Sync(w);
             _buildings.Sync(w);
+            _metro.Sync(w);
             if (refreshScenery) _scenery.Sync(w);
             w.Traffic.Snapshot(_views);
             _data.Capture(w, _selected);
@@ -276,12 +287,15 @@ public partial class Main : Node3D
         await Drag(Tool.Power, new Int2(29, 81), new Int2(29, 81));
         await Drag(Tool.Water, new Int2(31, 81), new Int2(31, 81));
         await Drag(Tool.OneWay, new Int2(35, 76), new Int2(35, 76));
+        await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
+        await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
+        await Drag(Tool.MetroLine, new Int2(33, 77), new Int2(43, 83));
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
         await Wait(25);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count}"));
         Rig.Distance = 420;
         Rig.Pitch = Mathf.DegToRad(45);
         Rig.Yaw = Mathf.DegToRad(-30);

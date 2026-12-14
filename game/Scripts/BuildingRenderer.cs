@@ -15,6 +15,8 @@ public partial class BuildingRenderer : Node3D
     }
 
     private readonly List<Inst> _bodies = new(), _roofs = new(), _cyl = new(), _pads = new(), _zones = new();
+    private readonly List<Transform3D> _stations = new();
+    private MultiMesh _mStations = null!;
     private readonly List<Transform3D> _plants = new(), _pumps = new(), _warnPower = new(), _warnWater = new();
     private MultiMesh _mBodies = null!, _mRoofs = null!, _mCyl = null!, _mPads = null!, _mZones = null!;
     private MultiMesh _mPlants = null!, _mPumps = null!, _mWarnPower = null!, _mWarnWater = null!;
@@ -43,6 +45,7 @@ public partial class BuildingRenderer : Node3D
 
         _mPlants = NewMulti(PlantMesh());
         _mPumps = NewMulti(PumpMesh());
+        _mStations = NewMulti(StationMesh());
 
         var quad = new QuadMesh { Size = new Vector2(1, 1) };
         var pm = Shaders.Make(Shaders.Billboard);
@@ -66,6 +69,18 @@ public partial class BuildingRenderer : Node3D
         k.Prism(new Vector3(13, 0, 11), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
         k.Prism(new Vector3(-14, 18, 10), 1.2f, 1.0f, 26, 10, new Color(0.6f, 0.25f, 0.2f));
         return k.ToMesh(Shaders.VertexColor(0.8f));
+    }
+
+    private static ArrayMesh StationMesh()
+    {
+        var k = new MeshKit();
+        var blue = new Color(0.25f, 0.55f, 0.95f);
+        k.Box(new Vector3(-9, 0, -7), new Vector3(9, 0.6f, 7), new Color(0.75f, 0.76f, 0.78f));
+        k.Box(new Vector3(-6, 0.6f, -4), new Vector3(6, 4.2f, 4), new Color(0.55f, 0.72f, 0.85f));
+        k.Box(new Vector3(-8, 4.2f, -6), new Vector3(8, 5.0f, 6), blue);
+        k.Box(new Vector3(7, 0.6f, 4.5f), new Vector3(8, 8, 5.5f), blue);
+        k.Box(new Vector3(6.4f, 7, 3.9f), new Vector3(8.6f, 9.2f, 6.1f), new Color(0.95f, 0.95f, 1f));
+        return k.ToMesh(Shaders.VertexColor(0.4f));
     }
 
     private static ArrayMesh PumpMesh()
@@ -108,13 +123,15 @@ public partial class BuildingRenderer : Node3D
         }
     }
 
+    public void Invalidate() => _version = -1;
+
     /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
         _bodies.Clear(); _roofs.Clear(); _cyl.Clear(); _pads.Clear(); _zones.Clear();
-        _plants.Clear(); _pumps.Clear(); _warnPower.Clear(); _warnWater.Clear();
+        _plants.Clear(); _pumps.Clear(); _stations.Clear(); _warnPower.Clear(); _warnWater.Clear();
 
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -151,6 +168,11 @@ public partial class BuildingRenderer : Node3D
                 _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.52f, 0.55f, 0.52f) });
                 continue;
             }
+            if (b.Kind == BuildingKind.MetroStation)
+            {
+                _stations.Add(new Transform3D(Basis.Identity, Center(b.Cell)));
+                continue;
+            }
             AddZoned(w, b);
         }
 
@@ -161,6 +183,7 @@ public partial class BuildingRenderer : Node3D
         Push(_mZones, _zones);
         Push(_mPlants, _plants);
         Push(_mPumps, _pumps);
+        Push(_mStations, _stations);
         Push(_mWarnPower, _warnPower);
         Push(_mWarnWater, _warnWater);
     }

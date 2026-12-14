@@ -334,6 +334,8 @@ public sealed partial class SimWorld
     {
         var p = People;
         var now = Clock.PhysicsSeconds;
+        _departWork[minute].RemoveAll(r => !p.Alive[r] || p.WorkMinute[r] != minute);
+        _departHome[minute].RemoveAll(r => !p.Alive[r] || p.HomeMinute[r] != minute);
         foreach (var r in _departWork[minute])
         {
             if (!p.Alive[r] || p.WorkMinute[r] != minute || p.State[r] != ResidentState.Home || p.Job[r] == Residents.None) continue;
@@ -367,15 +369,16 @@ public sealed partial class SimWorld
 
     private void StartTrip(int r, int from, int to, byte kind, double now)
     {
-        if (from < 0 || to < 0) OnArrive(r, true, 0);
-        else Traffic.Spawn(from, to, r, kind, now);
+        var token = People.Token(r);
+        if (from < 0 || to < 0) OnArrive(token, true, 0);
+        else if (!TryMetro(token, from, to, now)) Traffic.Spawn(from, to, token, kind, now);
     }
 
-    private void OnArrive(int r, bool failed, float travelPhysics)
+    private void OnArrive(int token, bool failed, float travelPhysics)
     {
-        if (r < 0) return;
+        if (token < 0) return;
         var p = People;
-        if (!p.Alive[r]) return;
+        if (!p.TryResolve(token, out var r)) return;
         var minutes = failed ? Specs.CommuteFailMinutes : travelPhysics * (float)SimClock.CalendarPerPhysics / 60f;
         switch (p.State[r])
         {
@@ -427,8 +430,9 @@ public sealed partial class SimWorld
         long income = 0, expense = 0;
         var p = People;
 
-        foreach (var b in Buildings)
+        for (var bi = 0; bi < Buildings.Count; bi++)
         {
+            var b = Buildings[bi];
             if (b is null) continue;
             if (b.Kind != BuildingKind.Zoned)
             {
@@ -484,6 +488,9 @@ public sealed partial class SimWorld
                 _shopBucket[Rng.Next(600, 1200)].Add(r);
         }
 
+        income += (long)Metro.RidersToday * MetroNetwork.Fare;
+        Metro.RidersYesterday = Metro.RidersToday;
+        Metro.RidersToday = 0;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }

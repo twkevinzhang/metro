@@ -24,6 +24,7 @@ public static class SaveGame
         public bool Bankrupt { get; set; }
         public List<long> History { get; set; } = [];
         public List<ResidentData> Residents { get; set; } = [];
+        public List<int[]> MetroLines { get; set; } = [];
     }
 
     public sealed class BuildingData
@@ -77,6 +78,7 @@ public static class SaveGame
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
+            MetroLines = w.Metro.Lines.Select(l => new[] { l.a, l.b }).ToList(),
         };
         foreach (var b in w.Buildings)
         {

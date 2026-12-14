@@ -14,6 +14,10 @@ public sealed class Residents
     public byte[] FailDays = [], UnemployedDays = [];
     public float[] LastCommute = [];
     public bool[] Alive = [];
+    /// <summary>Bumped each time a slot is reused; trip tokens carry it.</summary>
+    public short[] Generation = [];
+    private const int IndexBits = 21;
+    private const int IndexMask = (1 << IndexBits) - 1;
     /// <summary>~55% of residents hold or seek jobs; the rest (kids, retirees) stay local.</summary>
     public bool[] Worker = [];
     private readonly Stack<int> _free = new();
@@ -33,8 +37,18 @@ public sealed class Residents
         FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0;
         Alive[r] = true;
         Worker[r] = worker;
+        Generation[r] = (short)((Generation[r] + 1) & 0x3FF);
         AliveCount++;
         return r;
+    }
+
+    /// <summary>Trip owner id: slot index plus generation, so arrivals for a departed resident are ignored.</summary>
+    public int Token(int r) => r | Generation[r] << IndexBits;
+
+    public bool TryResolve(int token, out int r)
+    {
+        r = token & IndexMask;
+        return r < Capacity && Alive[r] && Generation[r] == token >> IndexBits;
     }
 
     public void Remove(int r)
@@ -51,7 +65,7 @@ public sealed class Residents
         Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
         Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap);
-        Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap);
+        Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);
         Capacity = cap;
     }

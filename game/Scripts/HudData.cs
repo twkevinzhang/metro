@@ -12,6 +12,8 @@ public sealed class HudData
     public float DemandR, DemandC, DemandI;
     public int TaxR, TaxC, TaxI;
     public bool Bankrupt;
+    public int Riders;
+    public bool HasMetro;
     public readonly List<long> History = new();
     public readonly List<SimEvent> Events = new();
     public BuildingInfo? Selected;
@@ -44,6 +46,8 @@ public sealed class HudData
         TaxI = w.Budget.TaxI;
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
+        Riders = w.Metro.RidersToday;
+        HasMetro = w.Metro.Lines.Count > 0;
         History.Clear();
         History.AddRange(w.Budget.DailyHistory);
         Events.Clear();

@@ -9,6 +9,8 @@ namespace OpenCity.Game;
 public partial class Hud : CanvasLayer
 {
     private Main _main = null!;
+    private Label _riders = null!;
+    private TextureRect _ridersIcon = null!;
     private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _cars = null!, _clock = null!, _cost = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private DemandBars _demand = null!;
@@ -140,6 +142,8 @@ public partial class Hud : CanvasLayer
         _jobs = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
         NewIcon(row, "car", 20);
         _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
+        _ridersIcon = NewIcon(row, "metro", 20, new Color(0.45f, 0.75f, 1f));
+        _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f));
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -205,6 +209,9 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Add(Tool.Power, "power", Palette.Power);
         Add(Tool.Water, "water", Palette.Water);
+        row.AddChild(new VSeparator());
+        Add(Tool.Station, "metro", new Color(0.45f, 0.75f, 1f));
+        Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
@@ -340,6 +347,8 @@ public partial class Hud : CanvasLayer
         _pop.Text = Fmt(d.Population);
         _jobs.Text = Fmt(d.Jobs);
         _cars.Text = Fmt(d.Cars);
+        _riders.Text = Fmt(d.Riders);
+        _riders.Visible = _ridersIcon.Visible = d.HasMetro;
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{d.Day}  {h:00}:{m:00}";
@@ -376,6 +385,7 @@ public partial class Hud : CanvasLayer
             {
                 BuildingKind.PowerPlant => ("power", Palette.Power),
                 BuildingKind.WaterPump => ("water", Palette.Water),
+                BuildingKind.MetroStation => ("metro", new Color(0.45f, 0.75f, 1f)),
                 _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
             };
             if (s.Abandoned) tint = new Color(0.5f, 0.5f, 0.5f);

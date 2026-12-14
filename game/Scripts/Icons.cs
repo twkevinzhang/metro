@@ -43,6 +43,8 @@ public static class Icons
         ["arrowDown"] = "<path fill='#fff' d='M12 20l8-10H4z'/>",
         ["job"] = $"<rect {S} x='3' y='7' width='18' height='13' rx='2'/><path {S} d='M9 7V4h6v3M3 12h18'/>",
         ["car"] = $"<path {S} d='M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M6 12h12'/>",
+        ["metro"] = $"<rect {S} x='5' y='3' width='14' height='14' rx='4'/><path {S} d='M5 11h14M9 21l2-4M15 21l-2-4'/><circle cx='9' cy='14' r='1.2' fill='#fff'/><circle cx='15' cy='14' r='1.2' fill='#fff'/>",
+        ["metroLine"] = $"<circle {S} cx='5' cy='18' r='2.5'/><circle {S} cx='19' cy='6' r='2.5'/><path {S} stroke-dasharray='3 2.5' d='M7 16.5L17 7.5'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
     };
 
