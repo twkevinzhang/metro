@@ -9,6 +9,7 @@ public sealed partial class SimWorld
     private readonly List<int> _commercial = [];
     private readonly List<int> _vacant = [];
 
+    public int OutsideJobs { get; private set; }
     public int PowerSpare => _powerSpare;
     public int WaterSpare => _waterSpare;
     public bool PowerReaches(int roadCell) => _powerReach[roadCell];
@@ -148,15 +149,17 @@ public sealed partial class SimWorld
 
     private void UpdateDemand()
     {
-        int pop = 0, employed = 0, unemployed = 0, external = 0;
+        int pop = 0, employed = 0, unemployed = 0, external = 0, outsideJobs = 0;
         var p = People;
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r]) continue;
             if (p.Home[r] == Residents.Outside) { external++; continue; }
             pop++;
+            if (!p.Worker[r]) continue;
             if (p.Job[r] == Residents.None) unemployed++;
             else employed++;
+            if (p.Job[r] == Residents.Outside) outsideJobs++;
         }
         int jobsC = 0, jobsI = 0, filled = 0;
         _commercial.Clear();
@@ -171,9 +174,10 @@ public sealed partial class SimWorld
         Employed = employed;
         Unemployed = unemployed;
         ExternalWorkers = external;
+        OutsideJobs = outsideJobs;
         Jobs = jobsC + jobsI;
         var vacant = Jobs - filled;
-        DemandR = Math.Clamp((vacant - unemployed + 30 + pop * 0.05f) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
+        DemandR = Math.Clamp((vacant - unemployed + 30 + pop * 0.08f) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
         DemandC = Math.Clamp((pop * 0.22f - jobsC + 10) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
         DemandI = Math.Clamp((pop * 0.30f - jobsI + unemployed * 0.5f + 20) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxI - 9) * 0.04f;
     }
@@ -235,7 +239,8 @@ public sealed partial class SimWorld
 
     private int NewResident(int home, int job)
     {
-        var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111));
+        var worker = home == Residents.Outside || job >= 0 || Rng.NextDouble() < 0.55;
+        var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111), worker);
         if (home >= 0) Buildings[home]!.Occupants++;
         if (job >= 0) Buildings[job]!.Occupants++;
         _departWork[People.WorkMinute[r]].Add(r);
@@ -252,9 +257,10 @@ public sealed partial class SimWorld
 
         var p = People;
         var outsideComp = ComponentOf(OutsideCell);
+        var outsideJobsLeft = 200 + Population / 10 - OutsideJobs;
         for (var r = 0; r < p.Capacity; r++)
         {
-            if (!p.Alive[r] || p.Job[r] != Residents.None || p.Home[r] < 0) continue;
+            if (!p.Alive[r] || !p.Worker[r] || p.Job[r] != Residents.None || p.Home[r] < 0) continue;
             var home = Buildings[p.Home[r]]!;
             var comp = ComponentOf(home.AccessCell);
             if (comp < 0) continue;
@@ -280,8 +286,9 @@ public sealed partial class SimWorld
                 Buildings[best]!.Occupants++;
                 p.UnemployedDays[r] = 0;
             }
-            else if (_vacant.Count == 0 && comp == outsideComp && Rng.NextDouble() < 0.25)
+            else if (_vacant.Count == 0 && comp == outsideComp && outsideJobsLeft > 0 && Rng.NextDouble() < 0.25)
             {
+                outsideJobsLeft--;
                 p.Job[r] = Residents.Outside;
                 p.UnemployedDays[r] = 0;
             }
@@ -462,9 +469,9 @@ public sealed partial class SimWorld
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r] || p.Home[r] < 0) continue;
-            if (p.Job[r] == Residents.None)
+            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5)
             {
-                if (++p.UnemployedDays[r] >= 5) RemoveResident(r);
+                RemoveResident(r);
                 continue;
             }
             if (_commercial.Count > 0 && Rng.NextDouble() < 0.1)

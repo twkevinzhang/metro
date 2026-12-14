@@ -14,6 +14,8 @@ public sealed class Residents
     public byte[] FailDays = [], UnemployedDays = [];
     public float[] LastCommute = [];
     public bool[] Alive = [];
+    /// <summary>~55% of residents hold or seek jobs; the rest (kids, retirees) stay local.</summary>
+    public bool[] Worker = [];
     private readonly Stack<int> _free = new();
 
     public int Capacity { get; private set; }
@@ -21,7 +23,7 @@ public sealed class Residents
 
     public Residents() => Grow(1024);
 
-    public int Add(int home, int job, short workMinute, short homeMinute)
+    public int Add(int home, int job, short workMinute, short homeMinute, bool worker = true)
     {
         if (_free.Count == 0) Grow(Capacity * 2);
         var r = _free.Pop();
@@ -30,6 +32,7 @@ public sealed class Residents
         State[r] = ResidentState.Home;
         FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0;
         Alive[r] = true;
+        Worker[r] = worker;
         AliveCount++;
         return r;
     }
@@ -48,7 +51,7 @@ public sealed class Residents
         Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
         Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap);
-        Array.Resize(ref Alive, cap);
+        Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);
         Capacity = cap;
     }

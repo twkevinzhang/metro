@@ -5,4 +5,8 @@
   <Folder Name="/sim/">
     <Project Path="sim/OpenCity.Sim.csproj" />
   </Folder>
+  <Folder Name="/tools/" />
+  <Folder Name="/tools/bench/">
+    <Project Path="tools/bench/OpenCity.Bench.csproj" />
+  </Folder>
 </Solution>
