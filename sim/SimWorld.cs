@@ -4,7 +4,7 @@ public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
     public const int CityStepTicks = 300;
-    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2;
+    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3;
 
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
@@ -80,6 +80,7 @@ public sealed partial class SimWorld
             {
                 Id = bd.Id, Cell = new Int2(bd.X, bd.Y), Size = bd.Size, Kind = (BuildingKind)bd.Kind, Zone = (ZoneType)bd.Zone,
                 Level = bd.Level, LandValue = bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
+                Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
             };
             w.Buildings[b.Id] = b;
             for (var dy = 0; dy < b.Size; dy++)

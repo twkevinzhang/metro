@@ -394,6 +394,27 @@ public sealed class Traffic
         Count = 0;
     }
 
+    /// <summary>Remove every vehicle and pending trip whose owner matches, without callbacks.</summary>
+    public void RemoveOwners(Predicate<int> match)
+    {
+        foreach (var link in _activeLinks)
+        for (var l = 0; l < RoadNetwork.MaxLanes; l++)
+        {
+            var q = _queues[link * RoadNetwork.MaxLanes + l];
+            if (q is null) continue;
+            for (var i = q.Count - 1; i >= 0; i--)
+            {
+                var v = q[i];
+                if (!match(_owner[v])) continue;
+                q.RemoveAt(i);
+                _alive[v] = false;
+                _free.Push(v);
+                Count--;
+            }
+        }
+        _pending.RemoveAll(p => match(p.owner));
+    }
+
     public void Snapshot(List<VehicleView> output)
     {
         output.Clear();

@@ -5,7 +5,8 @@ public sealed partial class SimWorld
     private readonly int[] _component = new int[Grid.CellCount];
     private readonly bool[] _powerReach = new bool[Grid.CellCount];
     private readonly bool[] _waterReach = new bool[Grid.CellCount];
-    private int _powerSpare, _waterSpare;
+    private readonly bool[] _sewerReach = new bool[Grid.CellCount];
+    private int _powerSpare, _waterSpare, _sewerSpare;
     private readonly List<int> _commercial = [];
     private readonly List<int> _vacant = [];
 
@@ -14,6 +15,8 @@ public sealed partial class SimWorld
     public int WaterSpare => _waterSpare;
     public bool PowerReaches(int roadCell) => _powerReach[roadCell];
     public bool WaterReaches(int roadCell) => _waterReach[roadCell];
+    public bool SewerReaches(int roadCell) => _sewerReach[roadCell];
+    public int SewerSpare => _sewerSpare;
 
     internal void AfterRoadsChanged()
     {
@@ -80,14 +83,17 @@ public sealed partial class SimWorld
     {
         Array.Clear(_powerReach);
         Array.Clear(_waterReach);
+        Array.Clear(_sewerReach);
         foreach (var b in Buildings)
         {
             if (b is null) continue;
             b.Powered = b.Kind == BuildingKind.PowerPlant;
             b.Watered = b.Kind == BuildingKind.WaterPump;
+            b.Sewered = b.Kind == BuildingKind.SewagePlant;
         }
         _powerSpare = Supply(BuildingKind.PowerPlant, _powerReach, static b => b.Powered = true);
         _waterSpare = Supply(BuildingKind.WaterPump, _waterReach, static b => b.Watered = true);
+        _sewerSpare = Supply(BuildingKind.SewagePlant, _sewerReach, static b => b.Sewered = true);
     }
 
     /// <summary>BFS along roads from each plant; nearer buildings get served first until capacity runs out.</summary>
@@ -214,17 +220,23 @@ public sealed partial class SimWorld
             BuildingAt[i] = b.Id;
             b.AccessCell = road;
             b.Powered = b.Watered = true;
+            if (_sewerReach[road] && _sewerSpare >= load)
+            {
+                _sewerSpare -= load;
+                b.Sewered = true;
+            }
         }
 
         foreach (var b in Buildings)
         {
-            if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities) continue;
+            if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities || !b.Sewered || b.TrashPile) continue;
             if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f) continue;
             if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
             var extra = b.Zone == ZoneType.Industrial ? 2 : 1;
-            if (_powerSpare < extra || _waterSpare < extra) continue;
+            if (_powerSpare < extra || _waterSpare < extra || _sewerSpare < extra) continue;
             _powerSpare -= extra;
             _waterSpare -= extra;
+            _sewerSpare -= extra;
             b.Level++;
             CityVersion++;
         }
@@ -348,6 +360,7 @@ public sealed partial class SimWorld
             p.State[r] = ResidentState.ToHome;
             StartTrip(r, CellOf(p.Job[r]), CellOf(p.Home[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
+        if (minute % 30 == 0) DispatchGarbageTrucks();
         var shop = _shopBucket[minute];
         foreach (var r in shop)
         {
@@ -376,6 +389,11 @@ public sealed partial class SimWorld
 
     private void OnArrive(int token, bool failed, float travelPhysics)
     {
+        if (token <= GarbageOwnerBase)
+        {
+            OnGarbageTruckArrive(GarbageOwnerBase - token, failed);
+            return;
+        }
         if (token < 0) return;
         var p = People;
         if (!p.TryResolve(token, out var r)) return;
@@ -450,7 +468,7 @@ public sealed partial class SimWorld
                 if (b.CommuteCountToday > 0)
                 {
                     var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f, 0.1f, 1f);
+                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b), 0.1f, 1f);
                     b.LandValue = b.LandValue * 0.5f + target * 0.5f;
                     bad = avg > 75;
                 }
@@ -460,11 +478,12 @@ public sealed partial class SimWorld
             else
             {
                 b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
-                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance, 0.1f, 1f) * 0.5f;
+                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b), 0.1f, 1f) * 0.5f;
                 bad = b.Occupants > 0 && b.Attendance < 0.3f;
                 income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone));
             }
             if (!b.HasUtilities) bad = true;
+            DailyGarbage(b);
             b.BadDays = bad ? b.BadDays + 1 : 0;
             if (b.BadDays >= 4) Abandon(b);
             b.ArrivalsToday = 0;
@@ -488,6 +507,8 @@ public sealed partial class SimWorld
                 _shopBucket[Rng.Next(600, 1200)].Add(r);
         }
 
+        foreach (var d in Buildings)
+            if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;
         income += (long)Metro.RidersToday * MetroNetwork.Fare;
         Metro.RidersYesterday = Metro.RidersToday;
         Metro.RidersToday = 0;

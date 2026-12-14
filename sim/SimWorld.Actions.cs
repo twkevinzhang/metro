@@ -200,7 +200,7 @@ public sealed partial class SimWorld
     private Building NewBuilding(Int2 cell, BuildingKind kind, ZoneType zone, int size)
     {
         var id = _freeBuildingIds.Count > 0 ? _freeBuildingIds.Pop() : Buildings.Count;
-        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next() };
+        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next(), LastCollectedDay = Clock.Day };
         if (id == Buildings.Count) Buildings.Add(b);
         else Buildings[id] = b;
         CityVersion++;
@@ -219,8 +219,9 @@ public sealed partial class SimWorld
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
         if (b.Kind == BuildingKind.MetroStation && Metro.Lines.RemoveAll(l => l.a == id || l.b == id) >= 0) Metro.Touch();
+        if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         CityVersion++;
-        if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump) RecomputeUtilities();
+        if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
     }
 
     private void EvictOccupants(Building b)

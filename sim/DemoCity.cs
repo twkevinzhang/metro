@@ -37,6 +37,9 @@ public static class DemoCity
             w.PlaceUtility(new(x0 + k + 3, y0 + 1), BuildingKind.WaterPump);
             w.PlaceUtility(new(x0 + k + 1, y0 + size - 3), BuildingKind.PowerPlant);
             w.PlaceUtility(new(x0 + k + 3, y0 + size - 3), BuildingKind.WaterPump);
+            w.PlaceUtility(new(x0 + k + 1, y0 + 3), BuildingKind.SewagePlant);
+            w.PlaceUtility(new(x0 + k + 3, y0 + 3), BuildingKind.GarbageDump);
+            w.PlaceUtility(new(x0 + k + 6, y0 + size - 3), BuildingKind.SewagePlant);
         }
         w.Budget.Money = 150_000;
         w.Budget.DailyHistory.Clear();

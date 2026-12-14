@@ -41,6 +41,10 @@ public static class SaveGame
         public bool Abandoned { get; set; }
         public int AbandonedDays { get; set; }
         public int Seed { get; set; }
+        public int Garbage { get; set; }
+        /// <summary>Null in saves made before garbage existed: they get a fresh grace period.</summary>
+        public int? LastCollectedDay { get; set; }
+        public bool TrashPile { get; set; }
     }
 
     public sealed class ResidentData
@@ -87,6 +91,7 @@ public static class SaveGame
             {
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, BadDays = b.BadDays, Abandoned = b.Abandoned, AbandonedDays = b.AbandonedDays, Seed = b.Seed,
+                Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
             });
         }
         var p = w.People;
