@@ -39,6 +39,7 @@ public partial class Hud : CanvasLayer
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
     private HSlider _lineBuses = null!;
+    private Button _lineDelete = null!;
     private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!, _busRiders = null!;
     private TextureRect _busRidersIcon = null!;
     private ProgressBar _lineLoad = null!;
@@ -411,8 +412,8 @@ public partial class Hud : CanvasLayer
         Spacer(head);
         NewIcon(head, "busStop", 20);
         _lineWaiting = NewLabel(head, 18);
-        var del = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
-        del.Pressed += () => _main.DeleteLine(_lineId);
+        _lineDelete = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
+        _lineDelete.Pressed += () => _main.DeleteLine(_lineId);
 
         var buses = Row();
         NewIcon(buses, "bus", 22, Palette.Bus);
@@ -473,6 +474,9 @@ public partial class Hud : CanvasLayer
     public void ShowSettings() => _settings.Visible = true;
 
     public void HideSettings() => _settings.Visible = false;
+
+    /// <summary>Centre of the line panel's delete button (for the automated playtest).</summary>
+    public Vector2 LineDeletePoint() => _lineDelete.GetGlobalRect().GetCenter();
 
     /// <summary>Screen point at a fraction along the bus-count slider (for the automated playtest).</summary>
     public Vector2 LineSliderPoint(float t)

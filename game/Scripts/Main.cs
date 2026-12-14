@@ -439,6 +439,15 @@ public partial class Main : Node3D
         await Button(Rig.Camera.UnprojectPosition(new Vector3(38 * 24, 0, 83 * 24)), MouseButton.Right);
         await Wait(0.5);
         Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loop1={(w.Buses.Lines.Count > 1 ? w.Buses.Lines[1].Loop : null)} tool={Tools.Tool}"));
+        // dragging from a painted cell takes the bus lane off again; the panel's bin deletes the selected line
+        await Drag(Tool.BusLane, new Int2(29, 80), new Int2(32, 80));
+        Tools.SetTool(Tool.Inspect);
+        await Click(busStops[1]);
+        await Wait(0.5);
+        var picked = _selectedLine;
+        await Button(_hud.LineDeletePoint(), MouseButton.Left);
+        await Wait(0.5);
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS2 busLane={w.Roads.BusLane.Count(b => b)} picked={picked} lines={w.Buses.Lines.Count} selected={_selectedLine}"));
         Tools.SetTool(Tool.Inspect);
         Rig.Target = new Vector3(42 * 24, 0, 80 * 24);
         Rig.Distance = 70;
