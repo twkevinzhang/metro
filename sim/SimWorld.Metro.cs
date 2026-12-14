@@ -68,24 +68,24 @@ public sealed partial class SimWorld
         return best;
     }
 
-    /// <summary>Send a traveller by metro when it is faster than driving right now.</summary>
-    private bool TryMetro(int r, int from, int to, double now)
+    /// <summary>Door-to-door physics seconds by metro, or +inf when no station pair serves the trip.</summary>
+    private float MetroSeconds(int from, int to)
     {
         var s1 = NearestStation(from);
         var s2 = NearestStation(to);
-        if (s1 is null || s2 is null || s1.Id == s2.Id) return false;
-        var route = Metro.Route(s1.Id, s2.Id, Buildings);
-        if (route is not { } rt) return false;
+        if (s1 is null || s2 is null || s1.Id == s2.Id) return float.PositiveInfinity;
+        if (Metro.Route(s1.Id, s2.Id, Buildings) is not { } rt) return float.PositiveInfinity;
         var walkCells = s1.Cell.ManhattanTo(Grid.FromIndex(from)) + s2.Cell.ManhattanTo(Grid.FromIndex(to));
-        var metro = walkCells * Grid.CellMeters / MetroNetwork.WalkSpeed
-                    + MetroNetwork.WaitSeconds
-                    + rt.cells * Grid.CellMeters / MetroNetwork.TrainSpeed
-                    + rt.hops * MetroNetwork.StopSeconds;
-        var car = Traffic.Paths.TravelSeconds(from, to) + MetroNetwork.ParkingSeconds;
-        if (metro >= car) return false;
-        Metro.InTransit.Enqueue((r, metro), now + metro);
+        return walkCells * Grid.CellMeters / MetroNetwork.WalkSpeed
+               + MetroNetwork.WaitSeconds
+               + rt.cells * Grid.CellMeters / MetroNetwork.TrainSpeed
+               + rt.hops * MetroNetwork.StopSeconds;
+    }
+
+    private void RideMetro(int token, float seconds, double now)
+    {
+        Metro.InTransit.Enqueue((token, seconds), now + seconds);
         Metro.RidersToday++;
-        return true;
     }
 
     private void DeliverMetroRiders()

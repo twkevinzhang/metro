@@ -56,3 +56,28 @@ public sealed record ConnectMetro(Int2 A, Int2 B) : ISimCommand
 {
     public void Apply(SimWorld w) => w.ConnectMetro(A, B);
 }
+
+public sealed record ToggleBusStop(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ToggleBusStop(Cell);
+}
+
+public sealed record CreateBusLine(Int2[] Stops, bool Loop) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.CreateBusLine(Stops, Loop);
+}
+
+public sealed record SetLineBuses(int Line, int Buses) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetLineBuses(Line, Buses);
+}
+
+public sealed record DeleteBusLine(int Line) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.DeleteBusLine(Line);
+}
+
+public sealed record PaintBusLane(Int2 A, Int2 B, bool On) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PaintBusLane(A, B, On);
+}

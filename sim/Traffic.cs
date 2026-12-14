@@ -7,6 +7,8 @@ public struct VehicleView
     public byte Kind;
     public int Seed;
     public float Speed;
+    /// <summary>Owner id from the traffic model; for buses the world replaces it with the line colour.</summary>
+    public int Tag;
 }
 
 /// <summary>
@@ -54,10 +56,18 @@ public sealed class Traffic
     {
         _roads = roads;
         Paths = new Pathfinder(roads, LinkSpeed);
+        BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? 1.3f : 1f));
         Grow(1024);
     }
 
     public Pathfinder Paths { get; }
+    /// <summary>
+    /// Buses keep a fixed route: shortest by speed limit, preferring bus lanes, whatever the congestion.
+    /// Following the cars' fastest path would pull them off their bus lanes into the side streets at rush hour.
+    /// </summary>
+    public Pathfinder BusPaths { get; }
+
+    private Pathfinder PathsFor(byte kind) => kind == SimWorld.KindBus ? BusPaths : Paths;
     public ArriveHandler? OnArrive { get; set; }
     public int Count { get; private set; }
     public int PendingCount => _pending.Count;
@@ -95,13 +105,13 @@ public sealed class Traffic
 
     private bool TryPlace(int origin, int dest, int owner, byte kind, double start)
     {
-        var next = Paths.NextLink(origin, dest);
+        var next = PathsFor(kind).NextLink(origin, dest);
         if (next < 0)
         {
             OnArrive?.Invoke(owner, true, 0);
             return true;
         }
-        var space = FreeSpace(next, out var lane);
+        var space = FreeSpace(next, kind == SimWorld.KindBus, out var lane);
         if (space < Gap) return false;
         var v = Alloc();
         _link[v] = next; _lane[v] = lane; _pos[v] = 0; _speed[v] = 0; _wait[v] = 0;
@@ -262,7 +272,7 @@ public sealed class Traffic
                     if (arriving) limit = RoadNetwork.LinkLength;
                     else
                     {
-                        nextLink = Paths.NextLink(to, _dest[v]);
+                        nextLink = PathsFor(_kind[v]).NextLink(to, _dest[v]);
                         if (nextLink < 0)
                         {
                             Finish(v, failed: true, now - _start[v]);
@@ -277,7 +287,7 @@ public sealed class Traffic
                         }
                         else
                         {
-                            var space = FreeSpace(nextLink, out nextLane);
+                            var space = FreeSpace(nextLink, _kind[v] == SimWorld.KindBus, out nextLane);
                             limit = space >= Gap
                                 ? RoadNetwork.LinkLength + (space - Gap)
                                 : beforeLine && signal ? StopLine : RoadNetwork.LinkLength;
@@ -324,12 +334,19 @@ public sealed class Traffic
     }
 
     /// <summary>Largest free distance at the start of a link across its lanes.</summary>
-    private float FreeSpace(int link, out int bestLane)
+    private float FreeSpace(int link, bool bus, out int bestLane)
     {
         var lanes = _roads.LanesForward(link);
-        bestLane = 0;
+        int lo = 0, hi = lanes;
+        if (_roads.BusLaneActive(link))
+        {
+            // the kerb lane is the bus lane: buses keep to it, everyone else keeps out
+            if (bus) lo = lanes - 1;
+            else hi = lanes - 1;
+        }
+        bestLane = lo;
         var best = -1f;
-        for (var l = 0; l < lanes; l++)
+        for (var l = lo; l < hi; l++)
         {
             var q = _queues[link * RoadNetwork.MaxLanes + l];
             var space = q is null || q.Count == 0 ? RoadNetwork.LinkLength * 2 : _pos[q[^1]];
@@ -435,10 +452,28 @@ public sealed class Traffic
                     var p = Math.Min(_pos[v], RoadNetwork.LinkLength);
                     var x = (from.X + 0.5f) * Grid.CellMeters + off.X * p - off.Y * lateral;
                     var z = (from.Y + 0.5f) * Grid.CellMeters + off.Y * p + off.X * lateral;
-                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Kind = _kind[v], Seed = _seed[v], Speed = _speed[v] });
+                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Kind = _kind[v], Seed = _seed[v], Speed = _speed[v], Tag = _owner[v] });
                 }
             }
         }
+    }
+
+    /// <summary>A standing vehicle in the kerb lane of a link (used for buses waiting at a stop).</summary>
+    public VehicleView ViewAt(int link, float pos, byte kind, int tag, int seed)
+    {
+        var from = Grid.FromIndex(RoadNetwork.LinkFrom(link));
+        var d = RoadNetwork.LinkDir(link);
+        var off = Dirs.Offsets[d];
+        var lanes = _roads.LanesForward(link);
+        var oneWay = _roads.OneWay[RoadNetwork.LinkFrom(link)] == d || _roads.OneWay[Math.Max(0, RoadNetwork.LinkTo(link))] == d;
+        var l = lanes - 1;
+        var lateral = oneWay ? (l - (lanes - 1) / 2f) * 3.5f : 1.75f + l * 3.5f;
+        return new VehicleView
+        {
+            X = (from.X + 0.5f) * Grid.CellMeters + off.X * pos - off.Y * lateral,
+            Z = (from.Y + 0.5f) * Grid.CellMeters + off.Y * pos + off.X * lateral,
+            Dir = (byte)d, Kind = kind, Seed = seed, Speed = 0, Tag = tag,
+        };
     }
 
     /// <summary>Origin and destination cells of every vehicle currently on links leaving or entering a cell.</summary>

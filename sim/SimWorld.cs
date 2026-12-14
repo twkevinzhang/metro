@@ -4,7 +4,7 @@ public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
     public const int CityStepTicks = 300;
-    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3;
+    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3, KindBus = 4;
 
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
@@ -12,6 +12,7 @@ public sealed partial class SimWorld
     public Traffic Traffic { get; }
     public Residents People { get; } = new();
     public MetroNetwork Metro { get; } = new();
+    public BusNetwork Buses { get; } = new();
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
@@ -72,6 +73,8 @@ public sealed partial class SimWorld
             w.Roads.OneWay[i] = d.OneWay[i];
             w.Zones[i] = (ZoneType)d.Zones[i];
         }
+        foreach (var cell in d.BusLanes ?? [])
+            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
         for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
         foreach (var bd in d.Buildings)
@@ -110,6 +113,19 @@ public sealed partial class SimWorld
                 w.Metro.Lines.Add((l[0], l[1]));
         w.Metro.Touch();
         w.AfterRoadsChanged();
+        foreach (var cell in d.BusStops ?? [])
+            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Buses.Stops[cell] = new BusStop { Cell = cell };
+        foreach (var ld in d.BusLines ?? [])
+        {
+            var stops = ld.Stops.Where(w.Buses.Stops.ContainsKey).ToList();
+            if (stops.Count < 2 || w.Buses.Lines.Count >= BusNetwork.MaxLines) continue;
+            var color = w.Buses.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= BusNetwork.MaxLines ? w.Buses.FreeColor() : ld.Color;
+            var line = new BusLine { Id = w._nextLineId++, Color = color, Stops = stops, Loop = ld.Loop, Buses = Math.Clamp(ld.Buses, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
+            line.Rebuild();
+            w.Buses.Lines.Add(line);
+            w.SpawnBuses(line, 0);
+        }
+        w.Buses.Touch();
         w.UpdateDemand();
         return w;
     }
@@ -119,6 +135,7 @@ public sealed partial class SimWorld
         Clock.Advance();
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         DeliverMetroRiders();
+        StepBuses();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
         if (Clock.Tick % CityStepTicks == 0) CityStep();

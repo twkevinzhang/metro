@@ -40,7 +40,7 @@ public class MetroTests
     }
 
     [Fact]
-    public void Commuters_Drive_WhenRoadIsShortAndClear()
+    public void CarOwners_Drive_WhenRoadIsShortAndClear()
     {
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 5_000_000;
@@ -54,7 +54,9 @@ public class MetroTests
         w.PlaceStation(new(39, y + 1));
         w.ConnectMetro(new(31, y + 1), new(39, y + 1));
         for (var i = 0; i < 72000 * 2; i++) w.Step();
-        Assert.Equal(0, w.Metro.RidersYesterday);
+        // only the car-free minority rides; two trips a day each
+        Assert.True(w.Employed > 0);
+        Assert.InRange(w.Metro.RidersYesterday, 0, (int)(w.Employed * 2 * 0.45));
     }
 
     [Fact]

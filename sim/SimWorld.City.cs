@@ -25,6 +25,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
             if (b is not null) b.AccessCell = FindAccess(b);
         RecomputeUtilities();
+        BusesAfterRoadsChanged();
         CityVersion++;
     }
 
@@ -361,6 +362,7 @@ public sealed partial class SimWorld
             StartTrip(r, CellOf(p.Job[r]), CellOf(p.Home[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
+        BusMinute(minute);
         var shop = _shopBucket[minute];
         foreach (var r in shop)
         {
@@ -383,12 +385,29 @@ public sealed partial class SimWorld
     private void StartTrip(int r, int from, int to, byte kind, double now)
     {
         var token = People.Token(r);
-        if (from < 0 || to < 0) OnArrive(token, true, 0);
-        else if (!TryMetro(token, from, to, now)) Traffic.Spawn(from, to, token, kind, now);
+        if (from < 0 || to < 0)
+        {
+            OnArrive(token, true, 0);
+            return;
+        }
+        // whichever is fastest door to door right now: car, metro or bus
+        var car = Traffic.Paths.TravelSeconds(from, to) + MetroNetwork.ParkingSeconds;
+        var metro = MetroSeconds(from, to);
+        var bus = BusSeconds(from, to, out var s1, out var s2);
+        // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
+        var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
+        if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
+        else if (metro < limit) RideMetro(token, metro, now);
+        else Traffic.Spawn(from, to, token, kind, now);
     }
 
     private void OnArrive(int token, bool failed, float travelPhysics)
     {
+        if (token <= BusOwnerBase)
+        {
+            OnBusArrive(BusOwnerBase - token, failed);
+            return;
+        }
         if (token <= GarbageOwnerBase)
         {
             OnGarbageTruckArrive(GarbageOwnerBase - token, failed);
@@ -512,6 +531,7 @@ public sealed partial class SimWorld
         income += (long)Metro.RidersToday * MetroNetwork.Fare;
         Metro.RidersYesterday = Metro.RidersToday;
         Metro.RidersToday = 0;
+        BusDaily(ref income, ref expense);
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }

@@ -42,6 +42,10 @@ public sealed class Residents
         return r;
     }
 
+    /// <summary>About 30% of residents have no car: they ride transit whenever a sensible route exists.</summary>
+    public static bool CarFree(int r) => ((uint)(r * -1640531535) >> 16) % 100 < CarFreePercent;
+    public const int CarFreePercent = 30;
+
     /// <summary>Trip owner id: slot index plus generation, so arrivals for a departed resident are ignored.</summary>
     public int Token(int r) => r | Generation[r] << IndexBits;
 

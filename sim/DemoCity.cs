@@ -41,6 +41,19 @@ public static class DemoCity
             w.PlaceUtility(new(x0 + k + 3, y0 + 3), BuildingKind.GarbageDump);
             w.PlaceUtility(new(x0 + k + 6, y0 + size - 3), BuildingKind.SewagePlant);
         }
+        if (size >= 40)
+        {
+            // two bus lines along the main avenues, sharing one stop, with bus lanes on the six-lane roads
+            int mid = size / 2, xm = x0 + mid, ym = y0 + mid;
+            Int2[] eastWest = [new(x0 + 2, ym), new(x0 + 12, ym), new(xm + 2, ym), new(xm + 12, ym), new(x0 + size - 3, ym)];
+            Int2[] northSouth = [new(xm, y0 + 3), new(xm, y0 + 13), new(xm + 2, ym), new(xm, ym + 7), new(xm, y0 + size - 3)];
+            foreach (var s in eastWest.Concat(northSouth).Distinct()) w.ToggleBusStop(s);
+            w.CreateBusLine(eastWest, false);
+            w.CreateBusLine(northSouth, false);
+            foreach (var l in w.Buses.Lines) w.SetLineBuses(l.Id, 6);
+            w.PaintBusLane(new(x0, ym), new(x0 + size, ym), true);
+            w.PaintBusLane(new(xm, y0), new(xm, y0 + size), true);
+        }
         w.Budget.Money = 150_000;
         w.Budget.DailyHistory.Clear();
         for (var i = 0; i < warmupDays * 72000; i++) w.Step();

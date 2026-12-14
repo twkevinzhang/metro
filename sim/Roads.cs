@@ -10,7 +10,30 @@ public sealed class RoadNetwork
     /// <summary>-1 = two-way, otherwise the Dir4 of allowed travel.</summary>
     public readonly sbyte[] OneWay = new sbyte[Grid.CellCount];
 
+    /// <summary>Outermost lane reserved for buses (only takes effect with two or more lanes in a direction).</summary>
+    public readonly bool[] BusLane = new bool[Grid.CellCount];
+
     public RoadNetwork() => Array.Fill(OneWay, (sbyte)-1);
+
+    public bool BusLaneActive(int link)
+    {
+        if (!LinkExists(link)) return false;
+        int from = link >> 2, to = LinkTo(link);
+        // a link leaving a junction follows the road it runs onto
+        var cell = IsIntersection(from) && !IsIntersection(to) ? to : from;
+        return BusLane[cell] && LanesForward(link) >= 2;
+    }
+
+    /// <summary>
+    /// Lanes of the road a link belongs to. A junction cell stores the lane count of whichever road was drawn last,
+    /// so it does not count: otherwise a side street drawn across an avenue would pinch the avenue to one lane.
+    /// </summary>
+    private int LinkLanes(int from, int to)
+    {
+        bool fi = IsIntersection(from), ti = IsIntersection(to);
+        if (fi == ti) return Math.Min(Lanes[from], Lanes[to]);
+        return fi ? Lanes[to] : Lanes[from];
+    }
 
     public int Version { get; private set; }
     public int RoadCellCount { get; private set; }
@@ -37,7 +60,7 @@ public sealed class RoadNetwork
     {
         var from = link >> 2;
         var to = LinkTo(link);
-        int l = Math.Min(Lanes[from], Lanes[to]);
+        var l = LinkLanes(from, to);
         var d = (sbyte)(link & 3);
         var oneWay = OneWay[from] == d || OneWay[to] == d;
         return oneWay ? l : Math.Max(1, l / 2);
@@ -46,7 +69,7 @@ public sealed class RoadNetwork
     /// <summary>Speed limit in m/s by road class.</summary>
     public float SpeedLimit(int link)
     {
-        int l = Math.Min(Lanes[link >> 2], Lanes[LinkTo(link)]);
+        var l = LinkLanes(link >> 2, LinkTo(link));
         return l >= 6 ? 17f : l >= 4 ? 14f : 11f;
     }
 
@@ -63,7 +86,7 @@ public sealed class RoadNetwork
     internal void Set(int cell, byte lanes)
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
-        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; }
+        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; }
         Lanes[cell] = lanes;
         Version++;
     }

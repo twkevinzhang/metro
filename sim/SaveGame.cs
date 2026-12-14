@@ -25,6 +25,18 @@ public static class SaveGame
         public List<long> History { get; set; } = [];
         public List<ResidentData> Residents { get; set; } = [];
         public List<int[]> MetroLines { get; set; } = [];
+        /// <summary>Bus fields are null in saves made before buses existed.</summary>
+        public List<int>? BusStops { get; set; }
+        public List<BusLineData>? BusLines { get; set; }
+        public List<int>? BusLanes { get; set; }
+    }
+
+    public sealed class BusLineData
+    {
+        public int[] Stops { get; set; } = [];
+        public bool Loop { get; set; }
+        public int Buses { get; set; }
+        public int Color { get; set; }
     }
 
     public sealed class BuildingData
@@ -83,6 +95,9 @@ public static class SaveGame
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
             MetroLines = w.Metro.Lines.Select(l => new[] { l.a, l.b }).ToList(),
+            BusStops = [.. w.Buses.Stops.Keys],
+            BusLines = w.Buses.Lines.Select(l => new BusLineData { Stops = [.. l.Stops], Loop = l.Loop, Buses = l.Buses, Color = l.Color }).ToList(),
+            BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
         };
         foreach (var b in w.Buildings)
         {
