@@ -35,8 +35,11 @@ public sealed partial class SimWorld
     private readonly List<int>[] _shopBucket = NewBuckets();
     private int _lastDay;
 
+    public int Seed { get; }
+
     private SimWorld(int seed)
     {
+        Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
         Traffic = new Traffic(Roads) { OnArrive = OnArrive };
@@ -53,6 +56,55 @@ public sealed partial class SimWorld
         for (var x = 0; x < 28; x++) w.Roads.Set(Grid.Index(x, y), 4);
         w.OutsideCell = Grid.Index(0, y);
         w.AfterRoadsChanged();
+        return w;
+    }
+
+    internal static SimWorld Restore(SaveGame.Data d)
+    {
+        var w = new SimWorld(d.Seed ^ (int)d.Tick);
+        w.Clock.Tick = d.Tick;
+        w._lastDay = w.Clock.Day;
+        w.OutsideCell = d.OutsideCell;
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            if (d.Lanes[i] > 0) w.Roads.Set(i, d.Lanes[i]);
+            w.Roads.OneWay[i] = d.OneWay[i];
+            w.Zones[i] = (ZoneType)d.Zones[i];
+        }
+        var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
+        for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
+        foreach (var bd in d.Buildings)
+        {
+            var b = new Building
+            {
+                Id = bd.Id, Cell = new Int2(bd.X, bd.Y), Size = bd.Size, Kind = (BuildingKind)bd.Kind, Zone = (ZoneType)bd.Zone,
+                Level = bd.Level, LandValue = bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
+            };
+            w.Buildings[b.Id] = b;
+            for (var dy = 0; dy < b.Size; dy++)
+            for (var dx = 0; dx < b.Size; dx++)
+                w.BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = b.Id;
+        }
+        for (var i = 0; i <= maxId; i++)
+            if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
+        var bg = w.Budget;
+        bg.Money = d.Money;
+        (bg.TaxR, bg.TaxC, bg.TaxI) = (d.Taxes[0], d.Taxes[1], d.Taxes[2]);
+        bg.Loans = d.Loans;
+        bg.NegativeDays = d.NegativeDays;
+        bg.Bankrupt = d.Bankrupt;
+        bg.DailyHistory.AddRange(d.History);
+        foreach (var rd in d.Residents)
+        {
+            var r = w.People.Add(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker);
+            w.People.State[r] = (ResidentState)rd.State;
+            if (rd.Home >= 0) w.Buildings[rd.Home]!.Occupants++;
+            if (rd.Job >= 0) w.Buildings[rd.Job]!.Occupants++;
+            w._departWork[rd.WorkMinute].Add(r);
+            w._departHome[rd.HomeMinute].Add(r);
+        }
+        w.AfterRoadsChanged();
+        w.UpdateDemand();
         return w;
     }
 

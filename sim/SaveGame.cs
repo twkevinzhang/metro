@@ -1,0 +1,109 @@
+using System.Text.Json;
+
+namespace OpenCity.Sim;
+
+/// <summary>JSON save of the city. Vehicles in transit are not saved: travellers resume from where their trip started.</summary>
+public static class SaveGame
+{
+    public const int FormatVersion = 1;
+
+    public sealed class Data
+    {
+        public int Version { get; set; } = FormatVersion;
+        public long Tick { get; set; }
+        public int Seed { get; set; }
+        public int OutsideCell { get; set; }
+        public byte[] Lanes { get; set; } = [];
+        public sbyte[] OneWay { get; set; } = [];
+        public byte[] Zones { get; set; } = [];
+        public List<BuildingData> Buildings { get; set; } = [];
+        public long Money { get; set; }
+        public int[] Taxes { get; set; } = [];
+        public int Loans { get; set; }
+        public int NegativeDays { get; set; }
+        public bool Bankrupt { get; set; }
+        public List<long> History { get; set; } = [];
+        public List<ResidentData> Residents { get; set; } = [];
+    }
+
+    public sealed class BuildingData
+    {
+        public int Id { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Size { get; set; }
+        public byte Kind { get; set; }
+        public byte Zone { get; set; }
+        public byte Level { get; set; }
+        public float LandValue { get; set; }
+        public int BadDays { get; set; }
+        public bool Abandoned { get; set; }
+        public int AbandonedDays { get; set; }
+        public int Seed { get; set; }
+    }
+
+    public sealed class ResidentData
+    {
+        public int Home { get; set; }
+        public int Job { get; set; }
+        public short WorkMinute { get; set; }
+        public short HomeMinute { get; set; }
+        public bool Worker { get; set; }
+        public byte State { get; set; }
+    }
+
+    public static void Save(SimWorld w, Stream s) => JsonSerializer.Serialize(s, Capture(w));
+
+    public static SimWorld Load(Stream s)
+    {
+        var d = JsonSerializer.Deserialize<Data>(s) ?? throw new InvalidDataException("empty save");
+        if (d.Version != FormatVersion) throw new InvalidDataException($"save version {d.Version}");
+        return SimWorld.Restore(d);
+    }
+
+    internal static Data Capture(SimWorld w)
+    {
+        var d = new Data
+        {
+            Tick = w.Clock.Tick,
+            Seed = w.Seed,
+            OutsideCell = w.OutsideCell,
+            Lanes = (byte[])w.Roads.Lanes.Clone(),
+            OneWay = (sbyte[])w.Roads.OneWay.Clone(),
+            Zones = w.Zones.Select(z => (byte)z).ToArray(),
+            Money = w.Budget.Money,
+            Taxes = [w.Budget.TaxR, w.Budget.TaxC, w.Budget.TaxI],
+            Loans = w.Budget.Loans,
+            NegativeDays = w.Budget.NegativeDays,
+            Bankrupt = w.Budget.Bankrupt,
+            History = [.. w.Budget.DailyHistory],
+        };
+        foreach (var b in w.Buildings)
+        {
+            if (b is null) continue;
+            d.Buildings.Add(new BuildingData
+            {
+                Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
+                LandValue = b.LandValue, BadDays = b.BadDays, Abandoned = b.Abandoned, AbandonedDays = b.AbandonedDays, Seed = b.Seed,
+            });
+        }
+        var p = w.People;
+        for (var r = 0; r < p.Capacity; r++)
+        {
+            if (!p.Alive[r]) continue;
+            // travellers are saved as being at their trip's origin
+            var st = p.State[r] switch
+            {
+                ResidentState.ToWork => ResidentState.Home,
+                ResidentState.ToHome => ResidentState.Work,
+                ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop => ResidentState.Home,
+                var x => x,
+            };
+            d.Residents.Add(new ResidentData
+            {
+                Home = p.Home[r], Job = p.Job[r], WorkMinute = p.WorkMinute[r], HomeMinute = p.HomeMinute[r], Worker = p.Worker[r], State = (byte)st,
+            });
+        }
+        return d;
+    }
+}

@@ -1,0 +1,42 @@
+using Godot;
+
+namespace OpenCity.Game;
+
+public static class Palette
+{
+    public static readonly Color ZoneR = new(0.35f, 0.78f, 0.42f);
+    public static readonly Color ZoneC = new(0.35f, 0.6f, 0.95f);
+    public static readonly Color ZoneI = new(0.96f, 0.76f, 0.25f);
+    public static readonly Color Power = new(1f, 0.85f, 0.2f);
+    public static readonly Color Water = new(0.35f, 0.7f, 1f);
+    public static readonly Color Bad = new(0.95f, 0.3f, 0.25f);
+    public static readonly Color Good = new(0.4f, 0.85f, 0.5f);
+
+    private static readonly Color[] Houses =
+    {
+        new(0.93f, 0.88f, 0.78f), new(0.85f, 0.73f, 0.6f), new(0.95f, 0.93f, 0.88f), new(0.78f, 0.84f, 0.88f),
+        new(0.88f, 0.78f, 0.72f), new(0.96f, 0.86f, 0.66f),
+    };
+
+    private static readonly Color[] Roofs =
+    {
+        new(0.62f, 0.25f, 0.18f), new(0.32f, 0.33f, 0.38f), new(0.45f, 0.3f, 0.22f), new(0.25f, 0.35f, 0.42f),
+    };
+
+    private static readonly Color[] Towers =
+    {
+        new(0.82f, 0.84f, 0.86f), new(0.62f, 0.68f, 0.74f), new(0.9f, 0.87f, 0.8f), new(0.55f, 0.6f, 0.66f),
+        new(0.76f, 0.72f, 0.66f), new(0.42f, 0.5f, 0.58f),
+    };
+
+    private static readonly Color[] Industry =
+    {
+        new(0.7f, 0.68f, 0.62f), new(0.58f, 0.6f, 0.62f), new(0.66f, 0.55f, 0.45f), new(0.75f, 0.74f, 0.7f),
+    };
+
+    public static Color Pick(Color[] set, int seed) => set[(seed & 0x7fffffff) % set.Length];
+    public static Color House(int seed) => Pick(Houses, seed);
+    public static Color Roof(int seed) => Pick(Roofs, seed >> 3);
+    public static Color Tower(int seed) => Pick(Towers, seed);
+    public static Color Factory(int seed) => Pick(Industry, seed);
+}

@@ -1,0 +1,303 @@
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>Procedural buildings from (zone, level, seed): houses, apartments, towers, shops, offices, factories, plants.</summary>
+public partial class BuildingRenderer : Node3D
+{
+    private struct Inst
+    {
+        public Transform3D T;
+        public Color C;
+        public Color Custom;
+    }
+
+    private readonly List<Inst> _bodies = new(), _roofs = new(), _cyl = new(), _pads = new(), _zones = new();
+    private readonly List<Transform3D> _plants = new(), _pumps = new(), _warnPower = new(), _warnWater = new();
+    private MultiMesh _mBodies = null!, _mRoofs = null!, _mCyl = null!, _mPads = null!, _mZones = null!;
+    private MultiMesh _mPlants = null!, _mPumps = null!, _mWarnPower = null!, _mWarnWater = null!;
+    private int _version = -1;
+
+    public override void _Ready()
+    {
+        var unit = new MeshKit();
+        unit.Box(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f), Colors.White);
+        _mBodies = NewMulti(unit.ToMesh(Shaders.Make(Shaders.Building)), custom: true);
+
+        var roof = new MeshKit();
+        roof.GableRoof(-0.5f, -0.5f, 0.5f, 0.5f, 0, 1, Colors.White);
+        _mRoofs = NewMulti(roof.ToMesh(Shaders.VertexColor(0.7f)));
+
+        var cyl = new MeshKit();
+        cyl.Prism(Vector3.Zero, 0.5f, 0.5f, 1, 12, Colors.White);
+        _mCyl = NewMulti(cyl.ToMesh(Shaders.VertexColor(0.6f)));
+
+        var pad = new MeshKit();
+        pad.FlatRect(-11.5f, -11.5f, 11.5f, 11.5f, 0.03f, Colors.White);
+        _mPads = NewMulti(pad.ToMesh(Shaders.VertexColor(0.95f)), shadow: false);
+        var zone = new MeshKit();
+        zone.FlatRect(-10.5f, -10.5f, 10.5f, 10.5f, 0.05f, Colors.White);
+        _mZones = NewMulti(zone.ToMesh(Shaders.VertexColor(0.9f, unshaded: true, transparent: true)), shadow: false);
+
+        _mPlants = NewMulti(PlantMesh());
+        _mPumps = NewMulti(PumpMesh());
+
+        var quad = new QuadMesh { Size = new Vector2(1, 1) };
+        var pm = Shaders.Make(Shaders.Billboard);
+        pm.SetShaderParameter("tex", Icons.Texture("power", 64, Palette.Power));
+        quad.Material = pm;
+        _mWarnPower = NewMulti(quad, shadow: false);
+        var quad2 = new QuadMesh { Size = new Vector2(1, 1) };
+        var wm = Shaders.Make(Shaders.Billboard);
+        wm.SetShaderParameter("tex", Icons.Texture("water", 64, Palette.Water));
+        quad2.Material = wm;
+        _mWarnWater = NewMulti(quad2, shadow: false);
+    }
+
+    private static ArrayMesh PlantMesh()
+    {
+        var k = new MeshKit();
+        var wall = new Color(0.72f, 0.7f, 0.66f);
+        k.Box(new Vector3(-20, 0, -8), new Vector3(4, 14, 14), wall);
+        k.Box(new Vector3(-18, 14, -6), new Vector3(-4, 18, 6), new Color(0.5f, 0.52f, 0.55f));
+        k.Prism(new Vector3(13, 0, -9), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
+        k.Prism(new Vector3(13, 0, 11), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
+        k.Prism(new Vector3(-14, 18, 10), 1.2f, 1.0f, 26, 10, new Color(0.6f, 0.25f, 0.2f));
+        return k.ToMesh(Shaders.VertexColor(0.8f));
+    }
+
+    private static ArrayMesh PumpMesh()
+    {
+        var k = new MeshKit();
+        k.Prism(new Vector3(-8, 0, -6), 9, 9, 12, 24, new Color(0.45f, 0.65f, 0.85f));
+        k.Prism(new Vector3(-8, 12, -6), 9, 0.5f, 3, 24, new Color(0.35f, 0.5f, 0.65f));
+        k.Box(new Vector3(4, 0, -4), new Vector3(20, 8, 18), new Color(0.8f, 0.82f, 0.84f));
+        k.Prism(new Vector3(12, 8, 7), 4, 4, 3, 16, new Color(0.3f, 0.55f, 0.8f));
+        return k.ToMesh(Shaders.VertexColor(0.5f));
+    }
+
+    private MultiMesh NewMulti(Mesh mesh, bool custom = false, bool shadow = true)
+    {
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            UseCustomData = custom,
+            Mesh = mesh,
+        };
+        AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = mm,
+            CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return mm;
+    }
+
+    private static Vector3 Center(Int2 c, int size = 1) =>
+        new((c.X + size * 0.5f) * Grid.CellMeters, 0, (c.Y + size * 0.5f) * Grid.CellMeters);
+
+    private static float Rand(int seed, int salt)
+    {
+        unchecked
+        {
+            var h = (uint)(seed * 374761393 + salt * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177;
+            return (h ^ (h >> 16)) / (float)uint.MaxValue;
+        }
+    }
+
+    /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
+    public void Sync(SimWorld w)
+    {
+        if (_version == w.CityVersion) return;
+        _version = w.CityVersion;
+        _bodies.Clear(); _roofs.Clear(); _cyl.Clear(); _pads.Clear(); _zones.Clear();
+        _plants.Clear(); _pumps.Clear(); _warnPower.Clear(); _warnWater.Clear();
+
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            var z = w.Zones[i];
+            if (z == ZoneType.None || w.BuildingAt[i] >= 0) continue;
+            var col = z switch { ZoneType.Residential => Palette.ZoneR, ZoneType.Commercial => Palette.ZoneC, _ => Palette.ZoneI };
+            col.A = 0.32f;
+            var c = Grid.FromIndex(i);
+            _zones.Add(new Inst { T = new Transform3D(Basis.Identity, Center(c)), C = col });
+            // empty zone next to a road that utilities do not reach: say why it is not growing
+            for (var d = 0; d < 4; d++)
+            {
+                var n = Grid.Neighbor(i, d);
+                if (n < 0 || w.Roads.Lanes[n] == 0) continue;
+                var at = Center(c) + new Vector3(0, 6, 0);
+                if (!w.PowerReaches(n)) _warnPower.Add(new Transform3D(Basis.Identity, at + new Vector3(-2.5f, 0, 0)));
+                if (!w.WaterReaches(n)) _warnWater.Add(new Transform3D(Basis.Identity, at + new Vector3(2.5f, 0, 0)));
+                break;
+            }
+        }
+
+        foreach (var b in w.Buildings)
+        {
+            if (b is null) continue;
+            if (b.Kind == BuildingKind.PowerPlant)
+            {
+                _plants.Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
+                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.5f, 0.5f, 0.48f) });
+                continue;
+            }
+            if (b.Kind == BuildingKind.WaterPump)
+            {
+                _pumps.Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
+                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.52f, 0.55f, 0.52f) });
+                continue;
+            }
+            AddZoned(w, b);
+        }
+
+        Push(_mBodies, _bodies);
+        Push(_mRoofs, _roofs);
+        Push(_mCyl, _cyl);
+        Push(_mPads, _pads);
+        Push(_mZones, _zones);
+        Push(_mPlants, _plants);
+        Push(_mPumps, _pumps);
+        Push(_mWarnPower, _warnPower);
+        Push(_mWarnWater, _warnWater);
+    }
+
+    private void AddZoned(SimWorld w, Building b)
+    {
+        var s = b.Seed;
+        var center = Center(b.Cell);
+        var dead = b.Abandoned ? 1f : 0f;
+        // face the access road
+        var yaw = 0f;
+        if (b.AccessCell >= 0)
+        {
+            var a = Grid.FromIndex(b.AccessCell);
+            if (a.X != b.Cell.X) yaw = Mathf.Pi / 2;
+        }
+        var basis = new Basis(Vector3.Up, yaw);
+        var padColor = b.Zone switch
+        {
+            ZoneType.Residential => b.Level == 1 ? new Color(0.36f, 0.52f, 0.25f) : new Color(0.58f, 0.58f, 0.55f),
+            ZoneType.Commercial => new Color(0.6f, 0.6f, 0.58f),
+            _ => new Color(0.45f, 0.45f, 0.43f),
+        };
+        _pads.Add(new Inst { T = new Transform3D(Basis.Identity, center), C = padColor });
+
+        void Body(Vector3 off, Vector3 size, Color col, float style)
+        {
+            var t = new Transform3D(basis, center + basis * off).ScaledLocal(size);
+            _bodies.Add(new Inst { T = t, C = col, Custom = new Color(style, s % 1000, dead, off.Y) });
+        }
+
+        void Cyl(Vector3 off, float r, float h, Color col)
+        {
+            var t = new Transform3D(basis, center + basis * off).ScaledLocal(new Vector3(r * 2, h, r * 2));
+            _cyl.Add(new Inst { T = t, C = b.Abandoned ? col.Darkened(0.5f) : col });
+        }
+
+        switch (b.Zone, b.Level)
+        {
+            case (ZoneType.Residential, 1):
+            {
+                var wdt = 9 + Rand(s, 1) * 4;
+                var dep = 8 + Rand(s, 2) * 2;
+                var h = Rand(s, 3) > 0.5f ? 6.2f : 3.4f;
+                var off = new Vector3((Rand(s, 4) - 0.5f) * 3, 0, -2);
+                Body(off, new Vector3(wdt, h, dep), Palette.House(s), 1);
+                var rt = new Transform3D(basis, center + basis * (off + new Vector3(0, h, 0))).ScaledLocal(new Vector3(wdt + 0.8f, 2.4f + Rand(s, 5) * 1.2f, dep + 0.8f));
+                _roofs.Add(new Inst { T = rt, C = b.Abandoned ? new Color(0.25f, 0.25f, 0.25f) : Palette.Roof(s) });
+                break;
+            }
+            case (ZoneType.Residential, 2):
+            {
+                var h = 10 + Rand(s, 3) * 12;
+                Body(Vector3.Zero, new Vector3(18, h, 13), Palette.House(s).Darkened(0.05f), 4);
+                Body(new Vector3(-5, h, 2), new Vector3(3, 2, 3), new Color(0.5f, 0.5f, 0.5f), 0);
+                break;
+            }
+            case (ZoneType.Residential, _):
+            {
+                var h = 38 + Rand(s, 3) * 48;
+                Body(Vector3.Zero, new Vector3(15, h, 15), Palette.Tower(s), 4);
+                Body(new Vector3(0, h, 0), new Vector3(8, 4, 8), Palette.Tower(s).Darkened(0.2f), 0);
+                break;
+            }
+            case (ZoneType.Commercial, 1):
+            {
+                var h = 4.5f + Rand(s, 3) * 3;
+                Body(new Vector3(0, 0, -2), new Vector3(19, h, 13), Palette.Tower(s + 3).Lightened(0.1f), 2);
+                Body(new Vector3(0, h - 0.6f, 5.2f), new Vector3(19, 0.5f, 2.2f), Palette.Roof(s), 0); // awning
+                break;
+            }
+            case (ZoneType.Commercial, 2):
+            {
+                var h = 18 + Rand(s, 3) * 22;
+                Body(Vector3.Zero, new Vector3(18, h, 18), Palette.Tower(s), 2);
+                Body(new Vector3(3, h, -3), new Vector3(6, 3, 6), new Color(0.45f, 0.45f, 0.47f), 0);
+                break;
+            }
+            case (ZoneType.Commercial, _):
+            {
+                var h = 60 + Rand(s, 3) * 70;
+                Body(Vector3.Zero, new Vector3(19, h, 19), Palette.Tower(s), 2);
+                Body(new Vector3(0, h, 0), new Vector3(13, h * 0.18f, 13), Palette.Tower(s).Lightened(0.08f), 2);
+                Cyl(new Vector3(0, h * 1.18f, 0), 0.4f, 10, new Color(0.7f, 0.7f, 0.72f));
+                break;
+            }
+            case (ZoneType.Industrial, 1):
+            {
+                var h = 7 + Rand(s, 3) * 2;
+                Body(new Vector3(0, 0, -1), new Vector3(20, h, 15), Palette.Factory(s), 3);
+                Cyl(new Vector3(7, 0, 6), 1.0f, 17, new Color(0.62f, 0.3f, 0.22f));
+                break;
+            }
+            case (ZoneType.Industrial, 2):
+            {
+                var h = 10 + Rand(s, 3) * 4;
+                Body(new Vector3(-3, 0, 0), new Vector3(15, h, 20), Palette.Factory(s), 3);
+                Cyl(new Vector3(7.5f, 0, -5), 3, 14, new Color(0.78f, 0.78f, 0.76f));
+                Cyl(new Vector3(7.5f, 0, 3), 3, 14, new Color(0.78f, 0.78f, 0.76f));
+                break;
+            }
+            default:
+            {
+                var h = 14 + Rand(s, 3) * 5;
+                Body(Vector3.Zero, new Vector3(22, h, 21), Palette.Factory(s), 3);
+                Body(new Vector3(-5, h, -4), new Vector3(8, 3, 8), new Color(0.5f, 0.5f, 0.5f), 0);
+                Cyl(new Vector3(7, h, 6), 1.3f, 24, new Color(0.62f, 0.3f, 0.22f));
+                break;
+            }
+        }
+
+        if (!b.Abandoned && !b.HasUtilities)
+        {
+            var at = center + new Vector3(0, 12 + b.Level * 8, 0);
+            if (!b.Powered) _warnPower.Add(new Transform3D(Basis.Identity, at + new Vector3(-2.5f, 0, 0)));
+            if (!b.Watered) _warnWater.Add(new Transform3D(Basis.Identity, at + new Vector3(2.5f, 0, 0)));
+        }
+    }
+
+    private static void Push(MultiMesh mm, List<Inst> list)
+    {
+        mm.InstanceCount = list.Count;
+        for (var i = 0; i < list.Count; i++)
+        {
+            mm.SetInstanceTransform(i, list[i].T);
+            mm.SetInstanceColor(i, list[i].C);
+            if (mm.UseCustomData) mm.SetInstanceCustomData(i, list[i].Custom);
+        }
+    }
+
+    private static void Push(MultiMesh mm, List<Transform3D> list)
+    {
+        mm.InstanceCount = list.Count;
+        for (var i = 0; i < list.Count; i++)
+        {
+            mm.SetInstanceTransform(i, list[i]);
+            mm.SetInstanceColor(i, Colors.White);
+        }
+    }
+}

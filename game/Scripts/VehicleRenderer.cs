@@ -1,0 +1,87 @@
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>Draws every simulated vehicle via MultiMesh buffers (cars and trucks).</summary>
+public partial class VehicleRenderer : Node3D
+{
+    private static readonly Color[] CarColors =
+    {
+        new(0.92f, 0.92f, 0.9f), new(0.75f, 0.77f, 0.8f), new(0.12f, 0.12f, 0.14f), new(0.72f, 0.12f, 0.1f),
+        new(0.15f, 0.3f, 0.62f), new(0.2f, 0.52f, 0.55f), new(0.9f, 0.72f, 0.2f), new(0.45f, 0.47f, 0.5f),
+        new(0.95f, 0.95f, 0.95f), new(0.55f, 0.1f, 0.25f),
+    };
+
+    private MultiMesh _cars = null!, _trucks = null!;
+    private float[] _carBuf = [], _truckBuf = [];
+
+    public override void _Ready()
+    {
+        var mat = Shaders.Make(Shaders.Car);
+        var car = new MeshKit();
+        car.Box(new Vector3(-2.2f, 0.28f, -0.9f), new Vector3(2.2f, 1.06f, 0.9f), Colors.White);
+        car.Box(new Vector3(-1.3f, 1.06f, -0.78f), new Vector3(0.9f, 1.6f, 0.78f), Colors.White);
+        _cars = NewMulti(car.ToMesh(mat));
+
+        var truck = new MeshKit();
+        truck.Box(new Vector3(1.4f, 0.35f, -1.15f), new Vector3(3.2f, 2.6f, 1.15f), Colors.White); // cab
+        truck.Box(new Vector3(-4.2f, 0.45f, -1.25f), new Vector3(1.2f, 3.4f, 1.25f), new Color(0.95f, 0.95f, 0.92f));
+        _trucks = NewMulti(truck.ToMesh(mat));
+    }
+
+    private MultiMesh NewMulti(Mesh mesh)
+    {
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh };
+        AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+        return mm;
+    }
+
+    public void Draw(List<VehicleView> views)
+    {
+        int nc = 0, nt = 0;
+        foreach (var v in views)
+            if (v.Kind == SimWorld.KindTruck) nt++;
+            else nc++;
+        Ensure(_cars, ref _carBuf, nc);
+        Ensure(_trucks, ref _truckBuf, nt);
+        int ic = 0, it = 0;
+        foreach (var v in views)
+        {
+            var truck = v.Kind == SimWorld.KindTruck;
+            var buf = truck ? _truckBuf : _carBuf;
+            var o = (truck ? it++ : ic++) * 16;
+            var (s, c) = v.Dir switch { 0 => (0f, 1f), 1 => (-1f, 0f), 2 => (0f, -1f), _ => (1f, 0f) };
+            buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
+            buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
+            buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
+            var col = truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
+            if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
+            buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = 1;
+        }
+        Commit(_cars, _carBuf, nc);
+        Commit(_trucks, _truckBuf, nt);
+    }
+
+    private static Color TruckColor(int seed) => (seed % 3) switch
+    {
+        0 => new Color(0.85f, 0.35f, 0.12f),
+        1 => new Color(0.2f, 0.4f, 0.7f),
+        _ => new Color(0.95f, 0.95f, 0.95f),
+    };
+
+    private static void Ensure(MultiMesh mm, ref float[] buf, int n)
+    {
+        if (mm.InstanceCount >= n && buf.Length == mm.InstanceCount * 16) return;
+        var cap = Mathf.Max(256, Mathf.NearestPo2(n));
+        mm.InstanceCount = cap;
+        buf = new float[cap * 16];
+    }
+
+    private static void Commit(MultiMesh mm, float[] buf, int n)
+    {
+        mm.VisibleInstanceCount = n;
+        if (n > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), buf);
+    }
+}

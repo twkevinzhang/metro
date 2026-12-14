@@ -1,0 +1,34 @@
+using OpenCity.Sim;
+
+namespace OpenCity.Sim.Tests.City;
+
+public class SaveGameTests
+{
+    [Fact]
+    public void SaveLoad_RoundTripsCity()
+    {
+        var w = DemoCity.Create(5, size: 20);
+        for (var i = 0; i < 72000 + 30000; i++) w.Step(); // into day 2, mid-commute
+        var ms = new MemoryStream();
+        SaveGame.Save(w, ms);
+        ms.Position = 0;
+        var l = SaveGame.Load(ms);
+        Assert.Equal(w.Clock.Tick, l.Clock.Tick);
+        Assert.Equal(w.Budget.Money, l.Budget.Money);
+        Assert.Equal(w.People.AliveCount, l.People.AliveCount);
+        Assert.Equal(w.Roads.RoadCellCount, l.Roads.RoadCellCount);
+        Assert.Equal(w.Buildings.Count(b => b is not null), l.Buildings.Count(b => b is not null));
+        for (var k = 0; k < l.Buildings.Count; k++)
+            if (l.Buildings[k] is { } b) Assert.Equal(w.Buildings[k]!.Occupants, b.Occupants);
+        // the loaded city keeps running and people keep commuting
+        for (var i = 0; i < 72000; i++) l.Step();
+        Assert.True(l.Population > 0);
+        Assert.True(l.Budget.DailyHistory.Count > w.Budget.DailyHistory.Count);
+    }
+
+    [Fact]
+    public void Load_RejectsGarbage()
+    {
+        Assert.ThrowsAny<Exception>(() => SaveGame.Load(new MemoryStream("{\"Version\":99}"u8.ToArray())));
+    }
+}
