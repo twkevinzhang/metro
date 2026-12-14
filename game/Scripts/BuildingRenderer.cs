@@ -39,7 +39,7 @@ public partial class BuildingRenderer : Node3D
         _mPads = NewMulti(pad.ToMesh(Shaders.VertexColor(0.95f)), shadow: false);
         var zone = new MeshKit();
         zone.FlatRect(-10.5f, -10.5f, 10.5f, 10.5f, 0.05f, Colors.White);
-        _mZones = NewMulti(zone.ToMesh(Shaders.VertexColor(0.9f, unshaded: true, transparent: true)), shadow: false);
+        _mZones = NewMulti(zone.ToMesh(Shaders.VertexColor(0.9f, unshaded: false, transparent: true)), shadow: false);
 
         _mPlants = NewMulti(PlantMesh());
         _mPumps = NewMulti(PumpMesh());

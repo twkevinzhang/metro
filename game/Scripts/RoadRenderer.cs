@@ -20,7 +20,7 @@ public partial class RoadRenderer : Node3D
     private readonly ulong[] _signature = new ulong[Chunks * Chunks];
     private readonly MeshKit _kit = new();
     private Material _mat = null!;
-    private MultiMeshInstance3D _poles = null!, _lamps = null!;
+    private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!;
     private int _lightsVersion = -1;
 
     public bool Overlay;
@@ -42,6 +42,10 @@ public partial class RoadRenderer : Node3D
         lamp.Box(new Vector3(-0.35f, 7.45f, 2.0f), new Vector3(0.35f, 7.7f, 2.9f), Colors.White);
         _lamps = NewMulti(lamp.ToMesh(Shaders.Make(Shaders.Lamp)));
         _lamps.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        var pool = new PlaneMesh { Size = new Vector2(40, 40), CenterOffset = new Vector3(0, 0.08f, 2.4f) };
+        pool.Material = Shaders.Make(Shaders.LightPool);
+        _pools = NewMulti(pool);
+        _pools.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
     }
 
     private MultiMeshInstance3D NewMulti(Mesh mesh)
@@ -261,7 +265,7 @@ public partial class RoadRenderer : Node3D
             }
             poles.Add(new Transform3D(new Basis(Vector3.Up, yaw), pos));
         }
-        foreach (var mm in new[] { _poles.Multimesh, _lamps.Multimesh })
+        foreach (var mm in new[] { _poles.Multimesh, _lamps.Multimesh, _pools.Multimesh })
         {
             mm.InstanceCount = poles.Count;
             for (var k = 0; k < poles.Count; k++) mm.SetInstanceTransform(k, poles[k]);

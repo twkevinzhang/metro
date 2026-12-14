@@ -24,14 +24,14 @@ public sealed class SimClock
 
 public static class DayCycle
 {
-    /// <summary>Sun rises 06:00, peaks 70° at noon, sets 18:00.</summary>
+    /// <summary>Sun rises 05:30, peaks 70° around noon, sets 18:30.</summary>
     public static double SunElevationDegrees(double hourOfDay) =>
-        70 * Math.Sin(Math.PI * (hourOfDay - 6) / 12);
+        70 * Math.Sin(Math.PI * (hourOfDay - 5.5) / 13);
 
     /// <summary>0 in full day, 1 in deep night, ramps around dusk/dawn.</summary>
     public static float NightFactor(double hourOfDay)
     {
         var e = SunElevationDegrees(hourOfDay);
-        return (float)Math.Clamp((8 - e) / 16, 0, 1);
+        return (float)Math.Clamp((3 - e) / 14, 0, 1);
     }
 }

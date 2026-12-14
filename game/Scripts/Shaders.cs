@@ -117,6 +117,31 @@ public static class Shaders
         }
         """;
 
+    public static readonly string LightPool = """
+        shader_type spatial;
+        render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+        global uniform float night;
+        uniform vec3 tint = vec3(1.0, 0.72, 0.42);
+        uniform float strength = 0.28;
+        void fragment() {
+            float r = length(UV - vec2(0.5)) * 2.0;
+            float a = 1.0 - smoothstep(0.0, 1.0, r);
+            ALBEDO = tint * a * a * a * night * strength;
+        }
+        """;
+
+    public static readonly string Beam = """
+        shader_type spatial;
+        render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+        global uniform float night;
+        void fragment() {
+            float along = 1.0 - UV.x;            // bright at the car, fading ahead
+            float spread = 1.0 - abs(UV.y - 0.5) * 2.0;
+            float a = along * along * smoothstep(0.0, 0.6, spread) * smoothstep(0.0, 0.08, UV.x);
+            ALBEDO = vec3(1.0, 0.93, 0.75) * a * night * 0.55;
+        }
+        """;
+
     public static ShaderMaterial Make(string code) => new() { Shader = new Shader { Code = code } };
 
     public static StandardMaterial3D VertexColor(float roughness = 0.9f, bool unshaded = false, bool transparent = false) => new()

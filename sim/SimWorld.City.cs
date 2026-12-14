@@ -136,6 +136,12 @@ public sealed partial class SimWorld
         return capacity;
     }
 
+    /// <summary>Run city growth without traffic (used to hand the player a grown sample town).</summary>
+    public void Prebuild(int citySteps)
+    {
+        for (var i = 0; i < citySteps; i++) CityStep();
+    }
+
     private void CityStep()
     {
         RecomputeUtilities();
@@ -200,7 +206,7 @@ public sealed partial class SimWorld
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
-            if (Rng.NextDouble() > demand * 0.15) continue;
+            if (Rng.NextDouble() > demand * 0.12) continue;
             var load = z == ZoneType.Industrial ? 2 : 1;
             _powerSpare -= load;
             _waterSpare -= load;

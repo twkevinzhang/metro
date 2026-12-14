@@ -13,7 +13,7 @@ public sealed class Building
     public ZoneType Zone;
     public byte Level = 1;
     public int Occupants;
-    public float LandValue = 0.6f;
+    public float LandValue = 0.7f;
     public int BadDays;
     public int AbandonedDays;
     public bool Abandoned;

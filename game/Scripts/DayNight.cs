@@ -25,20 +25,20 @@ public partial class DayNight : Node3D
             TonemapExposure = 1.0f,
             TonemapWhite = 6f,
             GlowEnabled = true,
-            GlowIntensity = 0.9f,
+            GlowIntensity = 0.55f,
             GlowBloom = 0.05f,
             GlowHdrThreshold = 1.1f,
-            GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
+            GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight,
             FogEnabled = true,
-            FogDensity = 0.00009f,
-            FogAerialPerspective = 0.35f,
+            FogDensity = 0.000035f,
+            FogAerialPerspective = 0.1f,
             FogSkyAffect = 0.0f,
             SsaoEnabled = true,
             SsaoRadius = 2.5f,
             SsaoIntensity = 1.6f,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.12f,
-            AdjustmentContrast = 1.05f,
+            AdjustmentSaturation = 1.2f,
+            AdjustmentContrast = 1.12f,
         };
         AddChild(new WorldEnvironment { Environment = _env });
 
@@ -61,22 +61,22 @@ public partial class DayNight : Node3D
         Night = DayCycle.NightFactor(hourOfDay);
         RenderingServer.GlobalShaderParameterSet("night", Night);
 
-        var azimuth = (float)((hourOfDay - 12) / 12 * 180) + 25;
+        var azimuth = (float)((hourOfDay - 12) / 13 * 180) + 25;
         _sun.RotationDegrees = new Vector3(-Mathf.Max(elev, 2), azimuth, 0);
         var dusk = Mathf.Clamp(1 - Mathf.Abs(elev) / 18f, 0, 1);
         var day = Mathf.Clamp(elev / 12f, 0, 1);
-        _sun.LightEnergy = day * 1.45f;
+        _sun.LightEnergy = day * 1.2f;
         _sun.LightColor = new Color(1, 0.96f, 0.9f).Lerp(new Color(1f, 0.55f, 0.3f), dusk * 0.85f);
         _sun.Visible = elev > -2;
         _sun.DirectionalShadowMaxDistance = Mathf.Clamp(cameraDistance * 3.2f, 250, 2600);
-        _moon.LightEnergy = Night * 0.22f;
+        _moon.LightEnergy = Night * 0.1f;
 
         var dayTop = new Color(0.30f, 0.52f, 0.86f);
-        var dayHorizon = new Color(0.70f, 0.80f, 0.90f);
+        var dayHorizon = new Color(0.66f, 0.76f, 0.86f);
         var duskTop = new Color(0.28f, 0.30f, 0.55f);
         var duskHorizon = new Color(1.0f, 0.55f, 0.32f);
-        var nightTop = new Color(0.015f, 0.025f, 0.07f);
-        var nightHorizon = new Color(0.05f, 0.07f, 0.14f);
+        var nightTop = new Color(0.02f, 0.025f, 0.06f);
+        var nightHorizon = new Color(0.10f, 0.08f, 0.12f);
 
         var top = dayTop.Lerp(duskTop, dusk).Lerp(nightTop, Night);
         var hor = dayHorizon.Lerp(duskHorizon, dusk).Lerp(nightHorizon, Night);
@@ -84,7 +84,7 @@ public partial class DayNight : Node3D
         _sky.SkyHorizonColor = hor;
         _sky.GroundHorizonColor = hor;
         _sky.GroundBottomColor = top * 0.5f;
-        _env.AmbientLightEnergy = Mathf.Lerp(1.0f, 0.35f, Night);
+        _env.AmbientLightEnergy = Mathf.Lerp(0.65f, 0.4f, Night);
         _env.FogLightColor = hor;
         _env.TonemapExposure = Mathf.Lerp(1.0f, 1.25f, Night);
     }

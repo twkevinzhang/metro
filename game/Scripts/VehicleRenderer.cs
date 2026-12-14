@@ -23,12 +23,28 @@ public partial class VehicleRenderer : Node3D
         var car = new MeshKit();
         car.Box(new Vector3(-2.2f, 0.28f, -0.9f), new Vector3(2.2f, 1.06f, 0.9f), Colors.White);
         car.Box(new Vector3(-1.3f, 1.06f, -0.78f), new Vector3(0.9f, 1.6f, 0.78f), Colors.White);
-        _cars = NewMulti(car.ToMesh(mat));
+        var carMesh = car.ToMesh(mat);
+        AddBeam(carMesh, 2.2f);
+        _cars = NewMulti(carMesh);
 
         var truck = new MeshKit();
         truck.Box(new Vector3(1.4f, 0.35f, -1.15f), new Vector3(3.2f, 2.6f, 1.15f), Colors.White); // cab
         truck.Box(new Vector3(-4.2f, 0.45f, -1.25f), new Vector3(1.2f, 3.4f, 1.25f), new Color(0.95f, 0.95f, 0.92f));
-        _trucks = NewMulti(truck.ToMesh(mat));
+        var truckMesh = truck.ToMesh(mat);
+        AddBeam(truckMesh, 3.2f);
+        _trucks = NewMulti(truckMesh);
+    }
+
+    /// <summary>Headlight beam on the road ahead, drawn as an extra surface so it shares the car's instance transform.</summary>
+    private static void AddBeam(ArrayMesh mesh, float front)
+    {
+        var plane = new PlaneMesh { Size = new Vector2(16, 6) };
+        var arrays = plane.GetMeshArrays();
+        var verts = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex];
+        for (var i = 0; i < verts.Length; i++) verts[i] += new Vector3(front + 8, 0.12f, 0);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Shaders.Make(Shaders.Beam));
     }
 
     private MultiMesh NewMulti(Mesh mesh)

@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>Icon-first HUD: no explanatory text, numbers and shapes only.</summary>
+public partial class Hud : CanvasLayer
+{
+    private Main _main = null!;
+    private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _cars = null!, _clock = null!, _cost = null!;
+    private TextureRect _deltaArrow = null!, _dayIcon = null!;
+    private DemandBars _demand = null!;
+    private PanelContainer _budget = null!, _inspector = null!, _bankrupt = null!, _start = null!;
+    private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
+    private MoneyGraph _graph = null!;
+    private Label _income = null!, _expense = null!;
+    private readonly Dictionary<ZoneType, (HSlider slider, Label value)> _tax = new();
+    private HBoxContainer _loanPips = null!;
+    private readonly Dictionary<Tool, Button> _toolButtons = new();
+    private readonly Button[] _speed = new Button[4];
+    private Button _overlay = null!;
+    private float _flash;
+    private bool _syncingSliders;
+
+    // inspector widgets
+    private TextureRect _insIcon = null!, _insPower = null!, _insWater = null!;
+    private HBoxContainer _insStars = null!;
+    private Label _insOcc = null!;
+    private TextureRect _insOccIcon = null!;
+    private ProgressBar _insValue = null!;
+
+    public bool OverlayOn => _overlay.ButtonPressed;
+
+    public override void _Ready()
+    {
+        _main = GetParent<Main>();
+        var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(root);
+
+        BuildTopLeft(root);
+        BuildTopRight(root);
+        BuildToolbar(root);
+        BuildBudget(root);
+        BuildInspector(root);
+        BuildBankrupt(root);
+        BuildStart(root);
+
+        _cost = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _cost.AddThemeFontSizeOverride("font_size", 18);
+        _cost.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
+        _cost.AddThemeConstantOverride("outline_size", 6);
+        root.AddChild(_cost);
+    }
+
+    // ---------- helpers ----------
+    private static StyleBoxFlat Panel(float alpha = 0.82f) => new()
+    {
+        BgColor = new Color(0.07f, 0.09f, 0.12f, alpha),
+        CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12,
+        ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 8, ContentMarginBottom = 8,
+        ShadowColor = new Color(0, 0, 0, 0.25f), ShadowSize = 8,
+    };
+
+    private static PanelContainer NewPanel(Control parent, float alpha = 0.82f)
+    {
+        var p = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        p.AddThemeStyleboxOverride("panel", Panel(alpha));
+        parent.AddChild(p);
+        return p;
+    }
+
+    private static Label NewLabel(Control parent, int size = 18, Color? color = null)
+    {
+        var l = new Label { VerticalAlignment = VerticalAlignment.Center };
+        l.AddThemeFontSizeOverride("font_size", size);
+        if (color is { } c) l.AddThemeColorOverride("font_color", c);
+        parent.AddChild(l);
+        return l;
+    }
+
+    private static TextureRect NewIcon(Control parent, string name, int px = 22, Color? tint = null)
+    {
+        var t = new TextureRect
+        {
+            Texture = Icons.Texture(name, px * 2, tint),
+            CustomMinimumSize = new Vector2(px, px),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        parent.AddChild(t);
+        return t;
+    }
+
+    private static Button NewButton(Control parent, string icon, Color? tint = null, int px = 26, bool toggle = false)
+    {
+        var b = new Button
+        {
+            Icon = Icons.Texture(icon, px * 2, tint),
+            ExpandIcon = true,
+            CustomMinimumSize = new Vector2(px + 20, px + 18),
+            ToggleMode = toggle,
+            FocusMode = Control.FocusModeEnum.None,
+            IconAlignment = HorizontalAlignment.Center,
+        };
+        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.04f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 8, ContentMarginBottom = 8 };
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = new Color(1, 1, 1, 0.14f);
+        var pressed = (StyleBoxFlat)normal.Duplicate();
+        pressed.BgColor = new Color(0.3f, 0.6f, 1f, 0.45f);
+        b.AddThemeStyleboxOverride("normal", normal);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", pressed);
+        b.AddThemeStyleboxOverride("hover_pressed", pressed);
+        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        parent.AddChild(b);
+        return b;
+    }
+
+    private static string Fmt(long v) => v.ToString("#,0");
+
+    // ---------- layout ----------
+    private void BuildTopLeft(Control root)
+    {
+        var p = _stats = NewPanel(root);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        p.AddChild(row);
+        NewIcon(row, "coin", 24, new Color(1f, 0.82f, 0.3f));
+        _money = NewLabel(row, 24);
+        _deltaArrow = NewIcon(row, "arrowUp", 14, Palette.Good);
+        _delta = NewLabel(row, 15);
+        row.AddChild(new VSeparator());
+        NewIcon(row, "people", 22);
+        _pop = NewLabel(row, 20);
+        NewIcon(row, "job", 20);
+        _jobs = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
+        NewIcon(row, "car", 20);
+        _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
+
+        var t = _time = NewPanel(root);
+        var trow = new HBoxContainer();
+        trow.AddThemeConstantOverride("separation", 6);
+        t.AddChild(trow);
+        _dayIcon = NewIcon(trow, "sun", 20, new Color(1f, 0.85f, 0.4f));
+        _clock = NewLabel(trow, 18);
+        _clock.CustomMinimumSize = new Vector2(96, 0);
+        var names = new[] { "pause", "play1", "play2", "play3" };
+        var group = new ButtonGroup();
+        for (var i = 0; i < 4; i++)
+        {
+            var speed = (GameSpeed)i;
+            _speed[i] = NewButton(trow, names[i], px: 16, toggle: true);
+            _speed[i].ButtonGroup = group;
+            _speed[i].Pressed += () => _main.SetSpeed(speed);
+        }
+        _speed[1].ButtonPressed = true;
+    }
+
+    private void BuildTopRight(Control root)
+    {
+        var p = _topRight = NewPanel(root);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        p.AddChild(row);
+        _demand = new DemandBars { CustomMinimumSize = new Vector2(64, 40) };
+        row.AddChild(_demand);
+        row.AddChild(new VSeparator());
+        _overlay = NewButton(row, "traffic", toggle: true);
+        var budget = NewButton(row, "budget", toggle: true);
+        budget.Toggled += on => _budget.Visible = on;
+        var save = NewButton(row, "save");
+        save.Pressed += () => _main.SaveCity();
+        var load = NewButton(row, "load");
+        load.Pressed += () => _main.LoadCity();
+    }
+
+    private void BuildToolbar(Control root)
+    {
+        var p = _toolbar = NewPanel(root);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        p.AddChild(row);
+        var group = new ButtonGroup();
+        void Add(Tool t, string icon, Color? tint = null)
+        {
+            var b = NewButton(row, icon, tint, 28, toggle: true);
+            b.ButtonGroup = group;
+            b.Pressed += () => _main.Tools.SetTool(t);
+            _toolButtons[t] = b;
+        }
+        Add(Tool.Inspect, "inspect");
+        row.AddChild(new VSeparator());
+        Add(Tool.Road2, "road2");
+        Add(Tool.Road4, "road4");
+        Add(Tool.Road6, "road6");
+        Add(Tool.OneWay, "oneway");
+        row.AddChild(new VSeparator());
+        Add(Tool.ZoneR, "zoneR", Palette.ZoneR);
+        Add(Tool.ZoneC, "zoneC", Palette.ZoneC);
+        Add(Tool.ZoneI, "zoneI", Palette.ZoneI);
+        row.AddChild(new VSeparator());
+        Add(Tool.Power, "power", Palette.Power);
+        Add(Tool.Water, "water", Palette.Water);
+        row.AddChild(new VSeparator());
+        Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
+        _toolButtons[Tool.Inspect].ButtonPressed = true;
+    }
+
+    public void OnToolChanged(Tool t)
+    {
+        if (_toolButtons.TryGetValue(t, out var b)) b.ButtonPressed = true;
+    }
+
+    private void BuildBudget(Control root)
+    {
+        _budget = NewPanel(root, 0.9f);
+        _budget.Visible = false;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 10);
+        _budget.AddChild(col);
+
+        _graph = new MoneyGraph { CustomMinimumSize = new Vector2(360, 140) };
+        col.AddChild(_graph);
+
+        var io = new HBoxContainer();
+        io.AddThemeConstantOverride("separation", 8);
+        col.AddChild(io);
+        NewIcon(io, "arrowUp", 14, Palette.Good);
+        _income = NewLabel(io, 18, Palette.Good);
+        io.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        NewIcon(io, "arrowDown", 14, Palette.Bad);
+        _expense = NewLabel(io, 18, Palette.Bad);
+
+        foreach (var (zone, icon, tint) in new[] { (ZoneType.Residential, "zoneR", Palette.ZoneR), (ZoneType.Commercial, "zoneC", Palette.ZoneC), (ZoneType.Industrial, "zoneI", Palette.ZoneI) })
+        {
+            var r = new HBoxContainer();
+            r.AddThemeConstantOverride("separation", 10);
+            col.AddChild(r);
+            NewIcon(r, icon, 22, tint);
+            var s = new HSlider { MinValue = 0, MaxValue = 20, Step = 1, Value = 9, CustomMinimumSize = new Vector2(240, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+            r.AddChild(s);
+            var v = NewLabel(r, 18);
+            v.CustomMinimumSize = new Vector2(46, 0);
+            var z = zone;
+            s.ValueChanged += val =>
+            {
+                if (!_syncingSliders) _main.Host.Enqueue(new SetTax(z, (int)val));
+            };
+            _tax[zone] = (s, v);
+        }
+
+        var loans = new HBoxContainer();
+        loans.AddThemeConstantOverride("separation", 10);
+        col.AddChild(loans);
+        NewIcon(loans, "bank", 22);
+        _loanPips = new HBoxContainer();
+        loans.AddChild(_loanPips);
+        for (var i = 0; i < Specs.MaxLoans; i++)
+            _loanPips.AddChild(new ColorRect { CustomMinimumSize = new Vector2(18, 18), Color = new Color(1, 1, 1, 0.15f) });
+        loans.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        var take = NewButton(loans, "plus", px: 18);
+        take.Pressed += () => _main.Host.Enqueue(new TakeLoan());
+        var repay = NewButton(loans, "minus", px: 18);
+        repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
+    }
+
+    private void BuildInspector(Control root)
+    {
+        _inspector = NewPanel(root);
+        _inspector.Visible = false;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 8);
+        _inspector.AddChild(col);
+        var head = new HBoxContainer();
+        head.AddThemeConstantOverride("separation", 8);
+        col.AddChild(head);
+        _insIcon = NewIcon(head, "zoneR", 30);
+        _insStars = new HBoxContainer();
+        head.AddChild(_insStars);
+        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        _insPower = NewIcon(head, "power", 20, Palette.Power);
+        _insWater = NewIcon(head, "water", 20, Palette.Water);
+        var occ = new HBoxContainer();
+        col.AddChild(occ);
+        _insOccIcon = NewIcon(occ, "people", 20);
+        _insOcc = NewLabel(occ, 18);
+        _insValue = new ProgressBar { MinValue = 0, MaxValue = 1, ShowPercentage = false, CustomMinimumSize = new Vector2(200, 10) };
+        var fill = new StyleBoxFlat { BgColor = Palette.Good, CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
+        var bg = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.12f), CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
+        _insValue.AddThemeStyleboxOverride("fill", fill);
+        _insValue.AddThemeStyleboxOverride("background", bg);
+        col.AddChild(_insValue);
+    }
+
+    private void BuildBankrupt(Control root)
+    {
+        _bankrupt = NewPanel(root, 0.95f);
+        _bankrupt.Visible = false;
+        var col = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        col.AddThemeConstantOverride("separation", 16);
+        _bankrupt.AddChild(col);
+        var icon = NewIcon(col, "broken", 96, Palette.Bad);
+        icon.CustomMinimumSize = new Vector2(220, 110);
+        var again = NewButton(col, "restart", px: 40);
+        again.Pressed += () => _main.NewCity(false);
+    }
+
+    private void BuildStart(Control root)
+    {
+        _start = NewPanel(root, 0.92f);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 24);
+        _start.AddChild(row);
+        var fresh = NewButton(row, "plus", px: 72);
+        fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
+        var demo = NewButton(row, "star", new Color(1f, 0.85f, 0.4f), px: 72);
+        demo.Pressed += () => { _start.Visible = false; _main.NewCity(true); };
+        var load = NewButton(row, "load", px: 72);
+        load.Pressed += () => { _start.Visible = false; _main.LoadCity(); };
+    }
+
+    public void HideStart() => _start.Visible = false;
+
+    public void SetOverlay(bool on) => _overlay.ButtonPressed = on;
+
+    // ---------- per-frame ----------
+    public void Refresh(HudData d, double delta)
+    {
+        Layout();
+        _money.Text = Fmt(d.Money);
+        var net = d.Income - d.Expense;
+        _delta.Text = d.History.Count > 0 ? Fmt(Math.Abs(net)) : "";
+        _deltaArrow.Visible = d.History.Count > 0;
+        _deltaArrow.Texture = Icons.Texture(net >= 0 ? "arrowUp" : "arrowDown", 28, net >= 0 ? Palette.Good : Palette.Bad);
+        _delta.AddThemeColorOverride("font_color", net >= 0 ? Palette.Good : Palette.Bad);
+        _pop.Text = Fmt(d.Population);
+        _jobs.Text = Fmt(d.Jobs);
+        _cars.Text = Fmt(d.Cars);
+        var h = (int)d.Hour;
+        var m = (int)((d.Hour - h) * 60);
+        _clock.Text = $"{d.Day}  {h:00}:{m:00}";
+        var night = d.Hour < 6 || d.Hour >= 18;
+        _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
+        _demand.Set(d.DemandR, d.DemandC, d.DemandI);
+
+        foreach (var e in d.Events)
+            if (e == SimEvent.NotEnoughMoney) _flash = 1;
+        _flash = Mathf.Max(0, _flash - (float)delta * 1.5f);
+        _money.AddThemeColorOverride("font_color", Colors.White.Lerp(Palette.Bad, _flash));
+
+        if (_budget.Visible)
+        {
+            _graph.Set(d.History, d.Money);
+            _income.Text = Fmt(d.Income);
+            _expense.Text = Fmt(d.Expense);
+            _syncingSliders = true;
+            SyncTax(ZoneType.Residential, d.TaxR);
+            SyncTax(ZoneType.Commercial, d.TaxC);
+            SyncTax(ZoneType.Industrial, d.TaxI);
+            _syncingSliders = false;
+            for (var i = 0; i < _loanPips.GetChildCount(); i++)
+                ((ColorRect)_loanPips.GetChild(i)).Color = i < d.Loans ? new Color(1f, 0.75f, 0.3f) : new Color(1, 1, 1, 0.15f);
+        }
+
+        _bankrupt.Visible = d.Bankrupt;
+        _overlay.Disabled = false;
+
+        if (d.Selected is { } s)
+        {
+            _inspector.Visible = true;
+            var (icon, tint) = s.Kind switch
+            {
+                BuildingKind.PowerPlant => ("power", Palette.Power),
+                BuildingKind.WaterPump => ("water", Palette.Water),
+                _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
+            };
+            if (s.Abandoned) tint = new Color(0.5f, 0.5f, 0.5f);
+            _insIcon.Texture = Icons.Texture(icon, 60, tint);
+            while (_insStars.GetChildCount() < 3) NewIcon(_insStars, "star", 16, new Color(1f, 0.82f, 0.3f));
+            for (var i = 0; i < 3; i++) ((CanvasItem)_insStars.GetChild(i)).Visible = s.Kind == BuildingKind.Zoned && i < s.Level;
+            var zoned = s.Kind == BuildingKind.Zoned;
+            _insPower.Modulate = new Color(1, 1, 1, s.Powered ? 1 : 0.2f);
+            _insWater.Modulate = new Color(1, 1, 1, s.Watered ? 1 : 0.2f);
+            _insOcc.GetParent<Control>().Visible = zoned;
+            _insOccIcon.Texture = Icons.Texture(s.Zone == ZoneType.Residential ? "people" : "job", 40);
+            _insOcc.Text = $"{s.Occupants} / {s.Capacity}";
+            _insValue.Visible = zoned;
+            _insValue.Value = s.Zone == ZoneType.Residential ? s.LandValue : s.Attendance;
+            ((StyleBoxFlat)_insValue.GetThemeStylebox("fill")).BgColor = Palette.Bad.Lerp(Palette.Good, (float)_insValue.Value);
+        }
+        else _inspector.Visible = false;
+
+        var tools = _main.Tools;
+        if (tools.PreviewCost > 0 && tools.Hover is not null)
+        {
+            _cost.Visible = true;
+            _cost.Text = "-" + Fmt(tools.PreviewCost);
+            _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
+            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+        }
+        else _cost.Visible = false;
+    }
+
+    private void Layout()
+    {
+        var vp = GetViewport().GetVisibleRect().Size;
+        const float m = 16;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _inspector, _bankrupt, _start }) p.Size = Vector2.Zero;
+        _stats.Position = new Vector2(m, m);
+        _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
+        _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
+        _budget.Position = new Vector2(vp.X - _budget.Size.X - m, m + _topRight.Size.Y + 8);
+        _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
+        _inspector.Position = new Vector2(m, vp.Y - _inspector.Size.Y - m);
+        _bankrupt.Position = (vp - _bankrupt.Size) / 2;
+        _start.Position = (vp - _start.Size) / 2;
+    }
+
+    private void SyncTax(ZoneType z, int value)
+    {
+        var (s, l) = _tax[z];
+        if ((int)s.Value != value) s.Value = value;
+        l.Text = value + "%";
+    }
+
+    public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;
+}
+
+public partial class DemandBars : Control
+{
+    private float _r, _c, _i;
+
+    public void Set(float r, float c, float i)
+    {
+        if (Mathf.IsEqualApprox(r, _r) && Mathf.IsEqualApprox(c, _c) && Mathf.IsEqualApprox(i, _i)) return;
+        (_r, _c, _i) = (r, c, i);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        var mid = Size.Y / 2;
+        DrawLine(new Vector2(0, mid), new Vector2(Size.X, mid), new Color(1, 1, 1, 0.25f), 1);
+        var vals = new[] { _r, _c, _i };
+        var cols = new[] { Palette.ZoneR, Palette.ZoneC, Palette.ZoneI };
+        var w = Size.X / 3;
+        for (var k = 0; k < 3; k++)
+        {
+            var v = Mathf.Clamp(vals[k], -1, 1) * (mid - 2);
+            var rect = v >= 0 ? new Rect2(k * w + 5, mid - v, w - 10, v) : new Rect2(k * w + 5, mid, w - 10, -v);
+            DrawRect(rect, cols[k]);
+        }
+    }
+}
+
+public partial class MoneyGraph : Control
+{
+    private readonly List<long> _points = new();
+
+    public void Set(List<long> history, long now)
+    {
+        _points.Clear();
+        _points.AddRange(history);
+        _points.Add(now);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color(1, 1, 1, 0.04f));
+        if (_points.Count < 2) return;
+        long lo = Math.Min(0, _points[0]), hi = 1;
+        foreach (var p in _points)
+        {
+            lo = Math.Min(lo, p);
+            hi = Math.Max(hi, p);
+        }
+        var span = Math.Max(1, hi - lo);
+        Vector2 At(int i) => new(i * Size.X / (_points.Count - 1), Size.Y - (float)((_points[i] - lo) / (double)span) * (Size.Y - 8) - 4);
+        var zeroY = Size.Y - (float)((0 - lo) / (double)span) * (Size.Y - 8) - 4;
+        DrawLine(new Vector2(0, zeroY), new Vector2(Size.X, zeroY), new Color(1, 1, 1, 0.2f), 1);
+        var poly = new Vector2[_points.Count + 2];
+        for (var i = 0; i < _points.Count; i++) poly[i] = At(i);
+        poly[^2] = new Vector2(Size.X, Size.Y);
+        poly[^1] = new Vector2(0, Size.Y);
+        var rising = _points[^1] >= _points[0];
+        var c = rising ? Palette.Good : Palette.Bad;
+        DrawColoredPolygon(poly, new Color(c.R, c.G, c.B, 0.18f));
+        for (var i = 1; i < _points.Count; i++) DrawLine(At(i - 1), At(i), c, 2.5f, true);
+        DrawCircle(At(_points.Count - 1), 4, Colors.White);
+    }
+}

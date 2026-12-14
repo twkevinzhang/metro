@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using OpenCity.Sim;
 
@@ -5,8 +10,302 @@ namespace OpenCity.Game;
 
 public partial class Main : Node3D
 {
+    public SimHost Host { get; private set; } = null!;
+    public CameraRig Rig { get; private set; } = null!;
+    public ToolController Tools { get; private set; } = null!;
+
+    private DayNight _dayNight = null!;
+    private RoadRenderer _roads = null!;
+    private BuildingRenderer _buildings = null!;
+    private VehicleRenderer _vehicles = null!;
+    private Scenery _scenery = null!;
+    private FlowLines _flowLines = null!;
+    private Hud _hud = null!;
+
+    private readonly List<VehicleView> _views = new();
+    private readonly HudData _data = new();
+    private readonly List<(int origin, int dest)> _flows = new();
+    private Int2? _selected;
+    private int _selectedRoad = -1;
+    private double _flowTimer, _sceneryTimer;
+    private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
+
+    private static string SavePath => ProjectSettings.GlobalizePath("user://city.json");
+
     public override void _Ready()
     {
-        GD.Print("opencity boot");
+        Rig = Add(new CameraRig());
+        _dayNight = Add(new DayNight());
+        _scenery = Add(new Scenery());
+        _roads = Add(new RoadRenderer());
+        _buildings = Add(new BuildingRenderer());
+        _vehicles = Add(new VehicleRenderer());
+        _flowLines = Add(new FlowLines());
+        Tools = Add(new ToolController());
+        _hud = Add(new Hud());
+        Tools.ToolChanged += _hud.OnToolChanged;
+        Tools.ToolChanged += _ => ClearSelection();
+        Tools.Inspected += OnInspect;
+
+        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused };
+        Host.Start();
+
+        var args = OS.GetCmdlineUserArgs();
+        if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
+        var shot = Array.Find(args, a => a.StartsWith("--shot="));
+        if (shot is not null) _ = Autopilot(shot["--shot=".Length..]);
+        var play = Array.Find(args, a => a.StartsWith("--playtest="));
+        if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
+
+    private T Add<T>(T node) where T : Node
+    {
+        AddChild(node);
+        return node;
+    }
+
+    private static int Seed() => (int)(Time.GetUnixTimeFromSystem() % int.MaxValue);
+
+    public override void _ExitTree() => Host.Stop();
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) Host.Stop();
+    }
+
+    public void SetSpeed(GameSpeed s)
+    {
+        Host.Speed = s;
+        if (s != GameSpeed.Paused) _lastRunningSpeed = s;
+        _hud.SetSpeedButton(s);
+    }
+
+    public void NewCity(bool demo)
+    {
+        SimWorld w;
+        if (demo)
+        {
+            w = DemoCity.Create(Seed());
+            w.Prebuild(40);
+        }
+        else w = SimWorld.CreateNew(Seed());
+        Host.Replace(w);
+        ClearSelection();
+        Rig.Target = demo ? new Vector3(48 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(30 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+        Rig.Distance = demo ? 900 : 520;
+        SetSpeed(GameSpeed.Normal);
+    }
+
+    public void SaveCity()
+    {
+        try
+        {
+            using var f = File.Create(SavePath);
+            Host.ReadLocked(w => SaveGame.Save(w, f));
+        }
+        catch (Exception e)
+        {
+            GD.PushError($"save failed: {e.Message}");
+        }
+    }
+
+    public void LoadCity()
+    {
+        if (!File.Exists(SavePath))
+        {
+            if (Host.Speed == GameSpeed.Paused) NewCity(false);
+            return;
+        }
+        try
+        {
+            using var f = File.OpenRead(SavePath);
+            Host.Replace(SaveGame.Load(f));
+            ClearSelection();
+            SetSpeed(GameSpeed.Normal);
+        }
+        catch (Exception e)
+        {
+            GD.PushError($"load failed: {e.Message}");
+        }
+    }
+
+    private void ClearSelection()
+    {
+        _selected = null;
+        _selectedRoad = -1;
+        _flowLines.Clear();
+    }
+
+    private void OnInspect(Int2 cell)
+    {
+        var road = -1;
+        var building = false;
+        Host.ReadLocked(w =>
+        {
+            if (w.Roads.IsRoad(cell)) road = Grid.Index(cell);
+            else building = w.BuildingOn(cell) is not null;
+        });
+        ClearSelection();
+        if (road >= 0)
+        {
+            _selectedRoad = road;
+            _flowTimer = 0;
+        }
+        else if (building) _selected = cell;
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        switch (k.Keycode)
+        {
+            case Key.Space: SetSpeed(Host.Speed == GameSpeed.Paused ? _lastRunningSpeed : GameSpeed.Paused); break;
+            case Key.Key1: SetSpeed(GameSpeed.Normal); break;
+            case Key.Key2: SetSpeed(GameSpeed.Fast); break;
+            case Key.Key3: SetSpeed(GameSpeed.Fastest); break;
+            case Key.F5: SaveCity(); break;
+            case Key.F9: LoadCity(); break;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        double hour = 6;
+        _flowTimer -= delta;
+        _sceneryTimer -= delta;
+        var refreshFlows = _selectedRoad >= 0 && _flowTimer <= 0;
+        if (refreshFlows) _flowTimer = 0.5;
+        var refreshScenery = _sceneryTimer <= 0;
+        if (refreshScenery) _sceneryTimer = 0.5;
+
+        Host.ReadLocked(w =>
+        {
+            _roads.Overlay = _hud.OverlayOn || _selectedRoad >= 0;
+            _roads.Sync(w);
+            _buildings.Sync(w);
+            if (refreshScenery) _scenery.Sync(w);
+            w.Traffic.Snapshot(_views);
+            _data.Capture(w, _selected);
+            hour = w.Clock.HourOfDay;
+            if (refreshFlows)
+            {
+                if (w.Roads.Lanes[_selectedRoad] == 0) _selectedRoad = -1;
+                else w.Traffic.FlowsThrough(_selectedRoad, _flows);
+            }
+        });
+
+        _vehicles.Draw(_views);
+        _dayNight.Apply(hour, Rig.Distance);
+        _hud.Refresh(_data, delta);
+        if (refreshFlows)
+        {
+            if (_selectedRoad >= 0) _flowLines.Show(_selectedRoad, _flows);
+            else _flowLines.Clear();
+        }
+    }
+
+    // ---------- screenshot autopilot (for development checks) ----------
+    private async Task Autopilot(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1.0);
+        var shots = new (string name, double hour, Vector3 target, float dist, float pitch, float yaw, bool overlay)[]
+        {
+            ("01-morning-wide", 8.2, new Vector3(48 * 24, 0, 80 * 24), 1300, 50, -35, false),
+            ("02-street", 8.4, new Vector3(38 * 24, 0, 75 * 24), 220, 32, -20, false),
+            ("03-dusk", 18.6, new Vector3(48 * 24, 0, 80 * 24), 900, 38, 40, false),
+            ("04-night", 21.5, new Vector3(48 * 24, 0, 80 * 24), 700, 42, 10, false),
+            ("05-traffic", 8.6, new Vector3(45 * 24, 0, 80 * 24), 800, 70, 0, true),
+        };
+        foreach (var s in shots)
+        {
+            Host.ReadLocked(w =>
+            {
+                // jump the calendar to the wanted hour (visual check only)
+                var target = (long)Math.Round(((s.hour * 3600 - SimClock.StartCalendarSeconds) % 86400 + 86400) % 86400 / SimClock.CalendarPerTick);
+                var dayTicks = 72000L;
+                var cur = w.Clock.Tick;
+                var baseTick = cur - cur % dayTicks;
+                var t = baseTick + target;
+                while (t < cur) t += dayTicks;
+                while (w.Clock.Tick < t - 9000) w.Clock.Tick += 50 * 60;
+                while (w.Clock.Tick < t) w.Step();
+            });
+            Rig.Target = s.target;
+            Rig.Distance = s.dist;
+            Rig.Pitch = Mathf.DegToRad(s.pitch);
+            Rig.Yaw = Mathf.DegToRad(s.yaw);
+            SetOverlay(s.overlay);
+            await Wait(2.5);
+            var img = GetViewport().GetTexture().GetImage();
+            img.SavePng(Path.Combine(dir, s.name + ".png"));
+            GD.Print($"shot {s.name}");
+        }
+        GetTree().Quit();
+    }
+
+    // ---------- input-driven playtest: builds a small town through the real mouse path ----------
+    private async Task Playtest(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        Rig.Target = new Vector3(37 * 24, 0, 81 * 24);
+        Rig.Distance = 700;
+        Rig.Pitch = Mathf.DegToRad(80);
+        Rig.Yaw = 0;
+        await Wait(1.5);
+
+        async Task Drag(Tool tool, Int2 a, Int2 b)
+        {
+            Tools.SetTool(tool);
+            await Mouse(a, false);
+            await Mouse(a, true);
+            await Mouse(b, null);
+            await Mouse(b, false);
+        }
+
+        await Drag(Tool.Road4, new Int2(28, 80), new Int2(45, 80));
+        await Drag(Tool.Road2, new Int2(35, 74), new Int2(35, 86));
+        await Drag(Tool.ZoneR, new Int2(29, 78), new Int2(34, 79));
+        await Drag(Tool.ZoneR, new Int2(36, 78), new Int2(40, 79));
+        await Drag(Tool.ZoneC, new Int2(41, 78), new Int2(44, 79));
+        await Drag(Tool.ZoneI, new Int2(36, 81), new Int2(44, 82));
+        await Drag(Tool.Power, new Int2(29, 81), new Int2(29, 81));
+        await Drag(Tool.Water, new Int2(31, 81), new Int2(31, 81));
+        await Drag(Tool.OneWay, new Int2(35, 76), new Int2(35, 76));
+        Tools.SetTool(Tool.Inspect);
+        SetSpeed(GameSpeed.Fastest);
+        await Wait(1);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
+        await Wait(25);
+        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count}"));
+        Rig.Distance = 420;
+        Rig.Pitch = Mathf.DegToRad(45);
+        Rig.Yaw = Mathf.DegToRad(-30);
+        await Wait(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p2-grown.png"));
+        GetTree().Quit();
+    }
+
+    /// <summary>Move the real cursor to a cell and optionally press/release the left button.</summary>
+    private async Task Mouse(Int2 cell, bool? press)
+    {
+        var world = new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters);
+        var screen = Rig.Camera.UnprojectPosition(world);
+        Input.WarpMouse(screen);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = screen, GlobalPosition = screen });
+        await Wait(0.12);
+        if (press is { } p)
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = p, Position = screen, GlobalPosition = screen });
+            await Wait(0.12);
+        }
+    }
+
+    private void SetOverlay(bool on) => _hud.SetOverlay(on);
+
+    private async Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
 }

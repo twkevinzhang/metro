@@ -3,7 +3,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
-    public const int CityStepTicks = 625;
+    public const int CityStepTicks = 300;
     public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2;
 
     public SimClock Clock { get; } = new();

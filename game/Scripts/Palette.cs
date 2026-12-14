@@ -14,8 +14,8 @@ public static class Palette
 
     private static readonly Color[] Houses =
     {
-        new(0.93f, 0.88f, 0.78f), new(0.85f, 0.73f, 0.6f), new(0.95f, 0.93f, 0.88f), new(0.78f, 0.84f, 0.88f),
-        new(0.88f, 0.78f, 0.72f), new(0.96f, 0.86f, 0.66f),
+        new(0.93f, 0.85f, 0.7f), new(0.84f, 0.66f, 0.5f), new(0.95f, 0.92f, 0.85f), new(0.7f, 0.8f, 0.86f),
+        new(0.88f, 0.72f, 0.64f), new(0.97f, 0.83f, 0.56f), new(0.66f, 0.76f, 0.62f), new(0.92f, 0.7f, 0.58f),
     };
 
     private static readonly Color[] Roofs =
@@ -25,8 +25,8 @@ public static class Palette
 
     private static readonly Color[] Towers =
     {
-        new(0.82f, 0.84f, 0.86f), new(0.62f, 0.68f, 0.74f), new(0.9f, 0.87f, 0.8f), new(0.55f, 0.6f, 0.66f),
-        new(0.76f, 0.72f, 0.66f), new(0.42f, 0.5f, 0.58f),
+        new(0.8f, 0.82f, 0.85f), new(0.52f, 0.6f, 0.7f), new(0.88f, 0.82f, 0.72f), new(0.45f, 0.52f, 0.6f),
+        new(0.74f, 0.66f, 0.58f), new(0.36f, 0.46f, 0.56f), new(0.7f, 0.56f, 0.48f), new(0.58f, 0.66f, 0.62f),
     };
 
     private static readonly Color[] Industry =
