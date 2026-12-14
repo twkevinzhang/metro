@@ -25,6 +25,8 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 
 With the inspect tool, clicking a road shows where the cars on it are coming from (green) and going to (orange). Clicking a building shows its details.
 
+In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity and graphics quality; lower the quality if the frame rate drops.
+
 ## Development
 
 Needs the .NET SDK and Godot 4.8 .NET (`scripts/env.sh` points at `~/.dotnet` and `~/Applications/Godot_mono.app`).
@@ -36,6 +38,7 @@ dotnet run -c Release --project tools/bench -- 5 40 # headless balance and perfo
 $GODOT --path game                                  # run the game
 $GODOT --path game -- --shot=/tmp/shots             # automatic screenshots
 $GODOT --path game -- --playtest=/tmp/play          # build a small town with real mouse input
+$GODOT --path game -- --fps                         # demo-city frame rate and per-frame cost
 ```
 
 - `sim/`: the simulation core (pure C#, no Godot dependency)
