@@ -53,6 +53,31 @@ public partial class DayNight : Node3D
         _moon = new DirectionalLight3D { LightColor = new Color(0.55f, 0.65f, 1f), ShadowEnabled = false };
         AddChild(_moon);
         _moon.RotationDegrees = new Vector3(-55, 140, 0);
+        ApplyQuality();
+        Settings.Changed += ApplyQuality;
+    }
+
+    public override void _ExitTree() => Settings.Changed -= ApplyQuality;
+
+    /// <summary>Low drops to a lean renderer; ultra adds full global illumination.</summary>
+    private void ApplyQuality()
+    {
+        var q = Settings.Quality;
+        _env.SsaoEnabled = q >= 1;
+        _env.SsilEnabled = q >= 2;
+        _env.SsilRadius = 6;
+        _env.SsilIntensity = 1.2f;
+        _env.SdfgiEnabled = q >= 3;
+        _env.SdfgiUseOcclusion = true;
+        _env.SdfgiCascades = 6;
+        _env.SdfgiMinCellSize = 0.8f;
+        _env.GlowEnabled = q >= 1;
+        _sun.DirectionalShadowMode = q == 0 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
+        _sun.ShadowBlur = q >= 2 ? 1.5f : 1f;
+        RenderingServer.DirectionalShadowAtlasSetSize(q switch { 0 => 2048, 1 => 4096, _ => 8192 }, true);
+        var vp = GetViewport();
+        vp.Scaling3DScale = q == 0 ? 0.75f : 1f;
+        vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 or 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
     }
 
     public void Apply(double hourOfDay, float cameraDistance)

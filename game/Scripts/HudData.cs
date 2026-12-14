@@ -24,7 +24,7 @@ public sealed class HudData
         public BuildingKind Kind;
         public int Level, Occupants, Capacity;
         public float LandValue, Attendance;
-        public bool Powered, Watered, Abandoned;
+        public bool Powered, Watered, Sewered, TrashPile, Abandoned;
     }
 
     public void Capture(SimWorld w, Int2? selected)
@@ -59,7 +59,7 @@ public sealed class HudData
             Selected = new BuildingInfo
             {
                 Zone = b.Zone, Kind = b.Kind, Level = b.Level, Occupants = b.Occupants, Capacity = b.Capacity,
-                LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Abandoned = b.Abandoned,
+                LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
             };
         }
     }

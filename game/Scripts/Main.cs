@@ -21,6 +21,7 @@ public partial class Main : Node3D
     private Scenery _scenery = null!;
     private FlowLines _flowLines = null!;
     private MetroRenderer _metro = null!;
+    private Underground _underground = null!;
     private Hud _hud = null!;
 
     private readonly List<VehicleView> _views = new();
@@ -36,6 +37,7 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        Settings.Load();
         Rig = Add(new CameraRig());
         _dayNight = Add(new DayNight());
         _scenery = Add(new Scenery());
@@ -44,6 +46,7 @@ public partial class Main : Node3D
         _vehicles = Add(new VehicleRenderer());
         _flowLines = Add(new FlowLines());
         _metro = Add(new MetroRenderer());
+        _underground = Add(new Underground());
         Tools = Add(new ToolController());
         _hud = Add(new Hud());
         Tools.ToolChanged += _hud.OnToolChanged;
@@ -194,6 +197,7 @@ public partial class Main : Node3D
             _roads.Sync(w);
             _buildings.Sync(w);
             _metro.Sync(w);
+            _underground.Sync(w);
             if (refreshScenery) _scenery.Sync(w);
             w.Traffic.Snapshot(_views);
             _data.Capture(w, _selected);
@@ -267,7 +271,8 @@ public partial class Main : Node3D
         Rig.Distance = 700;
         Rig.Pitch = Mathf.DegToRad(80);
         Rig.Yaw = 0;
-        await Wait(1.5);
+        // first frames compile shaders; injected clicks during that stall can be lost
+        await Wait(4);
 
         async Task Drag(Tool tool, Int2 a, Int2 b)
         {
@@ -287,6 +292,8 @@ public partial class Main : Node3D
         await Drag(Tool.Power, new Int2(29, 81), new Int2(29, 81));
         await Drag(Tool.Water, new Int2(31, 81), new Int2(31, 81));
         await Drag(Tool.OneWay, new Int2(35, 76), new Int2(35, 76));
+        await Drag(Tool.Sewage, new Int2(33, 81), new Int2(33, 81));
+        await Drag(Tool.Dump, new Int2(36, 83), new Int2(36, 83));
         await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
         await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
         await Drag(Tool.MetroLine, new Int2(33, 77), new Int2(43, 83));
@@ -301,6 +308,21 @@ public partial class Main : Node3D
         Rig.Yaw = Mathf.DegToRad(-30);
         await Wait(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p2-grown.png"));
+        Rig.Target = new Vector3(34 * 24, 0, 80 * 24);
+        Rig.Distance = 160;
+        Rig.Pitch = Mathf.DegToRad(32);
+        await Wait(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p3-street.png"));
+        Rig.Target = new Vector3(37 * 24, 0, 81 * 24);
+        Rig.Distance = 560;
+        Rig.Pitch = Mathf.DegToRad(70);
+        SetUnderground(true);
+        await Wait(1.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p4-underground.png"));
+        SetUnderground(false);
+        _hud.ShowSettings();
+        await Wait(1);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p5-settings.png"));
         GetTree().Quit();
     }
 
@@ -320,6 +342,15 @@ public partial class Main : Node3D
     }
 
     private void SetOverlay(bool on) => _hud.SetOverlay(on);
+
+    public void SetUnderground(bool on)
+    {
+        _underground.Visible = on;
+        _buildings.Visible = !on;
+        _scenery.Visible = !on;
+        _vehicles.Visible = !on;
+        _roads.SetUnderground(on);
+    }
 
     private async Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
 }

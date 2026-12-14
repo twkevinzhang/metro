@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Station, MetroLine }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -48,7 +48,7 @@ public partial class ToolController : Node3D
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Tool is Tool.Power or Tool.Water or Tool.Station or Tool.OneWay or Tool.Inspect) Commit();
+                if (Tool is Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump or Tool.Station or Tool.OneWay or Tool.Inspect) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -87,6 +87,8 @@ public partial class ToolController : Node3D
             Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial),
             Tool.Power => new PlaceUtility(h, BuildingKind.PowerPlant),
             Tool.Water => new PlaceUtility(h, BuildingKind.WaterPump),
+            Tool.Sewage => new PlaceUtility(h, BuildingKind.SewagePlant),
+            Tool.Dump => new PlaceUtility(h, BuildingKind.GarbageDump),
             Tool.OneWay => new ToggleOneWay(h),
             Tool.Station => new PlaceStation(h),
             Tool.MetroLine => new ConnectMetro(a, h),
@@ -144,12 +146,19 @@ public partial class ToolController : Node3D
                 col = Tool == Tool.ZoneR ? Palette.ZoneR : Tool == Tool.ZoneC ? Palette.ZoneC : Palette.ZoneI;
                 col.A = 0.45f;
                 break;
-            case Tool.Power or Tool.Water:
+            case Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump:
                 Rect(h, h + new Int2(1, 1), cells);
-                col = Tool == Tool.Power ? Palette.Power : Palette.Water;
+                var (kind, tint) = Tool switch
+                {
+                    Tool.Power => (BuildingKind.PowerPlant, Palette.Power),
+                    Tool.Water => (BuildingKind.WaterPump, Palette.Water),
+                    Tool.Sewage => (BuildingKind.SewagePlant, Palette.Sewage),
+                    _ => (BuildingKind.GarbageDump, Palette.Garbage),
+                };
+                col = tint;
                 col.A = 0.5f;
                 height = 10;
-                cost = Specs.UtilityCost(Tool == Tool.Power ? BuildingKind.PowerPlant : BuildingKind.WaterPump);
+                cost = Specs.UtilityCost(kind);
                 break;
             case Tool.Station:
                 cells.Add(h);

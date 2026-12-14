@@ -16,7 +16,8 @@ public partial class BuildingRenderer : Node3D
 
     private readonly List<Inst> _bodies = new(), _roofs = new(), _cyl = new(), _pads = new(), _zones = new();
     private readonly List<Transform3D> _stations = new();
-    private MultiMesh _mStations = null!;
+    private MultiMesh _mStations = null!, _mSewage = null!, _mDumps = null!, _mTrash = null!;
+    private readonly List<Transform3D> _sewage = new(), _dumps = new(), _trash = new();
     private readonly List<Transform3D> _plants = new(), _pumps = new(), _warnPower = new(), _warnWater = new();
     private MultiMesh _mBodies = null!, _mRoofs = null!, _mCyl = null!, _mPads = null!, _mZones = null!;
     private MultiMesh _mPlants = null!, _mPumps = null!, _mWarnPower = null!, _mWarnWater = null!;
@@ -46,6 +47,9 @@ public partial class BuildingRenderer : Node3D
         _mPlants = NewMulti(PlantMesh());
         _mPumps = NewMulti(PumpMesh());
         _mStations = NewMulti(StationMesh());
+        _mSewage = NewMulti(SewageMesh());
+        _mDumps = NewMulti(DumpMesh());
+        _mTrash = NewMulti(TrashMesh());
 
         var quad = new QuadMesh { Size = new Vector2(1, 1) };
         var pm = Shaders.Make(Shaders.Billboard);
@@ -69,6 +73,49 @@ public partial class BuildingRenderer : Node3D
         k.Prism(new Vector3(13, 0, 11), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
         k.Prism(new Vector3(-14, 18, 10), 1.2f, 1.0f, 26, 10, new Color(0.6f, 0.25f, 0.2f));
         return k.ToMesh(Shaders.VertexColor(0.8f));
+    }
+
+    private static ArrayMesh SewageMesh()
+    {
+        var k = new MeshKit();
+        var concrete = new Color(0.74f, 0.73f, 0.7f);
+        var water = new Color(0.42f, 0.5f, 0.36f);
+        foreach (var (x, z) in new[] { (-10f, -10f), (10f, -10f), (-10f, 10f) })
+        {
+            k.Prism(new Vector3(x, 0, z), 8.5f, 8.5f, 2.6f, 28, concrete);
+            k.Prism(new Vector3(x, 2.6f, z), 7.6f, 7.6f, 0.05f, 28, water);
+            k.Box(new Vector3(x - 7.6f, 2.8f, z - 0.3f), new Vector3(x + 7.6f, 3.2f, z + 0.3f), new Color(0.45f, 0.47f, 0.5f));
+        }
+        k.Box(new Vector3(4, 0, 4), new Vector3(20, 7, 18), new Color(0.82f, 0.78f, 0.7f));
+        k.Box(new Vector3(3.5f, 7, 3.5f), new Vector3(20.5f, 7.6f, 18.5f), new Color(0.55f, 0.42f, 0.3f));
+        return k.ToMesh(Shaders.VertexColor(0.6f));
+    }
+
+    private static ArrayMesh DumpMesh()
+    {
+        var k = new MeshKit();
+        var fence = new Color(0.45f, 0.5f, 0.42f);
+        k.Box(new Vector3(-22, 0, -22), new Vector3(22, 2.2f, -21.4f), fence);
+        k.Box(new Vector3(-22, 0, 21.4f), new Vector3(22, 2.2f, 22), fence);
+        k.Box(new Vector3(-22, 0, -22), new Vector3(-21.4f, 2.2f, 22), fence);
+        k.Prism(new Vector3(-6, 0, -4), 15, 4, 7, 9, new Color(0.5f, 0.46f, 0.38f));
+        k.Prism(new Vector3(-9, 6.5f, -6), 3, 1, 2, 7, new Color(0.38f, 0.55f, 0.3f));
+        k.Box(new Vector3(8, 0, 6), new Vector3(20, 6, 20), new Color(0.35f, 0.55f, 0.32f));
+        k.Box(new Vector3(7.5f, 6, 5.5f), new Vector3(20.5f, 6.5f, 20.5f), new Color(0.82f, 0.82f, 0.78f));
+        for (var i = 0; i < 4; i++)
+            k.Box(new Vector3(9 + i * 2.8f, 0, 1.5f), new Vector3(11 + i * 2.8f, 2.2f, 4.5f), new Color(0.3f, 0.6f, 0.25f));
+        return k.ToMesh(Shaders.VertexColor(0.8f));
+    }
+
+    private static ArrayMesh TrashMesh()
+    {
+        var k = new MeshKit();
+        var bag = new Color(0.16f, 0.17f, 0.18f);
+        k.Prism(new Vector3(0, 0, 0), 0.9f, 0.4f, 1.1f, 7, bag);
+        k.Prism(new Vector3(1.4f, 0, 0.5f), 0.8f, 0.35f, 1.0f, 7, new Color(0.22f, 0.3f, 0.22f));
+        k.Prism(new Vector3(0.6f, 0, 1.4f), 0.85f, 0.4f, 1.0f, 7, bag);
+        k.Prism(new Vector3(0.7f, 0.9f, 0.6f), 0.7f, 0.3f, 0.8f, 7, new Color(0.3f, 0.3f, 0.34f));
+        return k.ToMesh(Shaders.VertexColor(0.5f));
     }
 
     private static ArrayMesh StationMesh()
@@ -131,7 +178,7 @@ public partial class BuildingRenderer : Node3D
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
         _bodies.Clear(); _roofs.Clear(); _cyl.Clear(); _pads.Clear(); _zones.Clear();
-        _plants.Clear(); _pumps.Clear(); _stations.Clear(); _warnPower.Clear(); _warnWater.Clear();
+        _plants.Clear(); _pumps.Clear(); _stations.Clear(); _sewage.Clear(); _dumps.Clear(); _trash.Clear(); _warnPower.Clear(); _warnWater.Clear();
 
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -168,6 +215,20 @@ public partial class BuildingRenderer : Node3D
                 _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.52f, 0.55f, 0.52f) });
                 continue;
             }
+            if (b.Kind is BuildingKind.SewagePlant or BuildingKind.GarbageDump)
+            {
+                (b.Kind == BuildingKind.SewagePlant ? _sewage : _dumps).Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
+                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.5f, 0.5f, 0.46f) });
+                continue;
+            }
+            if (b.TrashPile && !b.Abandoned && w.BuildingOn(b.Cell) == b && b.AccessCell >= 0)
+            {
+                // bags sit on the curb, between the lot and its road
+                var road = Grid.FromIndex(b.AccessCell);
+                var lot = Center(b.Cell);
+                var curb = lot.Lerp(Center(road), 0.42f);
+                _trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
+            }
             if (b.Kind == BuildingKind.MetroStation)
             {
                 _stations.Add(new Transform3D(Basis.Identity, Center(b.Cell)));
@@ -184,6 +245,9 @@ public partial class BuildingRenderer : Node3D
         Push(_mPlants, _plants);
         Push(_mPumps, _pumps);
         Push(_mStations, _stations);
+        Push(_mSewage, _sewage);
+        Push(_mDumps, _dumps);
+        Push(_mTrash, _trash);
         Push(_mWarnPower, _warnPower);
         Push(_mWarnWater, _warnWater);
     }

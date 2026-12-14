@@ -9,6 +9,8 @@ public static class Palette
     public static readonly Color ZoneI = new(0.96f, 0.76f, 0.25f);
     public static readonly Color Power = new(1f, 0.85f, 0.2f);
     public static readonly Color Water = new(0.35f, 0.7f, 1f);
+    public static readonly Color Sewage = new(0.72f, 0.52f, 0.32f);
+    public static readonly Color Garbage = new(0.55f, 0.8f, 0.35f);
     public static readonly Color Bad = new(0.95f, 0.3f, 0.25f);
     public static readonly Color Good = new(0.4f, 0.85f, 0.5f);
 

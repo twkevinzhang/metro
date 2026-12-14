@@ -45,6 +45,13 @@ public static class Icons
         ["car"] = $"<path {S} d='M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M6 12h12'/>",
         ["metro"] = $"<rect {S} x='5' y='3' width='14' height='14' rx='4'/><path {S} d='M5 11h14M9 21l2-4M15 21l-2-4'/><circle cx='9' cy='14' r='1.2' fill='#fff'/><circle cx='15' cy='14' r='1.2' fill='#fff'/>",
         ["metroLine"] = $"<circle {S} cx='5' cy='18' r='2.5'/><circle {S} cx='19' cy='6' r='2.5'/><path {S} stroke-dasharray='3 2.5' d='M7 16.5L17 7.5'/>",
+        ["gear"] = $"<circle {S} cx='12' cy='12' r='3'/><path {S} d='M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'/><circle {S} cx='12' cy='12' r='7'/>",
+        ["pan"] = $"<path {S} d='M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3'/>",
+        ["quality"] = $"<circle {S} cx='12' cy='12' r='9'/><path fill='#fff' d='M12 3a9 9 0 010 18z'/>",
+        ["sewage"] = $"<path fill='#fff' d='M12 2C9.5 6 7 8.5 7 12a5 5 0 0010 0c0-3.5-2.5-6-5-10z'/><path {S} d='M2 20c2-1.5 3-1.5 5 0s3 1.5 5 0 3-1.5 5 0 3 1.5 5 0'/>",
+        ["garbage"] = $"<path {S} d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/>",
+        ["underground"] = $"<path {S} d='M2 8l10-5 10 5-10 5z'/><path {S} stroke-dasharray='2 2' d='M2 13l10 5 10-5'/><path {S} d='M12 13v8M9 18l3 3 3-3'/>",
+        ["cross"] = $"<circle cx='12' cy='12' r='10' fill='#e0483e'/><path {S} stroke-width='3' d='M8 8l8 8M16 8l-8 8'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
     };
 

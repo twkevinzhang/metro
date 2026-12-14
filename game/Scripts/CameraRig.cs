@@ -53,7 +53,7 @@ public partial class CameraRig : Node3D
                 Distance = Mathf.Clamp(Distance / mg.Factor, 40, 3200);
                 break;
             case InputEventPanGesture pg:
-                Pan(pg.Delta.X * 0.02f, pg.Delta.Y * 0.02f);
+                Pan(pg.Delta.X * 0.02f * Settings.PanSensitivity, pg.Delta.Y * 0.02f * Settings.PanSensitivity);
                 break;
             case InputEventMouseMotion mm when (mm.ButtonMask & MouseButtonMask.Right) != 0:
                 Yaw -= mm.Relative.X * 0.006f;

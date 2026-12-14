@@ -58,21 +58,21 @@ public partial class VehicleRenderer : Node3D
     {
         int nc = 0, nt = 0;
         foreach (var v in views)
-            if (v.Kind == SimWorld.KindTruck) nt++;
+            if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage) nt++;
             else nc++;
         Ensure(_cars, ref _carBuf, nc);
         Ensure(_trucks, ref _truckBuf, nt);
         int ic = 0, it = 0;
         foreach (var v in views)
         {
-            var truck = v.Kind == SimWorld.KindTruck;
+            var truck = v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage;
             var buf = truck ? _truckBuf : _carBuf;
             var o = (truck ? it++ : ic++) * 16;
             var (s, c) = v.Dir switch { 0 => (0f, 1f), 1 => (-1f, 0f), 2 => (0f, -1f), _ => (1f, 0f) };
             buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
             buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
             buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
-            var col = truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
+            var col = v.Kind == SimWorld.KindGarbage ? new Color(0.3f, 0.6f, 0.25f) : truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
             if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = 1;
         }

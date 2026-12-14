@@ -14,6 +14,7 @@ public partial class Hud : CanvasLayer
     private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _cars = null!, _clock = null!, _cost = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private DemandBars _demand = null!;
+    private PanelContainer _settings = null!;
     private PanelContainer _budget = null!, _inspector = null!, _bankrupt = null!, _start = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private MoneyGraph _graph = null!;
@@ -27,7 +28,7 @@ public partial class Hud : CanvasLayer
     private bool _syncingSliders;
 
     // inspector widgets
-    private TextureRect _insIcon = null!, _insPower = null!, _insWater = null!;
+    private TextureRect _insIcon = null!, _insPower = null!, _insWater = null!, _insSewer = null!, _insTrash = null!;
     private HBoxContainer _insStars = null!;
     private Label _insOcc = null!;
     private TextureRect _insOccIcon = null!;
@@ -46,6 +47,7 @@ public partial class Hud : CanvasLayer
         BuildTopRight(root);
         BuildToolbar(root);
         BuildBudget(root);
+        BuildSettings(root);
         BuildInspector(root);
         BuildBankrupt(root);
         BuildStart(root);
@@ -174,8 +176,14 @@ public partial class Hud : CanvasLayer
         row.AddChild(_demand);
         row.AddChild(new VSeparator());
         _overlay = NewButton(row, "traffic", toggle: true);
+        var under = NewButton(row, "underground", toggle: true);
+        under.Toggled += on => _main.SetUnderground(on);
         var budget = NewButton(row, "budget", toggle: true);
         budget.Toggled += on => _budget.Visible = on;
+        var gear = NewButton(row, "gear", toggle: true);
+        gear.Toggled += on => _settings.Visible = on;
+        budget.Toggled += on => { if (on) gear.ButtonPressed = false; };
+        gear.Toggled += on => { if (on) budget.ButtonPressed = false; };
         var save = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = NewButton(row, "load");
@@ -209,6 +217,8 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Add(Tool.Power, "power", Palette.Power);
         Add(Tool.Water, "water", Palette.Water);
+        Add(Tool.Sewage, "sewage", Palette.Sewage);
+        Add(Tool.Dump, "garbage", Palette.Garbage);
         row.AddChild(new VSeparator());
         Add(Tool.Station, "metro", new Color(0.45f, 0.75f, 1f));
         Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
@@ -275,6 +285,52 @@ public partial class Hud : CanvasLayer
         repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
     }
 
+    private void BuildSettings(Control root)
+    {
+        _settings = NewPanel(root, 0.9f);
+        _settings.Visible = false;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 12);
+        _settings.AddChild(col);
+
+        var pan = new HBoxContainer();
+        pan.AddThemeConstantOverride("separation", 10);
+        col.AddChild(pan);
+        NewIcon(pan, "pan", 22);
+        var s = new HSlider { MinValue = Settings.PanMin, MaxValue = Settings.PanMax, Step = 0.05, Value = Settings.PanSensitivity, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        pan.AddChild(s);
+        var v = NewLabel(pan, 18);
+        v.CustomMinimumSize = new Vector2(52, 0);
+        v.Text = $"{Settings.PanSensitivity:0.00}×";
+        s.ValueChanged += val =>
+        {
+            Settings.SetPan((float)val);
+            v.Text = $"{Settings.PanSensitivity:0.00}×";
+        };
+
+        var q = new HBoxContainer();
+        q.AddThemeConstantOverride("separation", 10);
+        col.AddChild(q);
+        NewIcon(q, "quality", 22);
+        var group = new ButtonGroup();
+        for (var i = 0; i < 4; i++)
+        {
+            var b = new Button { ToggleMode = true, ButtonGroup = group, CustomMinimumSize = new Vector2(52, 32), FocusMode = Control.FocusModeEnum.None, Flat = true };
+            var bars = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+            bars.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            bars.AddThemeConstantOverride("separation", 3);
+            for (var k = 0; k <= 3; k++)
+                bars.AddChild(new ColorRect { CustomMinimumSize = new Vector2(6, 6 + k * 4), SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, Color = k <= i ? Colors.White : new Color(1, 1, 1, 0.18f), MouseFilter = Control.MouseFilterEnum.Ignore });
+            b.AddChild(bars);
+            var level = i;
+            b.Toggled += on => b.Modulate = new Color(1, 1, 1, on ? 1 : 0.35f);
+            b.ButtonPressed = Settings.Quality == i;
+            b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
+            b.Pressed += () => Settings.SetQuality(level);
+            q.AddChild(b);
+        }
+    }
+
     private void BuildInspector(Control root)
     {
         _inspector = NewPanel(root);
@@ -291,6 +347,8 @@ public partial class Hud : CanvasLayer
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _insPower = NewIcon(head, "power", 20, Palette.Power);
         _insWater = NewIcon(head, "water", 20, Palette.Water);
+        _insSewer = NewIcon(head, "sewage", 20, Palette.Sewage);
+        _insTrash = NewIcon(head, "garbage", 20, Palette.Bad);
         var occ = new HBoxContainer();
         col.AddChild(occ);
         _insOccIcon = NewIcon(occ, "people", 20);
@@ -331,6 +389,8 @@ public partial class Hud : CanvasLayer
     }
 
     public void HideStart() => _start.Visible = false;
+
+    public void ShowSettings() => _settings.Visible = true;
 
     public void SetOverlay(bool on) => _overlay.ButtonPressed = on;
 
@@ -385,6 +445,8 @@ public partial class Hud : CanvasLayer
             {
                 BuildingKind.PowerPlant => ("power", Palette.Power),
                 BuildingKind.WaterPump => ("water", Palette.Water),
+                BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
+                BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
                 BuildingKind.MetroStation => ("metro", new Color(0.45f, 0.75f, 1f)),
                 _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
             };
@@ -395,6 +457,8 @@ public partial class Hud : CanvasLayer
             var zoned = s.Kind == BuildingKind.Zoned;
             _insPower.Modulate = new Color(1, 1, 1, s.Powered ? 1 : 0.2f);
             _insWater.Modulate = new Color(1, 1, 1, s.Watered ? 1 : 0.2f);
+            _insSewer.Modulate = new Color(1, 1, 1, s.Sewered ? 1 : 0.2f);
+            _insTrash.Visible = s.TrashPile;
             _insOcc.GetParent<Control>().Visible = zoned;
             _insOccIcon.Texture = Icons.Texture(s.Zone == ZoneType.Residential ? "people" : "job", 40);
             _insOcc.Text = $"{s.Occupants} / {s.Capacity}";
@@ -419,11 +483,12 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _inspector, _bankrupt, _start }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _inspector, _bankrupt, _start }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
         _budget.Position = new Vector2(vp.X - _budget.Size.X - m, m + _topRight.Size.Y + 8);
+        _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         _inspector.Position = new Vector2(m, vp.Y - _inspector.Size.Y - m);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;

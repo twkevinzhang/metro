@@ -20,7 +20,8 @@ public partial class RoadRenderer : Node3D
     private readonly ulong[] _signature = new ulong[Chunks * Chunks];
     private readonly MeshKit _kit = new();
     private Material _mat = null!;
-    private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!;
+    private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!, _utilityPoles = null!, _wires = null!;
+    private const float WireHeight = 9.4f;
     private int _lightsVersion = -1;
 
     public bool Overlay;
@@ -46,6 +47,40 @@ public partial class RoadRenderer : Node3D
         pool.Material = Shaders.Make(Shaders.LightPool);
         _pools = NewMulti(pool);
         _pools.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+
+        // wooden utility pole with a crossarm (arm along local X)
+        var wood = new Color(0.42f, 0.32f, 0.22f);
+        var up = new MeshKit();
+        up.Prism(Vector3.Zero, 0.22f, 0.16f, 10f, 6, wood);
+        up.Box(new Vector3(-1.2f, 9.2f, -0.1f), new Vector3(1.2f, 9.45f, 0.1f), wood);
+        foreach (var x in new[] { -1f, 1f })
+            up.Box(new Vector3(x - 0.07f, 9.45f, -0.07f), new Vector3(x + 0.07f, 9.75f, 0.07f), new Color(0.82f, 0.85f, 0.8f));
+        _utilityPoles = NewMulti(up.ToMesh(Shaders.VertexColor(0.85f)));
+        _wires = NewMulti(WireSpan());
+        _wires.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+    }
+
+    /// <summary>Two sagging wires running along local +Z from 0 to two cells, hung from crossarm ends.</summary>
+    private static ArrayMesh WireSpan()
+    {
+        var k = new MeshKit();
+        var len = Grid.CellMeters * 2;
+        var col = new Color(0.12f, 0.12f, 0.13f);
+        const int segs = 8;
+        foreach (var x in new[] { -1f, 1f })
+        for (var i = 0; i < segs; i++)
+        {
+            float Y(float t) => WireHeight + 0.3f - 1.1f * 4 * t * (1 - t);
+            var t0 = i / (float)segs;
+            var t1 = (i + 1) / (float)segs;
+            var a = new Vector3(x, Y(t0), t0 * len);
+            var b = new Vector3(x, Y(t1), t1 * len);
+            var w = new Vector3(0, 0.05f, 0);
+            k.Quad(a - w, b - w, b + w, a + w, Vector3.Right, col);
+            var s = new Vector3(0.05f, 0, 0);
+            k.Quad(a - s, a + s, b + s, b - s, Vector3.Up, col);
+        }
+        return k.ToMesh(Shaders.VertexColor(0.9f));
     }
 
     private MultiMeshInstance3D NewMulti(Mesh mesh)
@@ -276,5 +311,51 @@ public partial class RoadRenderer : Node3D
             mm.InstanceCount = poles.Count;
             for (var k = 0; k < poles.Count; k++) mm.SetInstanceTransform(k, poles[k]);
         }
+        BuildUtilityPoles(r);
+    }
+
+    /// <summary>Poles on odd cells (lamps use even ones), always on the north / west side; wires span pole to pole.</summary>
+    private void BuildUtilityPoles(RoadNetwork r)
+    {
+        var poles = new System.Collections.Generic.List<Transform3D>();
+        var spans = new System.Collections.Generic.List<Transform3D>();
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            if (!HasUtilityPole(r, i, out var horizontal)) continue;
+            var p = Grid.FromIndex(i);
+            var hw = r.Lanes[i] * 3.5f / 2;
+            var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, 0, (p.Y + 0.5f) * Grid.CellMeters);
+            var pos = horizontal ? center + new Vector3(0, 0, -(hw + 3.2f)) : center + new Vector3(-(hw + 3.2f), 0, 0);
+            // crossarm across the road direction
+            var basis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;
+            poles.Add(new Transform3D(basis, pos));
+            var ahead = horizontal ? Grid.Index(p.X + 2, p.Y) : Grid.Index(p.X, p.Y + 2);
+            var mid = horizontal ? Grid.Index(p.X + 1, p.Y) : Grid.Index(p.X, p.Y + 1);
+            var inBounds = horizontal ? p.X + 2 < Grid.Size : p.Y + 2 < Grid.Size;
+            if (!inBounds || r.Lanes[mid] == 0 || !HasUtilityPole(r, ahead, out var h2) || h2 != horizontal) continue;
+            // the span mesh runs along +Z; horizontal roads run along +X
+            var spanBasis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;
+            spans.Add(new Transform3D(spanBasis, pos));
+        }
+        foreach (var (mm, list) in new[] { (_utilityPoles.Multimesh, poles), (_wires.Multimesh, spans) })
+        {
+            mm.InstanceCount = list.Count;
+            for (var k = 0; k < list.Count; k++) mm.SetInstanceTransform(k, list[k]);
+        }
+    }
+
+    private static bool HasUtilityPole(RoadNetwork r, int i, out bool horizontal)
+    {
+        horizontal = false;
+        if (i < 0 || r.Lanes[i] == 0 || r.IsIntersection(i)) return false;
+        var p = Grid.FromIndex(i);
+        if ((p.X + p.Y) % 2 != 1) return false;
+        horizontal = r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2));
+        return true;
+    }
+
+    public void SetUnderground(bool on)
+    {
+        foreach (var n in new Node3D[] { _poles, _lamps, _pools, _utilityPoles, _wires }) n.Visible = !on;
     }
 }
