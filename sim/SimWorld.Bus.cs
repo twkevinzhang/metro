@@ -303,15 +303,8 @@ public sealed partial class SimWorld
     {
         s1 = s2 = -1;
         if (Buses.Lines.Count == 0) return float.PositiveInfinity;
-        Int2 f = Grid.FromIndex(from), t = Grid.FromIndex(to);
-        _nearFrom.Clear();
-        _nearTo.Clear();
-        foreach (var cell in Buses.Stops.Keys)
-        {
-            var c = Grid.FromIndex(cell);
-            if (c.ManhattanTo(f) <= BusNetwork.WalkRadiusCells) _nearFrom.Add(cell);
-            if (c.ManhattanTo(t) <= BusNetwork.WalkRadiusCells) _nearTo.Add(cell);
-        }
+        StopsNear(from, _nearFrom);
+        StopsNear(to, _nearTo);
         var best = float.PositiveInfinity;
         foreach (var b in _nearTo)
         foreach (var a in _nearFrom)
@@ -354,6 +347,11 @@ public sealed partial class SimWorld
         if (cell != r.DestStop)
         {
             ArriveAtStop(r, cell, now);
+            return;
+        }
+        if (r.Onward is { } plan)
+        {
+            ChangeToMetro(r, cell, plan, now);
             return;
         }
         var walk = WalkSeconds(cell, r.DestCell);
@@ -494,6 +492,7 @@ public sealed partial class SimWorld
         expense += (long)Buses.TotalBuses * BusNetwork.BusUpkeep;
         Buses.RidersYesterday = Buses.RidersToday;
         Buses.RidersToday = 0;
+        TransfersToday = 0;
         foreach (var l in Buses.Lines)
         {
             l.RidersYesterday = l.RidersToday;

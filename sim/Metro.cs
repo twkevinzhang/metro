@@ -81,6 +81,8 @@ internal struct MetroRider
     public int Line, BoardPos, AlightPos;
     /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
     public bool Paid;
+    /// <summary>Set when a bus ride follows after <see cref="DestStation"/>.</summary>
+    public SimWorld.TransitPlan? Onward;
 }
 
 /// <summary>A train for drawing: world position, direction of travel in radians (0 = +X, π/2 = +Z) and load.</summary>

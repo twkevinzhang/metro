@@ -329,9 +329,9 @@ public sealed partial class SimWorld
         return best;
     }
 
-    internal void StartMetroTrip(int token, int from, int to, int s1, int s2, double now)
+    internal void StartMetroTrip(int token, int from, int to, int s1, int s2, double now, TransitPlan? onward = null)
     {
-        var r = new MetroRider { Token = token, From = from, DestStation = s2, DestCell = to, Start = now };
+        var r = new MetroRider { Token = token, From = from, DestStation = s2, DestCell = to, Start = now, Onward = onward };
         // while walking, Line holds the station being walked to
         _walkToStation.Enqueue(r with { Line = s1 }, now + WalkSeconds(from, Buildings[s1]!));
     }
@@ -346,6 +346,11 @@ public sealed partial class SimWorld
         }
         if (station == r.DestStation)
         {
+            if (r.Onward is { } plan)
+            {
+                ChangeToBus(r, s, plan, now);
+                return;
+            }
             var walk = WalkSeconds(r.DestCell, s);
             Metro.InTransit.Enqueue((r.Token, (float)(now + walk - r.Start)), now + walk);
             return;

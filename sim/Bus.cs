@@ -58,6 +58,8 @@ internal struct BusRider
     public double Start;
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
+    /// <summary>Set while this bus ride only leads to the metro: what comes after <see cref="DestStop"/>.</summary>
+    public SimWorld.TransitPlan? Onward;
 }
 
 /// <summary>Where a bus is parked at a stop, for drawing.</summary>

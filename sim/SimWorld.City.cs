@@ -431,15 +431,18 @@ public sealed partial class SimWorld
             OnArrive(token, true, 0);
             return;
         }
-        // whichever is fastest door to door right now: car, metro or bus
+        // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
         var car = Traffic.Paths.TravelSeconds(from, to) + MetroNetwork.ParkingSeconds;
         var metro = MetroSeconds(from, to, out var m1, out var m2);
         var bus = BusSeconds(from, to, out var s1, out var s2);
         // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
         var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
-        if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
         // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
-        else if (metro < (Residents.CarFree(r) ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))))) StartMetroTrip(token, from, to, m1, m2, now);
+        var railLimit = Residents.CarFree(r) ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
+        var both = TransitSeconds(from, to, out var plan);
+        if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, from, to, plan, now);
+        else if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
+        else if (metro < railLimit) StartMetroTrip(token, from, to, m1, m2, now);
         else Traffic.Spawn(from, to, token, kind, now);
     }
 
