@@ -285,6 +285,7 @@ public partial class Main : Node3D
             _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
+            Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
@@ -487,6 +488,9 @@ public partial class Main : Node3D
         });
         await Shot("5-card-shop", At(shop.X, shop.Y), 230, 42, 15, shop, true);
         await Shot("5-card-factory", At(factory.X, factory.Y), 230, 42, 15, factory, true);
+        Settings.SetLanguage(1);
+        await Shot("5-card-factory-en", At(factory.X, factory.Y), 230, 42, 15, factory, true);
+        Settings.SetLanguage(tongue);
         await Shot("5-card-school", At(school.X + 1, school.Y + 1), 260, 42, 15, school, true);
         await Shot("5-card-plant", At(plant.X + 1, plant.Y + 1), 260, 42, 200, plant, true);
         await Shot("5-card-park", At(park.X + 1, park.Y + 1), 260, 42, 15, park, true);
@@ -524,6 +528,34 @@ public partial class Main : Node3D
                 Domains.Set(d, v);
                 await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(44, 74), 900, 52, 0);
             }
+        // the industry map in English, then a park nobody can move into and one that stands idle
+        Settings.SetLanguage(1);
+        Domains.Set(Domain.Industry, 0);
+        await Shot("6-map-industry-kind-en", At(44, 74), 900, 52, 0);
+        Settings.SetLanguage(0);
+        var plot = new Int2(70, 60);
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 1_000_000;
+            w.PaintIndustry(plot, new(plot.X + 4, plot.Y + 4), IndustryKind.Headquarters);
+            w.PaintIndustry(new(plot.X + 7, plot.Y), new(plot.X + 11, plot.Y + 4), IndustryKind.Manufacturing);
+        });
+        Domains.Set(Domain.Industry, 1);
+        await Shot("6-map-industry-blocked", At(plot.X + 5, plot.Y + 2), 330, 48, 0, new Int2(plot.X + 2, plot.Y + 2));
+        // a tax no haulier will bear: by the next morning they are packing
+        Host.ReadLocked(w => w.Budget.SetIndustryTax(IndustryKind.Logistics, 20));
+        JumpToHour(0.5);
+        // and one of each other reason to go
+        Host.ReadLocked(w =>
+        {
+            var n = 0;
+            foreach (var b in w.Buildings)
+                if (b is { Industry: IndustryKind.Logistics, Abandoned: false }) (b.Exit, b.BadDays) = ((ExitReason)(1 + n++ % 4), 1);
+        });
+        _bubbles.Invalidate();
+        Domains.Set(Domain.Industry, 2);
+        await Shot("6-map-industry-leaving", At(36, 66), 270, 48, 0);
+        Settings.SetLanguage(tongue);
         Domains.Set(Domain.Police, 3);
         await Shot("6-map-police-live-close", At(42, 73), 330, 45, 20);
         // a few emergencies to look at: fires and calls around the west half
@@ -586,6 +618,14 @@ public partial class Main : Node3D
         Domains.SetView(3);
         await Shot("7-tray-police-en", At(44, 74), 700, 50, 0);
         Settings.SetLanguage(tongue);
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.None);
+        // prepared land nobody has taken for a week
+        var bare = SimWorld.CreateNew(3);
+        bare.PaintIndustry(new(40, 70), new(44, 74), IndustryKind.Manufacturing);
+        for (var i = 0; i < 72000 * 6 + 1000; i++) bare.Step();
+        Host.Replace(bare);
+        await Shot("4-bubble-idle-land", At(42, 72), 260, 45, 0);
         GetTree().Quit();
     }
 
@@ -948,7 +988,8 @@ public partial class Main : Node3D
         _vehicles.Highlight = view?.Highlight ?? 255;
         var d = Domains.Current;
         var all = view is not { Clay: true };
-        _bubbles.Show(p => all || p switch
+        // a firm without power or water already has that bubble in the plain view
+        _bubbles.Show(p => all && p != Bubbles.Problem.CutOff || !all && p switch
         {
             Bubbles.Problem.Power => d == Domain.Power,
             Bubbles.Problem.Water => d == Domain.Water,
@@ -959,7 +1000,9 @@ public partial class Main : Node3D
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Health => d == Domain.Health,
             Bubbles.Problem.School => d == Domain.Education,
-            Bubbles.Problem.Abandoned or Bubbles.Problem.Empty => d == Domain.Zones,
+            Bubbles.Problem.Abandoned => d is Domain.Zones or Domain.Industry,
+            Bubbles.Problem.Empty => d == Domain.Zones,
+            Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
             _ => false,
         });
     }

@@ -85,6 +85,8 @@ public sealed partial class SimWorld
         if (job.Industry == IndustryKind.None) return;
         _commuteSum[(int)job.Industry] += Math.Min(minutes, Specs.CommuteFailMinutes);
         _commuteCount[(int)job.Industry]++;
+        job.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);
+        job.CommuteCountToday++;
     }
 
     /// <summary>Turns the day's lorry trips and commutes into yesterday's figures.</summary>
@@ -155,11 +157,63 @@ public sealed partial class SimWorld
     {
         IndustryKind.None => IndustryBlock.NotIndustry,
         IndustryKind.Logistics when HighwayDistance(cell) > IndustrySpecs.LogisticsHighwayCells => IndustryBlock.Highway,
-        IndustryKind.Electronics when Education < IndustrySpecs.ElectronicsEducation => IndustryBlock.Education,
-        IndustryKind.Headquarters when Education < IndustrySpecs.HeadquartersEducation => IndustryBlock.Education,
+        var k when Education < IndustrySpecs.EducationNeeded(k) => IndustryBlock.Education,
         IndustryKind.Headquarters when LandValueAt(cell) < IndustrySpecs.HeadquartersLandValue => IndustryBlock.LandValue,
         _ => IndustryBlock.None,
     };
+
+    /// <summary>What keeps this whole kind away: the city's schooling, or else a fault shared by every empty cell set aside for it.</summary>
+    public IndustryBlock KindBlock(IndustryKind k)
+    {
+        if (Education < IndustrySpecs.EducationNeeded(k)) return IndustryBlock.Education;
+        var found = IndustryBlock.None;
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            if (Industry[i] != k || BuildingAt[i] >= 0) continue;
+            found = IndustryBlockAt(i);
+            if (found == IndustryBlock.None) return found;
+        }
+        return found;
+    }
+
+    /// <summary>Days each prepared cell has stood empty (not saved: a loaded city starts counting again).</summary>
+    private readonly byte[] _idleDays = new byte[Grid.CellCount];
+
+    private void CountIdleLand()
+    {
+        for (var i = 0; i < Grid.CellCount; i++)
+            _idleDays[i] = IsEmptyIndustry(i) ? (byte)Math.Min(_idleDays[i] + 1, 255) : (byte)0;
+    }
+
+    private bool IsEmptyIndustry(int i) => Industry[i] != IndustryKind.None && BuildingAt[i] < 0;
+
+    /// <summary>The middle cell of every block of prepared land that has stood empty for too long and is big enough to matter.</summary>
+    public List<Int2> IdleIndustryBlocks()
+    {
+        var blocks = new List<Int2>();
+        var seen = new HashSet<int>();
+        var block = new List<int>();
+        bool Idle(int i) => IsEmptyIndustry(i) && _idleDays[i] > IndustrySpecs.IdleDays;
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            if (!Idle(i) || !seen.Add(i)) continue;
+            block.Clear();
+            block.Add(i);
+            int sx = 0, sy = 0;
+            for (var at = 0; at < block.Count; at++)
+            {
+                var c = Grid.FromIndex(block[at]);
+                sx += c.X;
+                sy += c.Y;
+                for (var d = 0; d < 4; d++)
+                    if (Grid.Neighbor(block[at], d) is >= 0 and var n && Idle(n) && seen.Add(n)) block.Add(n);
+            }
+            if (block.Count < IndustrySpecs.IdleBlockCells) continue;
+            var mid = new Int2(sx / block.Count, sy / block.Count);
+            blocks.Add(Grid.FromIndex(block.MinBy(b => Grid.FromIndex(b).ManhattanTo(mid))));
+        }
+        return blocks;
+    }
 
     /// <summary>Headquarters start the day together, whatever hours their staff kept before.</summary>
     private void KeepOfficeHours(int r, int job)

@@ -73,6 +73,11 @@ public static class Icons
         ["abandoned"] = $"<path {S} d='M4 21V9l8-5 8 5v12M4 21h16M9 21l1.5-5-2-3 2.5-4M15 13l2 2M17 13l-2 2'/>",
         ["empty"] = $"<circle {S} cx='12' cy='8' r='3.4'/><path {S} d='M5 21c0-4.5 3.2-7 7-7s7 2.5 7 7M3 3l18 18'/>",
         ["jam"] = $"<path {S} d='M5 12l1.6-4.5h10.8L19 12M3.5 12h17v5.5h-17zM6.5 17.5V20M17.5 17.5V20'/><circle cx='7.5' cy='14.8' r='1.2' fill='#fff'/><circle cx='16.5' cy='14.8' r='1.2' fill='#fff'/><path {S} d='M9 4.5h6'/>",
+        ["truck"] = $"<path {S} d='M2 6h12v11H2zM14 10h4.500l3.500 4v3h-8M2 17h20'/><circle {S} cx='7' cy='18.500' r='2'/><circle {S} cx='17.500' cy='18.500' r='2'/>",
+        ["idleLand"] = $"<rect {S} x='3' y='3' width='18' height='18' rx='1.500' stroke-dasharray='3.500 2.800'/><path {S} d='M12 7.500v5l3.200 2'/>",
+        ["faceGood"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8 14.500c2 2.600 6 2.600 8 0'/>",
+        ["faceMid"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8.500 15.500h7'/>",
+        ["faceBad"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8 16.500c2-2.600 6-2.600 8 0'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
     };
 

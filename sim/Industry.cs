@@ -22,6 +22,9 @@ public static class IndustrySpecs
     public const int LogisticsHighwayCells = 30;
     /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
     public const float ElectronicsEducation = 0.4f, HeadquartersEducation = 0.75f, HeadquartersLandValue = 0.6f;
+    public static float EducationNeeded(IndustryKind k) => k switch { IndustryKind.Electronics => ElectronicsEducation, IndustryKind.Headquarters => HeadquartersEducation, _ => 0 };
+    /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>
+    public const int IdleBlockCells = 9, IdleDays = 5;
     /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
     public const int LandValueRadius = 6;
     public const float BareLandValue = 0.5f;

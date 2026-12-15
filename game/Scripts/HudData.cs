@@ -11,7 +11,7 @@ public sealed class HudData
     public int Population, Jobs, Employed, Cars, Day, Loans;
     public double Hour;
     public float DemandR, DemandC, DemandI;
-    public int TaxR, TaxC, TaxI;
+    public int TaxR, TaxC;
     public bool Bankrupt;
     public int Riders;
     public bool HasMetro;
@@ -39,6 +39,10 @@ public sealed class HudData
         public int Level, Occupants, Capacity;
         public float LandValue, Attendance;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
+        public IndustryKind Industry;
+        public ExitReason Exit;
+        /// <summary>How much longer than on empty streets its lorries took yesterday.</summary>
+        public float FreightRatio;
         /// <summary>Top-left cell and side of the lot.</summary>
         public Int2 Cell;
         public int Size, Upkeep;
@@ -94,7 +98,6 @@ public sealed class HudData
         DemandI = w.DemandI;
         TaxR = w.Budget.TaxR;
         TaxC = w.Budget.TaxC;
-        TaxI = w.Budget.TaxI;
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
         Riders = w.Metro.RidersToday;
@@ -136,7 +139,7 @@ public sealed class HudData
         {
             Selected = new BuildingInfo
             {
-                Zone = b.Zone, Kind = b.Kind, Level = b.Level, Occupants = b.Occupants, Capacity = b.Capacity,
+                Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,

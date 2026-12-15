@@ -533,6 +533,7 @@ public sealed partial class SimWorld
         EmergencyDaily();
         RecomputeCivic();
         IndustryDaily();
+        CountIdleLand();
         var jobTax = 1 + Specs.EducationJobTax * Education;
 
         for (var bi = 0; bi < Buildings.Count; bi++)
@@ -576,6 +577,7 @@ public sealed partial class SimWorld
             else
             {
                 // people hired after the morning were never due, so they are not absent
+                b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
                 var present = Math.Min(b.ArrivalsToday, b.Occupants);
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;

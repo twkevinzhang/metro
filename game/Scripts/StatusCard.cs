@@ -15,11 +15,11 @@ public partial class StatusCard : PanelContainer
     private static readonly Color Learn = new(0.72f, 0.6f, 1f);
     private static readonly Color Leaf = new(0.5f, 0.85f, 0.45f);
 
-    private TextureRect _icon = null!, _occIcon = null!, _rowIcon = null!, _barIcon = null!;
+    private TextureRect _icon = null!, _occIcon = null!, _rowIcon = null!, _barIcon = null!, _freightIcon = null!;
     private Skyline _skyline = null!;
-    private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!;
+    private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!, _name = null!, _freight = null!, _exit = null!;
     private ProgressBar _occBar = null!, _bar = null!;
-    private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!;
+    private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
     private readonly Chip[] _chips = new Chip[11];
 
     private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park }
@@ -44,6 +44,7 @@ public partial class StatusCard : PanelContainer
         _icon = Hud.NewIcon(head, "zoneR", 30);
         _skyline = new Skyline { CustomMinimumSize = new Vector2(26, 22), SizeFlagsVertical = SizeFlags.ShrinkEnd };
         head.AddChild(_skyline);
+        _name = Hud.NewLabel(head, 16);
         head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var wealth = new HBoxContainer();
         wealth.AddThemeConstantOverride("separation", 0);
@@ -85,11 +86,21 @@ public partial class StatusCard : PanelContainer
         _rowIcon = Hud.NewIcon(row, "car", 20);
         _rowText = Hud.NewLabel(row, 17);
 
+        var freight = Row();
+        _freightRow = freight;
+        _freightIcon = Hud.NewIcon(freight, "truck", 20);
+        _freight = Hud.NewLabel(freight, 17);
+
         var bar = Row();
         _barRow = bar;
         _barIcon = Hud.NewIcon(bar, "people", 20);
         _bar = Hud.NewBar(bar, 150);
         _barText = Hud.NewLabel(bar, 16);
+
+        var exit = Row();
+        _exitRow = exit;
+        Hud.NewIcon(exit, "cross", 20);
+        _exit = Hud.NewLabel(exit, 15, Palette.Bad.Lightened(0.3f));
 
         var up = Row();
         _upkeepRow = up;
@@ -124,7 +135,8 @@ public partial class StatusCard : PanelContainer
 
     public void Show(HudData.BuildingInfo s)
     {
-        var domain = Domains.Of(s.Kind);
+        var firm = s.Industry != IndustryKind.None;
+        var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
         if (domain != _domain || _mapLanguage != Settings.Language)
         {
@@ -157,7 +169,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.PoliceStation => ("police", new Color(0.55f, 0.72f, 1f)),
             BuildingKind.FireStation => ("fire", new Color(1f, 0.55f, 0.3f)),
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
-            _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
+            _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.Industry(s.Industry)) },
         };
         if (s.Abandoned) (icon, tint) = ("abandoned", new Color(0.62f, 0.62f, 0.65f));
         _icon.Texture = Icons.Texture(icon, 60, tint);
@@ -173,9 +185,23 @@ public partial class StatusCard : PanelContainer
         Hint(_wealth, "card.value");
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
+        Hint(_freightRow, "card.freight");
+        Hint(_exitRow, "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
-        _row.Visible = home && !s.Abandoned && s.Commute > 0;
+        _name.Visible = firm;
+        if (firm) _name.Text = L10n.T(IndustryPanel.KeyOf(s.Industry));
+        _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
+        _freightRow.Visible = firm && !s.Abandoned && IndustrySpecs.FreightRate(s.Industry) > 0;
+        if (_freightRow.Visible)
+        {
+            var tone = Domains.Grade(SimWorld.FreightScoreOf(s.FreightRatio)).Lightened(0.15f);
+            _freight.Text = $"{Math.Max(1, s.FreightRatio):0.0}×";
+            _freight.AddThemeColorOverride("font_color", tone);
+            _freightIcon.Texture = Icons.Texture("truck", 40, tone);
+        }
+        _exitRow.Visible = firm && s.Exit != ExitReason.None;
+        if (_exitRow.Visible) _exit.Text = L10n.T("exit." + s.Exit);
         _upkeepRow.Visible = !zoned;
         _barRow.Visible = false;
         if (zoned)

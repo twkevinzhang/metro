@@ -6,7 +6,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Zones, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus }
+public enum Domain { None, Roads, Zones, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
@@ -25,6 +25,7 @@ public partial class Domains : Node3D
     {
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
         [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1), new("zones.level", Ramp: 2)],
+        [Domain.Industry] = [new("industry.kind"), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.reach", Ramp: 1)],
         [Domain.Water] = [new("water.reach", Ramp: 1, Pipes: 1)],
         [Domain.Sewage] = [new("sewage.reach", Ramp: 1, Pipes: 2)],
@@ -43,7 +44,8 @@ public partial class Domains : Node3D
     public static Domain Of(Tool t) => t switch
     {
         Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay => Domain.Roads,
-        Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Zones,
+        Tool.ZoneR or Tool.ZoneC => Domain.Zones,
+        Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Industry,
         Tool.Power => Domain.Power,
         Tool.Water => Domain.Water,
         Tool.Sewage => Domain.Sewage,
@@ -78,6 +80,7 @@ public partial class Domains : Node3D
     {
         Domain.Roads => ("road4", new Color(0.86f, 0.88f, 0.92f)),
         Domain.Zones => ("zoneR", Palette.ZoneR),
+        Domain.Industry => ("zoneI", Palette.ZoneI),
         Domain.Power => ("power", Palette.Power),
         Domain.Water => ("water", Palette.Water),
         Domain.Sewage => ("sewage", Palette.Sewage),
@@ -101,10 +104,15 @@ public partial class Domains : Node3D
 
     /// <summary>Figures for the panel: icon, text key, value.</summary>
     public readonly List<(string icon, string key, string value)> Stats = new();
+    /// <summary>Figures of every kind of industry, by <see cref="IndustryKind"/>; kept up to date while its map is open.</summary>
+    public readonly IndustryFigures[] Industry = new IndustryFigures[IndustrySpecs.Kinds];
+    /// <summary>The cell under the mouse, and on the industry map what keeps firms off it.</summary>
+    public Int2? Pointer;
+    public IndustryBlock PointedBlock { get; private set; }
     /// <summary>Bumped whenever <see cref="Stats"/> is rewritten.</summary>
     public int StatsVersion { get; private set; }
 
-    public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f);
+    public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f), Vacant = new(0.36f, 0.41f, 0.48f);
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
@@ -233,6 +241,8 @@ public partial class Domains : Node3D
     public void Sync(SimWorld w, List<VehicleView> vehicles)
     {
         var view = Active;
+        PointedBlock = Current == Domain.Industry && Pointer is { } p && w.Industry[Grid.Index(p)] != IndustryKind.None && w.BuildingAt[Grid.Index(p)] < 0
+            ? w.IndustryBlockAt(Grid.Index(p)) : IndustryBlock.None;
         if (_sinceStats >= 0.5)
         {
             _sinceStats = 0;
@@ -412,6 +422,21 @@ public partial class Domains : Node3D
                     else if (b is { Kind: BuildingKind.PowerPlant }) Put(i, strong, 1);
                     else if (w.Roads.Lanes[i] > 0 && w.PowerReaches(i)) Put(i, tint, 0.75f);
                     break;
+                case "industry.kind":
+                    if (w.Industry[i] != IndustryKind.None) Put(i, Palette.Industry(w.Industry[i]), b is not null ? 1 : 0.5f);
+                    break;
+                case "industry.open":
+                    if (w.Industry[i] != IndustryKind.None)
+                        Put(i, b is { Abandoned: false } ? Good : w.IndustryBlockAt(i) != IndustryBlock.None ? Bad : Vacant, 1);
+                    break;
+                case "industry.commute":
+                    if (b is { Abandoned: false } && b.Industry != IndustryKind.None)
+                        Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);
+                    break;
+                case "industry.freight":
+                    if (b is { Abandoned: false } && b.Industry != IndustryKind.None)
+                        Put(i, IndustrySpecs.FreightRate(b.Industry) > 0 ? Grade(SimWorld.FreightScoreOf(b.FreightRatio)) : Vacant, 1);
+                    break;
                 case "water.reach":
                     if (zoned) Put(i, b!.Watered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.WaterPump }) Put(i, strong, 1);
@@ -561,6 +586,9 @@ public partial class Domains : Node3D
                 Add("zoneR", "stat.demandR", Pct(w.DemandR));
                 Add("zoneC", "stat.demandC", Pct(w.DemandC));
                 Add("zoneI", "stat.demandI", Pct(w.DemandI));
+                break;
+            case Domain.Industry:
+                IndustryFigures.Read(w, Industry);
                 break;
             case Domain.Power:
                 Add("power", "stat.spare", w.PowerSpare.ToString("#,0"));

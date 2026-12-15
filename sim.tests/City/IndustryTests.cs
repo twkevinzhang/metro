@@ -337,4 +337,39 @@ public class IndustryTests
         Assert.InRange(gone[3], 0, firms.Count / 2);
         Assert.True(gone[^1] > 0);
     }
+
+    [Fact]
+    public void Workplace_RemembersHowLongItsStaffTravelled()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, 3 * Day);
+        var staffed = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Abandoned: false, Occupants: > 0 }).ToList();
+        Assert.NotEmpty(staffed);
+        Assert.Contains(staffed, b => b!.CommuteYesterday > 0);
+    }
+
+    [Fact]
+    public void IdleLand_IsReportedAfterFiveDays_AsOneBlock()
+    {
+        var w = SimWorld.CreateEmpty(1); w.Budget.Money = 1_000_000;
+        w.PaintIndustry(new(80, 80), new(82, 82), IndustryKind.Manufacturing);
+        w.PaintIndustry(new(100, 80), new(107, 80), IndustryKind.Manufacturing); // eight cells: too small to matter
+        Ticks(w, 5 * Day);
+        Assert.Empty(w.IdleIndustryBlocks());
+        Ticks(w, Day);
+        Assert.Equal(new Int2(81, 81), Assert.Single(w.IdleIndustryBlocks()));
+        w.PaintZone(new(81, 81), new(81, 81), ZoneType.None);
+        Assert.Empty(w.IdleIndustryBlocks());
+    }
+
+    [Fact]
+    public void KindBlock_NamesWhatKeepsAWholeKindAway()
+    {
+        var w = SimWorld.CreateEmpty(1); w.Budget.Money = 1_000_000;
+        Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Manufacturing));
+        Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Logistics)); // no land yet, so nothing is wrong with it
+        Assert.Equal(IndustryBlock.Education, w.KindBlock(IndustryKind.Electronics));
+        w.PaintIndustry(new(80, 80), new(80, 80), IndustryKind.Logistics);
+        Assert.Equal(IndustryBlock.Highway, w.KindBlock(IndustryKind.Logistics));
+    }
 }

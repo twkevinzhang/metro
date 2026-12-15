@@ -11,7 +11,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Jam, Empty, Crime, Fire, Health, School, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Crime, Fire, Health, School, IdleLand, CutOff, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -20,6 +20,12 @@ public partial class Bubbles : Node3D
         Problem.Water => ("water", new Color(0.2f, 0.55f, 0.95f)),
         Problem.Sewage => ("sewage", new Color(0.6f, 0.4f, 0.2f)),
         Problem.Trash => ("garbage", new Color(0.35f, 0.6f, 0.2f)),
+        // a firm on its way out: red, with what drives it away
+        Problem.Overtaxed => ("dollar", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Unstaffed => ("empty", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Stranded => ("truck", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.CutOff => ("power", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.IdleLand => ("idleLand", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Jam => ("jam", new Color(0.9f, 0.3f, 0.25f)),
         Problem.Empty => ("empty", new Color(0.85f, 0.35f, 0.55f)),
         Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
@@ -49,6 +55,8 @@ public partial class Bubbles : Node3D
             if (b.CommuteYesterday > 60) m |= 1 << (int)Problem.Jam;
             if (!w.ElementaryNear(b.Cell) && b.Occupants > 0 && w.Population >= 1000) m |= 1 << (int)Problem.School;
         }
+        else if (b.BadDays > 0 && b.Exit != ExitReason.None)
+            m |= 1 << (int)(b.Exit switch { ExitReason.Tax => Problem.Overtaxed, ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
         else if (b.Occupants > 0 && b.Attendance < 0.3f && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
         return m;
     }
@@ -64,7 +72,7 @@ public partial class Bubbles : Node3D
     private readonly List<(Vector3 at, Color data)>[] _lists = new List<(Vector3, Color)>[(int)Problem.Count];
     private readonly Dictionary<int, Cluster> _clusters = new();
     private readonly Stack<Cluster> _pool = new();
-    private int _version = -1, _grain = -1;
+    private int _version = -1, _grain = -1, _wanted = -1;
 
     public override void _Ready()
     {
@@ -96,7 +104,12 @@ public partial class Bubbles : Node3D
     /// <summary>Which kinds of bubble are drawn: a domain map keeps only its own.</summary>
     public void Show(Func<Problem, bool> wanted)
     {
-        for (var i = 0; i < _shown.Length; i++) _shown[i].Visible = wanted((Problem)i);
+        var mask = 0;
+        for (var i = 0; i < _shown.Length; i++)
+            if (_shown[i].Visible = wanted((Problem)i)) mask |= 1 << i;
+        if (mask == _wanted) return;
+        _wanted = mask;
+        Invalidate();
     }
 
     private static float TopOf(Building b) => b.Level switch { 1 => 11, 2 => 24, _ => 34 };
@@ -140,6 +153,7 @@ public partial class Bubbles : Node3D
             if (grain == 1 && (b.Seed & 3) != 0) mask &= ~shared;
             Note(b.Cell, mask, TopOf(b));
         }
+        foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, 5);
         // zoned land that stays empty because power or water does not reach its street
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -161,7 +175,7 @@ public partial class Bubbles : Node3D
             var count = 0;
             var most = grain >= 9 ? 2 : shown.Length;
             for (var p = 0; p < (int)Problem.Count && count < most; p++)
-                if (c.N[p] > 0) shown[count++] = p;
+                if (c.N[p] > 0 && (_wanted & 1 << p) != 0) shown[count++] = p;
             for (var k = 0; k < count; k++)
             {
                 var p = shown[k];

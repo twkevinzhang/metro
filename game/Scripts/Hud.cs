@@ -32,6 +32,7 @@ public partial class Hud : CanvasLayer
     private PanelContainer _mapMenu = null!, _domain = null!;
     private VBoxContainer _domainBody = null!;
     private VBoxContainer? _domainFigures;
+    private IndustryPanel? _industry;
     private readonly List<Label> _domainValues = new();
     private int _domainStats = -1;
 
@@ -518,6 +519,13 @@ public partial class Hud : CanvasLayer
             }
         }
 
+        if (maps.Current == Domain.Industry)
+        {
+            _industry = new IndustryPanel((k, percent) => _main.Host.Enqueue(new SetIndustryTax(k, percent)));
+            _domainBody.AddChild(_industry);
+        }
+        else _industry = null;
+
         // figures: filled in by RefreshDomain once the sim has been read
         var stats = _domainFigures = new VBoxContainer();
         stats.AddThemeConstantOverride("separation", 3);
@@ -547,6 +555,7 @@ public partial class Hud : CanvasLayer
         var maps = _main.Domains;
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
+        if (maps.Industry[1].Market is not null) _industry?.Show(maps.Industry);
         var stats = _domainFigures;
         if (stats is null || !IsInstanceValid(stats)) return;
         if (_domainValues.Count != maps.Stats.Count)
@@ -588,7 +597,7 @@ public partial class Hud : CanvasLayer
         NewIcon(io, "arrowDown", 14, Palette.Bad);
         _expense = NewLabel(io, 18, Palette.Bad);
 
-        foreach (var (zone, icon, tint) in new[] { (ZoneType.Residential, "zoneR", Palette.ZoneR), (ZoneType.Commercial, "zoneC", Palette.ZoneC), (ZoneType.Industrial, "zoneI", Palette.ZoneI) })
+        foreach (var (zone, icon, tint) in new[] { (ZoneType.Residential, "zoneR", Palette.ZoneR), (ZoneType.Commercial, "zoneC", Palette.ZoneC) })
         {
             var r = new HBoxContainer();
             r.AddThemeConstantOverride("separation", 10);
@@ -939,7 +948,6 @@ public partial class Hud : CanvasLayer
             _syncingSliders = true;
             SyncTax(ZoneType.Residential, d.TaxR);
             SyncTax(ZoneType.Commercial, d.TaxC);
-            SyncTax(ZoneType.Industrial, d.TaxI);
             _syncingSliders = false;
             for (var i = 0; i < _loanPips.GetChildCount(); i++)
                 ((ColorRect)_loanPips.GetChild(i)).Color = i < d.Loans ? new Color(1f, 0.75f, 0.3f) : new Color(1, 1, 1, 0.15f);
@@ -992,6 +1000,13 @@ public partial class Hud : CanvasLayer
             _cost.Visible = true;
             _cost.Text = "-" + Fmt(tools.PreviewCost);
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
+            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+        }
+        else if (_main.Domains.PointedBlock is var block and not IndustryBlock.None && GetViewport().GuiGetHoveredControl() is null)
+        {
+            _cost.Visible = true;
+            _cost.Text = L10n.T("block." + block);
+            _cost.AddThemeColorOverride("font_color", Palette.Bad.Lightened(0.3f));
             _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
         }
         else _cost.Visible = false;
