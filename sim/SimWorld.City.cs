@@ -273,6 +273,7 @@ public sealed partial class SimWorld
                 if (worker && linked && NextCommuter(ref from) is var r and >= 0)
                 {
                     People.Home[r] = b.Id;
+                    People.LastDrive[r] = 0;
                     b.Occupants++;
                 }
                 else NewResident(b.Id, Residents.None, worker);
@@ -425,6 +426,9 @@ public sealed partial class SimWorld
         shop.Clear();
     }
 
+    /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
+    private const float DriveMemory = 0.95f;
+
     private void StartTrip(int r, int from, int to, byte kind, double now)
     {
         var token = People.Token(r);
@@ -434,7 +438,12 @@ public sealed partial class SimWorld
             return;
         }
         // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
-        var car = Traffic.Paths.TravelSeconds(from, to) + MetroNetwork.ParkingSeconds;
+        var drive = Traffic.Paths.TravelSeconds(from, to);
+        // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
+        // pick the car every morning and jam it again
+        var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
+        if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
+        var car = drive + MetroNetwork.ParkingSeconds;
         var metro = MetroSeconds(from, to, out var m1, out var m2);
         var bus = BusSeconds(from, to, out var s1, out var s2);
         // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
@@ -445,7 +454,14 @@ public sealed partial class SimWorld
         if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, from, to, plan, now);
         else if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
         else if (metro < railLimit) StartMetroTrip(token, from, to, m1, m2, now);
-        else Traffic.Spawn(from, to, token, kind, now);
+        else
+        {
+            People.Drives[r] = true;
+            Traffic.Spawn(from, to, token, kind, now);
+            return;
+        }
+        People.Drives[r] = false;
+        if (commute) People.LastDrive[r] *= DriveMemory;
     }
 
     private void OnArrive(int token, bool failed, float travelPhysics)
@@ -484,6 +500,7 @@ public sealed partial class SimWorld
         var p = People;
         if (!p.TryResolve(token, out var r)) return;
         var minutes = failed ? Specs.CommuteFailMinutes : travelPhysics * (float)SimClock.CalendarPerPhysics / 60f;
+        if (p.Drives[r] && p.State[r] is (ResidentState.ToWork or ResidentState.ToHome)) p.LastDrive[r] = Math.Min(minutes, Specs.CommuteFailMinutes);
         switch (p.State[r])
         {
             case ResidentState.ToWork:
@@ -520,6 +537,7 @@ public sealed partial class SimWorld
         var p = People;
         if (p.Job[r] >= 0 && Buildings[p.Job[r]] is { } job) job.Occupants--;
         p.FailDays[r] = 0;
+        p.LastDrive[r] = 0;
         if (p.Home[r] == Residents.Outside)
         {
             // off-map commuters simply stop coming

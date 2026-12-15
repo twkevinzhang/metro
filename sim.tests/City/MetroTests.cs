@@ -60,6 +60,38 @@ public class MetroTests
     }
 
     [Fact]
+    public void CarOwners_RememberABadDrive_AndRideUntilItFades()
+    {
+        var w = SimWorld.CreateNew(7);
+        w.Budget.Money = 5_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(70, y), 2);
+        w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
+        w.PaintZone(new(35, y - 1), new(39, y - 1), ZoneType.Residential);
+        w.PaintIndustry(new(57, y - 1), new(61, y - 1), IndustryKind.Manufacturing);
+        // the stations are a long walk away, so on a clear road the car is quicker
+        w.PlaceStation(new(37, y + 6));
+        w.PlaceStation(new(59, y + 6));
+        Assert.True(w.ConnectMetro(new(37, y + 6), new(59, y + 6)));
+        void Days(int n) { for (var i = 0; i < 72000 * n; i++) w.Step(); }
+        Days(3);
+        var p = w.People;
+        var drivers = Enumerable.Range(0, p.Capacity).Where(r => p.Alive[r] && p.Home[r] >= 0 && p.Job[r] >= 0 && p.LastDrive[r] > 0).ToList();
+        Assert.NotEmpty(drivers);
+        Assert.All(drivers, r => Assert.InRange(p.LastDrive[r], 0.1f, Specs.CommuteFailMinutes));
+        var before = w.Metro.RidersYesterday;
+
+        foreach (var r in drivers) p.LastDrive[r] = Specs.CommuteFailMinutes;
+        // the memory is part of the city: it survives saving
+        w = SimWorld.Restore(SaveGame.Capture(w));
+        p = w.People;
+        Days(1);
+        Assert.True(w.Metro.RidersYesterday >= before + drivers.Count, $"{before} before, {w.Metro.RidersYesterday} after {drivers.Count} bad drives");
+        Assert.Contains(Enumerable.Range(0, p.Capacity), r => p.Alive[r] && p.LastDrive[r] > 0 && p.LastDrive[r] < Specs.CommuteFailMinutes);
+    }
+
+    [Fact]
     public void BulldozeStation_RemovesLines()
     {
         var w = SimWorld.CreateEmpty(1);

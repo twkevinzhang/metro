@@ -2,20 +2,31 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-// usage: [days] [size] [--scenario=demo|village|boom|boom-large]
+// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad] [--save=FILE] [--load=FILE]
+// The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
 var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
 var size = numbers.Length > 1 ? int.Parse(numbers[1]) : 40;
 var scenario = args.FirstOrDefault(a => a.StartsWith("--scenario="))?["--scenario=".Length..] ?? "demo";
-var w = Scenarios.Create(scenario, size);
+string? Option(string name) => args.FirstOrDefault(a => a.StartsWith($"--{name}="))?[(name.Length + 3)..];
+SimWorld w;
+if (Option("load") is { } load)
+{
+    using var f = File.OpenRead(load);
+    w = SaveGame.Load(f);
+}
+else w = Scenarios.Create(scenario, size);
 Console.WriteLine($"roads={w.Roads.RoadCellCount} money={w.Budget.Money}");
 var sw = new Stopwatch();
 var peak = 0;
 double worstSecondMs = 0;
 var metroWaitingPeak = 0;
 int crimeSamples = 0, crimesIn = 0, crimesOut = 0, crimesPeak = 0, visitorPeak = 0;
-for (var d = 0; d < days; d++)
+for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
 {
+    if (scenario.StartsWith("metro-") && w.Clock.Day >= Scenarios.MetroAfterDays && w.Metro.Lines.Count == 0) Scenarios.BuildMetro(w, scenario == "metro-good");
+    // the platforms are full by now: a player who follows the line adds trains
+    if (scenario == "metro-good" && w.Clock.Day == Scenarios.MetroAfterDays + 5) w.SetMetroTrains(w.Metro.Lines[^1].Id, 6);
     for (var t = 0; t < 72000; t += 50)
     {
         sw.Restart();
@@ -56,9 +67,17 @@ for (var d = 0; d < days; d++)
         int cap = firms.Sum(b => b!.Capacity), occ = firms.Sum(b => b!.Occupants);
         return $"{k.ToString()[0]} d={w.IndustryDemand(k):F2} mkt={w.Market(k):F2} jobs={cap} vac={(cap > 0 ? 100 * (cap - occ) / cap : 0)}% commute={w.CommuteMinutes(k):F0} freight={w.FreightRatio(k):F1}";
     })) + $" edu={w.Education:F2} leaving={w.Buildings.Count(b => b is { Exit: not ExitReason.None })}");
+    var lines = w.Metro.Lines;
+    Console.WriteLine($"       budget: cash={w.Budget.Money} in={w.Budget.LastIncome} out={w.Budget.LastExpense} bond={w.Budget.BondDaily}/day left={w.Budget.BondOutstanding} negDays={w.Budget.NegativeDays}{(w.Budget.Bankrupt ? " BANKRUPT" : "")} | " +
+                      $"metro: riders={w.Metro.RidersYesterday} income={lines.Sum(l => l.IncomeYesterday)} cost={lines.Sum(l => l.CostYesterday)} breakEven={lines.Sum(l => l.BreakEvenRiders)}");
     peak = 0;
     Console.Out.Flush();
     metroWaitingPeak = 0;
     worstSecondMs = 0;
     crimeSamples = crimesIn = crimesOut = crimesPeak = visitorPeak = 0;
+}
+if (Option("save") is { } save)
+{
+    using var f = File.Create(save);
+    SaveGame.Save(w, f);
 }

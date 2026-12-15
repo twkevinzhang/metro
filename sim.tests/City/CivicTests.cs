@@ -133,8 +133,8 @@ public class CivicTests
         var w = WithStations();
         Assert.Equal(0f, w.StationBonusAt(new(41, 50)));
         Assert.True(w.CreateMetroLine([new(40, 50), new(60, 50)], false));
-        Assert.Equal(MetroNetwork.StationLandBonus, w.StationBonusAt(new(46, 50)), 3);
-        Assert.Equal(0f, w.StationBonusAt(new(47, 50)));
+        Assert.Equal(MetroNetwork.StationLandBonus, w.StationBonusAt(new(40 + MetroNetwork.WalkRadiusCells, 50)), 3);
+        Assert.Equal(0f, w.StationBonusAt(new(41 + MetroNetwork.WalkRadiusCells, 50)));
         Assert.Equal(IndustrySpecs.BareLandValue + MetroNetwork.StationLandBonus, w.LandValueAt(Grid.Index(44, 50)), 2);
         Assert.Equal(MetroNetwork.StationLandBonus, SimWorld.Restore(SaveGame.Capture(w)).StationBonusAt(new(46, 50)), 3);
         w.DeleteMetroLine(w.Metro.Lines[0].Id);

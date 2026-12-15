@@ -13,6 +13,10 @@ public sealed class Residents
     public ResidentState[] State = [];
     public byte[] FailDays = [], UnemployedDays = [];
     public float[] LastCommute = [];
+    /// <summary>Game minutes the last drive to or from work took, fading while the person rides instead (0 = never drove this way).</summary>
+    public float[] LastDrive = [];
+    /// <summary>Set out on the current trip by car.</summary>
+    public bool[] Drives = [];
     public bool[] Alive = [];
     /// <summary>Bumped each time a slot is reused; trip tokens carry it.</summary>
     public short[] Generation = [];
@@ -34,7 +38,7 @@ public sealed class Residents
         Home[r] = home; Job[r] = job; ShopAt[r] = None;
         WorkMinute[r] = workMinute; HomeMinute[r] = homeMinute;
         State[r] = ResidentState.Home;
-        FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0;
+        FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0; LastDrive[r] = 0; Drives[r] = false;
         Alive[r] = true;
         Worker[r] = worker;
         Generation[r] = (short)((Generation[r] + 1) & 0x3FF);
@@ -68,7 +72,7 @@ public sealed class Residents
         var old = Capacity;
         Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
-        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap);
+        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap);
         Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);
         Capacity = cap;

@@ -9,8 +9,47 @@ internal static class Scenarios
         "village" => Village(),
         "boom" => Boom(),
         "boom-large" => BoomLarge(),
+        "metro-good" or "metro-bad" => Boom(),
         _ => throw new ArgumentException($"unknown scenario {name}"),
     };
+
+    /// <summary>Days the boom town runs, and jams, before the metro scenarios build their line.</summary>
+    public const int MetroAfterDays = 20;
+
+    /// <summary>
+    /// The gamble: a line of four stations and three trains, all on bonds. The good one joins homes and factories and
+    /// has feeder buses at both ends; the bad one has the same size and stands in empty fields.
+    /// The treasury is set to a few days' profit, as for a player who has kept spending on the town.
+    /// </summary>
+    public static void BuildMetro(SimWorld w, bool good)
+    {
+        var y = Grid.Size / 2;
+        Int2[] stations = good
+            ? [new(34, y - 4), new(44, y + 4), new(77, y + 4), new(84, y - 4)]
+            : [new(40, 20), new(58, 20), new(88, 20), new(106, 20)];
+        w.Budget.Money = 60_000;
+        foreach (var s in stations) Must(w.PlaceStation(s, bond: true), $"station {s}");
+        Must(w.CreateMetroLine(stations, false, bond: true), "line");
+        w.SetMetroTrains(w.Metro.Lines[^1].Id, 3, bond: true);
+        Must(w.Metro.Lines[^1].Trains == 3, "third train");
+        if (!good) return;
+        // a ring through the parts of each district too far from a station to walk
+        foreach (var feeder in new Int2[][]
+        {
+            [new(34, y - 5), new(41, y - 10), new(47, y - 5), new(47, y + 5), new(41, y + 10), new(31, y + 10), new(31, y + 5), new(31, y - 5)],
+            [new(84, y - 5), new(76, y - 10), new(72, y - 5), new(72, y + 5), new(76, y + 10), new(86, y + 10), new(89, y + 5), new(89, y - 5)],
+        })
+        {
+            foreach (var stop in feeder) Must(w.ToggleBusStop(stop), $"stop {stop}");
+            Must(w.CreateBusLine(feeder, true), "feeder");
+            w.SetLineBuses(w.Buses.Lines[^1].Id, 8);
+        }
+
+        void Must(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException($"{what} refused: income {w.Budget.LastIncome}, bonds owe {w.Budget.BondOutstanding}, room {w.Budget.BondRoom}");
+        }
+    }
 
     /// <summary>Homes and shops on a street off the highway, and no industry at all.</summary>
     private static SimWorld Village()

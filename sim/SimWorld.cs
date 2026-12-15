@@ -123,6 +123,7 @@ public sealed partial class SimWorld
         {
             var r = w.People.Add(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker);
             w.People.State[r] = (ResidentState)rd.State;
+            w.People.LastDrive[r] = rd.Drive;
             if (rd.Home >= 0) w.Buildings[rd.Home]!.Occupants++;
             if (rd.Job >= 0) w.Buildings[rd.Job]!.Occupants++;
             w._departWork[rd.WorkMinute].Add(r);

@@ -99,21 +99,21 @@ public struct MetroTrainView
 /// </summary>
 public sealed class MetroNetwork
 {
-    public const int StationCost = 120_000;
-    public const int StationUpkeep = 3_000;
-    public const int LineCostPerCell = 2_500;
+    public const int StationCost = 50_000;
+    public const int StationUpkeep = 1_800;
+    public const int LineCostPerCell = 1_200;
     /// <summary>Per cell of tunnel per day, however many lines share it.</summary>
-    public const int TunnelUpkeepPerCell = 50;
+    public const int TunnelUpkeepPerCell = 40;
     /// <summary>Paid once for each train the player adds.</summary>
-    public const int TrainCost = 20_000;
+    public const int TrainCost = 10_000;
     /// <summary>Per train per day.</summary>
-    public const int TrainUpkeep = 2_000;
+    public const int TrainUpkeep = 1_300;
     public const int TrainCapacity = 180;
     public const int MinTrains = 1, MaxTrains = 8, DefaultTrains = 2;
     public const int MaxLines = 8;
-    public const int WalkRadiusCells = 6;
+    public const int WalkRadiusCells = 8;
     /// <summary>Land value added within walking distance of a station that is on a line.</summary>
-    public const float StationLandBonus = 0.10f;
+    public const float StationLandBonus = 0.25f;
     public const float WalkSpeed = 1.4f;
     public const float TrainSpeed = 22f;
     public const float ParkingSeconds = 60f;

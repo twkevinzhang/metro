@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenCity.Sim;
 
@@ -114,6 +115,9 @@ public static class SaveGame
         public short HomeMinute { get; set; }
         public bool Worker { get; set; }
         public byte State { get; set; }
+        /// <summary>How long the last drive to work took, in whole game minutes.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public byte Drive { get; set; }
     }
 
     public static void Save(SimWorld w, Stream s) => JsonSerializer.Serialize(s, Capture(w));
@@ -187,7 +191,7 @@ public static class SaveGame
             };
             d.Residents.Add(new ResidentData
             {
-                Home = p.Home[r], Job = p.Job[r], WorkMinute = p.WorkMinute[r], HomeMinute = p.HomeMinute[r], Worker = p.Worker[r], State = (byte)st,
+                Home = p.Home[r], Job = p.Job[r], WorkMinute = p.WorkMinute[r], HomeMinute = p.HomeMinute[r], Worker = p.Worker[r], State = (byte)st, Drive = (byte)MathF.Round(p.LastDrive[r]),
             });
         }
         return d;
