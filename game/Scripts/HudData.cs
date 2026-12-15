@@ -43,6 +43,7 @@ public sealed class HudData
 
     public sealed class BuildingInfo
     {
+        public int Id;
         public ZoneType Zone;
         public BuildingKind Kind;
         public int Level, Occupants, Capacity;
@@ -160,7 +161,7 @@ public sealed class HudData
         {
             Selected = new BuildingInfo
             {
-                Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), Occupants = b.Occupants, Capacity = b.Capacity,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,

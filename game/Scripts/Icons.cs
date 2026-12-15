@@ -17,6 +17,7 @@ public static class Icons
         ["road4"] = $"<path {S} d='M4 3L2 21M20 3l2 18'/><path {S} d='M11.2 3v18M12.8 3v18'/><path {S} stroke-width='1.5' stroke-dasharray='2 2.5' d='M7.2 3l-.8 18M16.8 3l.8 18'/>",
         ["road6"] = $"<path {S} d='M3 3L1 21M21 3l2 18'/><path {S} d='M11.2 3v18M12.8 3v18'/><path {S} stroke-width='1.2' stroke-dasharray='1.6 2.2' d='M6 3l-1 18M8.6 3l-.4 18M15.4 3l.4 18M18 3l1 18'/>",
         ["oneway"] = $"<path {S} d='M3 12h15M13 6l6 6-6 6'/>",
+        ["move"] = $"<path {S} d='M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3'/>",
         ["bulldoze"] = $"<path {S} d='M3 17h11v-5H8l-2 5M14 12h3l3 5h-6M2 20h20M17 7l3-3M4 8l3 3'/>",
         ["zoneR"] = $"<path {S} d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6'/>",
         ["zoneC"] = $"<path {S} d='M3 9l2-5h14l2 5M4 9h16v11H4zM9 20v-6h6v6M3 9c0 2 4 2 4 0 0 2 5 2 5 0 0 2 5 2 5 0 0 2 4 2 4 0'/>",

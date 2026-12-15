@@ -198,6 +198,13 @@ public partial class Main : Node3D
         Tools.SetTool(Tool.Inspect);
     }
 
+    /// <summary>Opens the card of whatever stands on the cell.</summary>
+    internal void Select(Int2 cell)
+    {
+        ClearSelection();
+        _selected = cell;
+    }
+
     private void ClearSelection()
     {
         _selected = null;
@@ -1118,6 +1125,44 @@ public partial class Main : Node3D
         LeaveCity();
         GD.Print($"PLAYTEST-BROWSE2 mapOnly={mapOnly} cross={cross} right={right} escape={escape} bulldoze={bulldoze}");
         GD.Print($"PLAYTEST-BROWSE open={browse} looked={looked} chosen={chosen} putDown={putDown} closed={closed} twice={twice} left={State()}");
+
+        // moving: pick a building up from its card, change one's mind, then put it down for real
+        {
+            var id = -1;
+            Int2 from = default, to = default;
+            Host.ReadLocked(w =>
+            {
+                w.Budget.Money = 1_000_000;
+                var b = w.Buildings.Find(x => x is { Kind: BuildingKind.ElementarySchool or BuildingKind.Clinic or BuildingKind.PowerPlant })!;
+                (id, from) = (b.Id, b.Cell);
+                for (var d = 2; d < 40 && to == default; d++)
+                for (var k = -d; k <= d && to == default; k++)
+                    if (w.CanMove(id, from + new Int2(k, d))) to = from + new Int2(k, d);
+            });
+            long Cash() { long m = 0; Host.ReadLocked(w => m = w.Budget.Money); return m; }
+            Int2 Where() { Int2 c = default; Host.ReadLocked(w => c = w.Buildings[id]!.Cell); return c; }
+            SetSpeed(GameSpeed.Paused);
+            Rig.Target = new Vector3(from.X * 24, 0, from.Y * 24);
+            await Wait(0.5);
+            await Click(from);
+            await Wait(0.3);
+            await Button(_hud.MovePoint, MouseButton.Left);
+            var carried = Tools.Tool;
+            await Mouse(to, false);
+            await Wait(0.3);
+            var price = Tools.PreviewCost;
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-move.png"));
+            var cash = Cash();
+            await Button(GetViewport().GetMousePosition(), MouseButton.Right);
+            var cancelled = $"{Tools.Tool}/{Cash() == cash}/{Where() == from}";
+            Select(from);
+            await Wait(0.3);
+            await Button(_hud.MovePoint, MouseButton.Left);
+            await Click(to);
+            await Wait(0.5);
+            GD.Print($"PLAYTEST-MOVE picked={carried} cancelled={cancelled} moved={Where() == to} paid={cash - Cash()}=={price} tool={Tools.Tool} card={_data.Selected?.Id == id}");
+            ClearSelection();
+        }
 
         // metro money: what must not happen by accident
         var rail = -1;

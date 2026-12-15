@@ -128,7 +128,7 @@ public partial class Hud
         var canCash = money >= q.Cost;
         _payTitle.Text = L10n.T(q.Title);
         _payCost.Text = "$" + q.Cost.ToString("#,0");
-        _payDaily.Text = "−$" + q.Daily.ToString("#,0");
+        _payDaily.Text = (q.Daily > 0 ? "−$" : q.Daily < 0 ? "+$" : "$") + Math.Abs(q.Daily).ToString("#,0");
         _payEvenRow.Visible = q.BreakEven > 0;
         _payEven.Text = q.BreakEven.ToString("#,0") + " " + L10n.T("pay.people");
         _payCash.Text = string.Format(L10n.T(canCash ? "pay.has" : "pay.short"), money.ToString("#,0"));

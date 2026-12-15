@@ -106,3 +106,8 @@ public sealed record PaintBusLane(Int2 A, Int2 B, bool On) : ISimCommand
 {
     public void Apply(SimWorld w) => w.PaintBusLane(A, B, On);
 }
+
+public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);
+}

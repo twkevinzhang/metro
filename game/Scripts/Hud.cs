@@ -453,6 +453,7 @@ public partial class Hud : CanvasLayer
     /// <summary>Centre of a tool's toolbar button (development checks).</summary>
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
+    internal Vector2 MovePoint => _card.MovePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
 
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
@@ -475,7 +476,7 @@ public partial class Hud : CanvasLayer
 
     public void OnToolChanged(Tool t)
     {
-        if (!_toolButtons.TryGetValue(t, out var b)) return;
+        if (!_toolButtons.TryGetValue(t == Tool.Move ? Tool.Inspect : t, out var b)) return;
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
         b.ButtonPressed = true;
@@ -849,6 +850,7 @@ public partial class Hud : CanvasLayer
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
         _card.OpenMap += d => _main.Domains.Set(d);
+        _card.Move += id => _main.Tools.StartMove(id);
     }
 
     internal static ProgressBar NewBar(Control parent, float width)

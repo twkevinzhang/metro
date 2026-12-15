@@ -126,7 +126,12 @@ public partial class StatusCard : PanelContainer
         Hud.NewIcon(up, "coin", 18, Gold);
         _upkeep = Hud.NewLabel(up, 16, Palette.Bad.Lightened(0.25f));
 
-        // a service building leads to the map of its domain
+        // a service building can be moved, and leads to the map of its domain
+        var deeds = Row(6);
+        _deeds = deeds;
+        _move = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(40, 32), IconAlignment = HorizontalAlignment.Center, Icon = Icons.Texture("move", 40, Colors.White) };
+        _move.AddThemeConstantOverride("icon_max_width", 20);
+        _move.Pressed += () => Move?.Invoke(_id);
         _map = new Button { Flat = false, FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 32) };
         _map.AddThemeFontSizeOverride("font_size", 15);
         _map.AddThemeConstantOverride("icon_max_width", 20);
@@ -136,13 +141,21 @@ public partial class StatusCard : PanelContainer
         _map.AddThemeStyleboxOverride("normal", box);
         _map.AddThemeStyleboxOverride("hover", over);
         _map.AddThemeStyleboxOverride("pressed", over);
+        foreach (var (state, style) in new[] { ("normal", box), ("hover", over), ("pressed", over) }) _move.AddThemeStyleboxOverride(state, style);
+        _map.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _map.Pressed += () => OpenMap?.Invoke(_domain);
-        col.AddChild(_map);
+        deeds.AddChild(_map);
+        deeds.AddChild(_move);
     }
 
     /// <summary>The player asked for the domain map of the building shown.</summary>
     public event Action<Domain>? OpenMap;
-    private Button _map = null!;
+    /// <summary>The player wants to carry the building shown somewhere else.</summary>
+    public event Action<int>? Move;
+    internal Vector2 MovePoint => _move.GetGlobalRect().GetCenter();
+    private Button _map = null!, _move = null!;
+    private Control _deeds = null!;
+    private int _id = -1;
     private Domain _domain;
     private int _mapLanguage = -1;
 
@@ -157,6 +170,10 @@ public partial class StatusCard : PanelContainer
         var firm = s.Industry != IndustryKind.None;
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
+        _id = s.Id;
+        _move.Visible = s.Kind != BuildingKind.Zoned;
+        _move.TooltipText = L10n.T("card.move.d");
+        _deeds.Visible = _map.Visible || _move.Visible;
         if (domain != _domain || _mapLanguage != Settings.Language)
         {
             _domain = domain;

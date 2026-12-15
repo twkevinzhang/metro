@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -135,6 +135,16 @@ public partial class ToolController : Node3D
         else Take(Tool.Inspect, _main.Domains.Current, Choosing);
     }
 
+    /// <summary>The building being carried to a new place, while <see cref="Tool.Move"/> is in hand.</summary>
+    private int _moving = -1;
+
+    /// <summary>Picks a hand-placed building up; the next click puts it down, and the open map stays.</summary>
+    public void StartMove(int id)
+    {
+        _moving = id;
+        Take(Tool.Move, _main.Domains.Current, false);
+    }
+
     private void Take(Tool t, Domain d, bool choosing)
     {
         Tool = t;
@@ -159,7 +169,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect) Commit();
+                if (Placed(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -287,6 +297,11 @@ public partial class ToolController : Node3D
         if (Hover is not { } h) return;
         var a = _dragStart ?? h;
         _dragStart = null;
+        if (Tool == Tool.Move)
+        {
+            CommitMove(h);
+            return;
+        }
         if (Tool is Tool.Road2 or Tool.Road4 or Tool.Road6)
         {
             RoadLegs(a, h, _legs);
@@ -356,6 +371,32 @@ public partial class ToolController : Node3D
         _lastPreviewEnd = null;
     }
 
+    /// <summary>Puts the carried building down, after asking how to pay when it is a station. A place it cannot stand on keeps it in hand.</summary>
+    private void CommitMove(Int2 to)
+    {
+        var id = _moving;
+        MetroQuote? quote = null;
+        var ready = false;
+        _main.Host.ReadLocked(w =>
+        {
+            if (!w.CanMove(id, to)) return;
+            var cost = w.QuoteMove(id, to);
+            if (w.Buildings[id]!.Kind == BuildingKind.MetroStation) quote = new MetroQuote("pay.move", cost, w.QuoteMoveDaily(id, to));
+            else ready = cost <= w.Budget.Money;
+        });
+        void Put(bool bond)
+        {
+            _main.Host.Enqueue(new MoveBuilding(id, to, bond));
+            Committed?.Invoke(Tool.Move);
+            PutDown();
+            _main.Select(to);
+        }
+        if (quote is not null) _main.AskPay(quote, Put);
+        else if (ready) Put(false);
+        // refused: the city says why, and nothing is spent
+        else _main.Host.Enqueue(new MoveBuilding(id, to));
+    }
+
     /// <summary>The first cell decides: drag from a plain road to paint, from a bus lane to remove.</summary>
     private PaintBusLane BusLaneCommand(Int2 a, Int2 b)
     {
@@ -383,7 +424,18 @@ public partial class ToolController : Node3D
             _lastPreviewEnd = null;
             return;
         }
-        if (Placed(Tool) is not null)
+        var carried = BuildingKind.Zoned;
+        if (Tool == Tool.Move)
+        {
+            _main.Host.ReadLocked(w => carried = _moving >= 0 && _moving < w.Buildings.Count && w.Buildings[_moving] is { } m ? m.Kind : BuildingKind.Zoned);
+            if (carried == BuildingKind.Zoned)
+            {
+                // gone in the meantime: there is nothing left to carry
+                PutDown();
+                return;
+            }
+        }
+        if (Placed(Tool) is not null || Tool == Tool.Move)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -457,24 +509,26 @@ public partial class ToolController : Node3D
                 if (_main.Domains.ClayOn) col = new Color(col.Darkened(LowDensity ? 0.1f : 0.25f), LowDensity ? 0.6f : 0.8f);
                 height = LowDensity ? 0.3f : 0.9f;
                 break;
-            case var _ when Placed(Tool) is { } kind:
+            case var _ when (Tool == Tool.Move ? carried : Placed(Tool)) is { } kind:
             {
                 // the building itself, see-through, turned the way it would be built
                 var size = Specs.Size(kind);
                 Rect(h, h + new Int2(size - 1, size - 1), cells);
                 var free = true;
                 var access = -1;
+                cost = Specs.UtilityCost(kind);
                 _main.Host.ReadLocked(w =>
                 {
-                    for (var dy = 0; dy < size; dy++)
-                    for (var dx = 0; dx < size; dx++)
-                        free &= w.CanBuildOn(h + new Int2(dx, dy));
+                    if (Tool == Tool.Move) (free, cost) = (w.CanMove(_moving, h), w.QuoteMove(_moving, h));
+                    else
+                        for (var dy = 0; dy < size; dy++)
+                        for (var dx = 0; dx < size; dx++)
+                            free &= w.CanBuildOn(h + new Int2(dx, dy));
                     access = w.AccessFor(h, size);
                 });
                 blocked = !free;
                 col = new Color(0.5f, 0.85f, 1f, 0.3f);
                 height = 0.15f;
-                cost = Specs.UtilityCost(kind);
                 var centre = CivicRenderer.Center(h, size);
                 _model.Mesh = Models.Build(kind);
                 _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.Facing(h, size, access)), centre);
@@ -534,7 +588,7 @@ public partial class ToolController : Node3D
         long money = 0;
         var bond = false;
         // metro works can go on a bond, so a lack of cash alone does not rule them out
-        _main.Host.ReadLocked(w => (money, bond) = (w.Budget.Money, Tool is Tool.Station or Tool.MetroLine && w.Budget.CanIssueBond(cost)));
+        _main.Host.ReadLocked(w => (money, bond) = (w.Budget.Money, (Tool is Tool.Station or Tool.MetroLine || carried == BuildingKind.MetroStation) && w.Budget.CanIssueBond(cost)));
         PreviewAffordable = cost <= money || bond;
         if (!PreviewAffordable || blocked) col = new Color(1f, 0.2f, 0.2f, 0.55f);
         var ghostTint = !PreviewAffordable || blocked ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.55f, 0.85f, 1f);
