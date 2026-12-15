@@ -31,7 +31,10 @@ public static class DemoCity
             if (bi >= size / 5 - 2 && bj >= size / 5 - 2) zone = ZoneType.Industrial;
             // houses on the edge of town, towers in the middle
             var edge = bi == 0 || bj == 0 || bi == size / 5 - 1 || bj == size / 5 - 1;
-            w.PaintZone(new(x0 + bx + 1, y0 + by + 1), new(x0 + bx + 4, y0 + by + 4), zone, low: edge && zone == ZoneType.Residential);
+            Int2 from = new(x0 + bx + 1, y0 + by + 1), to = new(x0 + bx + 4, y0 + by + 4);
+            // warehouses on the blocks by the highway, factories further in
+            if (zone == ZoneType.Industrial) w.PaintIndustry(from, to, bi <= 1 ? IndustryKind.Logistics : IndustryKind.Manufacturing);
+            else w.PaintZone(from, to, zone, low: edge && zone == ZoneType.Residential);
         }
         for (var k = 0; k < size; k += 10)
         {

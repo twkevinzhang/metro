@@ -95,8 +95,8 @@ public class IndustryTests
     public void Logistics_BlockedFarFromHighway()
     {
         var w = SimWorld.CreateNew(3);
-        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 20, IndustryKind.Logistics));
-        Assert.Equal(IndustryBlock.Highway, Block(w, SimWorld.HighwayX + 21, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.Highway, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells + 1, IndustryKind.Logistics));
     }
 
     [Fact]
@@ -295,5 +295,46 @@ public class IndustryTests
         Assert.Equal(ExitReason.Tax, SimWorld.ExitReasonOf(b, tax: 14));
         b.Powered = false;
         Assert.Equal(ExitReason.Utilities, SimWorld.ExitReasonOf(b, tax: 14));
+    }
+
+    [Fact]
+    public void StaffHiredAfterTheMorning_AreNotCountedAbsent()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day);
+        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Occupants: > 0 });
+        Assert.DoesNotContain(w.Buildings, b => b is { Exit: ExitReason.Attendance });
+    }
+
+    [Fact]
+    public void StaffWhoCannotGetToWork_AreCountedAbsent()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day * 2);
+        var firm = w.Buildings.First(b => b is { Zone: ZoneType.Industrial, Occupants: > 0 })!;
+        for (var r = 0; r < w.People.Capacity; r++)
+            if (w.People.Alive[r] && w.People.Job[r] == firm.Id) w.People.State[r] = ResidentState.ToHome; // still stuck on last night's way home
+        Ticks(w, Day);
+        Assert.True(firm.Attendance < 0.5f, $"att={firm.Attendance}");
+    }
+
+    [Fact]
+    public void JammedFirms_LeaveAFewAtATime_NotAllInOneNight()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day * 2);
+        var firms = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Occupants: > 0 }).Select(b => b!).ToList();
+        Assert.True(firms.Count >= 8, $"firms={firms.Count}");
+        var gone = new List<int>();
+        for (var d = 0; d < 14; d++)
+        {
+            for (var r = 0; r < w.People.Capacity; r++)
+                if (w.People.Alive[r] && w.People.Job[r] >= 0) w.People.State[r] = ResidentState.ToHome; // nobody gets to work
+            Ticks(w, Day);
+            gone.Add(firms.Count(b => b.Abandoned));
+        }
+        Assert.Equal(0, gone[2]);
+        Assert.InRange(gone[3], 0, firms.Count / 2);
+        Assert.True(gone[^1] > 0);
     }
 }

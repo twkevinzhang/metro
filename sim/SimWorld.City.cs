@@ -385,7 +385,9 @@ public sealed partial class SimWorld
         _departHome[minute].RemoveAll(r => !p.Alive[r] || p.HomeMinute[r] != minute);
         foreach (var r in _departWork[minute])
         {
-            if (!p.Alive[r] || p.WorkMinute[r] != minute || p.State[r] != ResidentState.Home || p.Job[r] == Residents.None) continue;
+            if (!p.Alive[r] || p.WorkMinute[r] != minute || p.Job[r] == Residents.None) continue;
+            if (p.Job[r] >= 0) Buildings[p.Job[r]]!.DueToday++;
+            if (p.State[r] != ResidentState.Home) continue;
             p.State[r] = ResidentState.ToWork;
             StartTrip(r, CellOf(p.Home[r], r), CellOf(p.Job[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
@@ -573,20 +575,26 @@ public sealed partial class SimWorld
             }
             else
             {
-                b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
+                // people hired after the morning were never due, so they are not absent
+                b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
+                var present = Math.Min(b.ArrivalsToday, b.Occupants);
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
                 income += b.Industry != IndustryKind.None
-                    ? (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) * jobTax)
-                    : (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
+                    ? (long)(present * 0.35 * Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) * jobTax)
+                    : (long)(present * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
             b.BadDays = bad ? b.BadDays + 1 : 0;
-            if (b.BadDays >= 4) Abandon(b);
+            // no water or power, or too much tax: they go at once. Bad traffic drives them out a few at a time,
+            // and each one that goes leaves the road a little emptier for the rest.
+            var jammed = b.HasUtilities && b.Exit != ExitReason.Tax;
+            if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
             b.ArrivalsToday = 0;
+            b.DueToday = 0;
             b.CommuteSumToday = 0;
             b.CommuteCountToday = 0;
         }

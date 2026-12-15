@@ -1,0 +1,93 @@
+using OpenCity.Sim;
+
+/// <summary>Cities the bench runs: each one shows one stage of the industry → commuters → congestion chain.</summary>
+internal static class Scenarios
+{
+    public static SimWorld Create(string name, int size) => name switch
+    {
+        "demo" => DemoCity.Create(42, size),
+        "village" => Village(),
+        "boom" => Boom(),
+        "boom-large" => BoomLarge(),
+        _ => throw new ArgumentException($"unknown scenario {name}"),
+    };
+
+    /// <summary>Homes and shops on a street off the highway, and no industry at all.</summary>
+    private static SimWorld Village()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.Budget.Money = 1_000_000;
+        var y = Grid.Size / 2;
+        for (var k = -10; k <= 10; k += 5) w.PlaceRoad(new(28, y + k), new(60, y + k), 2);
+        w.PlaceRoad(new(28, y - 10), new(28, y + 10), 4);
+        w.PlaceRoad(new(27, y), new(28, y), 4);
+        w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
+        w.PlaceUtility(new(54, y + 1), BuildingKind.SewagePlant);
+        w.PaintZone(new(29, y - 9), new(60, y - 1), ZoneType.Residential);
+        w.PaintZone(new(29, y + 6), new(60, y + 9), ZoneType.Commercial);
+        return w;
+    }
+
+    /// <summary>Homes in the west, factories in the east, one street between them and no transit: quick enough to tune with.</summary>
+    private static SimWorld Boom()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.Budget.Money = 50_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(90, y), 4);
+        foreach (var x0 in new[] { 28, 70 })
+        {
+            for (var k = -10; k <= 10; k += 5) if (k != 0) w.PlaceRoad(new(x0, y + k), new(x0 + 20, y + k), 2);
+            for (var k = 0; k <= 20; k += 5) w.PlaceRoad(new(x0 + k, y - 10), new(x0 + k, y + 10), 2);
+            for (var k = 0; k < 20; k += 10)
+            {
+                w.PlaceUtility(new(x0 + k + 1, y + 1), BuildingKind.PowerPlant);
+                w.PlaceUtility(new(x0 + k + 3, y + 1), BuildingKind.WaterPump);
+                w.PlaceUtility(new(x0 + k + 1, y + 3), BuildingKind.SewagePlant);
+                w.PlaceUtility(new(x0 + k + 3, y + 3), BuildingKind.GarbageDump);
+            }
+            for (var by = -10; by < 10; by += 5)
+            for (var bx = 0; bx < 20; bx += 5)
+            {
+                Int2 from = new(x0 + bx + 1, y + by + 1), to = new(x0 + bx + 4, y + by + 4);
+                if (x0 == 70) w.PaintIndustry(from, to, IndustryKind.Manufacturing);
+                else w.PaintZone(from, to, bx == 5 && by == -5 ? ZoneType.Commercial : ZoneType.Residential);
+            }
+        }
+        w.Budget.Money = 150_000;
+        return w;
+    }
+
+    /// <summary>The demo town without any transit, next to two big new industrial districts: the speed check for a jammed city.</summary>
+    private static SimWorld BoomLarge()
+    {
+        var w = DemoCity.Create(42, 40);
+        w.Budget.Money = 50_000_000;
+        foreach (var l in w.Metro.Lines.ToList()) w.DeleteMetroLine(l.Id);
+        foreach (var l in w.Buses.Lines.ToList()) w.DeleteBusLine(l.Id);
+        // districts north and south of town, on the same street grid
+        foreach (var y0 in new[] { 36, 104 })
+        {
+            for (var k = 0; k <= 20; k += 5) w.PlaceRoad(new(28, y0 + k), new(68, y0 + k), 2);
+            for (var k = 0; k <= 40; k += 10) w.PlaceRoad(new(28 + k, Math.Min(y0, 60)), new(28 + k, Math.Max(y0 + 20, 100)), 2);
+            var kind = y0 == 36 ? IndustryKind.Manufacturing : IndustryKind.Electronics;
+            for (var k = 0; k < 20; k += 5) w.PaintIndustry(new(29, y0 + k + 1), new(68, y0 + k + 4), kind);
+            for (var x = 29; x < 60; x += 10)
+            {
+                w.PlaceUtility(new(x, y0 + 1), BuildingKind.PowerPlant);
+                w.PlaceUtility(new(x + 2, y0 + 1), BuildingKind.WaterPump);
+                w.PlaceUtility(new(x + 4, y0 + 1), BuildingKind.SewagePlant);
+                w.PlaceUtility(new(x + 6, y0 + 1), BuildingKind.PowerPlant);
+                w.PlaceUtility(new(x, y0 + 3), BuildingKind.WaterPump);
+                w.PlaceUtility(new(x + 2, y0 + 3), BuildingKind.SewagePlant);
+            }
+        }
+        w.PlaceUtility(new(57, 82), BuildingKind.ElementarySchool);
+        w.PlaceUtility(new(57, 87), BuildingKind.ElementarySchool);
+        w.PlaceUtility(new(47, 87), BuildingKind.HighSchool);
+        foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 6);
+        w.Budget.Money = 150_000;
+        return w;
+    }
+}

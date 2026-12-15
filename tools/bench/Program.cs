@@ -2,9 +2,12 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-var days = args.Length > 0 ? int.Parse(args[0]) : 6;
-var size = args.Length > 1 ? int.Parse(args[1]) : 40;
-var w = DemoCity.Create(42, size);
+// usage: [days] [size] [--scenario=demo|village|boom|boom-large]
+var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
+var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
+var size = numbers.Length > 1 ? int.Parse(numbers[1]) : 40;
+var scenario = args.FirstOrDefault(a => a.StartsWith("--scenario="))?["--scenario=".Length..] ?? "demo";
+var w = Scenarios.Create(scenario, size);
 Console.WriteLine($"roads={w.Roads.RoadCellCount} money={w.Budget.Money}");
 var sw = new Stopwatch();
 var peak = 0;
@@ -47,7 +50,14 @@ for (var d = 0; d < days; d++)
     Console.WriteLine($"       metro: lines={w.Metro.Lines.Count} trains={w.TrainsOut} riders={w.Metro.RidersYesterday} waiting={w.Metro.WaitingTotal} waitingPeak={metroWaitingPeak} " +
                       $"peakLoad={w.Metro.Lines.Select(l => l.PeakLoadYesterday).DefaultIfEmpty(0).Max():P0} avgLoad={w.Metro.Lines.Select(l => l.AvgLoadYesterday).DefaultIfEmpty(0).Max():P0} gaveup={w.MetroRidersGaveUp} " +
                       $"boarded=[{string.Join(" ", w.Metro.Lines.SelectMany(l => l.Stations).Distinct().Select(s => w.Buildings[s]!.BoardedYesterday))}] headway={w.Metro.Lines.Select(l => w.Metro.HeadwayMinutes(l)).DefaultIfEmpty(0).Min():F1}min");
+    Console.WriteLine("       industry: " + string.Join(" | ", IndustrySpecs.All.Select(k =>
+    {
+        var firms = w.Buildings.Where(b => b is { Abandoned: false } && b.Industry == k).ToList();
+        int cap = firms.Sum(b => b!.Capacity), occ = firms.Sum(b => b!.Occupants);
+        return $"{k.ToString()[0]} d={w.IndustryDemand(k):F2} mkt={w.Market(k):F2} jobs={cap} vac={(cap > 0 ? 100 * (cap - occ) / cap : 0)}% commute={w.CommuteMinutes(k):F0} freight={w.FreightRatio(k):F1}";
+    })) + $" edu={w.Education:F2} leaving={w.Buildings.Count(b => b is { Exit: not ExitReason.None })}");
     peak = 0;
+    Console.Out.Flush();
     metroWaitingPeak = 0;
     worstSecondMs = 0;
     crimeSamples = crimesIn = crimesOut = crimesPeak = visitorPeak = 0;

@@ -142,4 +142,19 @@ public class TrafficTests
         r.W.Traffic.Spawn(Grid.Index(30, 10), Grid.Index(10, 10), 1, 0, r.Now);
         Assert.True(r.Arrivals.Single().failed);
     }
+
+    [Fact]
+    public void Paths_ToAThousandPlaces_AreNotRebuiltWhileTrafficIsUnchanged()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = 100_000_000;
+        for (var y = 20; y < 120; y += 5) Assert.True(w.PlaceRoad(new Int2(40, y), new Int2(110, y), 2));
+        Assert.True(w.PlaceRoad(new Int2(40, 20), new Int2(40, 115), 2));
+        var places = Enumerable.Range(0, Grid.CellCount).Where(c => w.Roads.Lanes[c] > 0).Take(1200).ToList();
+        Assert.Equal(1200, places.Count);
+        foreach (var d in places) w.Traffic.Paths.NextLink(places[0], d);
+        var built = w.Traffic.Paths.TreesBuilt;
+        foreach (var d in places) w.Traffic.Paths.NextLink(places[0], d);
+        Assert.Equal(built, w.Traffic.Paths.TreesBuilt);
+    }
 }

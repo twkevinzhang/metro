@@ -15,8 +15,11 @@ public static class IndustrySpecs
     public static int TaxTolerance(IndustryKind k) => k switch { IndustryKind.Logistics => 13, IndustryKind.Electronics => 12, IndustryKind.Headquarters => 11, _ => 14 };
     /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
     public const float ExitAttendance = 0.5f;
+    public const int ExitDays = 4;
+    /// <summary>Chance per day that a building fed up with the traffic really moves out.</summary>
+    public const double JamExitChance = 0.1;
     /// <summary>Logistics wants the highway within this many cells.</summary>
-    public const int LogisticsHighwayCells = 20;
+    public const int LogisticsHighwayCells = 30;
     /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
     public const float ElectronicsEducation = 0.4f, HeadquartersEducation = 0.75f, HeadquartersLandValue = 0.6f;
     /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>

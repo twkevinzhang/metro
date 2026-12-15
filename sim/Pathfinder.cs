@@ -6,7 +6,8 @@ namespace OpenCity.Sim;
 /// </summary>
 public sealed class Pathfinder
 {
-    public const int CacheCapacity = 512;
+    /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
+    public const int CacheCapacity = 4096;
     public const float SignalPenaltySeconds = 4f;
 
     private readonly RoadNetwork _roads;

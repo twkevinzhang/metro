@@ -62,4 +62,16 @@ public class RobustnessTests
         Assert.True(w.Unemployed >= 0);
         Assert.All(w.Buildings, b => Assert.True(b is null || b.Occupants >= 0));
     }
+
+    [Fact]
+    public void DemoCity_HasTwoIndustryKinds_AndStaysSolvent()
+    {
+        var w = DemoCity.Create(42, 20);
+        Assert.Contains(IndustryKind.Manufacturing, w.Industry);
+        Assert.Contains(IndustryKind.Logistics, w.Industry);
+        for (var i = 0; i < 72000 * 4; i++) w.Step();
+        Assert.Contains(w.Buildings, b => b is { Industry: IndustryKind.Logistics, Occupants: > 0 });
+        Assert.False(w.Budget.Bankrupt);
+        Assert.True(w.Budget.LastIncome > w.Budget.LastExpense);
+    }
 }

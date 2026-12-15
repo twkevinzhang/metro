@@ -38,6 +38,8 @@ public sealed class Building
 
     // per-day accumulators
     public int ArrivalsToday;
+    /// <summary>Staff whose working day began today, whether or not they could set out.</summary>
+    public int DueToday;
     public float CommuteSumToday;
     public int CommuteCountToday;
     public float Attendance = 1f;
