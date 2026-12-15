@@ -15,7 +15,7 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 
 | Input | Action |
 |---|---|
-| Left-drag | Use the current tool (road, zone, bulldoze) |
+| Left-drag | Use the current tool (road, zone, bulldoze). Drag a road diagonally to lay two runs joined by a bend |
 | Right-drag / Q E | Rotate the view |
 | Middle-drag / WASD / arrow keys | Pan |
 | Scroll wheel / pinch | Zoom |
@@ -27,7 +27,9 @@ With the inspect tool, clicking a road shows where the cars on it are coming fro
 
 Buses use the three orange tools at the right of the toolbar. Bus stop: click a road cell to place a stop, click it again to remove it. Bus line: click stops in order; click the first stop again to close a loop, or right-click (or Enter) to finish as a back-and-forth line; Esc discards it. Bus lane: drag along a road to reserve the kerb lane for buses (needs at least two lanes each way); drag starting on a bus lane to remove it. With the inspect tool, click a stop or a route to open its line panel: number of buses, riders per day, peak load, minutes between buses, daily cost. Click again to step to the next line sharing that road.
 
-In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity and graphics quality; lower the quality if the frame rate drops.
+A new map has a river in the east and a highway along the west edge. Roads may cross the river (bridges cost five times as much); nothing else can be built on water. The highway is fixed: connect streets to it, but it cannot be removed or built alongside. The dim button after the three zone tools switches zoning to low density (small buildings only, more tax per head); press it again for high density.
+
+In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
 
 ## Development
 
