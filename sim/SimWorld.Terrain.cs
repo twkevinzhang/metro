@@ -14,6 +14,8 @@ public sealed partial class SimWorld
     public bool[] Water { get; } = new bool[Grid.CellCount];
     /// <summary>Zoned cells limited to small buildings (level 1).</summary>
     public bool[] LowDensity { get; } = new bool[Grid.CellCount];
+    /// <summary>Kind of industry each industrial cell is prepared for; None elsewhere.</summary>
+    public IndustryKind[] Industry { get; } = new IndustryKind[Grid.CellCount];
     public bool HasWater { get; private set; }
     /// <summary>Second gate to the outside world (the highway's far end), or -1.</summary>
     public int OutsideCell2 { get; private set; } = -1;

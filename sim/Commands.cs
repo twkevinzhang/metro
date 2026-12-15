@@ -27,6 +27,11 @@ public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone, bool Low = false) 
     public void Apply(SimWorld w) => w.PaintZone(A, B, Zone, Low);
 }
 
+public sealed record PaintIndustry(Int2 A, Int2 B, IndustryKind Kind) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PaintIndustry(A, B, Kind);
+}
+
 public sealed record PlaceUtility(Int2 Cell, BuildingKind Kind) : ISimCommand
 {
     public void Apply(SimWorld w) => w.PlaceUtility(Cell, Kind);

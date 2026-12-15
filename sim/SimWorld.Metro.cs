@@ -48,6 +48,8 @@ public sealed partial class SimWorld
         }
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
         Zones[i] = ZoneType.None;
+        LowDensity[i] = false;
+        Industry[i] = IndustryKind.None;
         var b = NewBuilding(cell, BuildingKind.MetroStation, ZoneType.None, 1);
         BuildingAt[i] = b.Id;
         b.AccessCell = FindAccess(b);

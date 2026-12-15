@@ -36,6 +36,8 @@ public static class SaveGame
         public byte[]? LowDensity { get; set; }
         public List<int>? Highway { get; set; }
         public int? OutsideCell2 { get; set; }
+        /// <summary>Kind of industry per cell; null in saves made before industry had kinds (every industrial cell is manufacturing).</summary>
+        public byte[]? Industry { get; set; }
     }
 
     public sealed class BusLineData
@@ -118,6 +120,7 @@ public static class SaveGame
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
             OutsideCell2 = w.OutsideCell2,
+            Industry = w.Industry.Select(k => (byte)k).ToArray(),
         };
         foreach (var b in w.Buildings)
         {

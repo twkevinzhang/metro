@@ -31,4 +31,23 @@ public class SaveGameTests
     {
         Assert.ThrowsAny<Exception>(() => SaveGame.Load(new MemoryStream("{\"Version\":99}"u8.ToArray())));
     }
+
+    [Fact]
+    public void OldSave_WithoutIndustry_LoadsAsManufacturing()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.PaintZone(new(40, 40), new(41, 40), ZoneType.Industrial);
+        var d = SaveGame.Capture(w); d.Industry = null;
+        var r = SimWorld.Restore(d);
+        Assert.Equal(IndustryKind.Manufacturing, r.Industry[Grid.Index(40, 40)]);
+    }
+
+    [Fact]
+    public void Industry_RoundTrips()
+    {
+        var w = SimWorld.CreateNew(3); w.Budget.Money = 1_000_000;
+        w.PaintIndustry(new(40, 40), new(41, 40), IndustryKind.Headquarters);
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        Assert.Equal(IndustryKind.Headquarters, r.Industry[Grid.Index(41, 40)]);
+    }
 }

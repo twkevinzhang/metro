@@ -60,6 +60,7 @@ public sealed partial class SimWorld
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
+            Industry[i] = IndustryKind.None;
             Roads.Set(i, lanes);
         }
         AfterRoadsChanged();
@@ -91,6 +92,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
+            Industry[i] = IndustryKind.None;
             if (Roads.Lanes[i] > 0 && !IsGate(i) && !Roads.Highway[i])
             {
                 Roads.Set(i, 0);
@@ -157,9 +159,52 @@ public sealed partial class SimWorld
                 if (bld.Zone != zone) Demolish(id);
             }
             Zones[i] = zone;
-            LowDensity[i] = low && zone != ZoneType.None;
+            LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
+            // painting plain industry is the free path old callers use: it means factories, and leaves prepared land as it is
+            Industry[i] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[i] != IndustryKind.None ? Industry[i] : IndustryKind.Manufacturing;
         }
         CityVersion++;
+    }
+
+    private bool IndustryCanTake(int i) =>
+        Roads.Lanes[i] == 0 && !Water[i] && (BuildingAt[i] < 0 || Buildings[BuildingAt[i]]!.Kind == BuildingKind.Zoned);
+
+    /// <summary>What preparing the rectangle for a kind of industry costs: every cell that is not that kind yet.</summary>
+    public long QuoteIndustry(Int2 a, Int2 b, IndustryKind kind)
+    {
+        long cost = 0;
+        foreach (var c in Rect(a, b))
+        {
+            var i = Grid.Index(c);
+            if (IndustryCanTake(i) && Industry[i] != kind) cost += IndustrySpecs.PrepCost(kind);
+        }
+        return cost;
+    }
+
+    /// <summary>Prepares land for one kind of industry, paid up front; whatever grew there under another use is cleared.</summary>
+    public bool PaintIndustry(Int2 a, Int2 b, IndustryKind kind)
+    {
+        if (kind == IndustryKind.None)
+        {
+            Emit(SimEvent.Invalid);
+            return false;
+        }
+        if (!Budget.TrySpend(QuoteIndustry(a, b, kind)))
+        {
+            Emit(SimEvent.NotEnoughMoney);
+            return false;
+        }
+        foreach (var c in Rect(a, b))
+        {
+            var i = Grid.Index(c);
+            if (!IndustryCanTake(i) || Industry[i] == kind) continue;
+            if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
+            Zones[i] = ZoneType.Industrial;
+            LowDensity[i] = false;
+            Industry[i] = kind;
+        }
+        CityVersion++;
+        return true;
     }
 
     /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
@@ -203,6 +248,7 @@ public sealed partial class SimWorld
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
+            Industry[i] = IndustryKind.None;
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) BuildingAt[Grid.Index(c)] = b.Id;

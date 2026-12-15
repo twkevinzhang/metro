@@ -15,6 +15,8 @@ public sealed class Building
     public int Size = 1;
     public BuildingKind Kind;
     public ZoneType Zone;
+    /// <summary>What kind of industry an industrial building is; None for everything else.</summary>
+    public IndustryKind Industry;
     public byte Level = 1;
     public int Occupants;
     public float LandValue = 0.7f;
@@ -56,8 +58,10 @@ public sealed class Building
     /// <summary>Homes: how healthy life is here, 0..1 (see <see cref="SimWorld.HealthAt"/>).</summary>
     public float Health = 1f;
 
-    public int Capacity => Specs.Capacity(Zone, Level);
-    public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * (Zone == ZoneType.Industrial ? 2 : 1) : 0;
+    public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level);
+    /// <summary>Power, water and sewer units each level of this building takes.</summary>
+    public int LoadPerLevel => Industry != IndustryKind.None ? IndustrySpecs.LoadPerLevel(Industry) : Zone == ZoneType.Industrial ? 2 : 1;
+    public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * LoadPerLevel : 0;
     public bool HasUtilities => Powered && Watered;
 }
 

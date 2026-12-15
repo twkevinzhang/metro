@@ -218,11 +218,12 @@ public sealed partial class SimWorld
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
-            var load = z == ZoneType.Industrial ? 2 : 1;
+            var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             _powerSpare -= load;
             _waterSpare -= load;
             var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
             BuildingAt[i] = b.Id;
+            if (z == ZoneType.Industrial) b.Industry = Industry[i];
             b.AccessCell = road;
             b.Powered = b.Watered = true;
             if (_sewerReach[road] && _sewerSpare >= load)
@@ -237,7 +238,7 @@ public sealed partial class SimWorld
             if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities || !b.Sewered || b.TrashPile) continue;
             if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f || LowDensity[Grid.Index(b.Cell)]) continue;
             if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
-            var extra = b.Zone == ZoneType.Industrial ? 2 : 1;
+            var extra = b.LoadPerLevel;
             if (_powerSpare < extra || _waterSpare < extra || _sewerSpare < extra) continue;
             _powerSpare -= extra;
             _waterSpare -= extra;
@@ -554,6 +555,9 @@ public sealed partial class SimWorld
         for (var c = 0; c < Grid.CellCount; c++)
             if (Roads.Lanes[c] > 0 && !IsGate(c) && !Roads.Highway[c])
                 expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
+
+        for (var c = 0; c < Grid.CellCount; c++)
+            if (Industry[c] != IndustryKind.None) expense += IndustrySpecs.CellUpkeep(Industry[c]);
 
         for (var r = 0; r < p.Capacity; r++)
         {

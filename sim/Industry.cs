@@ -1,0 +1,33 @@
+namespace OpenCity.Sim;
+
+/// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
+public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, Electronics = 3, Headquarters = 4 }
+
+public static class IndustrySpecs
+{
+    /// <summary>Size of arrays indexed by <see cref="IndustryKind"/>.</summary>
+    public const int Kinds = 5;
+    public static readonly IndustryKind[] All = [IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters];
+
+    /// <summary>Jobs in one building.</summary>
+    public static int Capacity(IndustryKind k, int level) => k switch
+    {
+        IndustryKind.Logistics => level switch { 1 => 6, 2 => 20, _ => 60 },
+        IndustryKind.Electronics => level switch { 1 => 16, 2 => 64, _ => 200 },
+        IndustryKind.Headquarters => level switch { 1 => 30, 2 => 120, _ => 400 },
+        _ => level switch { 1 => 10, 2 => 40, _ => 120 },
+    };
+
+    /// <summary>Tax each job pays, against a factory job.</summary>
+    public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Logistics => 1.6f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
+    /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
+    public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
+    /// <summary>Power, water and sewer units per building level.</summary>
+    public static int LoadPerLevel(IndustryKind k) => k switch { IndustryKind.Logistics => 1, IndustryKind.Electronics => 4, _ => 2 };
+    /// <summary>Chance per city step and building level of sending a lorry out.</summary>
+    public static float FreightRate(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.15f, IndustryKind.Logistics => 0.45f, IndustryKind.Electronics => 0.05f, _ => 0f };
+    /// <summary>What preparing one cell costs, once.</summary>
+    public static int PrepCost(IndustryKind k) => k switch { IndustryKind.Manufacturing => 200, IndustryKind.Logistics => 300, IndustryKind.Electronics => 600, IndustryKind.Headquarters => 1_200, _ => 0 };
+    /// <summary>What one prepared cell costs per day, built on or not.</summary>
+    public static int CellUpkeep(IndustryKind k) => k switch { IndustryKind.Manufacturing => 2, IndustryKind.Logistics => 3, IndustryKind.Electronics => 8, IndustryKind.Headquarters => 15, _ => 0 };
+}

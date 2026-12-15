@@ -75,6 +75,8 @@ public sealed partial class SimWorld
             w.Zones[i] = (ZoneType)d.Zones[i];
             w.Water[i] = d.Water is { Length: Grid.CellCount } && d.Water[i] != 0;
             w.LowDensity[i] = d.LowDensity is { Length: Grid.CellCount } && d.LowDensity[i] != 0 && d.Zones[i] != 0;
+            w.Industry[i] = w.Zones[i] != ZoneType.Industrial ? IndustryKind.None
+                : d.Industry is { Length: Grid.CellCount } && d.Industry[i] is >= 1 and < IndustrySpecs.Kinds ? (IndustryKind)d.Industry[i] : IndustryKind.Manufacturing;
         }
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
@@ -91,6 +93,7 @@ public sealed partial class SimWorld
                 Level = bd.Level, LandValue = bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
             };
+            if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
             w.Buildings[b.Id] = b;
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
