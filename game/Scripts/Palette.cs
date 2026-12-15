@@ -1,4 +1,5 @@
 using Godot;
+using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
@@ -7,6 +8,14 @@ public static class Palette
     public static readonly Color ZoneR = new(0.35f, 0.78f, 0.42f);
     public static readonly Color ZoneC = new(0.35f, 0.6f, 0.95f);
     public static readonly Color ZoneI = new(0.96f, 0.76f, 0.25f);
+    /// <summary>One colour per industry kind: land, maps, cards and the band on its buildings.</summary>
+    public static Color Industry(IndustryKind k) => k switch
+    {
+        IndustryKind.Logistics => new(0.95f, 0.47f, 0.16f),
+        IndustryKind.Electronics => new(0.1f, 0.74f, 0.78f),
+        IndustryKind.Headquarters => new(0.62f, 0.4f, 0.88f),
+        _ => ZoneI,
+    };
     public static readonly Color Power = new(1f, 0.85f, 0.2f);
     public static readonly Color Water = new(0.35f, 0.7f, 1f);
     public static readonly Color Sewage = new(0.72f, 0.52f, 0.32f);
@@ -42,7 +51,7 @@ public static class Palette
         (0.20f, 0.46f, 0.72f), (0.12f, 0.52f, 0.56f), (0.22f, 0.50f, 0.40f), (0.55f, 0.40f, 0.24f), (0.22f, 0.28f, 0.36f),
         (0.38f, 0.64f, 0.84f), (0.30f, 0.36f, 0.62f), (0.50f, 0.62f, 0.66f));
 
-    private static readonly Color[] Industry = Lin(
+    private static readonly Color[] Factories = Lin(
         (0.36f, 0.50f, 0.64f), (0.66f, 0.30f, 0.22f), (0.86f, 0.80f, 0.64f), (0.32f, 0.52f, 0.42f), (0.58f, 0.60f, 0.62f),
         (0.86f, 0.66f, 0.22f), (0.84f, 0.85f, 0.83f), (0.50f, 0.38f, 0.30f), (0.26f, 0.40f, 0.50f));
 
@@ -77,7 +86,7 @@ public static class Palette
     public static Color House(int seed) => Pick(Houses, seed);
     public static Color Roof(int seed) => Pick(Roofs, seed);
     public static Color Tower(int seed) => Pick(Towers, seed);
-    public static Color Factory(int seed) => Pick(Industry, seed);
+    public static Color Factory(int seed) => Pick(Factories, seed);
     public static Color Glass(int seed) => Pick(Glasses, seed);
     public static Color Accent(int seed) => Pick(Accents, seed);
 }

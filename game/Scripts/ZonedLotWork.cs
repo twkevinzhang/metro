@@ -1,4 +1,5 @@
 using Godot;
+using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
@@ -311,14 +312,14 @@ internal sealed partial class ZonedLot
         if (R(k + 2) > 0.5f) D(x + 0.6f, 0, z + 1.7f, 1.2f, 1.1f, 1.2f, Palette.Accent(H(k + 3)), StPlain, MPaint);
     }
 
-    private Color Workshops()
+    private Color Workshops(int variant)
     {
         var clad = Palette.Factory(H(11));
         var roof = Palette.Roof(H(12)).Lerp(Dark, 0.45f);
         var accent = Palette.Accent(H(15));
         var working = Chance(16, 0.5f);
-
-        switch (N(17, 3))
+        if (variant == 1) (clad, roof, accent) = (White, Lin(0.7f, 0.73f, 0.76f), Brand(IndustryKind.Logistics));
+        switch (variant)
         {
             case 0:   // brick workshop under a sawtooth roof
             {
@@ -394,14 +395,14 @@ internal sealed partial class ZonedLot
         D(x + r + 0.3f, 0, z, 0.6f, h + 1, 0.8f, Steel, StPlain, MSteel);
     }
 
-    private Color Factories()
+    private Color Factories(int variant)
     {
         var clad = Palette.Factory(H(11));
         var roof = Palette.Roof(H(12)).Lerp(Dark, 0.45f);
         var accent = Palette.Accent(H(15));
         var working = Chance(16, 0.55f);
-
-        switch (N(17, 3))
+        if (variant == 2) accent = Brand(IndustryKind.Logistics);
+        switch (variant)
         {
             case 0:   // tank farm with a pipe rack
             {
@@ -462,13 +463,13 @@ internal sealed partial class ZonedLot
 
     // ---------- industry 3: heavy plants ----------
 
-    private Color HeavyIndustry()
+    private Color HeavyIndustry(int variant)
     {
         var clad = Palette.Factory(H(11));
         var accent = Palette.Accent(H(15));
         var working = Chance(16, 0.6f);
-
-        switch (N(17, 3))
+        if (variant == 1) accent = Brand(IndustryKind.Electronics);
+        switch (variant)
         {
             case 0:   // silos, a process tower and a conveyor between them
             {

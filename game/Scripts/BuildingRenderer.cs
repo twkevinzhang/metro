@@ -289,9 +289,9 @@ public partial class BuildingRenderer : Node3D
         {
             var z = w.Zones[i];
             if (z == ZoneType.None || w.BuildingAt[i] >= 0) continue;
-            var col = z switch { ZoneType.Residential => Palette.ZoneR, ZoneType.Commercial => Palette.ZoneC, _ => Palette.ZoneI };
+            var col = z switch { ZoneType.Residential => Palette.ZoneR, ZoneType.Commercial => Palette.ZoneC, _ => Palette.Industry(w.Industry[i]) };
             col = col.Darkened(0.25f);
-            col.A = 0.22f;
+            col.A = z == ZoneType.Industrial ? 0.34f : 0.22f;
             var c = Grid.FromIndex(i);
             if (w.LowDensity[i]) col = new Color(col.Lerp(Colors.White, 0.45f), col.A * 0.75f);
             _zones.Add(new Inst { T = new Transform3D(Basis.Identity, Center(c)), C = col });
@@ -323,6 +323,26 @@ public partial class BuildingRenderer : Node3D
                     Push(ch.M[i] ??= NewDetail(_meshes[i], custom: true), ch.Parts.L[i]);
             if (ch.MTrash is not null || ch.Trash.Count > 0) Push(ch.MTrash ??= NewDetail(_trashMesh), ch.Trash);
         }
+    }
+
+    /// <summary>One building of this kind on its lot, standing at the origin (for the build menus).</summary>
+    internal Node3D Portrait(IndustryKind kind, byte level, int seed)
+    {
+        PartSet far = new(), near = new();
+        var b = new Building { Zone = ZoneType.Industrial, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
+        var pad = new ZonedLot().Build(b, false, far, near);
+        var node = new Node3D();
+        void Put(Mesh mesh, List<Inst> list, bool custom)
+        {
+            if (list.Count == 0) return;
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = custom, Mesh = mesh };
+            Push(mm, list);
+            node.AddChild(new MultiMeshInstance3D { Multimesh = mm, Position = -Center(b.Cell) });
+        }
+        foreach (var set in new[] { far, near })
+            for (var i = 0; i < PartSet.Kinds; i++) Put(_meshes[i], set.L[i], true);
+        Put(_mPads.Mesh, [new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad }], false);
+        return node;
     }
 
     private static void Push(MultiMesh mm, List<Inst> list)

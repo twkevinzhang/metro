@@ -43,7 +43,7 @@ public partial class Domains : Node3D
     public static Domain Of(Tool t) => t switch
     {
         Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay => Domain.Roads,
-        Tool.ZoneR or Tool.ZoneC or Tool.ZoneI => Domain.Zones,
+        Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Zones,
         Tool.Power => Domain.Power,
         Tool.Water => Domain.Water,
         Tool.Sewage => Domain.Sewage,
@@ -403,7 +403,7 @@ public partial class Domains : Node3D
                 case "zones.level":
                     if (zoned)
                     {
-                        var zc = b!.Zone == ZoneType.Residential ? Palette.ZoneR : b.Zone == ZoneType.Commercial ? Palette.ZoneC : Palette.ZoneI;
+                        var zc = b!.Zone == ZoneType.Residential ? Palette.ZoneR : b.Zone == ZoneType.Commercial ? Palette.ZoneC : Palette.Industry(b.Industry);
                         Put(i, zc.Lightened(0.55f).Lerp(zc.Darkened(0.35f), (b.Level - 1) / 2f), 1);
                     }
                     break;

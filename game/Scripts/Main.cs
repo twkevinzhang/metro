@@ -18,6 +18,7 @@ public partial class Main : Node3D
     private DayNight _dayNight = null!;
     private RoadRenderer _roads = null!;
     private BuildingRenderer _buildings = null!;
+    internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
     private MeshInstance3D _frame = null!;
@@ -89,7 +90,7 @@ public partial class Main : Node3D
         Tools.Committed += t => _audio.Play(t switch
         {
             Tool.Bulldoze => Sfx.Bulldoze,
-            Tool.ZoneR or Tool.ZoneC or Tool.ZoneI => Sfx.Zone,
+            Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Sfx.Zone,
             Tool.BusLine or Tool.MetroLine => Sfx.Transit,
             _ => Sfx.Click,
         });
@@ -428,6 +429,8 @@ public partial class Main : Node3D
             await Wait(0.8);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
         }
+        await Menu("2-menu-industry-zh", Tool.IndL, 0);
+        await Menu("2-menu-industry-en", Tool.IndH, 1);
         await Menu("2-menu-education-zh", Tool.School1, 0);
         await Menu("2-menu-education-en", Tool.School1, 1);
         await Menu("2-menu-safety-zh", Tool.Police, 0);
@@ -636,6 +639,27 @@ public partial class Main : Node3D
             }
         }
 
+        // the four industries side by side: a row per level, four of each
+        Host.Replace(SimWorld.CreateEmpty(1));
+        var row = Add(new Node3D());
+        foreach (var kind in IndustrySpecs.All)
+        for (var l = 0; l < 3; l++)
+        for (var n = 0; n < 4; n++)
+        {
+            var model = Portrait(kind, (byte)(l + 1), 11 + n * 37 + l * 5);
+            row.AddChild(model);
+            model.Position = new Vector3((31.5f + ((int)kind - 1) * 5 + n) * 24, 0, (71.5f + l * 6) * 24);
+        }
+        await Wait(1.0);
+        foreach (var hour in new[] { 10.0, 21.5 })
+        {
+            JumpToHour(hour);
+            var tag = hour < 12 ? "day" : "night";
+            for (var l = 0; l < 3; l++) await Shot($"industry-{tag}-level{l + 1}", new Vector3(41 * 24, 0, (71 + l * 6) * 24), 330, 30, 0);
+            await Shot($"industry-{tag}-city", new Vector3(41 * 24, 0, 77 * 24), 800, 45, 20);
+        }
+        row.QueueFree();
+
         var town = DemoCity.Create(3);
         town.Prebuild(600);
         Host.Replace(town);
@@ -767,7 +791,7 @@ public partial class Main : Node3D
         await Drag(Tool.ZoneR, new Int2(29, 78), new Int2(34, 79));
         await Drag(Tool.ZoneR, new Int2(36, 78), new Int2(40, 79));
         await Drag(Tool.ZoneC, new Int2(41, 78), new Int2(44, 79));
-        await Drag(Tool.ZoneI, new Int2(36, 81), new Int2(44, 82));
+        await Drag(Tool.IndM, new Int2(36, 81), new Int2(44, 82));
         await Drag(Tool.Power, new Int2(29, 81), new Int2(29, 81));
         await Drag(Tool.Water, new Int2(31, 81), new Int2(31, 81));
         await Drag(Tool.OneWay, new Int2(35, 76), new Int2(35, 76));
@@ -814,7 +838,7 @@ public partial class Main : Node3D
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
         await Wait(25);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} industryCells={w.Industry.Count(k => k != IndustryKind.None)} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
         Rig.Distance = 420;
         Rig.Pitch = Mathf.DegToRad(45);
         Rig.Yaw = Mathf.DegToRad(-30);

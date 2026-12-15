@@ -74,9 +74,7 @@ internal sealed partial class ZonedLot
             (ZoneType.Commercial, 1) => Shops(),
             (ZoneType.Commercial, 2) => Offices(),
             (ZoneType.Commercial, _) => OfficeTower(),
-            (ZoneType.Industrial, 1) => Workshops(),
-            (ZoneType.Industrial, 2) => Factories(),
-            _ => HeavyIndustry(),
+            _ => IndustryLot(b.Industry, b.Level),
         };
     }
 

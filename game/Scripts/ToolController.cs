@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -219,6 +219,16 @@ public partial class ToolController : Node3D
 
     private readonly List<(Int2 a, Int2 b)> _legs = new();
 
+    /// <summary>The industry a tool lays out land for, or None.</summary>
+    public static IndustryKind Kind(Tool t) => t switch
+    {
+        Tool.IndM => IndustryKind.Manufacturing,
+        Tool.IndL => IndustryKind.Logistics,
+        Tool.IndE => IndustryKind.Electronics,
+        Tool.IndH => IndustryKind.Headquarters,
+        _ => IndustryKind.None,
+    };
+
     private static byte Lanes(Tool t) => t switch { Tool.Road2 => 2, Tool.Road4 => 4, _ => 6 };
 
     private void Commit()
@@ -238,7 +248,7 @@ public partial class ToolController : Node3D
             Tool.Bulldoze => new Bulldoze(a, h),
             Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
-            Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial, LowDensity),
+            _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.OneWay => new ToggleOneWay(h),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
@@ -363,9 +373,19 @@ public partial class ToolController : Node3D
                 Spot = new Rect2(lo.X * Grid.CellMeters, lo.Y * Grid.CellMeters, (hi.X - lo.X + 1) * Grid.CellMeters, (hi.Y - lo.Y + 1) * Grid.CellMeters);
                 break;
             }
-            case Tool.ZoneR or Tool.ZoneC or Tool.ZoneI:
+            case Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH:
+            {
                 Rect(a, h, cells);
-                col = Tool == Tool.ZoneR ? Palette.ZoneR : Tool == Tool.ZoneC ? Palette.ZoneC : Palette.ZoneI;
+                var kind = Kind(Tool);
+                col = new Color(Palette.Industry(kind), 0.5f);
+                if (_main.Domains.ClayOn) col = new Color(col.Darkened(0.2f), 0.8f);
+                height = 0.9f;
+                _main.Host.ReadLocked(w => cost = w.QuoteIndustry(a, h, kind));
+                break;
+            }
+            case Tool.ZoneR or Tool.ZoneC:
+                Rect(a, h, cells);
+                col = Tool == Tool.ZoneR ? Palette.ZoneR : Palette.ZoneC;
                 if (LowDensity) col = col.Lerp(Colors.White, 0.45f);
                 col.A = LowDensity ? 0.3f : 0.45f;
                 // on a pale domain map a faint tile disappears

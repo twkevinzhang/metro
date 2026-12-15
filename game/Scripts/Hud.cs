@@ -347,7 +347,8 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
-        Tray("zoneI", Palette.ZoneI, "ZoneI", new(Tool.ZoneI, "ZoneI.high", "density", Low: false), new(Tool.ZoneI, "ZoneI.low", "zoneI", Low: true));
+        Pick I(Tool t) => new(t, t.ToString(), Cost: IndustrySpecs.PrepCost(ToolController.Kind(t)), PerCell: true);
+        Tray("zoneI", Palette.ZoneI, "Industry", I(Tool.IndM), I(Tool.IndL), I(Tool.IndE), I(Tool.IndH));
         row.AddChild(new VSeparator());
         Tray("power", Palette.Power, "Power", P(Tool.Power));
         Tray("water", Palette.Water, "Water", P(Tool.Water));
@@ -377,10 +378,12 @@ public partial class Hud : CanvasLayer
         var tool = pick.Tool;
         var kind = ToolController.Placed(tool);
         var key = pick.Key;
-        var cost = pick.Icon is not null ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
-        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : 0;
+        var industry = ToolController.Kind(tool);
+        var cost = pick.Icon is not null || industry != IndustryKind.None ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
+        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : 0;
         var picture = pick.Icon is { } icon ? Icons.Texture(icon, 128, tint)
             : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
+            : industry != IndustryKind.None ? Thumbs.Of(this, _main.Portrait(industry, (byte)(industry == IndustryKind.Headquarters ? 1 : 2), 22), 30, new Vector2I(296, 216))
             : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
         var small = pick.Icon is not null;
 
@@ -425,7 +428,7 @@ public partial class Hud : CanvasLayer
         {
             name.Text = L10n.T(key);
             price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
-            run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{L10n.T("perDay")}" : " ";
+            run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
             b.TooltipText = L10n.Tip(key);
         });
         return b;
@@ -449,7 +452,7 @@ public partial class Hud : CanvasLayer
     {
         if (!_toolButtons.TryGetValue(t, out var b)) return;
         b.ButtonPressed = true;
-        if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC or Tool.ZoneI && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
+        if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
             if (button != b) panel.Visible = false;
     }

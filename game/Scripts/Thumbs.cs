@@ -6,7 +6,9 @@ namespace OpenCity.Game;
 public static class Thumbs
 {
     /// <summary>A picture of <paramref name="mesh"/>, which is about <paramref name="span"/> metres across with its front on +Z.</summary>
-    public static Texture2D Of(Node host, Mesh mesh, float span, Vector2I size)
+    public static Texture2D Of(Node host, Mesh mesh, float span, Vector2I size) => Of(host, new MeshInstance3D { Mesh = mesh }, span, size);
+
+    public static Texture2D Of(Node host, Node3D model, float span, Vector2I size)
     {
         var vp = new SubViewport
         {
@@ -17,7 +19,7 @@ public static class Thumbs
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         };
         host.AddChild(vp);
-        vp.AddChild(new MeshInstance3D { Mesh = mesh });
+        vp.AddChild(model);
         var aim = new Vector3(0, span * 0.12f, 0);
         var cam = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = span * 1.12f, Near = 1, Far = 2000 };
         vp.AddChild(cam);
