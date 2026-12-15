@@ -29,6 +29,10 @@ Buses use the three orange tools at the right of the toolbar. Bus stop: click a 
 
 A new map has a river in the east and a highway along the west edge. Roads may cross the river (bridges cost five times as much); nothing else can be built on water. The highway is fixed: connect streets to it, but it cannot be removed or built alongside. The dim button after the three zone tools switches zoning to low density (small buildings only, more tax per head); press it again for high density.
 
+Schools and parks each sit behind one toolbar button that opens upward: elementary school, high school and university raise the education of homes within reach (the top bar shows the city average) and with it taxes; a small or large park lifts land value around it. A third button holds the police station, fire station and clinic: once the city passes 2,000 people, buildings out of their reach lose land value. While placing any of these or a plant, the cursor carries the building's own shape, red where it cannot go, with a circle for how far it reaches.
+
+White speech bubbles over buildings name what is wrong there (no power, no water, no sewage, rubbish, long commutes, nobody turning up, no police, fire cover or clinic, no school nearby, abandoned). Click a building for its card: three bars for its size, `$` to `$$$` for land value, how full it is, and a badge per need that turns red when unmet.
+
 In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
 
 ## Development
