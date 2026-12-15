@@ -417,6 +417,70 @@ public partial class Main : Node3D
         }
         static Vector3 At(float x, float y) => new(x * 24, 0, y * 24);
 
+        // paying for the metro: in cash, by bond only, not at all; then the bond in the budget and a line that loses money
+        async Task MetroMoney(Int2 first, Int2 last)
+        {
+            var before = Settings.Language;
+            SetSpeed(GameSpeed.Paused);
+            async Task Both(string name)
+            {
+                foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+                {
+                    Settings.SetLanguage(language);
+                    await Wait(0.8);
+                    GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}-{tag}.png"));
+                }
+                GD.Print($"ux {name}");
+            }
+            void Books(Action<Budget> change) => Host.ReadLocked(w => change(w.Budget));
+            Books(b => (b.Money, b.LastIncome) = (500_000, 60_000));
+            Tools.SetTool(Tool.Inspect);
+            Tools.SetTool(Tool.MetroLine);
+            foreach (var s in new[] { first, last })
+            {
+                await Mouse(s, true);
+                await Mouse(s, false);
+            }
+            Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.Enter });
+            await Both("9-pay-cash");
+            _hud.AnswerPay(false);
+            Books(b => b.Money = 1_000);
+            Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.Enter });
+            await Both("9-pay-bond");
+            Books(b => b.LastIncome = 0);
+            await Both("9-pay-neither");
+            Books(b => b.LastIncome = 60_000);
+            await Wait(0.3);
+            var lines = 0;
+            Host.ReadLocked(w => lines = w.Metro.Lines.Count);
+            _hud.AnswerPay(true);
+            await Wait(0.5);
+            var (id, added) = (-1, 0);
+            Host.ReadLocked(w => (id, added) = (w.Metro.Lines[^1].Id, w.Metro.Lines.Count - lines));
+            Tools.SetTool(Tool.Inspect);
+            ClearSelection();
+            _selectedMetro = id;
+            await Wait(0.5);
+            _hud.AskTrains(5);
+            await Both("9-pay-trains");
+            _hud.AnswerPay(false);
+            Host.ReadLocked(w =>
+            {
+                for (var i = 0; i < 72000; i++) w.Step();
+                (w.Budget.Money, w.Budget.NegativeDays) = (-12_000, 0);
+            });
+            await Wait(0.3);
+            Books(b => b.NegativeDays = 2);
+            _hud.ShowBudget(true);
+            await Both("9-line-loss-and-budget");
+            _hud.ShowBudget(false);
+            Host.ReadLocked(w => GD.Print($"uxcheck metro-money added={added} bonds={w.Budget.Bonds.Count} bondDaily={w.Budget.BondDaily} cost={w.Metro.Line(id)?.CostYesterday} income={w.Metro.Line(id)?.IncomeYesterday}"));
+            Books(b => (b.Money, b.NegativeDays) = (500_000, 0));
+            ClearSelection();
+            Settings.SetLanguage(before);
+            SetSpeed(GameSpeed.Normal);
+        }
+
         JumpToHour(10);
         Tools.SetTool(Tool.Power);
         // the build trays in both languages, and a tooltip
@@ -587,7 +651,20 @@ public partial class Main : Node3D
             var mid = stations[stations.Count / 2];
             JumpToHour(8);
             await Wait(4);
-            Domains.Set(Domain.Metro, 1);
+            // a bus stop by the station: a place to change
+            Host.ReadLocked(w =>
+            {
+                for (var dy = -2; dy <= 2; dy++)
+                for (var dx = -2; dx <= 2; dx++)
+                {
+                    var at = mid + new Int2(dx, dy);
+                    if (Math.Abs(dx) + Math.Abs(dy) <= 2 && !w.Buses.Stops.Keys.Any(k => w.IsInterchange(Grid.FromIndex(k))) && w.Roads.IsRoad(at)) w.ToggleBusStop(at);
+                }
+                GD.Print($"uxcheck interchanges={w.Buses.Stops.Keys.Count(k => w.IsInterchange(Grid.FromIndex(k)))}");
+            });
+            Domains.Set(Domain.Metro, 0);
+            await Shot("6-map-metro-transfer-close", At(mid.X, mid.Y), 420, 42, 20);
+            Domains.Set(Domain.Metro, 2);
             await Shot("6-map-metro-waiting-close", At(mid.X, mid.Y), 520, 42, 20);
             Domains.Set(Domain.Parks, 2);
             await Shot("6-map-parks-visitors-close", At(44, 74), 520, 38, 20);
@@ -599,6 +676,7 @@ public partial class Main : Node3D
             await Mouse(stations[0], true);
             await Mouse(stations[0], false);
             await Shot("9-metro-line-drawing", At(mid.X, mid.Y), 620, 48, 20, stations[1]);
+            await MetroMoney(stations[0], stations[^1]);
             Tools.SetTool(Tool.Inspect);
             Host.ReadLocked(w => GD.Print($"uxcheck metro lines={w.Metro.Lines.Count} trains={w.TrainsOut} riders={w.Metro.RidersToday} waiting={w.Metro.WaitingTotal}"));
         }
@@ -837,8 +915,19 @@ public partial class Main : Node3D
         await Drag(Tool.OneWay, new Int2(35, 76), new Int2(35, 76));
         await Drag(Tool.Sewage, new Int2(33, 81), new Int2(33, 81));
         await Drag(Tool.Dump, new Int2(36, 83), new Int2(36, 83));
+        // the metro costs more than a new town has; each piece is confirmed, the stations in cash
+        Host.ReadLocked(w => w.Budget.Money += 200_000);
+        async Task Confirm()
+        {
+            await Wait(0.3);
+            GD.Print($"PLAYTEST asked={Asking}");
+            _hud.AnswerPay(true);
+            await Wait(0.3);
+        }
         await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
+        await Confirm();
         await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
+        await Confirm();
         // a metro line is clicked together station by station and closed with Enter
         Tools.SetTool(Tool.MetroLine);
         foreach (var station in new[] { new Int2(33, 77), new Int2(43, 83) })
@@ -847,7 +936,10 @@ public partial class Main : Node3D
             await Mouse(station, false);
         }
         Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.Enter });
-        await Wait(0.3);
+        long before = 0, metroCost = 0;
+        Host.ReadLocked(w => before = w.Budget.Money);
+        await Confirm();
+        Host.ReadLocked(w => metroCost = before - w.Budget.Money);
         // a school from the toolbar's group button, and a park
         _hud.PressTool(Tool.School1);
         await Drag(Tool.School1, new Int2(38, 77), new Int2(38, 77));
@@ -878,7 +970,7 @@ public partial class Main : Node3D
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
         await Wait(25);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} industryCells={w.Industry.Count(k => k != IndustryKind.None)} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} industryCells={w.Industry.Count(k => k != IndustryKind.None)} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} metroCost={metroCost} bondDaily={w.Budget.BondDaily} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
         Rig.Distance = 420;
         Rig.Pitch = Mathf.DegToRad(45);
         Rig.Yaw = Mathf.DegToRad(-30);
@@ -976,6 +1068,8 @@ public partial class Main : Node3D
     private Rect2? _spot;
 
     public bool Asking => _hud.Asking;
+
+    public void AskPay(MetroQuote quote, Action<bool> yes) => _hud.AskPay(quote, yes);
 
     public void Ask(string titleKey, string detail, Action yes) => _hud.Ask(titleKey, detail, yes);
 

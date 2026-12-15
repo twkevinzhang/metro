@@ -35,7 +35,7 @@ public partial class Domains : Node3D
         [Domain.Police] = [new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
         [Domain.Fire] = [new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
         [Domain.Health] = [new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
-        [Domain.Metro] = [new("metro.lines", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.Metro] = [new("metro.lines", Ramp: 2), new("metro.value", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
         [Domain.Bus] = [new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
     };
 
@@ -498,6 +498,13 @@ public partial class Domains : Node3D
                 case "metro.waiting" or "metro.boarded":
                     if (b is { Kind: BuildingKind.MetroStation }) Put(i, strong, 1);
                     break;
+                case "metro.value":
+                {
+                    var lift = w.StationBonusAt(cell);
+                    if (b is { Kind: BuildingKind.MetroStation }) Put(i, strong, 1);
+                    else if (lift > 0) Put(i, tint, zoned ? 1 : 0.35f);
+                    break;
+                }
                 case "metro.lines" or "bus.routes":
                     if (b is { Kind: BuildingKind.MetroStation } && key == "metro.lines") Put(i, strong, 1);
                     else if (walk![i] > 0) Put(i, tint.Lightened(0.3f), (zoned ? 0.35f : 0.15f) + 0.6f * walk[i]);
@@ -530,8 +537,13 @@ public partial class Domains : Node3D
             }
         }
         void Mark(Int2 c) => _markAt.Add(new Vector3((c.X + 0.5f) * Grid.CellMeters, 16, (c.Y + 0.5f) * Grid.CellMeters));
-        var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => null };
-        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, new Color(0.86f, 0.2f, 0.2f));
+        var changes = Current is Domain.Metro or Domain.Bus;
+        var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => changes ? "transfer" : null };
+        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, changes ? new Color(0.2f, 0.5f, 0.9f) : new Color(0.86f, 0.2f, 0.2f));
+        // bus stops where people change to or from the metro
+        if (changes)
+            foreach (var stop in w.Buses.Stops.Keys)
+                if (w.IsInterchange(Grid.FromIndex(stop))) Mark(Grid.FromIndex(stop));
         if (key is "metro.waiting" or "metro.boarded")
         {
             var waiting = key == "metro.waiting";

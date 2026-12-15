@@ -13,6 +13,10 @@ public sealed class HudData
     public float DemandR, DemandC, DemandI;
     public int TaxR, TaxC;
     public bool Bankrupt;
+    public int NegativeDays;
+    /// <summary>Metro bonds: paid per day, owed in all, and days until the longest one is paid off.</summary>
+    public long BondDaily, BondOwed;
+    public int BondDays;
     public int Riders;
     public bool HasMetro;
     public readonly List<long> History = new();
@@ -32,6 +36,9 @@ public sealed class HudData
         public readonly List<int> Stops = new();
         /// <summary>A metro line (Buses then counts its trains), not a bus line.</summary>
         public bool Metro;
+        /// <summary>Metro only: yesterday's fares and full cost, the passengers who paid, and how many would cover the cost.</summary>
+        public long Income, Cost;
+        public int PaidRiders, BreakEven;
     }
 
     public sealed class BuildingInfo
@@ -102,6 +109,11 @@ public sealed class HudData
         TaxC = w.Budget.TaxC;
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
+        NegativeDays = w.Budget.NegativeDays;
+        BondDaily = w.Budget.BondDaily;
+        BondOwed = w.Budget.BondOutstanding;
+        BondDays = 0;
+        foreach (var bond in w.Budget.Bonds) BondDays = Math.Max(BondDays, bond.DaysLeft);
         Riders = w.Metro.RidersToday;
         HasMetro = w.Metro.Lines.Count > 0;
         History.Clear();
@@ -137,6 +149,7 @@ public sealed class HudData
                 PeakLoad = Math.Max(rail.PeakLoadToday, rail.PeakLoadYesterday),
                 AvgLoad = rail.AvgLoadToday > 0 ? rail.AvgLoadToday : rail.AvgLoadYesterday,
                 HeadwayMinutes = w.Metro.HeadwayMinutes(rail), Upkeep = rail.Trains * MetroNetwork.TrainUpkeep,
+                Income = rail.IncomeYesterday, Cost = rail.CostYesterday, PaidRiders = (int)(rail.IncomeYesterday / MetroNetwork.Fare), BreakEven = rail.BreakEvenRiders,
             };
             foreach (var station in rail.Stations) Line.Stops.Add(w.Metro.Waiting(station, rail.Id));
         }

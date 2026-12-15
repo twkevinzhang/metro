@@ -36,19 +36,18 @@ public sealed partial class SimWorld
         return false;
     }
 
+    /// <summary>Whether a station may stand here, money aside.</summary>
+    public bool CanPlaceStation(Int2 cell) =>
+        Grid.InBounds(cell) && !Roads.IsRoad(cell) && !Water[Grid.Index(cell)] && (BuildingOn(cell) is not { } b || b.Kind == BuildingKind.Zoned);
+
     public bool PlaceStation(Int2 cell, bool bond = false)
     {
-        if (!Grid.InBounds(cell) || Roads.IsRoad(cell) || Water[Grid.Index(cell)])
+        if (!CanPlaceStation(cell))
         {
             Emit(SimEvent.Invalid);
             return false;
         }
         var i = Grid.Index(cell);
-        if (BuildingAt[i] >= 0 && Buildings[BuildingAt[i]]!.Kind != BuildingKind.Zoned)
-        {
-            Emit(SimEvent.Invalid);
-            return false;
-        }
         if (!Pay(MetroNetwork.StationCost, bond)) return false;
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
         Zones[i] = ZoneType.None;
@@ -69,6 +68,15 @@ public sealed partial class SimWorld
     /// <summary>What a new line would add to the daily expenses. 0 when the line is not valid.</summary>
     public long QuoteMetroLineDaily(Int2[] stations, bool loop) =>
         MetroStations(stations, ref loop) is { } ids ? NewTunnelCells(ids, loop) * MetroNetwork.TunnelUpkeepPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainUpkeep : 0;
+
+    /// <summary>Riders a day whose fares would carry a new line together with its stations that no line serves yet. 0 when the line is not valid.</summary>
+    public int QuoteMetroLineBreakEven(Int2[] stations, bool loop)
+    {
+        var asked = loop;
+        if (MetroStations(stations, ref asked) is not { } ids) return 0;
+        var idle = ids.Distinct().Count(id => !Metro.Served.Contains(id));
+        return (int)Math.Ceiling((QuoteMetroLineDaily(stations, loop) + (long)idle * MetroNetwork.StationUpkeep) / (double)MetroNetwork.Fare);
+    }
 
     /// <summary>New line through existing stations, in order. A loop carries on from the last station to the first; otherwise trains turn round at the ends.</summary>
     public bool CreateMetroLine(Int2[] stations, bool loop, bool bond = false)

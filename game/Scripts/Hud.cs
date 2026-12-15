@@ -17,7 +17,8 @@ public partial class Hud : CanvasLayer
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!;
     private readonly Dictionary<ZoneType, (HSlider slider, Label value)> _tax = new();
-    private HBoxContainer _loanPips = null!;
+    private HBoxContainer _loanPips = null!, _bonds = null!, _broke = null!;
+    private Label _bondDaily = null!, _bondLeft = null!, _brokeDays = null!;
     private readonly Dictionary<Tool, Button> _toolButtons = new();
     private readonly Button[] _speed = new Button[4];
     private float _flash;
@@ -48,6 +49,13 @@ public partial class Hud : CanvasLayer
     private ProgressBar _lineLoad = null!;
     private StopBars _lineStops = null!;
     private int _lineId = -1;
+    private VBoxContainer _lineBooks = null!;
+    private TextureRect _lineCoin = null!;
+    private Label _lineIncome = null!, _lineCost = null!, _lineNet = null!, _lineEvenText = null!;
+    private ProgressBar _lineEven = null!;
+    /// <summary>The train slider is being dragged; the question comes when it is let go.</summary>
+    private bool _draggingTrains;
+    private int _lineTrains;
 
 
     public override void _Ready()
@@ -64,6 +72,7 @@ public partial class Hud : CanvasLayer
         BuildBudget(root);
         BuildDomain(root);
         BuildAsk(root);
+        BuildPay(root);
         BuildSettings(root);
         BuildInspector(root);
         BuildLine(root);
@@ -616,6 +625,23 @@ public partial class Hud : CanvasLayer
             _tax[zone] = (s, v);
         }
 
+        _bonds = new HBoxContainer();
+        _bonds.AddThemeConstantOverride("separation", 10);
+        col.AddChild(_bonds);
+        NewIcon(_bonds, "metro", 22, new Color(0.45f, 0.75f, 1f));
+        _bondDaily = NewLabel(_bonds, 18, Palette.Bad);
+        Tip(_bondDaily, "bond.daily");
+        _bonds.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        _bondLeft = NewLabel(_bonds, 16);
+        Tip(_bondLeft, "bond.left");
+
+        _broke = new HBoxContainer();
+        _broke.AddThemeConstantOverride("separation", 10);
+        col.AddChild(_broke);
+        NewIcon(_broke, "broken", 22, Palette.Bad);
+        _brokeDays = NewLabel(_broke, 18, Palette.Bad);
+        Tip(_broke, "broke.days");
+
         var loans = new HBoxContainer();
         loans.AddThemeConstantOverride("separation", 10);
         col.AddChild(loans);
@@ -752,28 +778,31 @@ public partial class Hud : CanvasLayer
         col.AddChild(row);
         _askLeft = NewLabel(row, 16, new Color(1f, 0.8f, 0.4f));
         _askLeft.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        Button Choice(string key, Color bg)
-        {
-            var b = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 36) };
-            b.AddThemeFontSizeOverride("font_size", 16);
-            var box = new StyleBoxFlat { BgColor = bg, CornerRadiusTopLeft = 8, CornerRadiusTopRight = 8, CornerRadiusBottomLeft = 8, CornerRadiusBottomRight = 8 };
-            var over = (StyleBoxFlat)box.Duplicate();
-            over.BgColor = bg.Lightened(0.15f);
-            b.AddThemeStyleboxOverride("normal", box);
-            b.AddThemeStyleboxOverride("hover", over);
-            b.AddThemeStyleboxOverride("pressed", over);
-            Localized(() => b.Text = L10n.T(key));
-            row.AddChild(b);
-            return b;
-        }
-        Choice("ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => Answer(false);
-        Choice("ask.yes", new Color(0.25f, 0.5f, 0.95f)).Pressed += () => Answer(true);
+        AskButton(row, "ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => Answer(false);
+        AskButton(row, "ask.yes", new Color(0.25f, 0.5f, 0.95f)).Pressed += () => Answer(true);
+    }
+
+    private Button AskButton(Control row, string key, Color bg)
+    {
+        var b = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 36) };
+        b.AddThemeFontSizeOverride("font_size", 16);
+        var box = new StyleBoxFlat { BgColor = bg, CornerRadiusTopLeft = 8, CornerRadiusTopRight = 8, CornerRadiusBottomLeft = 8, CornerRadiusBottomRight = 8 };
+        var over = (StyleBoxFlat)box.Duplicate();
+        over.BgColor = bg.Lightened(0.15f);
+        b.AddThemeStyleboxOverride("normal", box);
+        b.AddThemeStyleboxOverride("disabled", box);
+        b.AddThemeStyleboxOverride("hover", over);
+        b.AddThemeStyleboxOverride("pressed", over);
+        Localized(() => b.Text = L10n.T(key));
+        row.AddChild(b);
+        return b;
     }
 
     /// <summary>Asks the player to confirm. With <paramref name="seconds"/> the question answers itself "no" when time runs out.</summary>
     public void Ask(string titleKey, string detail, Action yes, Action? no = null, double seconds = 0)
     {
         if (_ask.Visible) Answer(false);
+        AnswerPay(false);
         _askTitle.Text = L10n.T(titleKey);
         _askDetail.Text = detail != "" ? detail : L10n.T(titleKey + ".d");
         (_askYes, _askNo, _askTime) = (yes, no, seconds);
@@ -781,7 +810,7 @@ public partial class Hud : CanvasLayer
         _ask.Visible = true;
     }
 
-    public bool Asking => _ask.Visible;
+    public bool Asking => _ask.Visible || _pay.Visible;
 
     internal void Answer(bool yes)
     {
@@ -849,7 +878,16 @@ public partial class Hud : CanvasLayer
         _lineBusCount.CustomMinimumSize = new Vector2(30, 0);
         _lineBuses.ValueChanged += val =>
         {
-            if (!_syncingSliders && _lineId >= 0) _main.Host.Enqueue(_lineMetro ? new SetMetroTrains(_lineId, (int)val) : new SetLineBuses(_lineId, (int)val));
+            if (_syncingSliders || _lineId < 0) return;
+            if (!_lineMetro) _main.Host.Enqueue(new SetLineBuses(_lineId, (int)val));
+            else if (!_draggingTrains) SetTrains((int)val);
+        };
+        _lineBuses.DragStarted += () => _draggingTrains = _lineMetro;
+        _lineBuses.DragEnded += _ =>
+        {
+            if (!_draggingTrains) return;
+            _draggingTrains = false;
+            if (_lineId >= 0) SetTrains((int)_lineBuses.Value);
         };
 
         var riders = Row();
@@ -864,8 +902,43 @@ public partial class Hud : CanvasLayer
         NewIcon(cost, "clock", 20);
         _lineHeadway = NewLabel(cost, 18);
         Spacer(cost);
-        NewIcon(cost, "coin", 20, new Color(1f, 0.82f, 0.3f));
+        _lineCoin = NewIcon(cost, "coin", 20, new Color(1f, 0.82f, 0.3f));
         _lineUpkeep = NewLabel(cost, 18, Palette.Bad);
+
+        _lineBooks = new VBoxContainer();
+        _lineBooks.AddThemeConstantOverride("separation", 8);
+        col.AddChild(_lineBooks);
+        HBoxContainer Book()
+        {
+            var r = new HBoxContainer();
+            r.AddThemeConstantOverride("separation", 8);
+            _lineBooks.AddChild(r);
+            return r;
+        }
+        var books = Book();
+        NewIcon(books, "arrowUp", 14, Palette.Good);
+        _lineIncome = NewLabel(books, 18, Palette.Good);
+        Tip(_lineIncome, "line.income");
+        NewIcon(books, "arrowDown", 14, Palette.Bad);
+        _lineCost = NewLabel(books, 18, Palette.Bad);
+        Tip(_lineCost, "line.cost");
+        Spacer(books);
+        _lineNet = NewLabel(books, 20);
+        Tip(_lineNet, "line.net");
+        var even = Book();
+        NewIcon(even, "people", 20);
+        _lineEven = NewBar(even, 150);
+        Spacer(even);
+        _lineEvenText = NewLabel(even, 16);
+        Tip(even, "line.even");
+    }
+
+    private void SetTrains(int count)
+    {
+        var (id, more) = (_lineId, count - _lineTrains);
+        if (more > 0)
+            AskPay(new MetroQuote("pay.trains", (long)more * MetroNetwork.TrainCost, (long)more * MetroNetwork.TrainUpkeep), bond => _main.Host.Enqueue(new SetMetroTrains(id, count, bond)));
+        else if (more < 0) _main.Host.Enqueue(new SetMetroTrains(id, count));
     }
 
     private void BuildBankrupt(Control root)
@@ -899,6 +972,11 @@ public partial class Hud : CanvasLayer
     }
 
     public void HideStart() => _start.Visible = false;
+
+    public void ShowBudget(bool on) => _budget.Visible = on;
+
+    /// <summary>Moves the open metro line's train slider, as the player would (for the automated tour).</summary>
+    internal void AskTrains(int count) => _lineBuses.Value = count;
 
     public void ShowSettings() => _settings.Visible = true;
 
@@ -940,6 +1018,9 @@ public partial class Hud : CanvasLayer
             if (_askTime <= 0) Answer(false);
         }
 
+        if (_pay.Visible) RefreshPay();
+        RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
+
         foreach (var e in d.Events)
             if (e == SimEvent.NotEnoughMoney) _flash = 1;
         _flash = Mathf.Max(0, _flash - (float)delta * 1.5f);
@@ -954,6 +1035,11 @@ public partial class Hud : CanvasLayer
             SyncTax(ZoneType.Residential, d.TaxR);
             SyncTax(ZoneType.Commercial, d.TaxC);
             _syncingSliders = false;
+            _bonds.Visible = d.BondOwed > 0;
+            _bondDaily.Text = $"−{Fmt(d.BondDaily)}{L10n.T("perDay")}";
+            _bondLeft.Text = $"{string.Format(L10n.T("bond.days"), d.BondDays)}   ${d.BondOwed:#,0}";
+            _broke.Visible = d.NegativeDays > 0;
+            _brokeDays.Text = $"{d.NegativeDays} / {Specs.BankruptDays}";
             for (var i = 0; i < _loanPips.GetChildCount(); i++)
                 ((ColorRect)_loanPips.GetChild(i)).Color = i < d.Loans ? new Color(1f, 0.75f, 0.3f) : new Color(1, 1, 1, 0.15f);
         }
@@ -984,15 +1070,28 @@ public partial class Hud : CanvasLayer
             _lineWaiting.Text = Fmt(line.Waiting);
             _lineStops.Set(line.Stops, line.Metro ? MetroNetwork.TrainCapacity : BusNetwork.Capacity, _lineSwatch.Color);
             _syncingSliders = true;
-            if ((int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
+            // a number the player is still choosing, or being asked about, stays put
+            if (!_draggingTrains && !_pay.Visible && (int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
             _syncingSliders = false;
-            _lineBusCount.Text = line.Buses.ToString();
+            _lineTrains = line.Buses;
+            _lineBusCount.Text = ((int)_lineBuses.Value).ToString();
             _lineRiders.Text = Fmt(line.Riders);
             _lineLoad.Value = line.AvgLoad;
             ((StyleBoxFlat)_lineLoad.GetThemeStylebox("fill")).BgColor = line.PeakLoad > 0.95f ? Palette.Bad : line.PeakLoad > 0.75f ? Palette.Power : Palette.Good;
             _lineLoadPct.Text = $"{line.AvgLoad * 100:0}%";
             _lineHeadway.Text = line.HeadwayMinutes < 10 ? $"{line.HeadwayMinutes:0.0}" : $"{line.HeadwayMinutes:0}";
             _lineUpkeep.Text = "-" + Fmt(line.Upkeep);
+            _lineBooks.Visible = line.Metro && line.Cost > 0;
+            // the books below tell the whole cost, so the trains' share alone would only confuse
+            _lineCoin.Visible = _lineUpkeep.Visible = !_lineBooks.Visible;
+            var earned = line.Income - line.Cost;
+            _lineIncome.Text = Fmt(line.Income);
+            _lineCost.Text = Fmt(line.Cost);
+            _lineNet.Text = (earned >= 0 ? "+" : "−") + Fmt(Math.Abs(earned));
+            _lineNet.AddThemeColorOverride("font_color", earned >= 0 ? Palette.Good : Palette.Bad);
+            _lineEven.Value = line.BreakEven > 0 ? Math.Min(1, line.PaidRiders / (float)line.BreakEven) : 0;
+            ((StyleBoxFlat)_lineEven.GetThemeStylebox("fill")).BgColor = earned >= 0 ? Palette.Good : Palette.Bad;
+            _lineEvenText.Text = $"{line.PaidRiders:#,0} / {line.BreakEven:#,0}";
         }
         else
         {
@@ -1022,7 +1121,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card, _domain, _mapMenu, _ask }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card, _domain, _mapMenu, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -1057,6 +1156,8 @@ public partial class Hud : CanvasLayer
         _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _ask.Position = (vp - _ask.Size) / 2;
+        _pay.Position = (vp - _pay.Size) / 2;
+        _warn.Position = new Vector2((vp.X - _warn.Size.X) / 2, m);
         _start.Position = (vp - _start.Size) / 2;
     }
 

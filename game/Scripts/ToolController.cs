@@ -189,12 +189,32 @@ public partial class ToolController : Node3D
 
     private void FinishLine(bool loop)
     {
+        if (_lineStops.Count >= 2 && Tool == Tool.MetroLine && AskMetroLine(_lineStops.ToArray(), loop)) return;
         if (_lineStops.Count >= 2)
         {
             _main.Host.Enqueue(Tool == Tool.MetroLine ? new CreateMetroLine(_lineStops.ToArray(), loop) : new CreateBusLine(_lineStops.ToArray(), loop));
             Committed?.Invoke(Tool);
         }
         ClearLine();
+    }
+
+    /// <summary>Asks how to pay for the line; what was drawn stays until the answer is yes. False when the line cannot be built at all.</summary>
+    private bool AskMetroLine(Int2[] stations, bool loop)
+    {
+        MetroQuote? quote = null;
+        _main.Host.ReadLocked(w =>
+        {
+            if (w.Metro.Lines.Count < MetroNetwork.MaxLines && w.QuoteMetroLine(stations, loop) is var cost and > 0)
+                quote = new MetroQuote("pay.line", cost, w.QuoteMetroLineDaily(stations, loop), w.QuoteMetroLineBreakEven(stations, loop));
+        });
+        if (quote is null) return false;
+        _main.AskPay(quote, bond =>
+        {
+            _main.Host.Enqueue(new CreateMetroLine(stations, loop, bond));
+            Committed?.Invoke(Tool.MetroLine);
+            ClearLine();
+        });
+        return true;
     }
 
     private static Int2 CellAt(Vector3 p) => new((int)Mathf.Floor(p.X / Grid.CellMeters), (int)Mathf.Floor(p.Z / Grid.CellMeters));
@@ -254,6 +274,20 @@ public partial class ToolController : Node3D
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
         };
+        if (cmd is PlaceStation)
+        {
+            var free = false;
+            _main.Host.ReadLocked(w => free = w.CanPlaceStation(h));
+            if (free)
+            {
+                cmd = null;
+                _main.AskPay(new MetroQuote("pay.station", MetroNetwork.StationCost, MetroNetwork.StationUpkeep), bond =>
+                {
+                    _main.Host.Enqueue(new PlaceStation(h, bond));
+                    Committed?.Invoke(Tool.Station);
+                });
+            }
+        }
         if (cmd is Bulldoze)
         {
             // tearing down something dear is asked about first

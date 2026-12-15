@@ -357,6 +357,30 @@ public class MetroLineTests
     }
 
     [Fact]
+    public void QuotedBreakEven_CountsTheStations_AndMatchesTheLineOnceItRuns()
+    {
+        var w = World(A, B, C);
+        var quoted = w.QuoteMetroLineBreakEven([A, B, C], false);
+        Assert.Equal((int)Math.Ceiling((w.QuoteMetroLineDaily([A, B, C], false) + 3 * MetroNetwork.StationUpkeep) / (double)MetroNetwork.Fare), quoted);
+        w.CreateMetroLine([A, B, C], false);
+        Run(w, Day);
+        Assert.Equal(quoted, w.Metro.Lines[0].BreakEvenRiders);
+        // stations that already serve a line are not counted again
+        Assert.Equal((int)Math.Ceiling(w.QuoteMetroLineDaily([A, B], false) / (double)MetroNetwork.Fare), w.QuoteMetroLineBreakEven([A, B], false));
+        Assert.Equal(0, w.QuoteMetroLineBreakEven([A], false));
+    }
+
+    [Fact]
+    public void CanPlaceStation_SaysNoWhereBuildingWouldFail()
+    {
+        var w = World(A, B, C);
+        Assert.False(w.CanPlaceStation(A));
+        Assert.False(w.CanPlaceStation(new(-1, 5)));
+        Assert.True(w.CanPlaceStation(A + new Int2(3, 3)));
+        Assert.True(w.PlaceStation(A + new Int2(3, 3)));
+    }
+
+    [Fact]
     public void DailyUpkeep_IsStationsTunnelsAndTrains_AndSharedTunnelsCountOnce()
     {
         var w = World(A, B, C);

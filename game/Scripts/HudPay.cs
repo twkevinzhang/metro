@@ -1,0 +1,148 @@
+using System;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>What the player is about to buy for the metro.</summary>
+public sealed record MetroQuote(string Title, long Cost, long Daily, int BreakEven = 0);
+
+/// <summary>The question asked before metro money is spent, and the warning that the city is about to go broke.</summary>
+public partial class Hud
+{
+    private PanelContainer _pay = null!, _warn = null!;
+    private Label _payTitle = null!, _payCost = null!, _payDaily = null!, _payEven = null!, _payCash = null!, _payBond = null!, _payRoom = null!;
+    private Control _payEvenRow = null!;
+    private CheckBox _payByCash = null!, _payByBond = null!;
+    private Button _payYes = null!;
+    private MetroQuote? _quote;
+    private Action<bool>? _payDone;
+    private int _negativeDays;
+    private double _warnLeft;
+
+    private void BuildPay(Control root)
+    {
+        var soft = new Color(0.8f, 0.85f, 0.92f);
+        _pay = NewPanel(root, 0.96f);
+        _pay.Visible = false;
+        var col = new VBoxContainer { CustomMinimumSize = new Vector2(400, 0) };
+        col.AddThemeConstantOverride("separation", 10);
+        _pay.AddChild(col);
+        _payTitle = NewLabel(col, 20);
+
+        HBoxContainer Row(string key)
+        {
+            var r = new HBoxContainer();
+            r.AddThemeConstantOverride("separation", 10);
+            col.AddChild(r);
+            var name = NewLabel(r, 16, soft);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            Localized(() => name.Text = L10n.T(key));
+            Tip(r, key);
+            return r;
+        }
+        _payCost = NewLabel(Row("pay.cost"), 18);
+        _payDaily = NewLabel(Row("pay.daily"), 18, Palette.Bad.Lightened(0.25f));
+        var even = Row("pay.even");
+        _payEvenRow = even;
+        _payEven = NewLabel(even, 18);
+        col.AddChild(new HSeparator());
+
+        var group = new ButtonGroup();
+        CheckBox Choice(string key, out Label value)
+        {
+            var r = new HBoxContainer();
+            r.AddThemeConstantOverride("separation", 10);
+            col.AddChild(r);
+            var box = new CheckBox { ButtonGroup = group, FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            box.AddThemeFontSizeOverride("font_size", 17);
+            // the engine's own empty circle is too dark to see on this panel
+            box.AddThemeIconOverride("radio_checked", Icons.Texture("choiceOn", 24, new Color(0.45f, 0.7f, 1f)));
+            box.AddThemeIconOverride("radio_unchecked", Icons.Texture("choiceOff", 24, new Color(0.8f, 0.85f, 0.92f)));
+            box.AddThemeIconOverride("radio_checked_disabled", Icons.Texture("choiceOn", 24, new Color(0.45f, 0.48f, 0.55f)));
+            box.AddThemeIconOverride("radio_unchecked_disabled", Icons.Texture("choiceOff", 24, new Color(0.45f, 0.48f, 0.55f)));
+            Localized(() => box.Text = L10n.T(key));
+            Tip(box, key);
+            r.AddChild(box);
+            value = NewLabel(r, 16, soft);
+            return box;
+        }
+        _payByCash = Choice("pay.cash", out _payCash);
+        _payByBond = Choice("pay.bond", out _payBond);
+        _payRoom = NewLabel(col, 14, soft);
+        _payRoom.HorizontalAlignment = HorizontalAlignment.Right;
+
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        row.AddThemeConstantOverride("separation", 10);
+        col.AddChild(row);
+        AskButton(row, "ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => AnswerPay(false);
+        _payYes = AskButton(row, "pay.yes", new Color(0.25f, 0.5f, 0.95f));
+        _payYes.Pressed += () => AnswerPay(true);
+
+        _warn = NewPanel(root, 0.95f);
+        _warn.Visible = false;
+        var line = new HBoxContainer();
+        line.AddThemeConstantOverride("separation", 12);
+        _warn.AddChild(line);
+        NewIcon(line, "broken", 28, Palette.Bad);
+        var text = NewLabel(line, 18);
+        Localized(() => text.Text = string.Format(L10n.T("warn.negative"), Specs.BankruptDays));
+    }
+
+    /// <summary>Shows what metro works cost and asks whether to pay in cash or with a bond; <paramref name="yes"/> is told which (true = bond).</summary>
+    public void AskPay(MetroQuote quote, Action<bool> yes)
+    {
+        if (_ask.Visible) Answer(false);
+        _quote = quote;
+        _payDone = yes;
+        var (cash, bond) = RefreshPay();
+        _payByCash.ButtonPressed = cash || !bond;
+        _payByBond.ButtonPressed = !cash && bond;
+        RefreshPay();
+        _pay.Visible = true;
+    }
+
+    internal void AnswerPay(bool yes)
+    {
+        if (!_pay.Visible || yes && _payYes.Disabled) return;
+        _pay.Visible = false;
+        var done = _payDone;
+        _payDone = null;
+        if (yes) done?.Invoke(_payByBond.ButtonPressed);
+    }
+
+    /// <summary>Money moves while the question is open, so what can be afforded is worked out afresh every frame.</summary>
+    private (bool cash, bool bond) RefreshPay()
+    {
+        if (_quote is not { } q) return default;
+        long money = 0, room = 0, income = 0;
+        var canBond = false;
+        _main.Host.ReadLocked(w => (money, room, income, canBond) = (w.Budget.Money, w.Budget.BondRoom, w.Budget.LastIncome, w.Budget.CanIssueBond(q.Cost)));
+        var canCash = money >= q.Cost;
+        _payTitle.Text = L10n.T(q.Title);
+        _payCost.Text = "$" + q.Cost.ToString("#,0");
+        _payDaily.Text = "−$" + q.Daily.ToString("#,0");
+        _payEvenRow.Visible = q.BreakEven > 0;
+        _payEven.Text = q.BreakEven.ToString("#,0") + " " + L10n.T("pay.people");
+        _payCash.Text = string.Format(L10n.T(canCash ? "pay.has" : "pay.short"), money.ToString("#,0"));
+        _payBond.Text = string.Format(L10n.T("pay.daily30"), Budget.BondPayment(q.Cost).ToString("#,0"), Specs.BondDays);
+        _payRoom.Text = income <= 0 ? L10n.T("pay.noIncome") : string.Format(L10n.T(canBond ? "pay.room" : "pay.roomShort"), room.ToString("#,0"));
+        _payRoom.AddThemeColorOverride("font_color", canBond ? new Color(0.8f, 0.85f, 0.92f) : Palette.Bad.Lightened(0.25f));
+        _payCash.AddThemeColorOverride("font_color", canCash ? new Color(0.8f, 0.85f, 0.92f) : Palette.Bad.Lightened(0.25f));
+        _payByCash.Disabled = !canCash;
+        _payByBond.Disabled = !canBond;
+        _payYes.Disabled = !(_payByBond.ButtonPressed ? canBond : canCash);
+        _payYes.Modulate = new Color(1, 1, 1, _payYes.Disabled ? 0.4f : 1);
+        return (canCash, canBond);
+    }
+
+    /// <summary>Warns for a few seconds when the books close below zero for the first time.</summary>
+    private void RefreshWarning(int negativeDays, bool bankrupt, double delta)
+    {
+        if (negativeDays > 0 && _negativeDays == 0) _warnLeft = 8;
+        if (negativeDays == 0 || bankrupt) _warnLeft = 0;
+        _negativeDays = negativeDays;
+        _warnLeft = Math.Max(0, _warnLeft - delta);
+        _warn.Visible = _warnLeft > 0;
+    }
+}
