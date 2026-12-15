@@ -256,6 +256,8 @@ public static class L10n
         ["view.metro.boarded.d"] = ("昨天（或今天到目前）在這站上車的人數", "People who boarded here yesterday, or so far today"),
         ["view.bus.waiting"] = ("等車人數", "People waiting"),
         ["view.bus.waiting.d"] = ("每個站牌一根柱子，越高等的人越多；變紅表示一班車載不完", "A column on every stop, taller for more people; red when one bus cannot take them all"),
+        ["stopBars"] = ("各站候車人數", "People waiting at each stop"),
+        ["stopBars.d"] = ("照路線順序排；虛線是一班車的容量，變紅表示載不完", "In the line's order; the dashed line is what one vehicle holds, red means it cannot take them all"),
         ["stat.waiting"] = ("正在等車", "Waiting now"),
         ["stat.buses"] = ("公車數", "Buses"),
         ["stat.trains"] = ("列車數", "Trains"),

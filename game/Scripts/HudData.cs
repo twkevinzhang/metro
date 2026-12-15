@@ -28,6 +28,8 @@ public sealed class HudData
         public int Id, Color, Buses, Riders, Waiting, Upkeep;
         public float PeakLoad, AvgLoad, HeadwayMinutes;
         public bool Broken;
+        /// <summary>People waiting at each stop, in the line's order.</summary>
+        public readonly List<int> Stops = new();
         /// <summary>A metro line (Buses then counts its trains), not a bus line.</summary>
         public bool Metro;
     }
@@ -124,8 +126,10 @@ public sealed class HudData
                 AvgLoad = line.AvgLoadToday > 0 ? line.AvgLoadToday : line.AvgLoadYesterday,
                 HeadwayMinutes = w.BusHeadwayMinutes(line), Upkeep = line.Buses * BusNetwork.BusUpkeep,
             };
+            foreach (var stopCell in line.Stops) Line.Stops.Add(w.Buses.Stops.TryGetValue(stopCell, out var stop) ? stop.Waiting : 0);
         }
         if (Line is null && selectedMetro >= 0 && w.Metro.Line(selectedMetro) is { } rail)
+        {
             Line = new LineInfo
             {
                 Metro = true, Id = rail.Id, Color = rail.Color, Buses = rail.Trains, Waiting = rail.Waiting,
@@ -134,6 +138,8 @@ public sealed class HudData
                 AvgLoad = rail.AvgLoadToday > 0 ? rail.AvgLoadToday : rail.AvgLoadYesterday,
                 HeadwayMinutes = w.Metro.HeadwayMinutes(rail), Upkeep = rail.Trains * MetroNetwork.TrainUpkeep,
             };
+            foreach (var station in rail.Stations) Line.Stops.Add(w.Metro.Waiting(station, rail.Id));
+        }
         Selected = null;
         if (selected is { } c && w.BuildingOn(c) is { } b)
         {

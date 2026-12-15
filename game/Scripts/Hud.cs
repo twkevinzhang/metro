@@ -46,6 +46,7 @@ public partial class Hud : CanvasLayer
     private Button _lineDelete = null!;
     private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!;
     private ProgressBar _lineLoad = null!;
+    private StopBars _lineStops = null!;
     private int _lineId = -1;
 
 
@@ -836,6 +837,10 @@ public partial class Hud : CanvasLayer
         _lineDelete = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
         _lineDelete.Pressed += () => _main.DeleteLine(_lineId, _lineMetro);
 
+        _lineStops = new StopBars { CustomMinimumSize = new Vector2(0, 72) };
+        col.AddChild(_lineStops);
+        Tip(_lineStops, "stopBars");
+
         var buses = Row();
         _lineKind = NewIcon(buses, "bus", 22, Palette.Bus);
         _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
@@ -977,6 +982,7 @@ public partial class Hud : CanvasLayer
             _lineSwatch.Color = line.Metro ? Palette.MetroLine(line.Color) : Palette.BusLine(line.Color);
             _lineBroken.Visible = line.Broken;
             _lineWaiting.Text = Fmt(line.Waiting);
+            _lineStops.Set(line.Stops, line.Metro ? MetroNetwork.TrainCapacity : BusNetwork.Capacity, _lineSwatch.Color);
             _syncingSliders = true;
             if ((int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
             _syncingSliders = false;
