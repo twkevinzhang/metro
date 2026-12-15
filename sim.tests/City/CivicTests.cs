@@ -117,4 +117,67 @@ public class CivicTests
         Assert.True(w.PlaceUtility(new Int2(70, 90), BuildingKind.University));
         Assert.Equal(0, w.UniversityCover);
     }
+
+    private static SimWorld WithStations()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.Budget.Money = 5_000_000;
+        Assert.True(w.PlaceStation(new(40, 50)));
+        Assert.True(w.PlaceStation(new(60, 50)));
+        return w;
+    }
+
+    [Fact]
+    public void ServedStation_LiftsLandWithinWalkingDistance_UntilItsLineIsGone()
+    {
+        var w = WithStations();
+        Assert.Equal(0f, w.StationBonusAt(new(41, 50)));
+        Assert.True(w.CreateMetroLine([new(40, 50), new(60, 50)], false));
+        Assert.Equal(MetroNetwork.StationLandBonus, w.StationBonusAt(new(46, 50)), 3);
+        Assert.Equal(0f, w.StationBonusAt(new(47, 50)));
+        Assert.Equal(IndustrySpecs.BareLandValue + MetroNetwork.StationLandBonus, w.LandValueAt(Grid.Index(44, 50)), 2);
+        Assert.Equal(MetroNetwork.StationLandBonus, SimWorld.Restore(SaveGame.Capture(w)).StationBonusAt(new(46, 50)), 3);
+        w.DeleteMetroLine(w.Metro.Lines[0].Id);
+        Assert.Equal(0f, w.StationBonusAt(new(41, 50)));
+    }
+
+    [Fact]
+    public void ServedStation_RaisesTheValueOfHomesAndFactoriesNearby()
+    {
+        // the same street twice, with stations at its ends: one town's stations are on a line
+        var served = Town(line: true);
+        var plain = Town(line: false);
+        foreach (var zone in new[] { ZoneType.Residential, ZoneType.Industrial })
+            Assert.True(Value(served, zone) > Value(plain, zone) + 0.03f, $"{zone}: {Value(served, zone)} vs {Value(plain, zone)}");
+
+        static float Value(SimWorld w, ZoneType zone) =>
+            w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == zone).Average(b => b!.LandValue);
+
+        static SimWorld Town(bool line)
+        {
+            var w = SimWorld.CreateNew(7);
+            w.Budget.Money = 5_000_000;
+            var y = Grid.Size / 2;
+            w.PlaceRoad(new(27, y), new(60, y), 2);
+            w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
+            w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
+            w.PaintZone(new(30, y - 1), new(34, y - 1), ZoneType.Residential);
+            w.PaintZone(new(36, y - 1), new(40, y - 1), ZoneType.Industrial);
+            w.PlaceStation(new(31, y + 1));
+            w.PlaceStation(new(39, y + 1));
+            if (line) w.ConnectMetro(new(31, y + 1), new(39, y + 1));
+            for (var i = 0; i < 72000 * 2 - 18000 - 10; i++) w.Step();
+            // an ordinary day in both towns: with everyone at work in minutes, land would be at its maximum either way
+            Assert.Equal(1, w.Clock.Day);
+            foreach (var b in w.Buildings)
+            {
+                if (b is not { Kind: BuildingKind.Zoned }) continue;
+                if (b.Zone == ZoneType.Residential) (b.CommuteSumToday, b.CommuteCountToday) = (400, 10);
+                else (b.DueToday, b.ArrivalsToday) = (10, 6);
+            }
+            for (var i = 0; i < 20; i++) w.Step();
+            Assert.Equal(2, w.Clock.Day);
+            return w;
+        }
+    }
 }

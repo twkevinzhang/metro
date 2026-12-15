@@ -57,7 +57,7 @@ public sealed partial class SimWorld
         var b = NewBuilding(cell, BuildingKind.MetroStation, ZoneType.None, 1);
         BuildingAt[i] = b.Id;
         b.AccessCell = FindAccess(b);
-        Metro.Touch();
+        TouchMetro();
         Emit(SimEvent.Built);
         return true;
     }
@@ -80,7 +80,7 @@ public sealed partial class SimWorld
         }
         if (!Pay(MetroLineCost(ids, loop), bond)) return false;
         AddMetroLine(ids, loop, MetroNetwork.DefaultTrains, Metro.FreeColorOrDefault());
-        Metro.Touch();
+        TouchMetro();
         Emit(SimEvent.Built);
         return true;
     }
@@ -104,7 +104,7 @@ public sealed partial class SimWorld
                 t.Retire = true;
                 active--;
             }
-        Metro.Touch();
+        TouchMetro();
     }
 
     public void DeleteMetroLine(int lineId)
@@ -112,7 +112,7 @@ public sealed partial class SimWorld
         if (Metro.Line(lineId) is not { } line) return;
         var stranded = ScrapTrains(line);
         Metro.Lines.Remove(line);
-        Metro.Touch();
+        TouchMetro();
         ResettleRiders(stranded);
     }
 
@@ -145,6 +145,26 @@ public sealed partial class SimWorld
                 Heading = MathF.Atan2(line.Z[b] - line.Z[a], line.X[b] - line.X[a]),
                 Line = line.Id, Color = line.Color, Riders = t.Riders.Count, AtStation = t.Dwelling,
             });
+        }
+    }
+
+    /// <summary>Lines or stations changed: plan routes afresh and spread the land value of the stations in use.</summary>
+    private void TouchMetro()
+    {
+        Metro.Touch();
+        RecomputeStationBonus();
+    }
+
+    private void RecomputeStationBonus()
+    {
+        Array.Clear(_stationBonus);
+        const int radius = MetroNetwork.WalkRadiusCells;
+        foreach (var id in Metro.Served)
+        {
+            if (Station(id) is not { } s) continue;
+            for (var dy = -radius; dy <= radius; dy++)
+            for (var dx = -radius + Math.Abs(dy); dx <= radius - Math.Abs(dy); dx++)
+                if (Grid.InBounds(new Int2(s.Cell.X + dx, s.Cell.Y + dy))) _stationBonus[Grid.Index(s.Cell.X + dx, s.Cell.Y + dy)] = MetroNetwork.StationLandBonus;
         }
     }
 
@@ -267,7 +287,7 @@ public sealed partial class SimWorld
             SpawnTrains(line, 0);
         }
         Metro.Platforms.Remove(id, out var platform);
-        Metro.Touch();
+        TouchMetro();
         ResettleRiders(stranded);
         // the station's own access road is where its stranded riders set off from
         foreach (var r in platform ?? []) Traffic.Spawn(MetroDriveFrom(station, r), r.DestCell, r.Token, KindCar, r.Start);

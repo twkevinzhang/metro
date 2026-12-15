@@ -4,6 +4,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     private readonly float[] _parkBonus = new float[Grid.CellCount];
+    private readonly float[] _stationBonus = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
     private readonly bool[] _policeNear = new bool[Grid.CellCount];
@@ -40,6 +41,9 @@ public sealed partial class SimWorld
     public float Education { get; internal set; }
 
     public float ParkBonusAt(Int2 c) => Grid.InBounds(c) ? _parkBonus[Grid.Index(c)] : 0;
+
+    /// <summary>Land value a cell gets from the metro stations around it.</summary>
+    public float StationBonusAt(Int2 c) => Grid.InBounds(c) ? _stationBonus[Grid.Index(c)] : 0;
     public bool ElementaryNear(Int2 c) => Grid.InBounds(c) && _elementaryNear[Grid.Index(c)];
     public bool HighSchoolNear(Int2 c) => Grid.InBounds(c) && _highNear[Grid.Index(c)];
 
@@ -53,6 +57,7 @@ public sealed partial class SimWorld
     public void RecomputeCivic()
     {
         Array.Clear(_parkBonus);
+        RecomputeStationBonus();
         Array.Clear(_elementaryNear);
         Array.Clear(_highNear);
         Array.Clear(_policeNear);

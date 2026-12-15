@@ -580,7 +580,7 @@ public sealed partial class SimWorld
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
                 var present = Math.Min(b.ArrivalsToday, b.Occupants);
-                var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
+                var view = ViewBonus(b);
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
@@ -631,8 +631,8 @@ public sealed partial class SimWorld
         CityVersion++;
     }
 
-    /// <summary>Land value from what is nearby: the river and parks.</summary>
-    private float ViewBonus(Building b) => (_waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0) + _parkBonus[Grid.Index(b.Cell)];
+    /// <summary>Land value from what is nearby: the river, parks and metro stations.</summary>
+    private float ViewBonus(Building b) => (_waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0) + _parkBonus[Grid.Index(b.Cell)] + _stationBonus[Grid.Index(b.Cell)];
 
     /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
     private float DensityTax(Building b) => LowDensity[Grid.Index(b.Cell)] && b.Level == 1 ? LowDensityTaxFactor : 1f;

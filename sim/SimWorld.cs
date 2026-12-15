@@ -136,7 +136,7 @@ public sealed partial class SimWorld
             var color = w.Metro.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= MetroNetwork.MaxLines ? w.Metro.FreeColor() : ld.Color;
             w.AddMetroLine(ids, ld.Loop && ids.Count > 2, ld.Trains, color < 0 ? w.Metro.Lines.Count % MetroNetwork.MaxLines : color);
         }
-        w.Metro.Touch();
+        w.TouchMetro();
         w.AfterRoadsChanged();
         foreach (var cell in d.BusStops ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Buses.Stops[cell] = new BusStop { Cell = cell };

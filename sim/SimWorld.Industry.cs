@@ -133,7 +133,7 @@ public sealed partial class SimWorld
         return _highwayDistance[cell];
     }
 
-    /// <summary>What land is worth with or without a building on it: the neighbourhood's average, plus parks.</summary>
+    /// <summary>What land is worth with or without a building on it: the neighbourhood's average, plus parks and metro stations.</summary>
     public float LandValueAt(int cell)
     {
         var c = Grid.FromIndex(cell);
@@ -149,7 +149,7 @@ public sealed partial class SimWorld
             sum += b.LandValue;
             n++;
         }
-        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + _parkBonus[cell], 0f, 1f);
+        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + _parkBonus[cell] + _stationBonus[cell], 0f, 1f);
     }
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>
