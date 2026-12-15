@@ -23,7 +23,7 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 | Space, 1, 2, 3 | Pause and game speed |
 | F5 / F9 | Save / load |
 
-With the inspect tool, clicking a road shows where the cars on it are coming from (green) and going to (orange). Clicking a building shows its details.
+With the inspect tool, clicking a building shows its details; a service building's card has a button that opens the map of its field.
 
 Domain maps: picking a tool opens the map of its field (roads, zones, power, water, sewage, waste, education, parks, crime, fire, health, metro, buses). The city turns pale and only what matters to that field keeps colour; the panel on the left lists the field's figures and the views to switch between (for crime: crime rate, station coverage, patrol footprint, crimes in progress with the patrol cars). The layers button at the top right opens any map without picking a tool. Congestion and the underground view live here now: Roads → Congestion, Water or Sewage → Underground pipes.
 
