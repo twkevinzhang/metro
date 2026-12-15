@@ -37,6 +37,8 @@ public partial class Hud : CanvasLayer
 
     // bus line panel
     private PanelContainer _line = null!;
+    private TextureRect _lineKind = null!;
+    private bool _lineMetro;
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
     private HSlider _lineBuses = null!;
@@ -820,17 +822,17 @@ public partial class Hud : CanvasLayer
         NewIcon(head, "busStop", 20);
         _lineWaiting = NewLabel(head, 18);
         _lineDelete = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
-        _lineDelete.Pressed += () => _main.DeleteLine(_lineId);
+        _lineDelete.Pressed += () => _main.DeleteLine(_lineId, _lineMetro);
 
         var buses = Row();
-        NewIcon(buses, "bus", 22, Palette.Bus);
+        _lineKind = NewIcon(buses, "bus", 22, Palette.Bus);
         _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
         buses.AddChild(_lineBuses);
         _lineBusCount = NewLabel(buses, 18);
         _lineBusCount.CustomMinimumSize = new Vector2(30, 0);
         _lineBuses.ValueChanged += val =>
         {
-            if (!_syncingSliders && _lineId >= 0) _main.Host.Enqueue(new SetLineBuses(_lineId, (int)val));
+            if (!_syncingSliders && _lineId >= 0) _main.Host.Enqueue(_lineMetro ? new SetMetroTrains(_lineId, (int)val) : new SetLineBuses(_lineId, (int)val));
         };
 
         var riders = Row();
@@ -953,7 +955,15 @@ public partial class Hud : CanvasLayer
         {
             _line.Visible = true;
             _lineId = line.Id;
-            _lineSwatch.Color = Palette.BusLine(line.Color);
+            if (_lineMetro != line.Metro || _lineKind.Texture is null)
+            {
+                _lineMetro = line.Metro;
+                _lineKind.Texture = Icons.Texture(line.Metro ? "metro" : "bus", 44, line.Metro ? new Color(0.45f, 0.75f, 1f) : Palette.Bus);
+            }
+            _syncingSliders = true;
+            _lineBuses.MaxValue = line.Metro ? MetroNetwork.MaxTrains : BusNetwork.MaxBuses;
+            _syncingSliders = false;
+            _lineSwatch.Color = line.Metro ? Palette.MetroLine(line.Color) : Palette.BusLine(line.Color);
             _lineBroken.Visible = line.Broken;
             _lineWaiting.Text = Fmt(line.Waiting);
             _syncingSliders = true;

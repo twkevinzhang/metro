@@ -1,19 +1,26 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Underground lines drawn as a soft glowing trace, with little trains shuttling along them.</summary>
+/// <summary>
+/// Metro lines as coloured bands from station to station (lines sharing a tunnel run side by side),
+/// the line being drawn, and every train where the simulation has it.
+/// </summary>
 public partial class MetroRenderer : Node3D
 {
     private readonly MeshKit _kit = new();
     private MeshInstance3D _lines = null!;
     private MultiMesh _trains = null!;
-    private readonly List<(Vector3 a, Vector3 b)> _segments = new();
-    private int _version = -1;
-    private int _cityVersion = -1;
-    private double _clock;
+    private readonly List<MetroTrainView> _views = new();
+    private readonly List<(Vector3 a, Vector3 b, int line)> _hops = new();
+    private readonly Dictionary<(int, int), int> _shared = new();
+    private int _version = -1, _cityVersion = -1, _pendingVersion = -1, _shownLine = -2;
+
+    /// <summary>The line picked with the inspect tool (-1 none): it is drawn bolder and the others fade.</summary>
+    public int SelectedLine = -1;
 
     public override void _Ready()
     {
@@ -27,49 +34,111 @@ public partial class MetroRenderer : Node3D
         _lines = new MeshInstance3D { Mesh = new ArrayMesh(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_lines);
         var train = new MeshKit();
-        train.Box(new Vector3(-9, 0.2f, -1.4f), new Vector3(9, 3.2f, 1.4f), new Color(0.25f, 0.6f, 1f));
-        _trains = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = train.ToMesh(Shaders.Make(Shaders.Lamp)) };
+        train.Box(new Vector3(-9, 0.2f, -1.5f), new Vector3(9, 3.4f, 1.5f), Colors.White);
+        train.Box(new Vector3(-9.1f, 1.6f, -1.55f), new Vector3(9.1f, 2.6f, 1.55f), new Color(0.1f, 0.13f, 0.18f));
+        _trains = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            Mesh = train.ToMesh(new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.4f, EmissionEnabled = true, Emission = new Color(0.12f, 0.12f, 0.12f) }),
+        };
         AddChild(new MultiMeshInstance3D { Multimesh = _trains, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
-    private static Vector3 Center(Building b) => new((b.Cell.X + 0.5f) * Grid.CellMeters, 0.25f, (b.Cell.Y + 0.5f) * Grid.CellMeters);
+    private static Vector3 Center(Building b) => new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0.6f, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
 
-    public void Sync(SimWorld w)
+    /// <summary>Call under the sim lock every frame.</summary>
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion)
     {
-        if (_version == w.Metro.Version && _cityVersion == w.CityVersion) return;
-        _version = w.Metro.Version;
-        _cityVersion = w.CityVersion;
-        _segments.Clear();
-        _kit.Clear();
-        foreach (var (a, b) in w.Metro.Lines)
+        if (_version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
         {
-            if (w.Buildings[a] is not { } sa || w.Buildings[b] is not { } sb) continue;
-            var pa = Center(sa);
-            var pb = Center(sb);
-            _segments.Add((pa, pb));
-            var side = (pb - pa).Cross(Vector3.Up).Normalized();
-            _kit.Quad(pa - side * 3.5f, pa + side * 3.5f, pb + side * 3.5f, pb - side * 3.5f, Vector3.Up, new Color(0.3f, 0.65f, 1f, 0.28f));
-            _kit.Quad(pa - side * 1f, pa + side * 1f, pb + side * 1f, pb - side * 1f, Vector3.Up, new Color(0.55f, 0.82f, 1f, 0.7f));
+            _version = w.Metro.Version;
+            _cityVersion = w.CityVersion;
+            _pendingVersion = pendingVersion;
+            _shownLine = SelectedLine;
+            Rebuild(w, pending);
         }
-        _kit.ToMesh(null, (ArrayMesh)_lines.Mesh);
-        _trains.InstanceCount = _segments.Count;
+
+        w.SnapshotTrains(_views);
+        _trains.InstanceCount = _views.Count;
+        for (var i = 0; i < _views.Count; i++)
+        {
+            var v = _views[i];
+            _trains.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, -v.Heading), new Vector3(v.X, 0.7f, v.Z)));
+            _trains.SetInstanceColor(i, Palette.MetroLine(v.Color).SrgbToLinear());
+        }
     }
 
-    public override void _Process(double delta)
+    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending)
     {
-        _clock += delta;
-        for (var i = 0; i < _segments.Count; i++)
+        _hops.Clear();
+        _shared.Clear();
+        _kit.Clear();
+        foreach (var line in w.Metro.Lines)
         {
-            var (a, b) = _segments[i];
-            var len = Mathf.Max(a.DistanceTo(b), 1);
-            var period = len / 40f + 6f;
-            var t = (float)((_clock + i * 3.7) % (period * 2) / period);
-            var u = t <= 1 ? t : 2 - t;
-            u = Mathf.SmoothStep(0, 1, u);
-            var pos = a.Lerp(b, u);
-            var dir = (b - a).Normalized();
-            var basis = new Basis(dir, Vector3.Up, dir.Cross(Vector3.Up)).Orthonormalized();
-            _trains.SetInstanceTransform(i, new Transform3D(basis, pos));
+            var color = Palette.MetroLine(line.Color).SrgbToLinear();
+            var bold = line.Id == SelectedLine;
+            var faded = SelectedLine >= 0 && !bold;
+            var n = line.Stations.Count;
+            for (var i = 0; i < (line.Loop ? n : n - 1); i++)
+            {
+                int ia = line.Stations[i], ib = line.Stations[(i + 1) % n];
+                if (w.Buildings[ia] is not { } sa || w.Buildings[ib] is not { } sb) continue;
+                // lines through the same tunnel sit beside each other, always on the same side whichever way they run
+                var key = (Math.Min(ia, ib), Math.Max(ia, ib));
+                var lane = _shared.GetValueOrDefault(key);
+                _shared[key] = lane + 1;
+                var (pa, pb) = ia < ib ? (Center(sa), Center(sb)) : (Center(sb), Center(sa));
+                var side = (pb - pa).Cross(Vector3.Up).Normalized();
+                var shift = side * (((lane + 1) / 2) * 3.4f * (lane % 2 == 0 ? 1 : -1));
+                pa += shift;
+                pb += shift;
+                _hops.Add((pa, pb, line.Id));
+                Band(pa, pb, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f));
+                Band(pa + Vector3.Up * 0.05f, pb + Vector3.Up * 0.05f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
+            }
+            foreach (var id in line.Stations)
+                if (w.Buildings[id] is { } st) Dot(Center(st) + Vector3.Up * 0.1f, bold ? 6f : 4.5f, new Color(color, faded ? 0.3f : 0.95f));
         }
+
+        // the line being clicked together, in the colour it will get
+        var next = Palette.MetroLine(w.Metro.FreeColorOrDefault()).SrgbToLinear();
+        Vector3? last = null;
+        foreach (var cell in pending)
+        {
+            if (w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation } st) continue;
+            var c = Center(st) + Vector3.Up * 0.2f;
+            Dot(c, 7f, new Color(next, 0.95f));
+            if (last is { } from) Band(from, c, 1.6f, new Color(next, 0.95f));
+            last = c;
+        }
+        _kit.ToMesh(null, (ArrayMesh)_lines.Mesh);
+    }
+
+    private void Band(Vector3 a, Vector3 b, float half, Color c)
+    {
+        var side = (b - a).Cross(Vector3.Up).Normalized() * half;
+        _kit.Quad(a - side, a + side, b + side, b - side, Vector3.Up, c);
+    }
+
+    private void Dot(Vector3 p, float r, Color c)
+    {
+        _kit.Quad(p + new Vector3(-r, 0, 0), p + new Vector3(0, 0, -r), p + new Vector3(r, 0, 0), p + new Vector3(0, 0, r), Vector3.Up, c);
+    }
+
+    /// <summary>The line running within reach of a point; clicking again steps to the next one sharing the spot.</summary>
+    public int LineAt(Vector3 p, int after)
+    {
+        var found = new List<int>();
+        foreach (var (a, b, line) in _hops)
+        {
+            var ab = new Vector2(b.X - a.X, b.Z - a.Z);
+            var ap = new Vector2(p.X - a.X, p.Z - a.Z);
+            var t = Mathf.Clamp(ap.Dot(ab) / Mathf.Max(ab.LengthSquared(), 1), 0, 1);
+            if ((ap - ab * t).Length() < Grid.CellMeters * 0.75f && !found.Contains(line)) found.Add(line);
+        }
+        if (found.Count == 0) return -1;
+        var at = found.IndexOf(after);
+        return found[(at + 1) % found.Count];
     }
 }

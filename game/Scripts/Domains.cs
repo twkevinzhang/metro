@@ -34,8 +34,8 @@ public partial class Domains : Node3D
         [Domain.Police] = [new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
         [Domain.Fire] = [new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
         [Domain.Health] = [new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
-        [Domain.Metro] = [new("metro.lines", Ramp: 2)],
-        [Domain.Bus] = [new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true)],
+        [Domain.Metro] = [new("metro.lines", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.Bus] = [new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
     };
 
     public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
@@ -122,7 +122,8 @@ public partial class Domains : Node3D
     // number tags over buildings and markers over events
     private readonly List<Label3D> _tags = new();
     private int _tagsUsed;
-    private MultiMesh _marks = null!, _cars = null!, _stuck = null!;
+    private MultiMesh _marks = null!, _cars = null!, _stuck = null!, _bars = null!;
+    private readonly List<(Transform3D at, Color color)> _barAt = new();
     private readonly List<Vector3> _markAt = new(), _carAt = new(), _stuckAt = new();
 
     public override void _Ready()
@@ -134,6 +135,23 @@ public partial class Domains : Node3D
         _marks = NewMarks("crime", new Color(0.86f, 0.2f, 0.2f));
         _cars = NewMarks("police", new Color(0.2f, 0.4f, 0.9f));
         _stuck = NewMarks("police", Bad);
+        var column = new MeshKit();
+        column.Box(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f), Colors.White);
+        _bars = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            Mesh = column.ToMesh(new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
+                EmissionEnabled = true,
+                Emission = new Color(0.25f, 0.25f, 0.25f),
+                Roughness = 0.6f,
+            }),
+        };
+        AddChild(new MultiMeshInstance3D { Multimesh = _bars, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
     /// <summary>The bubble over a highlighted vehicle; urgent ones turn red when they stand still.</summary>
@@ -149,6 +167,26 @@ public partial class Domains : Node3D
 
     private static void SetIcon(MultiMesh mm, string icon, Color tint) =>
         ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint));
+
+    /// <summary>A see-through column standing on a place: how tall says how many.</summary>
+    private void Bar(Vector3 foot, float side, float height, Color color, string text)
+    {
+        height = Mathf.Max(height, 1.5f);
+        _barAt.Add((new Transform3D(Basis.Identity.Scaled(new Vector3(side, height, side)), foot), color));
+        Tag(foot + new Vector3(0, height + 7, 0), text, color.Darkened(0.45f));
+    }
+
+    private void PlaceBars()
+    {
+        _bars.InstanceCount = _barAt.Count;
+        for (var i = 0; i < _barAt.Count; i++)
+        {
+            _bars.SetInstanceTransform(i, _barAt[i].at);
+            _bars.SetInstanceColor(i, _barAt[i].color);
+        }
+    }
+
+    private const float BarTop = 150f;
 
     private MultiMesh NewMarks(string icon, Color tint)
     {
@@ -238,7 +276,9 @@ public partial class Domains : Node3D
         _sinceRepaint = 0;
         _tagsUsed = 0;
         _markAt.Clear();
+        _barAt.Clear();
         Paint(w, view.Key);
+        PlaceBars();
         _img.SetData(Grid.Size, Grid.Size, false, Image.Format.Rgba8, _buf);
         _tex.Update(_img);
         for (var i = _tagsUsed; i < _tags.Count; i++) _tags[i].Visible = false;
@@ -252,6 +292,7 @@ public partial class Domains : Node3D
         _marks.InstanceCount = 0;
         _cars.InstanceCount = 0;
         _stuck.InstanceCount = 0;
+        _bars.InstanceCount = 0;
     }
 
     private static void Place(MultiMesh mm, List<Vector3> at)
@@ -309,7 +350,7 @@ public partial class Domains : Node3D
         var most = 1;
         if (key == "parks.visitors")
             foreach (var p in w.Buildings)
-                if (p is not null && Specs.IsPark(p.Kind)) most = Math.Max(most, p.VisitorsYesterday);
+                if (p is not null && Specs.IsPark(p.Kind)) most = Math.Max(most, Math.Max(p.VisitorsYesterday, p.VisitorsToday));
 
         float[]? walk = null;
         if (key is "metro.lines" or "bus.routes")
@@ -407,7 +448,9 @@ public partial class Domains : Node3D
                     if (b is not null && Specs.IsPark(b.Kind))
                     {
                         Put(i, tint.Lightened(0.5f).Lerp(strong, b.VisitorsYesterday / (float)most), 1);
-                        if (first) Tag(Top(b), b.VisitorsYesterday.ToString("#,0"), strong.Darkened(0.3f));
+                        // today's count while the day runs, so a new park shows life at once
+                        var seen = Math.Max(b.VisitorsYesterday, b.VisitorsToday);
+                        if (first) Bar(CivicRenderer.Center(b.Cell, b.Size), Mathf.Min(b.Size * 10f, 22f), BarTop * seen / Math.Max(most, 1), new Color(tint, 0.72f), seen.ToString("#,0"));
                     }
                     break;
                 case "parks.traffic":
@@ -427,6 +470,9 @@ public partial class Domains : Node3D
                     else if (seen > 0.02f) Put(i, tint, 0.15f + 0.8f * seen);
                     break;
                 }
+                case "metro.waiting" or "metro.boarded":
+                    if (b is { Kind: BuildingKind.MetroStation }) Put(i, strong, 1);
+                    break;
                 case "metro.lines" or "bus.routes":
                     if (b is { Kind: BuildingKind.MetroStation } && key == "metro.lines") Put(i, strong, 1);
                     else if (walk![i] > 0) Put(i, tint.Lightened(0.3f), (zoned ? 0.35f : 0.15f) + 0.6f * walk[i]);
@@ -461,6 +507,33 @@ public partial class Domains : Node3D
         void Mark(Int2 c) => _markAt.Add(new Vector3((c.X + 0.5f) * Grid.CellMeters, 16, (c.Y + 0.5f) * Grid.CellMeters));
         var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => null };
         if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, new Color(0.86f, 0.2f, 0.2f));
+        if (key is "metro.waiting" or "metro.boarded")
+        {
+            var waiting = key == "metro.waiting";
+            var top = waiting ? MetroNetwork.TrainCapacity / 2 : 50;
+            foreach (var st in w.Buildings)
+                if (st is { Kind: BuildingKind.MetroStation }) top = Math.Max(top, waiting ? w.Metro.Waiting(st.Id) : Math.Max(st.BoardedToday, st.BoardedYesterday));
+            foreach (var st in w.Buildings)
+            {
+                if (st is not { Kind: BuildingKind.MetroStation }) continue;
+                var count = waiting ? w.Metro.Waiting(st.Id) : Math.Max(st.BoardedToday, st.BoardedYesterday);
+                // red when more people wait than one train can take
+                var crowd = waiting && count > MetroNetwork.TrainCapacity ? Bad : tint;
+                Bar(CivicRenderer.Center(st.Cell, st.Size), 14, BarTop * count / top, new Color(crowd, 0.75f), count.ToString("#,0"));
+            }
+        }
+        if (key == "bus.waiting")
+        {
+            var busiest = 8;
+            foreach (var stop in w.Buses.Stops.Values) busiest = Math.Max(busiest, stop.Waiting);
+            foreach (var stop in w.Buses.Stops.Values)
+            {
+                var c = Grid.FromIndex(stop.Cell);
+                // amber up to a busload, red when more wait than one bus can take
+                var crowd = stop.Waiting > BusNetwork.Capacity ? Bad : Palette.Bus;
+                Bar(new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters), 9, BarTop * stop.Waiting / busiest, new Color(crowd, 0.75f), stop.Waiting.ToString());
+            }
+        }
         if (key == "police.live") foreach (var c in w.Crimes) Mark(c.Cell);
         if (key == "fire.live") foreach (var f in w.Fires) Mark(f.Cell);
         if (key == "health.live") foreach (var c in w.Calls) Mark(c.Cell);
@@ -538,9 +611,20 @@ public partial class Domains : Node3D
                 break;
             case Domain.Metro:
                 Add("metro", "stat.riders", w.Metro.RidersToday.ToString("#,0"));
+                Add("people", "stat.waiting", w.Metro.WaitingTotal.ToString("#,0"));
+                Add("metroLine", "stat.lines", w.Metro.Lines.Count.ToString());
+                Add("metro", "stat.trains", w.Metro.TotalTrains.ToString());
                 break;
             case Domain.Bus:
+            {
                 Add("bus", "stat.riders", w.Buses.RidersToday.ToString("#,0"));
+                var waiting = 0;
+                foreach (var stop in w.Buses.Stops.Values) waiting += stop.Waiting;
+                Add("people", "stat.waiting", waiting.ToString("#,0"));
+                Add("bus", "stat.buses", w.Buses.TotalBuses.ToString());
+                break;
+            }
+            case (Domain)(-1):
                 break;
         }
     }

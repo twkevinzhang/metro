@@ -28,6 +28,8 @@ public sealed class HudData
         public int Id, Color, Buses, Riders, Waiting, Upkeep;
         public float PeakLoad, AvgLoad, HeadwayMinutes;
         public bool Broken;
+        /// <summary>A metro line (Buses then counts its trains), not a bus line.</summary>
+        public bool Metro;
     }
 
     public sealed class BuildingInfo
@@ -76,7 +78,7 @@ public sealed class HudData
         };
     }
 
-    public void Capture(SimWorld w, Int2? selected, int selectedLine)
+    public void Capture(SimWorld w, Int2? selected, int selectedLine, int selectedMetro = -1)
     {
         Money = w.Budget.Money;
         Income = w.Budget.LastIncome;
@@ -120,6 +122,15 @@ public sealed class HudData
                 HeadwayMinutes = w.BusHeadwayMinutes(line), Upkeep = line.Buses * BusNetwork.BusUpkeep,
             };
         }
+        if (Line is null && selectedMetro >= 0 && w.Metro.Line(selectedMetro) is { } rail)
+            Line = new LineInfo
+            {
+                Metro = true, Id = rail.Id, Color = rail.Color, Buses = rail.Trains, Waiting = rail.Waiting,
+                Riders = Math.Max(rail.RidersToday, rail.RidersYesterday),
+                PeakLoad = Math.Max(rail.PeakLoadToday, rail.PeakLoadYesterday),
+                AvgLoad = rail.AvgLoadToday > 0 ? rail.AvgLoadToday : rail.AvgLoadYesterday,
+                HeadwayMinutes = w.Metro.HeadwayMinutes(rail), Upkeep = rail.Trains * MetroNetwork.TrainUpkeep,
+            };
         Selected = null;
         if (selected is { } c && w.BuildingOn(c) is { } b)
         {

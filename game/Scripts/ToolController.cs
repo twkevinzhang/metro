@@ -79,7 +79,11 @@ public partial class ToolController : Node3D
     private readonly List<Int2> _lineStops = new();
 
     /// <summary>Stops clicked so far for the bus line being drawn.</summary>
-    public IReadOnlyList<Int2> PendingLine => _lineStops;
+    private static readonly Int2[] NoStops = [];
+    /// <summary>Bus stops clicked so far for a new bus line.</summary>
+    public IReadOnlyList<Int2> PendingLine => Tool == Tool.BusLine ? _lineStops : NoStops;
+    /// <summary>Station cells clicked so far for a new metro line.</summary>
+    public IReadOnlyList<Int2> PendingMetro => Tool == Tool.MetroLine ? _lineStops : NoStops;
     public int PendingVersion { get; private set; }
 
     public override void _Ready()
@@ -117,10 +121,10 @@ public partial class ToolController : Node3D
         if (_main.Asking) return;
         switch (e)
         {
-            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool == Tool.BusLine:
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:
                 if (Hover is { } stopAt) ClickLineStop(stopAt);
                 break;
-            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } when Tool == Tool.BusLine:
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } when Tool is Tool.BusLine or Tool.MetroLine:
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
@@ -157,8 +161,14 @@ public partial class ToolController : Node3D
     private void ClickLineStop(Int2 at)
     {
         Int2? stop = null;
+        var metro = Tool == Tool.MetroLine;
         _main.Host.ReadLocked(w =>
         {
+            if (metro)
+            {
+                if (w.BuildingOn(at) is { Kind: BuildingKind.MetroStation } st) stop = st.Cell;
+                return;
+            }
             var best = 2;
             foreach (var cell in w.Buses.Stops.Keys)
             {
@@ -181,8 +191,8 @@ public partial class ToolController : Node3D
     {
         if (_lineStops.Count >= 2)
         {
-            _main.Host.Enqueue(new CreateBusLine(_lineStops.ToArray(), loop));
-            Committed?.Invoke(Tool.BusLine);
+            _main.Host.Enqueue(Tool == Tool.MetroLine ? new CreateMetroLine(_lineStops.ToArray(), loop) : new CreateBusLine(_lineStops.ToArray(), loop));
+            Committed?.Invoke(Tool);
         }
         ClearLine();
     }
@@ -230,7 +240,6 @@ public partial class ToolController : Node3D
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial, LowDensity),
             Tool.OneWay => new ToggleOneWay(h),
-            Tool.MetroLine => new ConnectMetro(a, h),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
@@ -394,11 +403,17 @@ public partial class ToolController : Node3D
                 break;
             }
             case Tool.MetroLine:
-                cells.Add(a);
                 cells.Add(h);
                 col = new Color(0.3f, 0.65f, 1f, 0.5f);
                 height = 4;
-                if (_dragStart is not null) _main.Host.ReadLocked(w => cost = w.QuoteMetro(a, h));
+                // what the line would cost if it went on to the station under the pointer
+                _main.Host.ReadLocked(w =>
+                {
+                    var stops = new List<Int2>(_lineStops);
+                    if (w.BuildingOn(h) is { Kind: BuildingKind.MetroStation } st && (stops.Count == 0 || stops[^1] != st.Cell)) stops.Add(st.Cell);
+                    cost = stops.Count >= 2 ? (int)w.QuoteMetroLine(stops.ToArray(), false) : 0;
+                });
+                _lastPreviewEnd = null;
                 break;
             case Tool.BusStop:
                 cells.Add(h);

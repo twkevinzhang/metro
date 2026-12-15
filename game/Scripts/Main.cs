@@ -36,7 +36,7 @@ public partial class Main : Node3D
     private readonly List<VehicleView> _views = new();
     private readonly HudData _data = new();
     private Int2? _selected;
-    private int _selectedLine = -1;
+    private int _selectedLine = -1, _selectedMetro = -1;
     private double _sceneryTimer;
     private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
     private SimWorld? _shownWorld;
@@ -191,12 +191,13 @@ public partial class Main : Node3D
     {
         _selected = null;
         _selectedLine = -1;
+        _selectedMetro = -1;
     }
 
-    public void DeleteLine(int id)
+    public void DeleteLine(int id, bool metro = false)
     {
         if (id < 0) return;
-        Host.Enqueue(new DeleteBusLine(id));
+        Host.Enqueue(metro ? new DeleteMetroLine(id) : new DeleteBusLine(id));
         ClearSelection();
     }
 
@@ -206,6 +207,8 @@ public partial class Main : Node3D
         var building = false;
         var line = -1;
         var previousLine = _selectedLine;
+        // a metro line: click its band or one of its stations (again for the next line through the same spot)
+        var rail = _metro.LineAt(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters), _selectedMetro);
         Host.ReadLocked(w =>
         {
             if (w.Roads.IsRoad(cell)) road = Grid.Index(cell);
@@ -221,6 +224,7 @@ public partial class Main : Node3D
         ClearSelection();
         _selectedLine = line;
         if (line >= 0) return;
+        _selectedMetro = rail;
         if (building) _selected = cell;
     }
 
@@ -266,7 +270,11 @@ public partial class Main : Node3D
             _buildings.Sync(w);
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance);
-            _metro.Sync(w);
+            if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
+            _metro.SelectedLine = _selectedMetro;
+            // tunnels are out of the way on the maps of other fields
+            _metro.Visible = Domains.Current is Domain.None or Domain.Metro;
+            _metro.Sync(w, Tools.PendingMetro, Tools.PendingVersion);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
@@ -277,7 +285,7 @@ public partial class Main : Node3D
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             Domains.Sync(w, _views);
-            _data.Capture(w, _selected, _selectedLine);
+            _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
         });
@@ -532,6 +540,33 @@ public partial class Main : Node3D
         await Shot("6-map-fire-live-close", At(fireAt.X, fireAt.Y), 420, 45, 20);
         Domains.Set(Domain.Health, 0);
         await Shot("6-map-health-live-close", At(callAt.X, callAt.Y), 420, 45, 20);
+        // the metro up close: trains on the line, columns of waiting people, then the line panel
+        var stations = new List<Int2>();
+        Host.ReadLocked(w =>
+        {
+            foreach (var b in w.Buildings)
+                if (b is { Kind: BuildingKind.MetroStation }) stations.Add(b.Cell);
+        });
+        if (stations.Count >= 2)
+        {
+            var mid = stations[stations.Count / 2];
+            JumpToHour(8);
+            await Wait(4);
+            Domains.Set(Domain.Metro, 1);
+            await Shot("6-map-metro-waiting-close", At(mid.X, mid.Y), 520, 42, 20);
+            Domains.Set(Domain.Parks, 2);
+            await Shot("6-map-parks-visitors-close", At(44, 74), 520, 38, 20);
+            Domains.Set(Domain.Bus, 1);
+            await Shot("6-map-bus-waiting-close", At(44, 74), 420, 38, 20);
+            Domains.Set(Domain.None);
+            await Shot("9-metro-line-panel", At(mid.X, mid.Y), 520, 45, 20, mid, true);
+            Tools.SetTool(Tool.MetroLine);
+            await Mouse(stations[0], true);
+            await Mouse(stations[0], false);
+            await Shot("9-metro-line-drawing", At(mid.X, mid.Y), 620, 48, 20, stations[1]);
+            Tools.SetTool(Tool.Inspect);
+            Host.ReadLocked(w => GD.Print($"uxcheck metro lines={w.Metro.Lines.Count} trains={w.TrainsOut} riders={w.Metro.RidersToday} waiting={w.Metro.WaitingTotal}"));
+        }
         Domains.Set(Domain.None);
         // the regrouped toolbar: each tray, with its domain map behind it
         Settings.SetLanguage(0);
@@ -740,7 +775,15 @@ public partial class Main : Node3D
         await Drag(Tool.Dump, new Int2(36, 83), new Int2(36, 83));
         await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
         await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
-        await Drag(Tool.MetroLine, new Int2(33, 77), new Int2(43, 83));
+        // a metro line is clicked together station by station and closed with Enter
+        Tools.SetTool(Tool.MetroLine);
+        foreach (var station in new[] { new Int2(33, 77), new Int2(43, 83) })
+        {
+            await Mouse(station, true);
+            await Mouse(station, false);
+        }
+        Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.Enter });
+        await Wait(0.3);
         // a school from the toolbar's group button, and a park
         _hud.PressTool(Tool.School1);
         await Drag(Tool.School1, new Int2(38, 77), new Int2(38, 77));

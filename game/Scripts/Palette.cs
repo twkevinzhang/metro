@@ -60,6 +60,14 @@ public static class Palette
         new(0.45f, 0.74f, 0.16f), new(0.3f, 0.36f, 0.78f), new(0.95f, 0.5f, 0.1f), new(0.5f, 0.56f, 0.62f),
     };
 
+    private static readonly Color[] MetroLines =
+    [
+        new(0.16f, 0.56f, 0.95f), new(0.93f, 0.26f, 0.3f), new(0.2f, 0.72f, 0.42f), new(0.98f, 0.7f, 0.12f),
+        new(0.62f, 0.36f, 0.86f), new(0.1f, 0.74f, 0.78f), new(0.93f, 0.45f, 0.7f), new(0.6f, 0.42f, 0.25f),
+    ];
+
+    public static Color MetroLine(int slot) => MetroLines[(slot % MetroLines.Length + MetroLines.Length) % MetroLines.Length];
+
     public static Color BusLine(int slot) => BusLines[(slot % BusLines.Length + BusLines.Length) % BusLines.Length];
 
     /// <summary>The same colour for 3D meshes, whose vertex and instance colours are read as linear.</summary>
