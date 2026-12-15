@@ -371,14 +371,14 @@ public sealed partial class SimWorld
 
         // Commuters from outside fill what locals leave open.
         if (_gates.Count == 0 || Unemployed > Population / 20) return;
-        var budget = 40;
+        var budget = Math.Min(40, OutsiderLimit - ExternalWorkers);
         foreach (var id in _vacant)
         {
             var j = Buildings[id]!;
             if (!LeadsOutside(ComponentOf(j.AccessCell))) continue;
             var room = (j.Capacity - j.Occupants) / 4;
             for (var k = 0; k < room && budget > 0; k++, budget--) NewResident(Residents.Outside, id);
-            if (budget == 0) break;
+            if (budget <= 0) break;
         }
     }
 

@@ -158,6 +158,50 @@ public class GateTests
     }
 
     [Fact]
+    public void Outsiders_FillOnlyTheirShareOfTheJobs()
+    {
+        var w = EasternWorks();
+        w.PaintZone(new(122, 31), new(150, 31), ZoneType.Industrial);
+        w.PlaceRoad(new(122, 34), new(150, 34), 2);
+        w.PlaceRoad(new(122, 30), new(122, 34), 2);
+        w.PaintZone(new(123, 33), new(150, 33), ZoneType.Industrial);
+        w.PaintZone(new(123, 35), new(150, 35), ZoneType.Industrial);
+        Assert.Equal(200, w.OutsiderLimit);
+        for (var i = 0; i < 72000 * 4; i++)
+        {
+            w.Step();
+            if (i % 3000 == 0) Assert.True(w.ExternalWorkers <= w.OutsiderLimit, $"{w.ExternalWorkers} of {w.OutsiderLimit}");
+        }
+        Assert.True(w.Jobs > 500, $"jobs={w.Jobs}");
+        Assert.Equal(w.Jobs / 2, w.OutsiderLimit);
+        Assert.True(w.ExternalWorkers > w.OutsiderLimit * 0.8f, $"{w.ExternalWorkers} of {w.OutsiderLimit}");
+    }
+
+    [Fact]
+    public void JobsFilledFromOutside_StillCallForHomes()
+    {
+        var w = EasternWorks();
+        Run(w, 72000);
+        var outsiders = w.ExternalWorkers;
+        Assert.True(outsiders > 30);
+        var empty = SimWorld.Restore(SaveGame.Capture(w));
+        foreach (var world in new[] { w, empty })
+        {
+            var p = world.People;
+            if (world == empty)
+                for (var r = 0; r < p.Capacity; r++)
+                    if (p.Alive[r] && p.Home[r] == Residents.Outside) { world.Buildings[p.Job[r]]!.Occupants--; p.Remove(r); }
+            // enough people out of work to bring the demand off its ceiling
+            var home = world.Buildings.First(b => b is { Zone: ZoneType.Industrial })!.Id;
+            for (var n = (world.Jobs + 200) * 0.9; n > 0; n--) p.Add(home, Residents.None, 400, 1000, true);
+            do world.Step(); while (world.Clock.Tick % 300 != 0);
+        }
+        Assert.Equal((outsiders, 0), (w.ExternalWorkers, empty.ExternalWorkers));
+        Assert.InRange(empty.DemandR, 0.01f, 0.9f);
+        Assert.True(w.DemandR >= empty.DemandR, $"{w.DemandR} < {empty.DemandR}");
+    }
+
+    [Fact]
     public void CarsAreSeen_OnTheRoadBeyondTheEdge_BothWays()
     {
         var w = Empty();

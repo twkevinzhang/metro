@@ -309,6 +309,7 @@ public static class L10n
         ["stat.cars"] = ("路上的車", "Cars on the road"),
         ["stat.through"] = ("今日過境車", "Through traffic today"),
         ["stat.demandR"] = ("住宅需求", "Housing demand"),
+        ["stat.outsiders"] = ("外地通勤者", "Commuters from outside"),
         ["stat.demandC"] = ("商業需求", "Commercial demand"),
         ["stat.demandI"] = ("工業需求", "Industrial demand"),
         ["stat.spare"] = ("剩餘容量", "Spare capacity"),

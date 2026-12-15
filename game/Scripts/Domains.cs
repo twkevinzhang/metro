@@ -639,6 +639,7 @@ public partial class Domains : Node3D
                 Add("zoneR", "stat.demandR", Pct(w.DemandR));
                 Add("zoneC", "stat.demandC", Pct(w.DemandC));
                 Add("zoneI", "stat.demandI", Pct(w.DemandI));
+                Add("car", "stat.outsiders", $"{w.ExternalWorkers:N0} / {w.OutsiderLimit:N0}");
                 break;
             case Domain.Industry:
                 IndustryFigures.Read(w, Industry);

@@ -12,6 +12,8 @@ public sealed partial class SimWorld
     private const float ApproachSpeed = RoadNetwork.HighwaySpeed;
     /// <summary>Gates whose trip takes at most this much longer than the quickest share the traffic with it.</summary>
     private const float GateTie = 1.2f;
+    public const int OutsidersAlways = 200;
+    public const float OutsiderShare = 0.5f;
     private const int GateTicks = SimClock.TicksPerGameMinute / GateCarsPerLaneMinute;
 
     private readonly record struct Incoming(int Dest, int Owner, byte Kind, int Seed, double ReadyAt, double Start);
@@ -40,6 +42,9 @@ public sealed partial class SimWorld
             return _incoming.Where(g => !IsFixedGate(g.Key)).Sum(g => g.Value.Count(c => c.ReadyAt <= now));
         }
     }
+
+    /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
+    public int OutsiderLimit => Math.Max(OutsidersAlways, (int)(Jobs * OutsiderShare));
 
     /// <summary>Whether a road network leads outside.</summary>
     private bool LeadsOutside(int component) => component >= 0 && _outsideComps.Contains(component);
