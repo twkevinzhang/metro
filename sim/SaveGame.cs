@@ -40,6 +40,11 @@ public static class SaveGame
         public int? OutsideCell2 { get; set; }
         /// <summary>Kind of industry per cell; null in saves made before industry had kinds (every industrial cell is manufacturing).</summary>
         public byte[]? Industry { get; set; }
+        /// <summary>[daily payment, days left] of each bond; null in saves made before bonds existed.</summary>
+        public List<long[]>? Bonds { get; set; }
+        /// <summary>Yesterday's income sets how much the city may borrow; 0 in older saves until the first midnight.</summary>
+        public long LastIncome { get; set; }
+        public long LastExpense { get; set; }
     }
 
     public sealed class BusLineData
@@ -124,6 +129,9 @@ public static class SaveGame
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
             OutsideCell2 = w.OutsideCell2,
             Industry = w.Industry.Select(k => (byte)k).ToArray(),
+            Bonds = w.Budget.Bonds.Select(b => new[] { b.Daily, b.DaysLeft }).ToList(),
+            LastIncome = w.Budget.LastIncome,
+            LastExpense = w.Budget.LastExpense,
         };
         foreach (var b in w.Buildings)
         {

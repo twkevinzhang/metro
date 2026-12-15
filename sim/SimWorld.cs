@@ -111,6 +111,9 @@ public sealed partial class SimWorld
         bg.Loans = d.Loans;
         bg.NegativeDays = d.NegativeDays;
         bg.Bankrupt = d.Bankrupt;
+        (bg.LastIncome, bg.LastExpense) = (d.LastIncome, d.LastExpense);
+        foreach (var bond in d.Bonds ?? [])
+            if (bond is [> 0, > 0]) bg.Bonds.Add(new Budget.Bond { Daily = bond[0], DaysLeft = (int)bond[1] });
         bg.DailyHistory.AddRange(d.History);
         foreach (var rd in d.Residents)
         {

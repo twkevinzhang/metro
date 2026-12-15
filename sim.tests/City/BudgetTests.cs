@@ -25,21 +25,55 @@ public class BudgetTests
     }
 
     [Fact]
-    public void ThreeDaysNegativeWithMaxLoans_Bankrupt()
+    public void FiveDaysNegative_Bankrupt_WhateverTheLoans()
     {
-        var b = new Budget { Money = -10, Loans = 3 };
-        Assert.False(b.Settle(0, 0));
-        Assert.False(b.Settle(0, 0));
+        var b = new Budget { Money = -1 };
+        for (var i = 0; i < 4; i++) Assert.False(b.Settle(0, 0));
         Assert.True(b.Settle(0, 0));
         Assert.True(b.Bankrupt);
     }
 
     [Fact]
-    public void NegativeWithoutMaxLoans_NotBankrupt()
+    public void LoanThatLiftsCashAboveZero_ResetsTheCount()
     {
-        var b = new Budget { Money = -10, Loans = 1 };
-        for (var i = 0; i < 10; i++) b.Settle(0, 0);
-        Assert.False(b.Bankrupt);
+        var b = new Budget { Money = -1 };
+        for (var i = 0; i < 4; i++) b.Settle(0, 0);
+        b.TakeLoan();
+        Assert.False(b.Settle(0, 0));
+        Assert.Equal(0, b.NegativeDays);
+    }
+
+    [Fact]
+    public void Bond_IsRepaidOverThirtyDays_WithFifteenPercent()
+    {
+        var b = new Budget { Money = 0, LastIncome = 100_000 };
+        Assert.True(b.IssueBond(600_000));
+        Assert.Equal(0, b.Money);
+        Assert.Equal(23_000, b.BondDaily); // 600,000 × 1.15 / 30
+        b.Settle(100_000, 0);
+        Assert.Equal(77_000, b.Money);
+        Assert.Equal(23_000, b.LastExpense);
+        for (var i = 0; i < 29; i++) b.Settle(100_000, 0);
+        Assert.Empty(b.Bonds);
+        Assert.Equal(0, b.BondDaily);
+    }
+
+    [Fact]
+    public void Bond_CappedAtFifteenTimesYesterdaysIncome()
+    {
+        var b = new Budget { LastIncome = 10_000 }; // room 150,000
+        Assert.True(b.CanIssueBond(130_000));
+        Assert.False(b.CanIssueBond(131_000));
+        Assert.True(b.IssueBond(100_000));
+        Assert.False(b.CanIssueBond(40_000));
+    }
+
+    [Fact]
+    public void Bond_RefusedWhenThereWasNoIncome()
+    {
+        var b = new Budget { LastIncome = 0 };
+        Assert.False(b.IssueBond(1_000));
+        Assert.Empty(b.Bonds);
     }
 
     [Fact]

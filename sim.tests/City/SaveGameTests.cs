@@ -60,4 +60,17 @@ public class SaveGameTests
         var d = SaveGame.Capture(w); d.IndustryTaxes = null; d.Taxes = [9, 9, 13];
         Assert.Equal(13, SimWorld.Restore(d).Budget.Tax(IndustryKind.Headquarters));
     }
+
+    [Fact]
+    public void Bonds_RoundTrip_AndTheirLimitDoesNotVanishOnLoad()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.Budget.LastIncome = 100_000;
+        Assert.True(w.Budget.IssueBond(600_000));
+        var r = SimWorld.Restore(SaveGame.Capture(w)).Budget;
+        Assert.Equal((w.Budget.BondDaily, w.Budget.BondOutstanding, w.Budget.BondRoom), (r.BondDaily, r.BondOutstanding, r.BondRoom));
+        var d = SaveGame.Capture(w);
+        d.Bonds = null;
+        Assert.Empty(SimWorld.Restore(d).Budget.Bonds);
+    }
 }

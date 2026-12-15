@@ -16,6 +16,32 @@ public sealed class Budget
     /// <summary>Amusement park tickets sold over the last full day (part of <see cref="LastIncome"/>).</summary>
     public long LastTickets;
 
+    /// <summary>A debt that paid for one construction: the same sum every day until it is gone.</summary>
+    public sealed class Bond
+    {
+        public long Daily;
+        public int DaysLeft;
+    }
+
+    public readonly List<Bond> Bonds = [];
+    public long BondOutstanding => Bonds.Sum(b => b.Daily * b.DaysLeft);
+    public long BondDaily => Bonds.Sum(b => b.Daily);
+    /// <summary>How much more the city may owe in bonds, interest included.</summary>
+    public long BondRoom => Math.Max(0, LastIncome * Specs.BondCapIncomeMultiple - BondOutstanding);
+
+    /// <summary>What a bond for this amount costs per day.</summary>
+    public static long BondPayment(long amount) => (long)Math.Ceiling(Math.Round(amount * (1 + Specs.BondInterest) / Specs.BondDays, 4));
+
+    public bool CanIssueBond(long amount) => amount > 0 && BondPayment(amount) * Specs.BondDays <= BondRoom;
+
+    /// <summary>Takes on a bond for this amount. The money goes straight into what is being built, so cash is untouched.</summary>
+    public bool IssueBond(long amount)
+    {
+        if (!CanIssueBond(amount)) return false;
+        Bonds.Add(new Bond { Daily = BondPayment(amount), DaysLeft = Specs.BondDays });
+        return true;
+    }
+
     public int Tax(ZoneType z) => z switch
     {
         ZoneType.Residential => TaxR,
@@ -53,11 +79,13 @@ public sealed class Budget
     public bool Settle(long income, long expense)
     {
         LastIncome = income;
-        LastExpense = expense + (long)Math.Round(Loans * Specs.LoanAmount * Specs.LoanDailyInterest);
+        LastExpense = expense + (long)Math.Round(Loans * Specs.LoanAmount * Specs.LoanDailyInterest) + BondDaily;
+        foreach (var b in Bonds) b.DaysLeft--;
+        Bonds.RemoveAll(b => b.DaysLeft <= 0);
         Money += LastIncome - LastExpense;
         DailyHistory.Add(Money);
         if (DailyHistory.Count > 365) DailyHistory.RemoveAt(0);
-        NegativeDays = Money < 0 && Loans >= Specs.MaxLoans ? NegativeDays + 1 : 0;
+        NegativeDays = Money < 0 ? NegativeDays + 1 : 0;
         if (NegativeDays >= Specs.BankruptDays && !Bankrupt)
         {
             Bankrupt = true;
