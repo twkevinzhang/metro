@@ -25,6 +25,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
             if (b is not null) b.AccessCell = FindAccess(b);
         RecomputeUtilities();
+        RecomputeCivic();
         BusesAfterRoadsChanged();
         CityVersion++;
     }
@@ -467,6 +468,8 @@ public sealed partial class SimWorld
     {
         long income = 0, expense = 0;
         var p = People;
+        RecomputeCivic();
+        var jobTax = 1 + Specs.EducationJobTax * Education;
 
         for (var bi = 0; bi < Buildings.Count; bi++)
         {
@@ -488,12 +491,17 @@ public sealed partial class SimWorld
                 if (b.CommuteCountToday > 0)
                 {
                     var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) + ViewBonus(b), 0.1f, 1f);
+                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) + ViewBonus(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
                     b.LandValue = b.LandValue * 0.5f + target * 0.5f;
+                    b.CommuteYesterday = avg;
                     bad = avg > 75;
                 }
-                else bad = false;
-                income += (long)(b.Occupants * 0.25 * Budget.TaxR * DensityTax(b));
+                else
+                {
+                    b.CommuteYesterday = 0;
+                    bad = false;
+                }
+                income += (long)(b.Occupants * 0.25 * Budget.TaxR * DensityTax(b) * (1 + Specs.EducationHomeTax * b.Education));
             }
             else
             {
@@ -501,7 +509,7 @@ public sealed partial class SimWorld
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) + view, 0.1f, 1f) * 0.5f;
                 bad = b.Occupants > 0 && b.Attendance < 0.3f;
-                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b));
+                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
@@ -539,7 +547,8 @@ public sealed partial class SimWorld
         CityVersion++;
     }
 
-    private float ViewBonus(Building b) => _waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0;
+    /// <summary>Land value from what is nearby: the river and parks.</summary>
+    private float ViewBonus(Building b) => (_waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0) + _parkBonus[Grid.Index(b.Cell)];
 
     /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
     private float DensityTax(Building b) => LowDensity[Grid.Index(b.Cell)] && b.Level == 1 ? LowDensityTaxFactor : 1f;

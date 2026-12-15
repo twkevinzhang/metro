@@ -165,7 +165,11 @@ public sealed partial class SimWorld
     public bool PlaceUtility(Int2 cell, BuildingKind kind)
     {
         if (kind == BuildingKind.Zoned) return false;
-        var cells = new[] { cell, cell + new Int2(1, 0), cell + new Int2(0, 1), cell + new Int2(1, 1) };
+        var size = Specs.Size(kind);
+        var cells = new List<Int2>(size * size);
+        for (var dy = 0; dy < size; dy++)
+        for (var dx = 0; dx < size; dx++)
+            cells.Add(cell + new Int2(dx, dy));
         foreach (var c in cells)
         {
             if (!Grid.InBounds(c) || Roads.IsRoad(c) || Water[Grid.Index(c)])
@@ -192,10 +196,11 @@ public sealed partial class SimWorld
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
         }
-        var b = NewBuilding(cell, kind, ZoneType.None, 2);
+        var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) BuildingAt[Grid.Index(c)] = b.Id;
         b.AccessCell = FindAccess(b);
         RecomputeUtilities();
+        RecomputeCivic();
         Emit(SimEvent.Built);
         return true;
     }
@@ -236,6 +241,7 @@ public sealed partial class SimWorld
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         CityVersion++;
         if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
+        if (IsCivic(b.Kind)) RecomputeCivic();
     }
 
     private void EvictOccupants(Building b)

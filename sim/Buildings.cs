@@ -2,7 +2,9 @@ namespace OpenCity.Sim;
 
 public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industrial = 3 }
 
-public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5 }
+public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
+    ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
+}
 
 public sealed class Building
 {
@@ -35,6 +37,10 @@ public sealed class Building
     public float CommuteSumToday;
     public int CommuteCountToday;
     public float Attendance = 1f;
+    /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>
+    public float Education;
+    /// <summary>Homes: average commute of the last full day, in game minutes (0 = nobody commuted).</summary>
+    public float CommuteYesterday;
 
     public int Capacity => Specs.Capacity(Zone, Level);
     public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * (Zone == ZoneType.Industrial ? 2 : 1) : 0;
@@ -76,8 +82,35 @@ public static class Specs
         _ => 0,
     };
 
+    public const int ElementaryCost = 8_000, ElementaryUpkeep = 120, ElementarySeats = 600, ElementaryRadius = 12;
+    public const int HighSchoolCost = 14_000, HighSchoolUpkeep = 200, HighSchoolSeats = 900, HighSchoolRadius = 20;
+    public const int UniversityCost = 40_000, UniversityUpkeep = 500, UniversitySeats = 2_500;
+    public const int SmallParkCost = 1_500, SmallParkUpkeep = 15, SmallParkRadius = 3;
+    public const int LargeParkCost = 6_000, LargeParkUpkeep = 50, LargeParkRadius = 6;
+    public const float SmallParkBonus = 0.08f, LargeParkBonus = 0.14f;
+    /// <summary>Share of residents who are of each school age.</summary>
+    public const float ElementaryShare = 0.10f, HighSchoolShare = 0.07f, UniversityShare = 0.05f;
+    /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
+    public const float ElementaryWeight = 0.4f, HighSchoolWeight = 0.35f, UniversityWeight = 0.25f;
+    public const float EducationLandValue = 0.1f;
+    /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
+    public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
+
+    /// <summary>Side of the square lot, in cells.</summary>
+    public static int Size(BuildingKind k) => k switch
+    {
+        BuildingKind.University => 3,
+        BuildingKind.MetroStation or BuildingKind.SmallPark or BuildingKind.Zoned => 1,
+        _ => 2,
+    };
+
     public static int UtilityCost(BuildingKind k) => k switch
     {
+        BuildingKind.ElementarySchool => ElementaryCost,
+        BuildingKind.HighSchool => HighSchoolCost,
+        BuildingKind.University => UniversityCost,
+        BuildingKind.SmallPark => SmallParkCost,
+        BuildingKind.LargePark => LargeParkCost,
         BuildingKind.PowerPlant => PowerPlantCost,
         BuildingKind.MetroStation => MetroNetwork.StationCost,
         BuildingKind.SewagePlant => SewagePlantCost,
@@ -86,6 +119,11 @@ public static class Specs
     };
     public static int UtilityUpkeep(BuildingKind k) => k switch
     {
+        BuildingKind.ElementarySchool => ElementaryUpkeep,
+        BuildingKind.HighSchool => HighSchoolUpkeep,
+        BuildingKind.University => UniversityUpkeep,
+        BuildingKind.SmallPark => SmallParkUpkeep,
+        BuildingKind.LargePark => LargeParkUpkeep,
         BuildingKind.PowerPlant => PowerPlantUpkeep,
         BuildingKind.MetroStation => MetroNetwork.StationUpkeep,
         BuildingKind.SewagePlant => SewagePlantUpkeep,
