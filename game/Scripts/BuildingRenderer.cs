@@ -4,22 +4,45 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Procedural zoned buildings from (zone, level, seed): houses, apartments, towers, shops, offices, factories.</summary>
-public partial class BuildingRenderer : Node3D
+/// <summary>Unit meshes the zoned buildings are assembled from.</summary>
+internal enum Part { Box, Cyl, Gable, Hip, Pyramid, Frustum, Shed, Vault, Blob }
+
+internal struct Inst
 {
-    private struct Inst
+    public Transform3D T;
+    public Color C;
+    public Color Custom;
+}
+
+internal sealed class PartSet
+{
+    public const int Kinds = 9;
+    public readonly List<Inst>[] L = new List<Inst>[Kinds];
+
+    public PartSet()
     {
-        public Transform3D T;
-        public Color C;
-        public Color Custom;
+        for (var i = 0; i < Kinds; i++) L[i] = new List<Inst>();
     }
 
-    // small add-ons (balconies, rooftop units, hedges, trash...) live in per-chunk MultiMeshes that are only drawn near the camera
+    public void Clear()
+    {
+        foreach (var l in L) l.Clear();
+    }
+}
+
+/// <summary>
+/// Procedural zoned buildings from (zone, level, seed): the instancing, the far/near split and the zone tiles.
+/// The designs themselves are in <see cref="ZonedLot"/>.
+/// </summary>
+public partial class BuildingRenderer : Node3D
+{
+    // small add-ons (balconies, rooftop units, garden trees, cars, trash...) live in per-chunk MultiMeshes that are only drawn near the camera
     private sealed class DetailChunk
     {
-        public readonly List<Inst> Bodies = new(), Cyl = new();
+        public readonly PartSet Parts = new();
+        public readonly MultiMesh?[] M = new MultiMesh?[PartSet.Kinds];
         public readonly List<Transform3D> Trash = new();
-        public MultiMesh? MBodies, MCyl, MTrash;
+        public MultiMesh? MTrash;
     }
 
     private const int ChunkCells = 8;
@@ -27,25 +50,21 @@ public partial class BuildingRenderer : Node3D
     private readonly DetailChunk[] _detail = new DetailChunk[ChunksPerSide * ChunksPerSide];
     // per detail MultiMesh: a shadow-casting instance up close and a shadowless one that fades out further away
     private readonly List<(MultiMeshInstance3D near, MultiMeshInstance3D far)> _detailNodes = new();
-    private Mesh _bodyMesh = null!, _cylMesh = null!, _trashMesh = null!;
+    private readonly Mesh[] _meshes = new Mesh[PartSet.Kinds];
+    private Mesh _trashMesh = null!;
 
-    private readonly List<Inst> _bodies = new(), _roofs = new(), _cyl = new(), _pads = new(), _zones = new();
-    private MultiMesh _mBodies = null!, _mRoofs = null!, _mCyl = null!, _mPads = null!, _mZones = null!;
+    // the far silhouette: always drawn
+    private readonly PartSet _far = new();
+    private readonly MultiMesh[] _mFar = new MultiMesh[PartSet.Kinds];
+    private readonly List<Inst> _pads = new(), _zones = new();
+    private MultiMesh _mPads = null!, _mZones = null!;
+    private readonly ZonedLot _lot = new();
     private int _version = -1;
 
     public override void _Ready()
     {
-        var unit = new MeshKit();
-        unit.Box(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f), Colors.White);
-        _mBodies = NewMulti(_bodyMesh = unit.ToMesh(Shaders.BuildingMaterial()), custom: true);
-
-        var roof = new MeshKit();
-        roof.GableRoof(-0.5f, -0.5f, 0.5f, 0.5f, 0, 1, Colors.White);
-        _mRoofs = NewMulti(roof.ToMesh(Shaders.TexturedMaterial("roof", 3.2f, 0.7f, 0.7f)));
-
-        var cyl = new MeshKit();
-        cyl.Prism(Vector3.Zero, 0.5f, 0.5f, 1, 12, Colors.White);
-        _mCyl = NewMulti(_cylMesh = cyl.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f)));
+        BuildMeshes();
+        for (var i = 0; i < PartSet.Kinds; i++) _mFar[i] = NewMulti(_meshes[i], custom: true);
 
         var pad = new MeshKit();
         pad.FlatRect(-11.5f, -11.5f, 11.5f, 11.5f, 0.03f, Colors.White);
@@ -60,6 +79,115 @@ public partial class BuildingRenderer : Node3D
     }
 
     public override void _ExitTree() => Settings.Changed -= ApplyDetailRange;
+
+    private void BuildMeshes()
+    {
+        var w = Colors.White;
+        var wallMark = new Color(1, 1, 1, 0);   // faces the roof shader paints in the wall colour
+        var roofMat = Shaders.RoofMaterial();
+        var centre = new Vector3(0, 0.3f, 0);
+
+        // faces of the roof shapes: the normal is taken from the corners and turned outwards
+        void Q(MeshKit k, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var n = (b - a).Cross(c - a).Normalized();
+            if (n.Dot((a + b + c + d) / 4 - centre) < 0) n = -n;
+            k.Quad(a, b, c, d, n, w);
+        }
+
+        void T(MeshKit k, Vector3 a, Vector3 b, Vector3 c, bool wall = false)
+        {
+            var n = (b - a).Cross(c - a).Normalized();
+            if (n.Dot((a + b + c) / 3 - centre) < 0) n = -n;
+            k.Tri(a, b, c, n, wall ? wallMark : w);
+        }
+
+        const float h = 0.5f;
+        Vector3 p00 = new(-h, 0, -h), p10 = new(h, 0, -h), p11 = new(h, 0, h), p01 = new(-h, 0, h);
+
+        var box = new MeshKit();
+        box.Box(new Vector3(-h, 0, -h), new Vector3(h, 1, h), w);
+        _meshes[(int)Part.Box] = box.ToMesh(Shaders.BuildingMaterial());
+
+        var cyl = new MeshKit();
+        cyl.Prism(Vector3.Zero, h, h, 1, 12, w);
+        _meshes[(int)Part.Cyl] = cyl.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
+
+        var gable = new MeshKit();   // ridge along X
+        Vector3 g0 = new(-h, 1, 0), g1 = new(h, 1, 0);
+        Q(gable, p00, p10, g1, g0);
+        Q(gable, p01, p11, g1, g0);
+        T(gable, p00, p01, g0, true);
+        T(gable, p10, p11, g1, true);
+        _meshes[(int)Part.Gable] = gable.ToMesh(roofMat);
+
+        var hip = new MeshKit();     // short ridge along X
+        Vector3 h0 = new(-0.2f, 1, 0), h1 = new(0.2f, 1, 0);
+        Q(hip, p00, p10, h1, h0);
+        Q(hip, p01, p11, h1, h0);
+        T(hip, p00, p01, h0);
+        T(hip, p10, p11, h1);
+        _meshes[(int)Part.Hip] = hip.ToMesh(roofMat);
+
+        var pyr = new MeshKit();
+        var apex = new Vector3(0, 1, 0);
+        T(pyr, p00, p10, apex);
+        T(pyr, p10, p11, apex);
+        T(pyr, p11, p01, apex);
+        T(pyr, p01, p00, apex);
+        _meshes[(int)Part.Pyramid] = pyr.ToMesh(roofMat);
+
+        var fr = new MeshKit();      // mansard: the top is 60 % of the base
+        const float t = 0.3f;
+        Vector3 t00 = new(-t, 1, -t), t10 = new(t, 1, -t), t11 = new(t, 1, t), t01 = new(-t, 1, t);
+        Q(fr, p00, p10, t10, t00);
+        Q(fr, p10, p11, t11, t10);
+        Q(fr, p11, p01, t01, t11);
+        Q(fr, p01, p00, t00, t01);
+        fr.Quad(t00, t10, t11, t01, Vector3.Up, w);
+        _meshes[(int)Part.Frustum] = fr.ToMesh(roofMat);
+
+        var shed = new MeshKit();    // one slope, high at the back (-Z), falling to the front
+        Vector3 s0 = new(-h, 1, -h), s1 = new(h, 1, -h);
+        Q(shed, s0, s1, p11, p01);
+        shed.Quad(p00, p10, s1, s0, Vector3.Forward, wallMark);
+        shed.Tri(p00, p01, s0, Vector3.Left, wallMark);
+        shed.Tri(p10, p11, s1, Vector3.Right, wallMark);
+        _meshes[(int)Part.Shed] = shed.ToMesh(roofMat);
+
+        var vault = new MeshKit();   // half barrel, axis along X
+        const int seg = 6;
+        for (var i = 0; i < seg; i++)
+        {
+            float a0 = Mathf.Pi * i / seg, a1 = Mathf.Pi * (i + 1) / seg;
+            Vector3 v0 = new(0, Mathf.Sin(a0), h * Mathf.Cos(a0)), v1 = new(0, Mathf.Sin(a1), h * Mathf.Cos(a1));
+            Q(vault, v0 + new Vector3(-h, 0, 0), v0 + new Vector3(h, 0, 0), v1 + new Vector3(h, 0, 0), v1 + new Vector3(-h, 0, 0));
+            vault.Tri(new Vector3(-h, 0, 0), v0 + new Vector3(-h, 0, 0), v1 + new Vector3(-h, 0, 0), Vector3.Left, wallMark);
+            vault.Tri(new Vector3(h, 0, 0), v0 + new Vector3(h, 0, 0), v1 + new Vector3(h, 0, 0), Vector3.Right, wallMark);
+        }
+        _meshes[(int)Part.Vault] = vault.ToMesh(roofMat);
+
+        // tree canopy: a faceted ball standing on the origin
+        var blob = new MeshKit();
+        var phi = (1 + Mathf.Sqrt(5)) / 2;
+        Vector3[] iv =
+        {
+            new(-1, phi, 0), new(1, phi, 0), new(-1, -phi, 0), new(1, -phi, 0), new(0, -1, phi), new(0, 1, phi),
+            new(0, -1, -phi), new(0, 1, -phi), new(phi, 0, -1), new(phi, 0, 1), new(-phi, 0, -1), new(-phi, 0, 1),
+        };
+        int[] it =
+        {
+            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+        };
+        var up = new Vector3(0, h, 0);
+        for (var i = 0; i < it.Length; i += 3)
+        {
+            Vector3 a = iv[it[i]].Normalized() * h, b = iv[it[i + 1]].Normalized() * h, c = iv[it[i + 2]].Normalized() * h;
+            blob.Tri(a + up, b + up, c + up, (a + b + c).Normalized(), w);
+        }
+        _meshes[(int)Part.Blob] = blob.ToMesh(Shaders.Make(Shaders.Foliage));
+    }
 
     private static void DetailRange(out float shadowEnd, out float end)
     {
@@ -106,9 +234,6 @@ public partial class BuildingRenderer : Node3D
 
     private DetailChunk ChunkOf(Int2 c) => _detail[c.Y / ChunkCells * ChunksPerSide + c.X / ChunkCells];
 
-
-
-
     private static ArrayMesh TrashMesh()
     {
         var k = new MeshKit();
@@ -119,8 +244,6 @@ public partial class BuildingRenderer : Node3D
         k.Prism(new Vector3(0.7f, 0.9f, 0.6f), 0.7f, 0.3f, 0.8f, 7, new Color(0.3f, 0.3f, 0.34f));
         return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
     }
-
-
 
     private MultiMesh NewMulti(Mesh mesh, bool custom = false, bool shadow = true)
     {
@@ -139,15 +262,10 @@ public partial class BuildingRenderer : Node3D
         return mm;
     }
 
-    private static Vector3 Center(Int2 c, int size = 1) =>
+    internal static Vector3 Center(Int2 c, int size = 1) =>
         new((c.X + size * 0.5f) * Grid.CellMeters, 0, (c.Y + size * 0.5f) * Grid.CellMeters);
 
-    private static readonly Color[] SignColors =
-    {
-        new(0.85f, 0.25f, 0.2f), new(0.2f, 0.5f, 0.85f), new(0.95f, 0.7f, 0.15f), new(0.25f, 0.65f, 0.4f), new(0.6f, 0.3f, 0.7f),
-    };
-
-    private static float Rand(int seed, int salt)
+    internal static float Rand(int seed, int salt)
     {
         unchecked
         {
@@ -164,8 +282,8 @@ public partial class BuildingRenderer : Node3D
     {
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
-        _bodies.Clear(); _roofs.Clear(); _cyl.Clear(); _pads.Clear(); _zones.Clear();
-        foreach (var ch in _detail) { ch.Bodies.Clear(); ch.Cyl.Clear(); ch.Trash.Clear(); }
+        _far.Clear(); _pads.Clear(); _zones.Clear();
+        foreach (var ch in _detail) { ch.Parts.Clear(); ch.Trash.Clear(); }
 
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -191,182 +309,19 @@ public partial class BuildingRenderer : Node3D
                 var curb = lot.Lerp(Center(road), 0.42f);
                 ChunkOf(b.Cell).Trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
             }
-            AddZoned(w, b);
+            var pad = _lot.Build(b, w.LowDensity[Grid.Index(b.Cell)], _far, ChunkOf(b.Cell).Parts);
+            _pads.Add(new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad });
         }
 
-        Push(_mBodies, _bodies);
-        Push(_mRoofs, _roofs);
-        Push(_mCyl, _cyl);
+        for (var i = 0; i < PartSet.Kinds; i++) Push(_mFar[i], _far.L[i]);
         Push(_mPads, _pads);
         Push(_mZones, _zones);
         foreach (var ch in _detail)
         {
-            if (ch.MBodies is not null || ch.Bodies.Count > 0) Push(ch.MBodies ??= NewDetail(_bodyMesh, custom: true), ch.Bodies);
-            if (ch.MCyl is not null || ch.Cyl.Count > 0) Push(ch.MCyl ??= NewDetail(_cylMesh), ch.Cyl);
+            for (var i = 0; i < PartSet.Kinds; i++)
+                if (ch.M[i] is not null || ch.Parts.L[i].Count > 0)
+                    Push(ch.M[i] ??= NewDetail(_meshes[i], custom: true), ch.Parts.L[i]);
             if (ch.MTrash is not null || ch.Trash.Count > 0) Push(ch.MTrash ??= NewDetail(_trashMesh), ch.Trash);
-        }
-    }
-
-    private void AddZoned(SimWorld w, Building b)
-    {
-        var s = b.Seed;
-        var center = Center(b.Cell);
-        var dead = b.Abandoned ? 1f : 0f;
-        // face the access road
-        var yaw = 0f;
-        if (b.AccessCell >= 0)
-        {
-            var a = Grid.FromIndex(b.AccessCell);
-            if (a.X != b.Cell.X) yaw = Mathf.Pi / 2;
-        }
-        var basis = new Basis(Vector3.Up, yaw);
-        var padColor = b.Zone switch
-        {
-            ZoneType.Residential => b.Level == 1 ? new Color(0.3f, 0.47f, 0.2f) : new Color(0.46f, 0.46f, 0.44f),
-            ZoneType.Commercial => new Color(0.48f, 0.47f, 0.45f),
-            _ => new Color(0.38f, 0.37f, 0.35f),
-        };
-        _pads.Add(new Inst { T = new Transform3D(Basis.Identity, center), C = padColor });
-
-        var chunk = ChunkOf(b.Cell);
-
-        void Box(List<Inst> to, Vector3 off, Vector3 size, Color col, float style)
-        {
-            var t = new Transform3D(basis, center + basis * off).ScaledLocal(size);
-            to.Add(new Inst { T = t, C = col, Custom = new Color(style, s % 1000, dead, off.Y) });
-        }
-
-        // Body/Cyl make up the far silhouette; Detail/DetailCyl are dropped with distance
-        void Body(Vector3 off, Vector3 size, Color col, float style) => Box(_bodies, off, size, col, style);
-        void Detail(Vector3 off, Vector3 size, Color col) => Box(chunk.Bodies, off, size, col, 0);
-
-        void Tube(List<Inst> to, Vector3 off, float r, float h, Color col)
-        {
-            var t = new Transform3D(basis, center + basis * off).ScaledLocal(new Vector3(r * 2, h, r * 2));
-            to.Add(new Inst { T = t, C = b.Abandoned ? col.Darkened(0.5f) : col });
-        }
-
-        void Cyl(Vector3 off, float r, float h, Color col) => Tube(_cyl, off, r, h, col);
-        void DetailCyl(Vector3 off, float r, float h, Color col) => Tube(chunk.Cyl, off, r, h, col);
-
-        var slab = new Color(0.86f, 0.85f, 0.82f);
-        var unitCol = new Color(0.72f, 0.73f, 0.74f);
-
-        // floor-by-floor balconies on both long faces
-        void Balconies(float width, float depth, float height, float floor)
-        {
-            for (var y = floor; y < height - 1.5f; y += floor)
-            foreach (var side in new[] { -1f, 1f })
-            {
-                Detail(new Vector3(0, y, side * (depth / 2 + 0.6f)), new Vector3(width * 0.62f, 0.28f, 1.2f), slab);
-                Detail(new Vector3(0, y + 0.28f, side * (depth / 2 + 1.15f)), new Vector3(width * 0.62f, 0.9f, 0.12f), slab.Darkened(0.08f));
-            }
-        }
-
-        // rooftop clutter: AC units, a stair hut, maybe a water tank
-        void Rooftop(float width, float depth, float height, int count)
-        {
-            for (var k = 0; k < count; k++)
-            {
-                var x = (Rand(s, 20 + k) - 0.5f) * (width - 4);
-                var z = (Rand(s, 40 + k) - 0.5f) * (depth - 4);
-                Detail(new Vector3(x, height, z), new Vector3(1.8f, 1.1f, 1.4f), unitCol);
-            }
-            if (Rand(s, 60) > 0.5f) DetailCyl(new Vector3(width * 0.25f, height, -depth * 0.2f), 1.4f, 3.2f, new Color(0.55f, 0.5f, 0.45f));
-            // parapet lip
-            Detail(new Vector3(0, height, -depth / 2 + 0.2f), new Vector3(width, 0.7f, 0.4f), slab);
-            Detail(new Vector3(0, height, depth / 2 - 0.2f), new Vector3(width, 0.7f, 0.4f), slab);
-        }
-
-        switch (b.Zone, b.Level)
-        {
-            case (ZoneType.Residential, 1):
-            {
-                var wdt = 9 + Rand(s, 1) * 4;
-                var dep = 8 + Rand(s, 2) * 2;
-                var h = Rand(s, 3) > 0.5f ? 6.2f : 3.4f;
-                var off = new Vector3((Rand(s, 4) - 0.5f) * 3, 0, -2);
-                Body(off, new Vector3(wdt, h, dep), Palette.House(s), 1);
-                var rt = new Transform3D(basis, center + basis * (off + new Vector3(0, h, 0))).ScaledLocal(new Vector3(wdt + 0.8f, 2.4f + Rand(s, 5) * 1.2f, dep + 0.8f));
-                _roofs.Add(new Inst { T = rt, C = b.Abandoned ? new Color(0.25f, 0.25f, 0.25f) : Palette.Roof(s) });
-                // chimney, a front step and a garden hedge around the lot
-                Detail(off + new Vector3(wdt * 0.28f, h, dep * 0.12f), new Vector3(1.1f, 3.6f, 1.1f), new Color(0.6f, 0.38f, 0.3f));
-                Detail(off + new Vector3(0, 0, dep / 2 + 0.6f), new Vector3(2.4f, 0.35f, 1.2f), slab);
-                var hedge = new Color(0.22f, 0.4f, 0.18f);
-                Detail(new Vector3(0, 0, 10.6f), new Vector3(9, 1.1f, 0.8f), hedge);
-                Detail(new Vector3(-10.6f, 0, 0), new Vector3(0.8f, 1.1f, 21.6f), hedge);
-                Detail(new Vector3(10.6f, 0, 0), new Vector3(0.8f, 1.1f, 21.6f), hedge);
-                break;
-            }
-            case (ZoneType.Residential, 2):
-            {
-                var h = 10 + Rand(s, 3) * 12;
-                Body(Vector3.Zero, new Vector3(18, h, 13), Palette.House(s).Darkened(0.05f), 4);
-                Body(new Vector3(-5, h, 2), new Vector3(3, 2, 3), new Color(0.5f, 0.5f, 0.5f), 0);
-                Balconies(18, 13, h, 3.1f);
-                Rooftop(18, 13, h, 2);
-                break;
-            }
-            case (ZoneType.Residential, _):
-            {
-                var h = 38 + Rand(s, 3) * 48;
-                Body(Vector3.Zero, new Vector3(15, h, 15), Palette.Tower(s), 4);
-                Body(new Vector3(0, h, 0), new Vector3(8, 4, 8), Palette.Tower(s).Darkened(0.2f), 0);
-                Balconies(15, 15, h, 6.2f);
-                Rooftop(15, 15, h, 3);
-                break;
-            }
-            case (ZoneType.Commercial, 1):
-            {
-                var h = 4.5f + Rand(s, 3) * 3;
-                Body(new Vector3(0, 0, -2), new Vector3(19, h, 13), Palette.Tower(s + 3).Lightened(0.1f), 2);
-                Body(new Vector3(0, h - 0.6f, 5.2f), new Vector3(19, 0.5f, 2.2f), Palette.Roof(s), 0); // awning
-                Detail(new Vector3(0, h + 0.2f, 4.1f), new Vector3(9, 1.8f, 0.4f), Palette.Pick(SignColors, s)); // shop sign
-                Rooftop(19, 13, h, 3);
-                break;
-            }
-            case (ZoneType.Commercial, 2):
-            {
-                var h = 18 + Rand(s, 3) * 22;
-                Body(Vector3.Zero, new Vector3(18, h, 18), Palette.Tower(s), 2);
-                Body(new Vector3(3, h, -3), new Vector3(6, 3, 6), new Color(0.45f, 0.45f, 0.47f), 0);
-                Body(new Vector3(0, 0, 9.4f), new Vector3(18.6f, 4.2f, 0.8f), Palette.Pick(SignColors, s).Darkened(0.2f), 0); // street canopy
-                Rooftop(18, 18, h, 4);
-                break;
-            }
-            case (ZoneType.Commercial, _):
-            {
-                var h = 60 + Rand(s, 3) * 70;
-                Body(Vector3.Zero, new Vector3(19, h, 19), Palette.Tower(s), 2);
-                Body(new Vector3(0, h, 0), new Vector3(13, h * 0.18f, 13), Palette.Tower(s).Lightened(0.08f), 2);
-                DetailCyl(new Vector3(0, h * 1.18f, 0), 0.4f, 10, new Color(0.7f, 0.7f, 0.72f));
-                break;
-            }
-            case (ZoneType.Industrial, 1):
-            {
-                var h = 7 + Rand(s, 3) * 2;
-                Body(new Vector3(0, 0, -1), new Vector3(20, h, 15), Palette.Factory(s), 3);
-                Detail(new Vector3(-4, 0, 7.2f), new Vector3(8, 1.2f, 2.4f), slab.Darkened(0.2f)); // loading dock
-                Rooftop(20, 15, h, 2);
-                Cyl(new Vector3(7, 0, 6), 1.0f, 17, new Color(0.62f, 0.3f, 0.22f));
-                break;
-            }
-            case (ZoneType.Industrial, 2):
-            {
-                var h = 10 + Rand(s, 3) * 4;
-                Body(new Vector3(-3, 0, 0), new Vector3(15, h, 20), Palette.Factory(s), 3);
-                Cyl(new Vector3(7.5f, 0, -5), 3, 14, new Color(0.78f, 0.78f, 0.76f));
-                Cyl(new Vector3(7.5f, 0, 3), 3, 14, new Color(0.78f, 0.78f, 0.76f));
-                break;
-            }
-            default:
-            {
-                var h = 14 + Rand(s, 3) * 5;
-                Body(Vector3.Zero, new Vector3(22, h, 21), Palette.Factory(s), 3);
-                Body(new Vector3(-5, h, -4), new Vector3(8, 3, 8), new Color(0.5f, 0.5f, 0.5f), 0);
-                Cyl(new Vector3(7, h, 6), 1.3f, 24, new Color(0.62f, 0.3f, 0.22f));
-                break;
-            }
         }
     }
 

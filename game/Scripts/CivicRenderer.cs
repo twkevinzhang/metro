@@ -28,8 +28,18 @@ public partial class CivicRenderer : Node3D
 
     public void Invalidate() => _version = -1;
 
-    public static Vector3 Center(Building b) =>
-        new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
+    public static Vector3 Center(Int2 cell, int size) =>
+        new((cell.X + size * 0.5f) * Grid.CellMeters, 0, (cell.Y + size * 0.5f) * Grid.CellMeters);
+
+    /// <summary>Turn that points a model's front (+Z) at the road its lot opens onto.</summary>
+    public static float Facing(Int2 cell, int size, int accessCell)
+    {
+        if (accessCell < 0) return 0;
+        var a = Grid.FromIndex(accessCell);
+        if (a.Y >= cell.Y + size) return 0;
+        if (a.Y < cell.Y) return Mathf.Pi;
+        return a.X >= cell.X + size ? Mathf.Pi / 2 : -Mathf.Pi / 2;
+    }
 
     /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
@@ -47,11 +57,12 @@ public partial class CivicRenderer : Node3D
                 AddChild(new MultiMeshInstance3D { Multimesh = mm });
                 _kinds[b.Kind] = k = (mm, new List<Transform3D>());
             }
-            var at = Center(b);
-            k.list.Add(new Transform3D(Basis.Identity, at));
+            var at = Center(b.Cell, b.Size);
+            var turn = new Basis(Vector3.Up, Facing(b.Cell, b.Size, b.AccessCell));
+            k.list.Add(new Transform3D(turn, at));
             foreach (var mouth in Models.Smoke(b.Kind))
                 for (var i = 0; i < PuffsPerChimney; i++)
-                    _puffs.Add(new Transform3D(Basis.Identity, at + mouth));
+                    _puffs.Add(new Transform3D(Basis.Identity, at + turn * mouth));
         }
         foreach (var (mm, list) in _kinds.Values)
         {

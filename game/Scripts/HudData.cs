@@ -21,6 +21,7 @@ public sealed class HudData
     public int BusRiders;
     public bool HasBus;
     public LineInfo? Line;
+    public float Education;
 
     public sealed class LineInfo
     {
@@ -36,6 +37,43 @@ public sealed class HudData
         public int Level, Occupants, Capacity;
         public float LandValue, Attendance;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
+        /// <summary>Top-left cell and side of the lot.</summary>
+        public Int2 Cell;
+        public int Size, Upkeep;
+        /// <summary>Homes: last day's average commute in game minutes; schooling reaching this home per stage (0..1); park lift.</summary>
+        public float Commute, Elementary, HighSchool, University, Park;
+        /// <summary>Police, fire and health cover at the lot (0..1); NeedsServices = the city is big enough to miss them.</summary>
+        public float Police, Fire, Clinic;
+        public bool NeedsServices;
+        /// <summary>Hand-placed buildings: how much of their capacity is in use (may pass 1), or -1 when that means nothing.</summary>
+        public float Use = -1;
+    }
+
+    private static float UseOf(SimWorld w, Building b)
+    {
+        int Count(BuildingKind k)
+        {
+            var n = 0;
+            foreach (var x in w.Buildings) if (x is not null && x.Kind == k) n++;
+            return n;
+        }
+        float Plants(int spare) => 1 - spare / (float)(Count(b.Kind) * Specs.UtilityCapacity);
+        float Pupils(float share, int seats) => w.Population * share / (Count(b.Kind) * seats);
+        float Served(int serves) => w.Population / (float)(Count(b.Kind) * serves);
+        return b.Kind switch
+        {
+            BuildingKind.PowerPlant => Plants(w.PowerSpare),
+            BuildingKind.WaterPump => Plants(w.WaterSpare),
+            BuildingKind.SewagePlant => Plants(w.SewerSpare),
+            BuildingKind.GarbageDump => b.CollectedToday / (float)Specs.DumpDailyCapacity,
+            BuildingKind.ElementarySchool => Pupils(Specs.ElementaryShare, Specs.ElementarySeats),
+            BuildingKind.HighSchool => Pupils(Specs.HighSchoolShare, Specs.HighSchoolSeats),
+            BuildingKind.University => Pupils(Specs.UniversityShare, Specs.UniversitySeats),
+            BuildingKind.PoliceStation => Served(Specs.PoliceServes),
+            BuildingKind.FireStation => Served(Specs.FireStationServes),
+            BuildingKind.Clinic => Served(Specs.ClinicServes),
+            _ => -1,
+        };
     }
 
     public void Capture(SimWorld w, Int2? selected, int selectedLine)
@@ -65,6 +103,7 @@ public sealed class HudData
         Events.AddRange(w.Events);
         w.Events.Clear();
         BusRiders = w.Buses.RidersToday;
+        Education = w.Education;
         HasBus = w.Buses.Lines.Count > 0;
         Line = null;
         if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
@@ -88,6 +127,10 @@ public sealed class HudData
             {
                 Zone = b.Zone, Kind = b.Kind, Level = b.Level, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
+                Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
+                Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
+                Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
             };
         }
     }

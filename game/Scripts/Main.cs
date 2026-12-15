@@ -18,6 +18,9 @@ public partial class Main : Node3D
     private RoadRenderer _roads = null!;
     private BuildingRenderer _buildings = null!;
     private CivicRenderer _civic = null!;
+    private Bubbles _bubbles = null!;
+    private MeshInstance3D _frame = null!;
+    private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
     private Scenery _scenery = null!;
     private FlowLines _flowLines = null!;
@@ -53,6 +56,15 @@ public partial class Main : Node3D
         _roads = Add(new RoadRenderer());
         _buildings = Add(new BuildingRenderer());
         _civic = Add(new CivicRenderer());
+        _bubbles = Add(new Bubbles());
+        _frameMat = Shaders.Make(Fx.Frame);
+        _frameMat.RenderPriority = 10;
+        _frame = Add(new MeshInstance3D
+        {
+            Mesh = new PlaneMesh { Size = Vector2.One, Material = _frameMat },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        });
         _vehicles = Add(new VehicleRenderer());
         _flowLines = Add(new FlowLines());
         _metro = Add(new MetroRenderer());
@@ -84,6 +96,8 @@ public partial class Main : Node3D
         if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
         var shot = Array.Find(args, a => a.StartsWith("--shot="));
         if (shot is not null) _ = Autopilot(shot["--shot=".Length..]);
+        var ux = Array.Find(args, a => a.StartsWith("--ux="));
+        if (ux is not null) _ = UxTour(ux["--ux=".Length..]);
         var gallery = Array.Find(args, a => a.StartsWith("--models="));
         if (gallery is not null) _ = Gallery(gallery["--models=".Length..]);
         if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
@@ -249,11 +263,13 @@ public partial class Main : Node3D
                 _roads.Invalidate();
                 _buildings.Invalidate();
                 _civic.Invalidate();
+                _bubbles.Invalidate();
             }
             _roads.Overlay = _hud.OverlayOn || _selectedRoad >= 0;
             _roads.Sync(w);
             _buildings.Sync(w);
             _civic.Sync(w);
+            _bubbles.Sync(w, Rig.Distance);
             _metro.Sync(w);
             _underground.Sync(w);
             _terrain.Sync(w);
@@ -278,6 +294,13 @@ public partial class Main : Node3D
         _vehicles.Draw(_views);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         _dayNight.Apply(hour, Rig.Distance);
+        _frame.Visible = _data.Selected is not null;
+        if (_data.Selected is { } sel)
+        {
+            var side = sel.Size * Grid.CellMeters;
+            _frame.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(side, 1, side)), CivicRenderer.Center(sel.Cell, sel.Size) + new Vector3(0, 0.4f, 0));
+            _frameMat.SetShaderParameter("size_m", new Vector2(side, side));
+        }
         _hud.Refresh(_data, delta);
         Sounds((float)delta, nearWater, built);
         if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
@@ -348,6 +371,79 @@ public partial class Main : Node3D
         while (w.Clock.Tick < t) w.Step();
     });
 
+    /// <summary>Feedback review (--ux=DIR): placement previews, problem bubbles at three zooms, status cards.</summary>
+    private async Task UxTour(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        var town = DemoCity.Create(3);
+        town.Prebuild(600);
+        Host.Replace(town);
+        SetSpeed(GameSpeed.Paused);
+        // something to complain about: a day of commuting, then the west loses its power and one block its water
+        Host.ReadLocked(w =>
+        {
+            for (var i = 0; i < 72000 + 30000; i++) w.Step();
+            foreach (var b in w.Buildings.ToArray())
+                if (b is { Kind: BuildingKind.PowerPlant or BuildingKind.SewagePlant, Cell.X: < 60 }) w.Bulldoze(b.Cell, b.Cell);
+            for (var i = 0; i < 3000; i++) w.Step();
+        });
+        async Task Shot(string name, Vector3 target, float dist, float pitch, float yaw, Int2? mouse = null, bool click = false)
+        {
+            Rig.Target = target;
+            Rig.Distance = dist;
+            Rig.Pitch = Mathf.DegToRad(pitch);
+            Rig.Yaw = Mathf.DegToRad(yaw);
+            await Wait(1.2);
+            if (mouse is { } m) await Mouse(m, click ? true : null);
+            if (click) await Mouse(mouse!.Value, false);
+            await Wait(1.0);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"ux {name}");
+        }
+        static Vector3 At(float x, float y) => new(x * 24, 0, y * 24);
+
+        JumpToHour(10);
+        Tools.SetTool(Tool.Power);
+        await Shot("1-ghost-plant", At(24, 84), 210, 40, -30, new Int2(23, 83));
+        await Shot("1-ghost-plant-blocked", At(28, 81), 210, 40, -30, new Int2(27, 79));
+        _hud.PressTool(Tool.School1);
+        await Shot("1-ghost-school", At(58, 74), 620, 50, 0, new Int2(57, 72));
+        _hud.PressTool(Tool.ParkL);
+        Tools.SetTool(Tool.ParkL);
+        await Shot("1-ghost-park", At(58, 74), 330, 45, 20, new Int2(57, 72));
+        Tools.SetTool(Tool.University);
+        await Shot("1-ghost-university", At(24, 76), 330, 42, -20, new Int2(22, 75));
+
+        Tools.SetTool(Tool.Inspect);
+        await Shot("4-bubbles-far", At(48, 80), 1150, 48, -20);
+        await Shot("4-bubbles-mid", At(36, 70), 520, 44, -20);
+        await Shot("4-bubbles-near", At(33, 66), 230, 40, -20);
+
+        await Shot("5-card-home", At(34, 67), 200, 40, -20, new Int2(34, 67), true);
+        Int2 shop = default, factory = default, school = default, plant = default, park = default;
+        Host.ReadLocked(w =>
+        {
+            foreach (var b in w.Buildings)
+            {
+                if (b is null) continue;
+                if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial, Level: >= 2 } && shop == default) shop = b.Cell;
+                if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial } && factory == default && b.Cell.X > 50) factory = b.Cell;
+                if (b.Kind == BuildingKind.HighSchool) school = b.Cell;
+                if (b.Kind == BuildingKind.PowerPlant && b.Cell.X > 45) plant = b.Cell;
+                if (b.Kind == BuildingKind.LargePark) park = b.Cell;
+            }
+        });
+        await Shot("5-card-shop", At(shop.X, shop.Y), 230, 42, 15, shop, true);
+        await Shot("5-card-factory", At(factory.X, factory.Y), 230, 42, 15, factory, true);
+        await Shot("5-card-school", At(school.X + 1, school.Y + 1), 260, 42, 15, school, true);
+        await Shot("5-card-plant", At(plant.X + 1, plant.Y + 1), 260, 42, 200, plant, true);
+        await Shot("5-card-park", At(park.X + 1, park.Y + 1), 260, 42, 15, park, true);
+        JumpToHour(21.5);
+        await Shot("5-card-night", At(shop.X, shop.Y), 230, 42, 15, shop, true);
+        GetTree().Quit();
+    }
+
     /// <summary>
     /// Model review (--models=DIR): every hand-placed building alone on a street, by day and by night,
     /// then close views of grown streets in the sample town.
@@ -371,6 +467,7 @@ public partial class Main : Node3D
         {
             BuildingKind.PowerPlant, BuildingKind.WaterPump, BuildingKind.SewagePlant, BuildingKind.GarbageDump, BuildingKind.MetroStation,
             BuildingKind.ElementarySchool, BuildingKind.HighSchool, BuildingKind.University, BuildingKind.SmallPark, BuildingKind.LargePark,
+            BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic,
         };
         var empty = SimWorld.CreateEmpty(1);
         empty.Budget.Money = 10_000_000;
@@ -537,6 +634,10 @@ public partial class Main : Node3D
         await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
         await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
         await Drag(Tool.MetroLine, new Int2(33, 77), new Int2(43, 83));
+        // a school from the toolbar's group button, and a park
+        _hud.PressTool(Tool.School1);
+        await Drag(Tool.School1, new Int2(38, 77), new Int2(38, 77));
+        await Drag(Tool.ParkS, new Int2(41, 78), new Int2(41, 78));
 
         async Task Click(Int2 c)
         {
@@ -637,7 +738,7 @@ public partial class Main : Node3D
         Rig.Yaw = Mathf.DegToRad(20);
         await Wait(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p8-bend.png"));
-        Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday} schools={w.Buildings.Count(b => b is { Kind: BuildingKind.ElementarySchool })} parks={w.Buildings.Count(b => b is { Kind: BuildingKind.SmallPark })} parkLift={w.ParkBonusAt(new Int2(42, 78)):0.00}"));
         GetTree().Quit();
     }
 
@@ -663,6 +764,7 @@ public partial class Main : Node3D
         _underground.Visible = on;
         _buildings.Visible = !on;
         _civic.Visible = !on;
+        _bubbles.Visible = !on;
         _scenery.Visible = !on;
         _vehicles.Visible = !on;
         _bus.Visible = !on;

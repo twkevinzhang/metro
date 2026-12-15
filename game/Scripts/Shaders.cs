@@ -29,6 +29,11 @@ public static class Shaders
         float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
         """;
 
+    /// <summary>
+    /// Zoned buildings. Per instance: COLOR.rgb tint, COLOR.a strength (signs), custom.x window style, custom.y building seed,
+    /// custom.z = abandoned + 2 * material, custom.w = night accent (integer part: 1 crown band, 2 corner edges, 3 both; fraction: hue).
+    /// Windows are fitted to each face in the box's own frame, so bays are whole and centred.
+    /// </summary>
     public static readonly string Building = """
         shader_type spatial;
         render_mode diffuse_burley, specular_schlick_ggx;
@@ -45,83 +50,292 @@ public static class Shaders
         varying vec3 wnrm;
         varying vec4 custom;
         varying vec3 lpos;
+        varying vec3 lnrm;
         varying vec3 scl;
         """ + Noise + Surface + """
+        vec3 hue_rgb(float h) {
+            return clamp(abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+        }
+        vec3 shop_col(float h) {
+            float i = floor(h * 6.0);
+            return i < 0.5 ? vec3(1.0, 0.68, 0.22) : i < 1.5 ? vec3(1.0, 0.3, 0.22) : i < 2.5 ? vec3(0.2, 0.9, 0.78)
+                : i < 3.5 ? vec3(0.3, 0.55, 1.0) : i < 4.5 ? vec3(0.4, 0.95, 0.45) : vec3(1.0, 0.4, 0.68);
+        }
+        float box_in(vec2 f, vec2 lo, vec2 hi) { return step(lo.x, f.x) * step(f.x, hi.x) * step(lo.y, f.y) * step(f.y, hi.y); }
         void vertex() {
             wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
             custom = INSTANCE_CUSTOM;
             lpos = VERTEX;
+            lnrm = NORMAL;
             scl = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
         }
         void fragment() {
-            float style = custom.x;      // 0 plain, 1 house, 2 office grid, 3 factory band, 4 apartment
+            // styles: 0 plain, 1 house, 2 office grid, 3 factory band, 4 flats, 5 curtain wall, 6 ribbon, 7 tall strips,
+            // 8 shopfront, 9 small punched, 10 glowing sign, 11 aviation light, 12 lamp, 14 roller door, 15 parking bays, 16 stair core
+            float style = floor(custom.x + 0.5);
             float seed = custom.y;
-            float dead = custom.z;       // abandoned
-            float baseY = custom.w;      // ground height of the instance
-            bool top = wnrm.y > 0.6;
+            float dead = step(0.5, mod(custom.z, 2.0));
+            float mt = floor(custom.z * 0.5 + 0.01);   // 1 plaster, 2 brick, 3 concrete, 4 steel, 5 paint, 6 corrugated, 7 siding, 8 asphalt
+            float accMode = floor(custom.w + 0.001);
+            float accHue = fract(custom.w);
+            bool top = lnrm.y > 0.6;
+            bool sideX = abs(lnrm.x) > 0.5;
+            vec3 m = lpos * scl;                        // metres in the box's own frame, y from its base
+            float faceW = sideX ? scl.z : scl.x;
+            float u = sideX ? m.z : m.x;
+            float v = m.y;
+            float H = scl.y;
+            float faceId = sideX ? (lnrm.x > 0.0 ? 1.0 : 2.0) : (lnrm.z > 0.0 ? 3.0 : 4.0);
 
             vec2 uv; vec3 tu; vec3 tv;
             face_frame(wnrm, wpos, uv, tu, tv);
-            // surface: houses and flats get plaster or brick, offices and rooftops concrete, factories steel cladding
-            float pick = hash(vec2(seed, 7.0));
-            vec3 tex; vec3 nm; float brick = 0.0;
-            if (top || style < 0.5 || (style > 1.5 && style < 2.5)) {
-                tex = texture(concrete_c, uv / 4.0).rgb; nm = texture(concrete_n, uv / 4.0).rgb;
-            } else if (style > 2.5 && style < 3.5) {
-                tex = texture(steel_c, uv / 3.0).rgb; nm = texture(steel_n, uv / 3.0).rgb;
-            } else if (pick < 0.45) {
-                tex = texture(bricks_c, uv / 2.6).rgb; nm = texture(bricks_n, uv / 2.6).rgb; brick = 1.0;
-            } else {
-                tex = texture(plaster_c, uv / 3.0).rgb; nm = texture(plaster_n, uv / 3.0).rgb;
-            }
-            // keep the palette tint (clean, slightly saturated model paint); the photo adds only its relief
+            vec3 tex = vec3(0.57); vec3 nm = vec3(0.5, 0.5, 1.0); float k = 0.45;
             vec3 tint = COLOR.rgb;
-            vec3 base = tint * mix(1.0, luma(tex) * 1.75, 0.45);
-            base = mix(base, tex * 1.12 * mix(vec3(1.0), tint * 1.25, 0.35), brick * 0.75);
-            if (top) base = base * 0.5 + vec3(0.09);
-            vec3 n = tilt(wnrm, tu, tv, nm, 0.55);
-            float rough = 0.78;
+            if (top || (mt > 2.5 && mt < 3.5)) { tex = texture(concrete_c, uv / 4.0).rgb; nm = texture(concrete_n, uv / 4.0).rgb; }
+            else if (mt < 1.5 || (mt > 6.5 && mt < 7.5)) { tex = texture(plaster_c, uv / 3.0).rgb; nm = texture(plaster_n, uv / 3.0).rgb; k = 0.3; }
+            else if (mt < 2.5) { tex = texture(bricks_c, uv / 2.6).rgb; nm = texture(bricks_n, uv / 2.6).rgb; k = 0.8; tint *= 0.86; }
+            else if (mt < 4.5 || (mt > 5.5 && mt < 6.5)) { tex = texture(steel_c, uv / 3.0).rgb; nm = texture(steel_n, uv / 3.0).rgb; k = 0.35; }
+            vec3 base = tint * mix(1.0, clamp(luma(tex) * 1.75, 0.45, 1.5), k);
+            float rough = 0.8;
+            float metal = 0.0;
+            vec3 emit = vec3(0.0);
+            float nstr = 0.55;
+            if (!top) {
+                if (mt > 5.5 && mt < 6.5) {             // corrugated sheet
+                    float fw = fwidth(u);
+                    base *= mix(0.92, 0.8 + 0.24 * abs(sin(u * 9.0)), clamp(1.0 - fw * 5.0, 0.0, 1.0));
+                    rough = 0.55; metal = 0.25;
+                } else if (mt > 6.5 && mt < 7.5) {      // lap siding
+                    float fw = fwidth(v);
+                    base *= mix(0.94, 0.78 + 0.22 * smoothstep(0.0, 0.25, fract(v / 0.3)), clamp(1.0 - fw * 5.0, 0.0, 1.0));
+                } else if (mt > 4.5 && mt < 5.5) { rough = 0.35; nstr = 0.0; }
+            }
 
-            // bevelled edges: a thin bright rim where faces meet reads like a cut model kit
-            vec3 m = lpos * scl;
+            // edges: a thin bright rim where faces meet reads like a cut model kit
             float edge;
             if (top) edge = min(scl.x * 0.5 - abs(m.x), scl.z * 0.5 - abs(m.z));
-            else if (abs(wnrm.x) > abs(wnrm.z)) edge = min(scl.z * 0.5 - abs(lpos.z * scl.z), scl.y - m.y);
-            else edge = min(scl.x * 0.5 - abs(lpos.x * scl.x), scl.y - m.y);
+            else edge = min(faceW * 0.5 - abs(u), H - v);
             float rim = 1.0 - smoothstep(0.0, 0.3, edge);
 
-            if (!top && style > 0.5) {
-                vec2 wuv = abs(wnrm.x) > 0.5 ? vec2(wpos.z, wpos.y - baseY) : vec2(wpos.x, wpos.y - baseY);
-                vec2 size = style < 1.5 ? vec2(3.4, 3.0) : style < 2.5 ? vec2(2.2, 3.6) : style < 3.5 ? vec2(4.0, 9.0) : vec2(3.0, 3.1);
-                vec2 cellc = vec2(wuv.x / size.x, (wuv.y - 0.9) / size.y);
-                vec2 f = fract(cellc);
-                vec2 id = floor(cellc);
-                vec2 lo = style < 1.5 ? vec2(0.3, 0.3) : style < 2.5 ? vec2(0.08, 0.18) : style < 3.5 ? vec2(0.05, 0.62) : vec2(0.22, 0.25);
-                vec2 hi = vec2(1.0) - (style < 3.5 && style > 2.5 ? vec2(0.05, 0.08) : lo);
-                float above = step(0.0, wuv.y - 0.9);
-                float win = step(lo.x, f.x) * step(f.x, hi.x) * step(lo.y, f.y) * step(f.y, hi.y) * above;
-                // frame around each window, a sill below it, shade under the lintel (the glass sits recessed)
-                vec2 fl = lo - vec2(0.045, 0.05);
-                vec2 fh = hi + vec2(0.045, 0.04);
-                float frame = step(fl.x, f.x) * step(f.x, fh.x) * step(fl.y, f.y) * step(f.y, fh.y) * above * (1.0 - win);
-                float sill = step(lo.x - 0.07, f.x) * step(f.x, hi.x + 0.07) * step(lo.y - 0.09, f.y) * step(f.y, lo.y - 0.02) * above;
-                float recess = win * smoothstep(hi.y - 0.22, hi.y, f.y);
-                vec3 glass = style > 1.5 && style < 2.5 ? vec3(0.22, 0.34, 0.46) : vec3(0.13, 0.17, 0.23);
-                glass += vec3(0.08, 0.1, 0.12) * smoothstep(0.2, 0.9, f.x + f.y * 0.4 - 0.3);
-                base = mix(base, vec3(0.93, 0.92, 0.88), max(frame, sill) * 0.85);
-                base = mix(base, glass * (1.0 - recess * 0.55), win);
-                rough = mix(rough, 0.08, win);
-                METALLIC = win * 0.3;
-                float lit = step(style > 2.5 && style < 3.5 ? 0.2 : 0.5, hash(id * 1.37 + vec2(seed * 0.013, floor(wnrm.x * 2.0 + wnrm.z * 3.0))));
-                vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.92, 1.0), step(0.75, hash(id + seed)));
-                EMISSION = win * lit * night * (1.0 - dead) * warm * 2.4;
+            float nightOn = smoothstep(0.2, 0.5, night) * (1.0 - dead);
+            bool windows = (style > 0.5 && style < 9.5) || (style > 13.5 && style < 14.5) || style > 15.5;
+            if (top) {
+                if (style > 14.5 && style < 15.5) {     // parking bays painted on the slab
+                    float fw = fwidth(m.x);
+                    float line = 1.0 - smoothstep(0.06, 0.06 + fw, abs(fract(m.x / 2.7 + 0.5) - 0.5) * 2.7);
+                    line *= step(abs(m.z), scl.z * 0.5 - 0.25);
+                    base = mix(base, vec3(0.75), line * 0.85);
+                } else if (windows && style < 9.5) {    // flat roof inside a parapet
+                    float pr = hash(vec2(seed, 2.3));
+                    vec3 roofc = pr < 0.34 ? vec3(0.2, 0.2, 0.19) : pr < 0.56 ? vec3(0.09, 0.1, 0.115) 
+                        : pr < 0.74 ? vec3(0.27, 0.26, 0.24)
+                        : pr < 0.88 ? vec3(0.12, 0.062, 0.045) : vec3(0.08, 0.13, 0.065);
+                    roofc *= mix(1.0, luma(tex) * 1.75, 0.5);
+                    float inner = smoothstep(0.42, 0.46, edge);
+                    roofc *= mix(0.62, 1.0, smoothstep(0.45, 1.5, edge));
+                    base = mix(tint * 1.08, roofc, inner);
+                }
+            } else if (windows) {
+                bool office = (style > 1.5 && style < 2.5) || (style > 4.5 && style < 7.5);
+                bool homey = style < 1.5 || (style > 3.5 && style < 4.5) || (style > 8.5 && style < 9.5);
+                vec2 cell = vec2(3.4, 2.9); vec2 lo = vec2(0.28, 0.3); vec2 hi = vec2(0.72, 0.8);
+                float margin = 0.5; float v0 = 0.3; float topm = 0.25;
+                if (style < 1.5) { }
+                else if (style < 2.5) { cell = vec2(2.4, 3.6); lo = vec2(0.07, 0.24); hi = vec2(0.93, 0.9); margin = 0.6; v0 = 0.0; topm = 0.7; }
+                else if (style < 3.5) { cell = vec2(4.0, 999.0); lo = vec2(0.06, 0.62); hi = vec2(0.94, 0.9); margin = 0.8; v0 = 0.0; topm = 0.0; }
+                else if (style < 4.5) { cell = vec2(3.2, 3.1); lo = vec2(0.22, 0.28); hi = vec2(0.78, 0.82); margin = 0.6; v0 = 0.2; topm = 0.5; }
+                else if (style < 5.5) { cell = vec2(1.7, 3.6); lo = vec2(0.035, 0.24); hi = vec2(0.965, 1.0); margin = 0.12; v0 = 0.0; topm = 0.35; }
+                else if (style < 6.5) { cell = vec2(1.6, 3.5); lo = vec2(0.0, 0.34); hi = vec2(1.0, 0.86); margin = 0.7; v0 = 0.0; topm = 0.5; }
+                else if (style < 7.5) { cell = vec2(2.1, 3.6); lo = vec2(0.24, 0.0); hi = vec2(0.76, 0.85); margin = 0.5; v0 = 0.4; topm = 0.8; }
+                else if (style < 8.5) { cell = vec2(4.4, 999.0); lo = vec2(0.05, 0.1); hi = vec2(0.95, 0.72); margin = 0.3; v0 = 0.0; topm = 0.0; }
+                else if (style < 9.5) { cell = vec2(2.7, 3.3); lo = vec2(0.3, 0.36); hi = vec2(0.7, 0.76); margin = 0.6; v0 = 0.2; topm = 0.4; }
+                else if (style < 14.5) { cell = vec2(999.0, 999.0); lo = vec2(0.05, 0.0); hi = vec2(0.95, 0.92); margin = 0.0; v0 = 0.0; topm = 0.0; }
+                else { cell = vec2(999.0, 3.2); lo = vec2(0.3, 0.08); hi = vec2(0.7, 0.92); margin = 0.15; v0 = 0.0; topm = 0.2; }
+
+                float usable = faceW - 2.0 * margin;
+                float nb = max(1.0, floor(usable / cell.x + 0.5));
+                float nf = max(1.0, floor((H - v0 - topm) / cell.y + 0.5));
+                vec2 cf = vec2((u + faceW * 0.5 - margin) / (usable / nb), (v - v0) / ((H - v0 - topm) / nf));
+                vec2 id = floor(cf);
+                vec2 f = fract(cf);
+                float inside = step(0.0, cf.x) * step(cf.x, nb) * step(0.0, cf.y) * step(cf.y, nf) * step(cell.x * 0.55 > 900.0 ? 0.6 : cell.x * 0.55, usable);
+                if (style > 3.5 && style < 4.5 && hash(vec2(id.x + faceId * 5.0, seed)) < 0.28) { lo.x = 0.36; hi.x = 0.64; }
+                float win = box_in(f, lo, hi) * inside;
+                float wr = hash(id * 1.37 + vec2(seed * 0.013, faceId * 7.0));
+                float hb = hash(vec2(seed, 3.1));
+                float ht = hash(vec2(seed, 5.7));
+                vec3 trim = mix(tint, vec3(0.72, 0.7, 0.64), 0.75);
+                if (hash(vec2(seed, 8.2)) < 0.3) trim = tint * 0.45;
+
+                if (style > 13.5 && style < 14.5) {     // roller door: slats, no glass
+                    float fw = fwidth(v);
+                    float slat = mix(0.9, 0.78 + 0.24 * smoothstep(0.0, 0.3, fract(v / 0.32)), clamp(1.0 - fw * 5.0, 0.0, 1.0));
+                    base = mix(base, tint * 0.7 * slat + vec3(0.02), win);
+                    rough = mix(rough, 0.5, win);
+                    win = 0.0;
+                } else {
+                    // layered wall: plinth, string courses, cornice band
+                    if (style < 4.5 || style > 8.5) {
+                        float course = (1.0 - step(0.045, f.y)) * inside * step(0.5, id.y) * step(hash(vec2(seed, 6.6)), 0.55);
+                        float cornice = step(H - topm, v) * step(0.3, topm);
+                        base = mix(base, trim, max(course, cornice) * 0.8);
+                        if (v < v0) base *= 0.72;
+                    }
+                    vec2 fl = lo - vec2(0.045, 0.05);
+                    vec2 fh = hi + vec2(0.045, 0.04);
+                    float frame = box_in(f, fl, fh) * inside * (1.0 - win);
+                    float sill = box_in(f, vec2(lo.x - 0.07, lo.y - 0.09), vec2(hi.x + 0.07, lo.y - 0.02)) * inside;
+                    vec2 wf = (f - lo) / (hi - lo);
+                    float recess = win * smoothstep(0.78, 1.0, wf.y);
+                    vec3 glass = office ? vec3(0.09, 0.19, 0.3) : vec3(0.08, 0.12, 0.17);
+                    vec3 framec = trim;
+                    float mull = 0.0;
+                    if (style < 1.5) { mull = max(step(abs(wf.x - 0.5), 0.045), step(abs(wf.y - 0.55), 0.035)); }
+                    else if (style > 3.5 && style < 4.5) { mull = step(abs(wf.x - 0.5), 0.03); }
+                    else if (style > 4.5 && style < 5.5) {  // glass skin: the tint is the glass, spandrels and mullions in between
+                        glass = tint * 0.7;
+                        framec = mix(tint, vec3(0.5), 0.55);
+                        base = mix(framec, tint * 0.32 + vec3(0.02), box_in(f, vec2(lo.x, 0.03), vec2(hi.x, 1.0)) * inside);
+                        frame = 0.0; sill = 0.0;
+                    }
+                    else if (style > 5.5 && style < 6.5) { mull = step(abs(f.x - 0.5), 0.46) < 0.5 ? 1.0 : 0.0; framec = vec3(0.12); sill = 0.0; frame = 0.0; }
+                    else if (style > 6.5 && style < 7.5) { mull = step(f.y, 0.2); framec = tint * 0.5; sill = 0.0; }
+                    else if (style > 7.5 && style < 8.5) {  // shopfront: fascia band above the glass in the shop's colour
+                        vec3 shopc = shop_col(hash(vec2(seed, 4.4)));
+                        float fascia = step(0.77, cf.y) * step(cf.y, 0.93) * step(margin, faceW * 0.5 - abs(u));
+                        base = mix(base, mix(shopc, vec3(0.5), 0.55) * 0.42, fascia);
+                        emit += fascia * mix(shopc, vec3(1.0), 0.15) * nightOn * step(hash(vec2(seed, 9.9)), 0.8) * 0.7;
+                        float door = step(abs(wf.x - 0.5), 0.02) * step(hash(vec2(id.x, seed + faceId)), 0.4);
+                        mull = max(door, step(abs(wf.y - 0.78), 0.02));
+                        framec = vec3(0.1); sill = 0.0;
+                        glass = vec3(0.08, 0.12, 0.15);
+                    }
+                    else if (style > 15.5) { mull = step(fract(v / 1.6), 0.06); framec = vec3(0.3); sill = 0.0; glass = vec3(0.09, 0.14, 0.18); }
+                    // sky sheen, a few drawn blinds
+                    glass += vec3(0.07, 0.11, 0.16) * smoothstep(0.2, 0.9, wf.x * 0.6 + wf.y * 0.7);
+                    if (homey && hash(id + vec2(seed, 1.7)) < 0.3) glass = mix(glass, vec3(0.42, 0.4, 0.34), step(1.0 - 0.3 - 0.5 * hash(id + 2.9), wf.y) * 0.85);
+                    base = mix(base, framec, max(frame, sill) * 0.9);
+                    base = mix(base, glass * (1.0 - recess * 0.55), win);
+                    base = mix(base, framec, win * mull);
+                    float pane = win * (1.0 - mull);
+                    rough = mix(rough, 0.07, pane);
+                    metal = max(metal, pane * 0.35);
+
+                    // ---- night ----
+                    vec3 warm = vec3(1.0, 0.55, 0.22); vec3 neutral = vec3(1.0, 0.78, 0.5);
+                    vec3 cool = vec3(0.62, 0.82, 1.0); vec3 blue = vec3(0.3, 0.52, 1.0);
+                    vec3 lightc; float lit; float power = 1.7;
+                    if (office) {
+                        lightc = ht < 0.18 ? warm : ht < 0.42 ? neutral : ht < 0.78 ? cool : blue;
+                        float share = mix(0.04, 0.96, hb);
+                        float fr = hash(vec2(id.y * 3.7, seed * 0.021));
+                        float blk = hash(vec2(floor(id.x / 4.0) + faceId * 13.0, id.y + seed));
+                        float floorOn = step(fr, share);
+                        lit = mix(step(0.94, blk), step(0.22, blk) * step(0.05, wr), floorOn);
+                        power = 0.6 + 0.7 * hash(vec2(id.y, seed + 4.0));
+                        lightc = mix(lightc, neutral, step(0.85, hash(vec2(id.y, seed + 8.0))) * 0.7);
+                        power *= mix(0.55, 1.15, smoothstep(0.3, 1.0, wf.y));
+                    } else if (style > 2.5 && style < 3.5) {
+                        lightc = ht < 0.5 ? vec3(0.6, 0.95, 0.8) : neutral;
+                        lit = step(hb, 0.55) * step(0.12, wr);
+                        power = 0.85;
+                    } else if (style > 7.5 && style < 8.5) {
+                        vec3 shopc = shop_col(hash(vec2(seed, 4.4)));
+                        lightc = mix(neutral, shopc, 0.1 + 0.35 * hash(vec2(seed, id.x)));
+                        lit = step(hash(vec2(seed, 9.9)), 0.8) * step(0.1, wr);
+                        power = 1.25 * mix(1.1, 0.6, wf.y);
+                    } else if (style > 15.5) {
+                        lightc = ht < 0.5 ? neutral : cool;
+                        lit = 1.0; power = 0.9;
+                    } else {
+                        lightc = ht < 0.55 ? warm : ht < 0.85 ? neutral : cool;
+                        float share = style < 1.5 ? 0.14 + 0.3 * hb : mix(0.1, 0.8, pow(hb, 1.4));
+                        lit = step(wr, share);
+                        float wv = hash(id + vec2(seed * 0.7, 5.5));
+                        lightc = wv < 0.12 ? vec3(0.45, 0.6, 1.0) : wv < 0.3 ? mix(warm, neutral, 0.5) : wv < 0.38 ? vec3(1.0, 0.45, 0.3) : lightc;
+                        power = (0.5 + 0.7 * hash(id + vec2(3.3, seed))) * (wv < 0.12 ? 0.6 : 1.0);
+                        power *= mix(0.7, 1.1, wf.y);
+                    }
+                    // lights come on one by one through dusk
+                    float thr = 0.22 + 0.5 * hash(id + vec2(seed * 0.31, 11.0));
+                    float on = smoothstep(thr, thr + 0.1, night) * (1.0 - dead);
+                    emit += pane * lit * on * lightc * power;
+                }
+                // accent lighting on some towers
+                if (accMode > 0.5) {
+                    float crown = step(H - 1.1, v) * step(mod(accMode, 2.0), 1.5) * step(0.5, mod(accMode, 2.0));
+                    float corner = step(faceW * 0.5 - 0.4, abs(u)) * step(1.5, accMode);
+                    float a = max(crown, corner);
+                    vec3 ac = mix(hue_rgb(accHue), vec3(1.0), 0.25);
+                    base = mix(base, vec3(0.6), a * 0.6);
+                    emit = mix(emit, ac * 2.6 * nightOn, a);
+                }
             }
-            if (!top) base *= mix(0.6, 1.0, smoothstep(0.0, 3.5, wpos.y));   // contact shadow at the foot
-            base += vec3(0.13) * rim * (1.0 - night * 0.8);
-            ALBEDO = base * mix(1.0, 0.42, dead);
+            if (style > 9.5 && style < 10.5) { emit = tint * (0.04 + nightOn * 2.4 * COLOR.a); rough = 0.4; base = tint * 0.8; }
+            else if (style > 10.5 && style < 11.5) {
+                float blink = pow(max(sin(TIME * 2.2 + seed * 0.37), 0.0), 3.0);
+                base = vec3(0.35, 0.03, 0.02); emit = vec3(1.0, 0.07, 0.04) * (0.3 + 5.0 * night) * blink * (1.0 - dead);
+            }
+            else if (style > 11.5 && style < 12.5) { base = vec3(0.8, 0.76, 0.62); emit = vec3(1.0, 0.72, 0.4) * nightOn * 3.0; }
+
+            if (!top) base *= mix(0.68, 1.0, smoothstep(0.0, 3.0, wpos.y));   // contact shadow at the foot
+            base *= 1.0 + 0.3 * rim * (1.0 - night * 0.8);
+            ALBEDO = base * mix(1.0, 0.4, dead) * mix(vec3(1.0), vec3(0.9, 0.86, 0.8), dead);
             ROUGHNESS = rough;
+            METALLIC = metal;
+            EMISSION = emit;
+            NORMAL = normalize((VIEW_MATRIX * vec4(tilt(wnrm, tu, tv, nm, nstr), 0.0)).xyz);
+        }
+        """;
+
+    /// <summary>Pitched roofs of zoned buildings: tile relief, and normals that stay true under the instance's stretch.</summary>
+    public static readonly string Roof = """
+        shader_type spatial;
+        render_mode diffuse_burley;
+        uniform sampler2D tex_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D tex_n : filter_linear_mipmap_anisotropic, repeat_enable;
+        varying vec3 wpos;
+        varying vec3 wnrm;
+        varying vec3 wallc;
+        """ + Surface + """
+        void vertex() {
+            wallc = INSTANCE_CUSTOM.rgb;
+            wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            vec3 s2 = vec3(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
+            wnrm = normalize((MODEL_MATRIX * vec4(NORMAL / s2, 0.0)).xyz);
+        }
+        void fragment() {
+            vec2 uv; vec3 tu; vec3 tv;
+            vec3 gn = normalize(wnrm);
+            face_frame(gn, wpos, uv, tu, tv);
+            vec3 t = texture(tex_c, uv / 3.2).rgb;
+            // gable ends and the upright side of a shed are wall, marked by a zero vertex alpha
+            if (COLOR.a < 0.5) ALBEDO = wallc * mix(1.0, luma(t) * 1.6, 0.15);
+            else ALBEDO = COLOR.rgb * mix(1.0, clamp(luma(t) * 1.6, 0.5, 1.4), 0.55);
+            ROUGHNESS = 0.8;
+            vec3 n = tilt(gn, tu, tv, texture(tex_n, uv / 3.2).rgb, 0.6);
             NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+        }
+        """;
+
+    public static ShaderMaterial RoofMaterial()
+    {
+        var m = Make(Roof);
+        m.SetShaderParameter("tex_c", Tex("roof_c"));
+        m.SetShaderParameter("tex_n", Tex("roof_n"));
+        return m;
+    }
+
+    /// <summary>Garden trees and shrubs: faceted canopies in the instance colour.</summary>
+    public static readonly string Foliage = """
+        shader_type spatial;
+        render_mode diffuse_burley;
+        varying float up;
+        void vertex() { up = VERTEX.y; }
+        void fragment() {
+            ALBEDO = COLOR.rgb * mix(0.62, 1.12, up);
+            ROUGHNESS = 0.95;
         }
         """;
 

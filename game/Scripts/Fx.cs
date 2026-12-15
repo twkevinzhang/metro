@@ -29,4 +29,70 @@ public static class Fx
             ALPHA = puff * fade * 0.55;
         }
         """;
+
+    /// <summary>See-through tinted solid for placement previews: shaded just enough to read the shape.</summary>
+    public const string Ghost = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_prepass_alpha, shadows_disabled;
+        uniform vec3 tint = vec3(0.55, 0.85, 1.0);
+        void fragment() {
+            vec3 n = normalize(NORMAL);
+            float light = 0.5 + 0.5 * clamp(dot(n, normalize(vec3(0.35, 0.8, 0.5))), 0.0, 1.0);
+            float rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.5);
+            ALBEDO = tint * light + vec3(0.3) * rim;
+            ALPHA = 0.6;
+        }
+        """;
+
+    /// <summary>Flat disc showing how far a school or park reaches. A 2x2 plane scaled to the radius.</summary>
+    public const string Reach = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+        uniform vec3 tint = vec3(0.55, 0.85, 1.0);
+        void fragment() {
+            float r = length(UV * 2.0 - 1.0);
+            if (r > 1.0) discard;
+            ALBEDO = tint;
+            ALPHA = mix(0.1, 0.55, smoothstep(0.965, 0.99, r));
+        }
+        """;
+
+    /// <summary>Glowing frame around the selected lot. A 1x1 plane scaled to the lot; size_m = its size in metres.</summary>
+    public const string Frame = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled;
+        uniform vec2 size_m = vec2(24.0);
+        void fragment() {
+            vec2 d = min(UV, 1.0 - UV) * size_m;
+            float e = min(d.x, d.y);
+            float pulse = 0.75 + 0.25 * sin(TIME * 4.0);
+            ALBEDO = vec3(0.45, 0.9, 1.0);
+            ALPHA = (1.0 - smoothstep(0.7, 1.3, e)) * pulse + 0.1;
+        }
+        """;
+
+    /// <summary>
+    /// Speech bubble of a fixed size on screen, its tail on the anchor point, drawn over everything.
+    /// INSTANCE_CUSTOM: x = scale, y = bob phase, z = sideways shift in bubble widths.
+    /// </summary>
+    public const string Bubble = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled;
+        uniform sampler2D tex : source_color, filter_linear_mipmap;
+        uniform float px = 40.0;
+        global uniform float night;
+        void vertex() {
+            vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+            float bob = sin(TIME * 2.4 + INSTANCE_CUSTOM.y * 6.283) * 0.05;
+            vec2 quad = vec2(VERTEX.x + INSTANCE_CUSTOM.z, VERTEX.y + 0.5 + bob) * INSTANCE_CUSTOM.x;
+            // clip space runs downward here
+            clip.xy += vec2(quad.x, -quad.y) * px * 2.0 / VIEWPORT_SIZE * clip.w;
+            POSITION = clip;
+        }
+        void fragment() {
+            vec4 t = texture(tex, UV);
+            ALBEDO = t.rgb * mix(1.0, 0.62, night);
+            ALPHA = t.a;
+        }
+        """;
 }

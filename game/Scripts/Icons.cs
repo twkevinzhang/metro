@@ -58,10 +58,39 @@ public static class Icons
         ["busStop"] = $"<path {S} d='M7 22V3'/><rect {S} x='7' y='3' width='12' height='9' rx='2'/><path {S} d='M10 9.5h6M10.5 6.5h5'/><path {S} d='M4 22h6'/>",
         ["busLine"] = $"<path {S} d='M5 18C5 8 12 16 12 8s7-2 7 8'/><circle cx='5' cy='18' r='2.6' fill='#fff'/><circle cx='12' cy='8' r='2.6' fill='#fff'/><circle cx='19' cy='16' r='2.6' fill='#fff'/>",
         ["busLane"] = $"<path {S} d='M5 3L3 21M19 3l2 18'/><path {S} stroke-dasharray='2.5 2.5' d='M10 3l-.6 18'/><path fill='#fff' d='M13 3h4.2l1.6 18h-6.2z'/>",
+        ["school1"] = $"<path {S} d='M4 21V10l8-6 8 6v11zM10 21v-5h4v5M12 4V1.5h3'/><circle {S} cx='12' cy='11.5' r='1.6'/>",
+        ["school2"] = $"<path {S} d='M2 21V11h6V6h8v5h6v10zM10 21v-4h4v4M5 14.5h1M5 17.5h1M18 14.5h1M18 17.5h1M11 9.5h2M11 13h2'/>",
+        ["university"] = $"<path {S} d='M2 9.5l10-5.5 10 5.5-10 5.5zM6 12v5c3.2 2.6 8.8 2.6 12 0v-5M22 9.5V16'/>",
+        ["parkS"] = $"<path {S} d='M12 21v-7M12 14a5 5 0 115-5 5 5 0 01-5 5zM5 21h14'/>",
+        ["parkL"] = $"<path {S} d='M8 21v-6M8 15a4.5 4.5 0 114.5-4.5A4.5 4.5 0 018 15zM17 21v-4M13.6 17L17 9l3.4 8zM2 21h20'/>",
+        ["police"] = $"<path {S} d='M12 2.5l7.5 3v5.6c0 4.6-3.2 8.3-7.5 10.4-4.3-2.1-7.5-5.8-7.5-10.4V5.5z'/><path {S} d='M12 8l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z'/>",
+        ["fire"] = $"<path {S} d='M12 2.5c.6 3.6 5.5 5.8 5.5 11a5.5 5.5 0 01-11 0c0-2.2 1-3.6 2.2-4.8.2 1.6.9 2.5 1.8 2.9C10 8.500 10.600 5 12 2.5z'/><path {S} d='M12 19c-1.500 0-2.500-1.100-2.500-2.500 0-1.400 1.300-2.200 2.500-3.800 1.200 1.600 2.500 2.400 2.500 3.800 0 1.400-1 2.500-2.500 2.500z'/>",
+        ["clinic"] = $"<rect {S} x='3.5' y='3.5' width='17' height='17' rx='3.5'/><path {S} stroke-width='2.6' d='M12 7.5v9M7.5 12h9'/>",
+        ["dollar"] = $"<path {S} stroke-width='2.4' d='M16.5 7.5c-1.2-1.6-7.6-2.2-8 1.2S16.5 11.2 16.5 15s-7 4-9 1.8M12 3v18'/>",
+        ["abandoned"] = $"<path {S} d='M4 21V9l8-5 8 5v12M4 21h16M9 21l1.5-5-2-3 2.5-4M15 13l2 2M17 13l-2 2'/>",
+        ["empty"] = $"<circle {S} cx='12' cy='8' r='3.4'/><path {S} d='M5 21c0-4.5 3.2-7 7-7s7 2.5 7 7M3 3l18 18'/>",
+        ["jam"] = $"<path {S} d='M5 12l1.6-4.5h10.8L19 12M3.5 12h17v5.5h-17zM6.5 17.5V20M17.5 17.5V20'/><circle cx='7.5' cy='14.8' r='1.2' fill='#fff'/><circle cx='16.5' cy='14.8' r='1.2' fill='#fff'/><path {S} d='M9 4.5h6'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
     };
 
     private static readonly Dictionary<(string, int, Color), Texture2D> Cache = new();
+    private static readonly Dictionary<(string, Color), Texture2D> Bubbles = new();
+
+    /// <summary>A white speech bubble with the icon inside, its tail ending at the bottom centre.</summary>
+    public static Texture2D Bubble(string name, Color tint, int px = 128)
+    {
+        if (Bubbles.TryGetValue((name, tint), out var t)) return t;
+        var body = Svg[name].Replace("#fff", "#" + tint.ToHtml(false));
+        var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>"
+            + "<path fill='#fdfdfb' stroke='#26313d' stroke-width='0.9' stroke-linejoin='round' d='M12 1.2a9.3 9.3 0 019.3 9.3c0 4.6-3.4 8.2-7.2 9.1L12 23.2l-2.1-3.6C6.1 18.7 2.7 15.1 2.7 10.5A9.3 9.3 0 0112 1.2z'/>"
+            + $"<g transform='translate(5.4 3.9) scale(0.55)'>{body}</g></svg>";
+        var img = new Image();
+        img.LoadSvgFromString(svg, px / 24f);
+        img.GenerateMipmaps();
+        t = ImageTexture.CreateFromImage(img);
+        Bubbles[(name, tint)] = t;
+        return t;
+    }
 
     public static Texture2D Texture(string name, int px = 48, Color? tint = null)
     {

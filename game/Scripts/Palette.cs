@@ -14,27 +14,42 @@ public static class Palette
     public static readonly Color Bad = new(0.95f, 0.3f, 0.25f);
     public static readonly Color Good = new(0.4f, 0.85f, 0.5f);
 
-    private static readonly Color[] Houses =
+    // building paints, authored as sRGB swatches; meshes read instance colours as linear, so they are converted once
+    private static Color[] Lin(params (float r, float g, float b)[] set)
     {
-        new(0.93f, 0.85f, 0.7f), new(0.84f, 0.66f, 0.5f), new(0.95f, 0.92f, 0.85f), new(0.7f, 0.8f, 0.86f),
-        new(0.88f, 0.72f, 0.64f), new(0.97f, 0.83f, 0.56f), new(0.66f, 0.76f, 0.62f), new(0.92f, 0.7f, 0.58f),
-    };
+        var o = new Color[set.Length];
+        for (var i = 0; i < set.Length; i++) o[i] = new Color(set[i].r, set[i].g, set[i].b).SrgbToLinear();
+        return o;
+    }
 
-    private static readonly Color[] Roofs =
-    {
-        new(0.62f, 0.25f, 0.18f), new(0.32f, 0.33f, 0.38f), new(0.45f, 0.3f, 0.22f), new(0.25f, 0.35f, 0.42f),
-    };
+    private static readonly Color[] Houses = Lin(
+        (0.93f, 0.86f, 0.70f), (0.70f, 0.29f, 0.21f), (0.84f, 0.66f, 0.34f), (0.56f, 0.68f, 0.52f), (0.48f, 0.63f, 0.76f),
+        (0.80f, 0.47f, 0.32f), (0.93f, 0.79f, 0.48f), (0.83f, 0.50f, 0.50f), (0.92f, 0.91f, 0.86f), (0.25f, 0.55f, 0.56f),
+        (0.62f, 0.34f, 0.24f), (0.34f, 0.44f, 0.58f), (0.62f, 0.60f, 0.34f), (0.78f, 0.70f, 0.58f), (0.56f, 0.42f, 0.60f));
 
-    private static readonly Color[] Towers =
-    {
-        new(0.8f, 0.82f, 0.85f), new(0.52f, 0.6f, 0.7f), new(0.88f, 0.82f, 0.72f), new(0.45f, 0.52f, 0.6f),
-        new(0.74f, 0.66f, 0.58f), new(0.36f, 0.46f, 0.56f), new(0.7f, 0.56f, 0.48f), new(0.58f, 0.66f, 0.62f),
-    };
+    private static readonly Color[] Roofs = Lin(
+        (0.52f, 0.28f, 0.21f), (0.24f, 0.26f, 0.31f), (0.36f, 0.24f, 0.18f), (0.20f, 0.31f, 0.28f), (0.19f, 0.19f, 0.21f),
+        (0.44f, 0.21f, 0.18f), (0.25f, 0.33f, 0.43f), (0.45f, 0.33f, 0.22f));
 
-    private static readonly Color[] Industry =
-    {
-        new(0.7f, 0.68f, 0.62f), new(0.58f, 0.6f, 0.62f), new(0.66f, 0.55f, 0.45f), new(0.75f, 0.74f, 0.7f),
-    };
+    // masonry and panel colours of flats and offices
+    private static readonly Color[] Towers = Lin(
+        (0.68f, 0.31f, 0.23f), (0.82f, 0.66f, 0.40f), (0.92f, 0.88f, 0.78f), (0.58f, 0.36f, 0.26f), (0.78f, 0.74f, 0.68f),
+        (0.40f, 0.50f, 0.62f), (0.85f, 0.52f, 0.34f), (0.50f, 0.62f, 0.56f), (0.90f, 0.78f, 0.55f), (0.36f, 0.38f, 0.44f),
+        (0.70f, 0.42f, 0.40f), (0.62f, 0.66f, 0.72f));
+
+    // glass skins
+    private static readonly Color[] Glasses = Lin(
+        (0.20f, 0.46f, 0.72f), (0.12f, 0.52f, 0.56f), (0.22f, 0.50f, 0.40f), (0.55f, 0.40f, 0.24f), (0.22f, 0.28f, 0.36f),
+        (0.38f, 0.64f, 0.84f), (0.30f, 0.36f, 0.62f), (0.50f, 0.62f, 0.66f));
+
+    private static readonly Color[] Industry = Lin(
+        (0.36f, 0.50f, 0.64f), (0.66f, 0.30f, 0.22f), (0.86f, 0.80f, 0.64f), (0.32f, 0.52f, 0.42f), (0.58f, 0.60f, 0.62f),
+        (0.86f, 0.66f, 0.22f), (0.84f, 0.85f, 0.83f), (0.50f, 0.38f, 0.30f), (0.26f, 0.40f, 0.50f));
+
+    // awnings, signs, doors, cars, containers
+    private static readonly Color[] Accents = Lin(
+        (0.74f, 0.22f, 0.18f), (0.18f, 0.42f, 0.70f), (0.88f, 0.66f, 0.16f), (0.22f, 0.54f, 0.36f), (0.50f, 0.30f, 0.58f),
+        (0.84f, 0.44f, 0.16f), (0.14f, 0.52f, 0.56f), (0.76f, 0.34f, 0.46f), (0.86f, 0.84f, 0.78f), (0.17f, 0.21f, 0.30f));
 
     public static readonly Color Bus = new(0.98f, 0.62f, 0.2f);
 
@@ -52,7 +67,9 @@ public static class Palette
 
     public static Color Pick(Color[] set, int seed) => set[(seed & 0x7fffffff) % set.Length];
     public static Color House(int seed) => Pick(Houses, seed);
-    public static Color Roof(int seed) => Pick(Roofs, seed >> 3);
+    public static Color Roof(int seed) => Pick(Roofs, seed);
     public static Color Tower(int seed) => Pick(Towers, seed);
     public static Color Factory(int seed) => Pick(Industry, seed);
+    public static Color Glass(int seed) => Pick(Glasses, seed);
+    public static Color Accent(int seed) => Pick(Accents, seed);
 }

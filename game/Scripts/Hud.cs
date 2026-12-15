@@ -15,7 +15,7 @@ public partial class Hud : CanvasLayer
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private DemandBars _demand = null!;
     private PanelContainer _settings = null!;
-    private PanelContainer _budget = null!, _inspector = null!, _bankrupt = null!, _start = null!;
+    private PanelContainer _budget = null!, _bankrupt = null!, _start = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!;
@@ -27,12 +27,11 @@ public partial class Hud : CanvasLayer
     private float _flash;
     private bool _syncingSliders;
 
-    // inspector widgets
-    private TextureRect _insIcon = null!, _insPower = null!, _insWater = null!, _insSewer = null!, _insTrash = null!;
-    private HBoxContainer _insStars = null!;
-    private Label _insOcc = null!;
-    private TextureRect _insOccIcon = null!;
-    private ProgressBar _insValue = null!;
+    private StatusCard _card = null!;
+    private HudData.BuildingInfo? _selected;
+    private Leader _leader = null!;
+    private Label _edu = null!;
+    private readonly List<(Button button, PanelContainer panel)> _flyouts = new();
 
     // bus line panel
     private PanelContainer _line = null!;
@@ -73,7 +72,7 @@ public partial class Hud : CanvasLayer
     }
 
     // ---------- helpers ----------
-    private static StyleBoxFlat Panel(float alpha = 0.82f) => new()
+    internal static StyleBoxFlat Panel(float alpha = 0.82f) => new()
     {
         BgColor = new Color(0.07f, 0.09f, 0.12f, alpha),
         CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12,
@@ -89,7 +88,7 @@ public partial class Hud : CanvasLayer
         return p;
     }
 
-    private static Label NewLabel(Control parent, int size = 18, Color? color = null)
+    internal static Label NewLabel(Control parent, int size = 18, Color? color = null)
     {
         var l = new Label { VerticalAlignment = VerticalAlignment.Center };
         l.AddThemeFontSizeOverride("font_size", size);
@@ -98,7 +97,7 @@ public partial class Hud : CanvasLayer
         return l;
     }
 
-    private static TextureRect NewIcon(Control parent, string name, int px = 22, Color? tint = null)
+    internal static TextureRect NewIcon(Control parent, string name, int px = 22, Color? tint = null)
     {
         var t = new TextureRect
         {
@@ -161,6 +160,8 @@ public partial class Hud : CanvasLayer
         _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f));
         _busRidersIcon = NewIcon(row, "bus", 20, Palette.Bus);
         _busRiders = NewLabel(row, 17, Palette.Bus.Lightened(0.3f));
+        NewIcon(row, "university", 20, new Color(0.72f, 0.6f, 1f));
+        _edu = NewLabel(row, 17, new Color(0.84f, 0.78f, 1f));
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -219,6 +220,43 @@ public partial class Hud : CanvasLayer
             b.Pressed += () => _main.Tools.SetTool(t);
             _toolButtons[t] = b;
         }
+        // one toolbar button that opens a row of related buildings, each with its price
+        void Group(string icon, Color tint, params (Tool tool, string icon)[] items)
+        {
+            var g = NewButton(row, icon, tint, 28, toggle: true);
+            g.ButtonGroup = group;
+            var fly = NewPanel(root, 0.9f);
+            fly.Visible = false;
+            var frow = new HBoxContainer();
+            frow.AddThemeConstantOverride("separation", 10);
+            fly.AddChild(frow);
+            foreach (var (tool, itemIcon) in items)
+            {
+                var cell = new VBoxContainer();
+                cell.AddThemeConstantOverride("separation", 2);
+                frow.AddChild(cell);
+                var b = NewButton(cell, itemIcon, tint, 30);
+                var price = NewLabel(cell, 14, new Color(1f, 0.86f, 0.5f));
+                price.HorizontalAlignment = HorizontalAlignment.Center;
+                price.Text = Fmt(Specs.UtilityCost(ToolController.Placed(tool)!.Value));
+                b.Pressed += () =>
+                {
+                    _main.Tools.SetTool(tool);
+                    g.Icon = Icons.Texture(itemIcon, 56, tint);
+                };
+                _toolButtons[tool] = g;
+            }
+            g.Pressed += () =>
+            {
+                var open = !fly.Visible;
+                foreach (var (_, other) in _flyouts) other.Visible = false;
+                fly.Visible = open;
+                // the group stands for whichever of its tools was used last
+                if (ToolController.Placed(_main.Tools.Tool) is null || _toolButtons.GetValueOrDefault(_main.Tools.Tool) != g) _main.Tools.SetTool(items[0].tool);
+                fly.Visible = open;
+            };
+            _flyouts.Add((g, fly));
+        }
         Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
         Add(Tool.Road2, "road2");
@@ -243,6 +281,12 @@ public partial class Hud : CanvasLayer
         Add(Tool.Sewage, "sewage", Palette.Sewage);
         Add(Tool.Dump, "garbage", Palette.Garbage);
         row.AddChild(new VSeparator());
+        var learn = new Color(0.72f, 0.6f, 1f);
+        var leaf = new Color(0.5f, 0.85f, 0.45f);
+        Group("university", learn, (Tool.School1, "school1"), (Tool.School2, "school2"), (Tool.University, "university"));
+        Group("parkL", leaf, (Tool.ParkS, "parkS"), (Tool.ParkL, "parkL"));
+        Group("police", new Color(0.55f, 0.72f, 1f), (Tool.Police, "police"), (Tool.Fire, "fire"), (Tool.Clinic, "clinic"));
+        row.AddChild(new VSeparator());
         Add(Tool.Station, "metro", new Color(0.45f, 0.75f, 1f));
         Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
         row.AddChild(new VSeparator());
@@ -254,9 +298,15 @@ public partial class Hud : CanvasLayer
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
 
+    /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
+    internal void PressTool(Tool t) => _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+
     public void OnToolChanged(Tool t)
     {
-        if (_toolButtons.TryGetValue(t, out var b)) b.ButtonPressed = true;
+        if (!_toolButtons.TryGetValue(t, out var b)) return;
+        b.ButtonPressed = true;
+        foreach (var (button, panel) in _flyouts)
+            if (button != b) panel.Visible = false;
     }
 
     private void BuildBudget(Control root)
@@ -375,35 +425,14 @@ public partial class Hud : CanvasLayer
 
     private void BuildInspector(Control root)
     {
-        _inspector = NewPanel(root);
-        _inspector.Visible = false;
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 8);
-        _inspector.AddChild(col);
-        var head = new HBoxContainer();
-        head.AddThemeConstantOverride("separation", 8);
-        col.AddChild(head);
-        _insIcon = NewIcon(head, "zoneR", 30);
-        _insStars = new HBoxContainer();
-        head.AddChild(_insStars);
-        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _insPower = NewIcon(head, "power", 20, Palette.Power);
-        _insWater = NewIcon(head, "water", 20, Palette.Water);
-        _insSewer = NewIcon(head, "sewage", 20, Palette.Sewage);
-        _insTrash = NewIcon(head, "garbage", 20, Palette.Bad);
-        var occ = new HBoxContainer();
-        col.AddChild(occ);
-        _insOccIcon = NewIcon(occ, "people", 20);
-        _insOcc = NewLabel(occ, 18);
-        _insValue = new ProgressBar { MinValue = 0, MaxValue = 1, ShowPercentage = false, CustomMinimumSize = new Vector2(200, 10) };
-        var fill = new StyleBoxFlat { BgColor = Palette.Good, CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
-        var bg = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.12f), CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
-        _insValue.AddThemeStyleboxOverride("fill", fill);
-        _insValue.AddThemeStyleboxOverride("background", bg);
-        col.AddChild(_insValue);
+        _leader = new Leader { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _leader.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        root.AddChild(_leader);
+        _card = new StatusCard { Visible = false };
+        root.AddChild(_card);
     }
 
-    private static ProgressBar NewBar(Control parent, float width)
+    internal static ProgressBar NewBar(Control parent, float width)
     {
         var bar = new ProgressBar { MinValue = 0, MaxValue = 1, ShowPercentage = false, CustomMinimumSize = new Vector2(width, 10), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         bar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = Palette.Good, CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 });
@@ -528,6 +557,7 @@ public partial class Hud : CanvasLayer
         _riders.Visible = _ridersIcon.Visible = d.HasMetro;
         _busRiders.Text = Fmt(d.BusRiders);
         _busRiders.Visible = _busRidersIcon.Visible = d.HasBus;
+        _edu.Text = $"{d.Education * 100:0}%";
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{d.Day}  {h:00}:{m:00}";
@@ -557,35 +587,12 @@ public partial class Hud : CanvasLayer
         _bankrupt.Visible = d.Bankrupt;
         _overlay.Disabled = false;
 
+        _card.Visible = _leader.Visible = d.Selected is not null;
         if (d.Selected is { } s)
         {
-            _inspector.Visible = true;
-            var (icon, tint) = s.Kind switch
-            {
-                BuildingKind.PowerPlant => ("power", Palette.Power),
-                BuildingKind.WaterPump => ("water", Palette.Water),
-                BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
-                BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
-                BuildingKind.MetroStation => ("metro", new Color(0.45f, 0.75f, 1f)),
-                _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
-            };
-            if (s.Abandoned) tint = new Color(0.5f, 0.5f, 0.5f);
-            _insIcon.Texture = Icons.Texture(icon, 60, tint);
-            while (_insStars.GetChildCount() < 3) NewIcon(_insStars, "star", 16, new Color(1f, 0.82f, 0.3f));
-            for (var i = 0; i < 3; i++) ((CanvasItem)_insStars.GetChild(i)).Visible = s.Kind == BuildingKind.Zoned && i < s.Level;
-            var zoned = s.Kind == BuildingKind.Zoned;
-            _insPower.Modulate = new Color(1, 1, 1, s.Powered ? 1 : 0.2f);
-            _insWater.Modulate = new Color(1, 1, 1, s.Watered ? 1 : 0.2f);
-            _insSewer.Modulate = new Color(1, 1, 1, s.Sewered ? 1 : 0.2f);
-            _insTrash.Visible = s.TrashPile;
-            _insOcc.GetParent<Control>().Visible = zoned;
-            _insOccIcon.Texture = Icons.Texture(s.Zone == ZoneType.Residential ? "people" : "job", 40);
-            _insOcc.Text = $"{s.Occupants} / {s.Capacity}";
-            _insValue.Visible = zoned;
-            _insValue.Value = s.Zone == ZoneType.Residential ? s.LandValue : s.Attendance;
-            ((StyleBoxFlat)_insValue.GetThemeStylebox("fill")).BgColor = Palette.Bad.Lerp(Palette.Good, (float)_insValue.Value);
+            _card.Show(s);
+            _selected = s;
         }
-        else _inspector.Visible = false;
 
         if (d.Line is { } line)
         {
@@ -626,7 +633,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _inspector, _line, _bankrupt, _start }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -635,7 +642,27 @@ public partial class Hud : CanvasLayer
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
         float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;
-        _inspector.Position = new Vector2(m, Bottom(_inspector) - _inspector.Size.Y);
+        foreach (var (button, panel) in _flyouts)
+        {
+            if (!panel.Visible) continue;
+            panel.Size = Vector2.Zero;
+            var x = button.GlobalPosition.X + button.Size.X / 2 - panel.Size.X / 2;
+            panel.Position = new Vector2(Mathf.Clamp(x, m, vp.X - panel.Size.X - m), _toolbar.Position.Y - panel.Size.Y - 8);
+        }
+        if (_card.Visible && _selected is { } sel)
+        {
+            // the card floats beside the building it describes, joined to it by a line
+            var top = sel.Kind == BuildingKind.Zoned ? sel.Level switch { 1 => 8f, 2 => 20f, _ => 40f } : 14f;
+            var world = CivicRenderer.Center(sel.Cell, sel.Size) + new Vector3(0, top, 0);
+            var cam = _main.Rig.Camera;
+            var at = cam.IsPositionBehind(world) ? new Vector2(vp.X / 2, vp.Y / 2) : cam.UnprojectPosition(world);
+            var right = at.X + 70 + _card.Size.X < vp.X - m;
+            var pos = new Vector2(right ? at.X + 70 : at.X - 70 - _card.Size.X, at.Y - _card.Size.Y - 40);
+            pos.X = Mathf.Clamp(pos.X, m, vp.X - _card.Size.X - m);
+            pos.Y = Mathf.Clamp(pos.Y, _time.Position.Y + _time.Size.Y + 8, _toolbar.Position.Y - _card.Size.Y - 8);
+            _card.Position = pos;
+            _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
+        }
         _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _start.Position = (vp - _start.Size) / 2;
@@ -649,6 +676,28 @@ public partial class Hud : CanvasLayer
     }
 
     public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;
+}
+
+/// <summary>The line from a status card to its building.</summary>
+public partial class Leader : Control
+{
+    private Vector2 _from, _to;
+
+    public void Set(Vector2 from, Vector2 to)
+    {
+        if (from == _from && to == _to) return;
+        (_from, _to) = (from, to);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        var dark = new Color(0.07f, 0.09f, 0.12f, 0.9f);
+        DrawLine(_from, _to, dark, 5, true);
+        DrawLine(_from, _to, Colors.White, 2, true);
+        DrawCircle(_from, 6, dark);
+        DrawCircle(_from, 4, Colors.White);
+    }
 }
 
 public partial class DemandBars : Control

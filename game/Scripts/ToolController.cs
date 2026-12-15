@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -27,6 +27,36 @@ public partial class ToolController : Node3D
         DensityChanged?.Invoke(low);
     }
 
+    /// <summary>The building a tool places with one click, if it is that kind of tool.</summary>
+    public static BuildingKind? Placed(Tool t) => t switch
+    {
+        Tool.Power => BuildingKind.PowerPlant,
+        Tool.Water => BuildingKind.WaterPump,
+        Tool.Sewage => BuildingKind.SewagePlant,
+        Tool.Dump => BuildingKind.GarbageDump,
+        Tool.Station => BuildingKind.MetroStation,
+        Tool.School1 => BuildingKind.ElementarySchool,
+        Tool.School2 => BuildingKind.HighSchool,
+        Tool.University => BuildingKind.University,
+        Tool.ParkS => BuildingKind.SmallPark,
+        Tool.ParkL => BuildingKind.LargePark,
+        Tool.Police => BuildingKind.PoliceStation,
+        Tool.Fire => BuildingKind.FireStation,
+        Tool.Clinic => BuildingKind.Clinic,
+        _ => null,
+    };
+
+    /// <summary>How far (in cells from the lot's edge) a building's effect reaches; 0 when it has no radius.</summary>
+    public static int Reach(BuildingKind k) => k switch
+    {
+        BuildingKind.ElementarySchool => Specs.ElementaryRadius,
+        BuildingKind.HighSchool => Specs.HighSchoolRadius,
+        BuildingKind.SmallPark => Specs.SmallParkRadius,
+        BuildingKind.LargePark => Specs.LargeParkRadius,
+        BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
+        _ => 0,
+    };
+
     public Int2? Hover { get; private set; }
     public long PreviewCost { get; private set; }
     public bool PreviewAffordable { get; private set; } = true;
@@ -34,6 +64,9 @@ public partial class ToolController : Node3D
     private Main _main = null!;
     private Int2? _dragStart;
     private MultiMesh _ghost = null!;
+    private MeshInstance3D _model = null!, _reach = null!;
+    private ShaderMaterial _modelMat = null!, _reachMat = null!;
+    private int _lastCityVersion = -1;
     private Int2? _lastPreviewEnd;
     private Int2? _lastPreviewStart;
     private Tool _lastPreviewTool;
@@ -50,6 +83,17 @@ public partial class ToolController : Node3D
         box.Box(new Vector3(-11.6f, 0, -11.6f), new Vector3(11.6f, 1, 11.6f), Colors.White);
         _ghost = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = box.ToMesh(Shaders.VertexColor(0.5f, unshaded: true, transparent: true)) };
         AddChild(new MultiMeshInstance3D { Multimesh = _ghost, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        _modelMat = Shaders.Make(Fx.Ghost);
+        _model = new MeshInstance3D { MaterialOverride = _modelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+        AddChild(_model);
+        _reachMat = Shaders.Make(Fx.Reach);
+        _reach = new MeshInstance3D
+        {
+            Mesh = new PlaneMesh { Size = new Vector2(2, 2), Material = _reachMat },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        AddChild(_reach);
     }
 
     public void SetTool(Tool t)
@@ -72,7 +116,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Tool is Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump or Tool.Station or Tool.OneWay or Tool.BusStop or Tool.Inspect) Commit();
+                if (Placed(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -171,18 +215,13 @@ public partial class ToolController : Node3D
             _lastPreviewEnd = null;
             return;
         }
-        ISimCommand? cmd = Tool switch
+        ISimCommand? cmd = Placed(Tool) is { } placed ? (placed == BuildingKind.MetroStation ? new PlaceStation(h) : new PlaceUtility(h, placed)) : Tool switch
         {
             Tool.Bulldoze => new Bulldoze(a, h),
             Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial, LowDensity),
-            Tool.Power => new PlaceUtility(h, BuildingKind.PowerPlant),
-            Tool.Water => new PlaceUtility(h, BuildingKind.WaterPump),
-            Tool.Sewage => new PlaceUtility(h, BuildingKind.SewagePlant),
-            Tool.Dump => new PlaceUtility(h, BuildingKind.GarbageDump),
             Tool.OneWay => new ToggleOneWay(h),
-            Tool.Station => new PlaceStation(h),
             Tool.MetroLine => new ConnectMetro(a, h),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
@@ -218,10 +257,21 @@ public partial class ToolController : Node3D
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
+            _model.Visible = _reach.Visible = false;
             PreviewCost = 0;
+            _lastPreviewEnd = null;
             return;
         }
+        if (Placed(Tool) is not null)
+        {
+            // whether a lot is free changes as the city does, not only as the mouse moves
+            var version = 0;
+            _main.Host.ReadLocked(w => version = w.CityVersion);
+            if (version != _lastCityVersion) _lastPreviewEnd = null;
+            _lastCityVersion = version;
+        }
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
+        _model.Visible = _reach.Visible = false;
         _lastPreviewEnd = h;
         _lastPreviewStart = _dragStart;
         _lastPreviewTool = Tool;
@@ -231,6 +281,7 @@ public partial class ToolController : Node3D
         Color col;
         long cost = 0;
         float height = 0.6f;
+        var blocked = false;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -257,26 +308,36 @@ public partial class ToolController : Node3D
                 col.A = LowDensity ? 0.3f : 0.45f;
                 height = LowDensity ? 0.3f : 0.9f;
                 break;
-            case Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump:
-                Rect(h, h + new Int2(1, 1), cells);
-                var (kind, tint) = Tool switch
+            case var _ when Placed(Tool) is { } kind:
+            {
+                // the building itself, see-through, turned the way it would be built
+                var size = Specs.Size(kind);
+                Rect(h, h + new Int2(size - 1, size - 1), cells);
+                var free = true;
+                var access = -1;
+                _main.Host.ReadLocked(w =>
                 {
-                    Tool.Power => (BuildingKind.PowerPlant, Palette.Power),
-                    Tool.Water => (BuildingKind.WaterPump, Palette.Water),
-                    Tool.Sewage => (BuildingKind.SewagePlant, Palette.Sewage),
-                    _ => (BuildingKind.GarbageDump, Palette.Garbage),
-                };
-                col = tint;
-                col.A = 0.5f;
-                height = 10;
+                    for (var dy = 0; dy < size; dy++)
+                    for (var dx = 0; dx < size; dx++)
+                        free &= w.CanBuildOn(h + new Int2(dx, dy));
+                    access = w.AccessFor(h, size);
+                });
+                blocked = !free;
+                col = new Color(0.5f, 0.85f, 1f, 0.3f);
+                height = 0.15f;
                 cost = Specs.UtilityCost(kind);
+                var centre = CivicRenderer.Center(h, size);
+                _model.Mesh = Models.Build(kind);
+                _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.Facing(h, size, access)), centre);
+                _model.Visible = true;
+                if (Reach(kind) is var reach and > 0)
+                {
+                    var metres = (reach + size / 2f) * Grid.CellMeters;
+                    _reach.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(metres, 1, metres)), centre + new Vector3(0, 0.35f, 0));
+                    _reach.Visible = true;
+                }
                 break;
-            case Tool.Station:
-                cells.Add(h);
-                col = new Color(0.3f, 0.65f, 1f, 0.5f);
-                height = 6;
-                cost = MetroNetwork.StationCost;
-                break;
+            }
             case Tool.MetroLine:
                 cells.Add(a);
                 cells.Add(h);
@@ -318,7 +379,10 @@ public partial class ToolController : Node3D
         long money = 0;
         _main.Host.ReadLocked(w => money = w.Budget.Money);
         PreviewAffordable = cost <= money;
-        if (!PreviewAffordable) col = new Color(1f, 0.2f, 0.2f, 0.55f);
+        if (!PreviewAffordable || blocked) col = new Color(1f, 0.2f, 0.2f, 0.55f);
+        var ghostTint = !PreviewAffordable || blocked ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.55f, 0.85f, 1f);
+        _modelMat.SetShaderParameter("tint", ghostTint);
+        _reachMat.SetShaderParameter("tint", ghostTint);
 
         _ghost.InstanceCount = cells.Count;
         for (var i = 0; i < cells.Count; i++)

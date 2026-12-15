@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>
+/// Speech bubbles over buildings that have a problem. Up close every building gets its own; further out
+/// neighbours with the same problem share one, so the city never drowns in icons.
+/// </summary>
+public partial class Bubbles : Node3D
+{
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Jam, Empty, Crime, Fire, Health, School, Count }
+
+    public static (string icon, Color tint) Look(Problem p) => p switch
+    {
+        Problem.Abandoned => ("abandoned", new Color(0.45f, 0.45f, 0.48f)),
+        Problem.Power => ("power", new Color(0.95f, 0.68f, 0.05f)),
+        Problem.Water => ("water", new Color(0.2f, 0.55f, 0.95f)),
+        Problem.Sewage => ("sewage", new Color(0.6f, 0.4f, 0.2f)),
+        Problem.Trash => ("garbage", new Color(0.35f, 0.6f, 0.2f)),
+        Problem.Jam => ("jam", new Color(0.9f, 0.3f, 0.25f)),
+        Problem.Empty => ("empty", new Color(0.85f, 0.35f, 0.55f)),
+        Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
+        Problem.Fire => ("fire", new Color(0.95f, 0.4f, 0.1f)),
+        Problem.Health => ("clinic", new Color(0.1f, 0.65f, 0.55f)),
+        _ => ("university", new Color(0.5f, 0.35f, 0.8f)),
+    };
+
+    /// <summary>Every problem a zoned building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
+    public static int ProblemsOf(SimWorld w, Building b)
+    {
+        if (b.Kind != BuildingKind.Zoned) return 0;
+        if (b.Abandoned) return 1 << (int)Problem.Abandoned;
+        var m = 0;
+        if (!b.Powered) m |= 1 << (int)Problem.Power;
+        if (!b.Watered) m |= 1 << (int)Problem.Water;
+        if (!b.Sewered) m |= 1 << (int)Problem.Sewage;
+        if (b.TrashPile) m |= 1 << (int)Problem.Trash;
+        if (w.NeedsServices && b.Occupants > 0)
+        {
+            if (w.PoliceAt(b.Cell) == 0) m |= 1 << (int)Problem.Crime;
+            if (w.FireAt(b.Cell) == 0) m |= 1 << (int)Problem.Fire;
+            if (b.Zone == ZoneType.Residential && w.ClinicAt(b.Cell) == 0) m |= 1 << (int)Problem.Health;
+        }
+        if (b.Zone == ZoneType.Residential)
+        {
+            if (b.CommuteYesterday > 60) m |= 1 << (int)Problem.Jam;
+            if (!w.ElementaryNear(b.Cell) && b.Occupants > 0 && w.Population >= 1000) m |= 1 << (int)Problem.School;
+        }
+        else if (b.Occupants > 0 && b.Attendance < 0.3f && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
+        return m;
+    }
+
+    private sealed class Cluster
+    {
+        public readonly Vector3[] Sum = new Vector3[(int)Problem.Count];
+        public readonly int[] N = new int[(int)Problem.Count];
+    }
+
+    private readonly MultiMesh[] _mm = new MultiMesh[(int)Problem.Count];
+    private readonly List<(Vector3 at, Color data)>[] _lists = new List<(Vector3, Color)>[(int)Problem.Count];
+    private readonly Dictionary<int, Cluster> _clusters = new();
+    private readonly Stack<Cluster> _pool = new();
+    private int _version = -1, _grain = -1;
+
+    public override void _Ready()
+    {
+        for (var i = 0; i < _mm.Length; i++)
+        {
+            var (icon, tint) = Look((Problem)i);
+            var mat = Shaders.Make(Fx.Bubble);
+            mat.SetShaderParameter("tex", Icons.Bubble(icon, tint));
+            mat.RenderPriority = 20;
+            _mm[i] = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseCustomData = true,
+                Mesh = new QuadMesh { Size = Vector2.One, Material = mat },
+            };
+            _lists[i] = new List<(Vector3, Color)>();
+            AddChild(new MultiMeshInstance3D
+            {
+                Multimesh = _mm[i],
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                // the shader moves bubbles on screen, so the instances' own boxes say nothing useful
+                CustomAabb = new Aabb(0, -10, 0, Grid.Size * Grid.CellMeters, 400, Grid.Size * Grid.CellMeters),
+            });
+        }
+    }
+
+    public void Invalidate() => _version = -1;
+
+    private static float TopOf(Building b) => b.Level switch { 1 => 11, 2 => 24, _ => 34 };
+
+    /// <summary>Rebuild when the city changed or the camera moved to another zoom band. Call under the sim lock.</summary>
+    public void Sync(SimWorld w, float cameraDistance)
+    {
+        var grain = cameraDistance < 280 ? 1 : cameraDistance < 650 ? 4 : cameraDistance < 1300 ? 9 : 16;
+        if (_version == w.CityVersion && grain == _grain) return;
+        _version = w.CityVersion;
+        _grain = grain;
+        foreach (var c in _clusters.Values)
+        {
+            Array.Clear(c.Sum);
+            Array.Clear(c.N);
+            _pool.Push(c);
+        }
+        _clusters.Clear();
+        foreach (var l in _lists) l.Clear();
+
+        void Note(Int2 cell, int mask, float top)
+        {
+            if (mask == 0) return;
+            var key = cell.Y / grain * Grid.Size + cell.X / grain;
+            if (!_clusters.TryGetValue(key, out var c)) _clusters[key] = c = _pool.Count > 0 ? _pool.Pop() : new Cluster();
+            var at = new Vector3((cell.X + 0.5f) * Grid.CellMeters, top, (cell.Y + 0.5f) * Grid.CellMeters);
+            for (var p = 0; p < (int)Problem.Count; p++)
+            {
+                if ((mask & 1 << p) == 0) continue;
+                c.Sum[p] += at;
+                c.N[p]++;
+            }
+        }
+
+        foreach (var b in w.Buildings)
+        {
+            if (b is null) continue;
+            var mask = ProblemsOf(w, b);
+            // up close, a street that lacks a school or a station shares a few bubbles instead of one per building
+            const int shared = 1 << (int)Problem.School | 1 << (int)Problem.Crime | 1 << (int)Problem.Fire | 1 << (int)Problem.Health;
+            if (grain == 1 && (b.Seed & 3) != 0) mask &= ~shared;
+            Note(b.Cell, mask, TopOf(b));
+        }
+        // zoned land that stays empty because power or water does not reach its street
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            if (w.Zones[i] == ZoneType.None || w.BuildingAt[i] >= 0) continue;
+            for (var d = 0; d < 4; d++)
+            {
+                var n = Grid.Neighbor(i, d);
+                if (n < 0 || w.Roads.Lanes[n] == 0) continue;
+                var mask = (w.PowerReaches(n) ? 0 : 1 << (int)Problem.Power) | (w.WaterReaches(n) ? 0 : 1 << (int)Problem.Water);
+                Note(Grid.FromIndex(i), mask, 5);
+                break;
+            }
+        }
+
+        Span<int> shown = stackalloc int[3];
+        foreach (var (key, c) in _clusters)
+        {
+            // from far away each district names only its two most pressing problems
+            var count = 0;
+            var most = grain >= 9 ? 2 : shown.Length;
+            for (var p = 0; p < (int)Problem.Count && count < most; p++)
+                if (c.N[p] > 0) shown[count++] = p;
+            for (var k = 0; k < count; k++)
+            {
+                var p = shown[k];
+                var scale = 1 + MathF.Min(0.45f, MathF.Log2(c.N[p]) * 0.11f);
+                _lists[p].Add((c.Sum[p] / c.N[p], new Color(scale, (key * 0.618f) % 1f, (k - (count - 1) / 2f) * 0.92f, 0)));
+            }
+        }
+        for (var p = 0; p < _mm.Length; p++)
+        {
+            _mm[p].InstanceCount = _lists[p].Count;
+            for (var i = 0; i < _lists[p].Count; i++)
+            {
+                _mm[p].SetInstanceTransform(i, new Transform3D(Basis.Identity, _lists[p][i].at));
+                _mm[p].SetInstanceCustomData(i, _lists[p][i].data);
+            }
+        }
+    }
+}

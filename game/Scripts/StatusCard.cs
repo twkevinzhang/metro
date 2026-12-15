@@ -1,0 +1,257 @@
+using System;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>
+/// The card that floats next to the selected building: what it is, how well-off it is ($ to $$$), how full,
+/// and a chip per need that turns red when unmet. Icons and numbers only.
+/// </summary>
+public partial class StatusCard : PanelContainer
+{
+    private static readonly Color Gold = new(1f, 0.82f, 0.3f);
+    private static readonly Color Metro = new(0.45f, 0.75f, 1f);
+    private static readonly Color Learn = new(0.72f, 0.6f, 1f);
+    private static readonly Color Leaf = new(0.5f, 0.85f, 0.45f);
+
+    private TextureRect _icon = null!, _occIcon = null!, _rowIcon = null!, _barIcon = null!;
+    private Skyline _skyline = null!;
+    private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!;
+    private ProgressBar _occBar = null!, _bar = null!;
+    private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!;
+    private readonly Chip[] _chips = new Chip[11];
+
+    private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        AddThemeStyleboxOverride("panel", Hud.Panel(0.9f));
+        var col = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        col.AddThemeConstantOverride("separation", 8);
+        AddChild(col);
+
+        HBoxContainer Row(int gap = 8)
+        {
+            var r = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            r.AddThemeConstantOverride("separation", gap);
+            col.AddChild(r);
+            return r;
+        }
+
+        var head = Row();
+        _icon = Hud.NewIcon(head, "zoneR", 30);
+        _skyline = new Skyline { CustomMinimumSize = new Vector2(26, 22), SizeFlagsVertical = SizeFlags.ShrinkEnd };
+        head.AddChild(_skyline);
+        head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
+        var wealth = new HBoxContainer();
+        wealth.AddThemeConstantOverride("separation", 0);
+        head.AddChild(wealth);
+        _wealth = wealth;
+        _rich = Hud.NewLabel(wealth, 24, Gold);
+        _poor = Hud.NewLabel(wealth, 24, new Color(1, 1, 1, 0.16f));
+
+        var occ = Row();
+        _occRow = occ;
+        _occIcon = Hud.NewIcon(occ, "people", 20);
+        _occ = Hud.NewLabel(occ, 17);
+        _occ.CustomMinimumSize = new Vector2(78, 0);
+        _occBar = Hud.NewBar(occ, 96);
+
+        // two rows of badges: what the building cannot do without, then what makes the place better
+        var chips = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        chips.AddThemeConstantOverride("separation", 6);
+        col.AddChild(chips);
+        _chipRow = chips;
+        var rows = new[] { new HBoxContainer(), new HBoxContainer() };
+        foreach (var r in rows)
+        {
+            r.MouseFilter = MouseFilterEnum.Ignore;
+            r.AddThemeConstantOverride("separation", 6);
+            chips.AddChild(r);
+        }
+        var icons = new[] { "power", "water", "sewage", "garbage", "police", "fire", "clinic", "school1", "school2", "university", "parkS" };
+        var safe = new Color(0.55f, 0.72f, 1f);
+        var tints = new[] { Palette.Power, Palette.Water, Palette.Sewage, Palette.Garbage, safe, new Color(1f, 0.55f, 0.3f), new Color(0.4f, 0.85f, 0.75f), Learn, Learn, Learn, Leaf };
+        for (var i = 0; i < _chips.Length; i++)
+        {
+            _chips[i] = new Chip(icons[i], tints[i]);
+            rows[i < (int)Need.Clinic + 1 ? 0 : 1].AddChild(_chips[i]);
+        }
+
+        var row = Row();
+        _row = row;
+        _rowIcon = Hud.NewIcon(row, "car", 20);
+        _rowText = Hud.NewLabel(row, 17);
+
+        var bar = Row();
+        _barRow = bar;
+        _barIcon = Hud.NewIcon(bar, "people", 20);
+        _bar = Hud.NewBar(bar, 150);
+        _barText = Hud.NewLabel(bar, 16);
+
+        var up = Row();
+        _upkeepRow = up;
+        Hud.NewIcon(up, "coin", 18, Gold);
+        _upkeep = Hud.NewLabel(up, 16, Palette.Bad.Lightened(0.25f));
+    }
+
+    private static void Fill(ProgressBar bar, float value, Color color)
+    {
+        bar.Value = value;
+        ((StyleBoxFlat)bar.GetThemeStylebox("fill")).BgColor = color;
+    }
+
+    public void Show(HudData.BuildingInfo s)
+    {
+        var zoned = s.Kind == BuildingKind.Zoned;
+        var home = zoned && s.Zone == ZoneType.Residential;
+        var (icon, tint) = s.Kind switch
+        {
+            BuildingKind.PowerPlant => ("power", Palette.Power),
+            BuildingKind.WaterPump => ("water", Palette.Water),
+            BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
+            BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
+            BuildingKind.MetroStation => ("metro", Metro),
+            BuildingKind.ElementarySchool => ("school1", Learn),
+            BuildingKind.HighSchool => ("school2", Learn),
+            BuildingKind.University => ("university", Learn),
+            BuildingKind.SmallPark => ("parkS", Leaf),
+            BuildingKind.LargePark => ("parkL", Leaf),
+            BuildingKind.PoliceStation => ("police", new Color(0.55f, 0.72f, 1f)),
+            BuildingKind.FireStation => ("fire", new Color(1f, 0.55f, 0.3f)),
+            BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
+            _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.ZoneI) },
+        };
+        if (s.Abandoned) (icon, tint) = ("abandoned", new Color(0.62f, 0.62f, 0.65f));
+        _icon.Texture = Icons.Texture(icon, 60, tint);
+
+        _skyline.Visible = _wealth.Visible = _occRow.Visible = _chipRow.Visible = zoned;
+        _row.Visible = home && !s.Abandoned && s.Commute > 0;
+        _upkeepRow.Visible = !zoned;
+        _barRow.Visible = false;
+        if (zoned)
+        {
+            _skyline.Set(s.Level);
+            var tier = s.LandValue < 0.45f ? 1 : s.LandValue < 0.72f ? 2 : 3;
+            _rich.Text = new string('$', tier);
+            _poor.Text = new string('$', 3 - tier);
+            _occIcon.Texture = Icons.Texture(home ? "people" : "job", 40);
+            _occ.Text = $"{s.Occupants} / {s.Capacity}";
+            var full = s.Capacity > 0 ? s.Occupants / (float)s.Capacity : 0;
+            Fill(_occBar, full, Palette.Bad.Lerp(Palette.Good, Mathf.Clamp(full * 1.4f, 0, 1)));
+
+            _chips[(int)Need.Power].Set(s.Powered ? Chip.State.Ok : Chip.State.Bad);
+            _chips[(int)Need.Water].Set(s.Watered ? Chip.State.Ok : Chip.State.Bad);
+            _chips[(int)Need.Sewage].Set(s.Sewered ? Chip.State.Ok : Chip.State.Bad);
+            _chips[(int)Need.Trash].Set(s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
+            // a missing service is a fault only once the city is big enough to need it
+            Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
+            _chips[(int)Need.Police].Set(Service(s.Police));
+            _chips[(int)Need.Fire].Set(Service(s.Fire));
+            _chips[(int)Need.Clinic].Set(home, Service(s.Clinic));
+            _chips[(int)Need.School1].Set(home, s.Elementary > 0.5f ? Chip.State.Ok : s.Elementary > 0 ? Chip.State.Part : Chip.State.Off);
+            _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);
+            _chips[(int)Need.University].Set(home, s.University > 0.5f ? Chip.State.Ok : s.University > 0 ? Chip.State.Part : Chip.State.Off);
+            _chips[(int)Need.Park].Set(s.Zone != ZoneType.Industrial, s.Park > 0 ? Chip.State.Ok : Chip.State.Off);
+
+            if (_row.Visible)
+            {
+                _rowText.Text = $"{s.Commute:0}′";
+                var c = s.Commute > 60 ? Palette.Bad : s.Commute > 35 ? Palette.Power : Palette.Good;
+                _rowText.AddThemeColorOverride("font_color", c);
+                _rowIcon.Texture = Icons.Texture(s.Commute > 60 ? "jam" : "car", 40, c);
+            }
+            if (!home && !s.Abandoned)
+            {
+                // how many of the staff or shoppers made it in
+                _barRow.Visible = true;
+                _barIcon.Texture = Icons.Texture(s.Attendance < 0.3f ? "empty" : "people", 40);
+                Fill(_bar, s.Attendance, Palette.Bad.Lerp(Palette.Good, s.Attendance));
+                _barText.Text = $"{s.Attendance * 100:0}%";
+            }
+        }
+        else
+        {
+            _upkeep.Text = "-" + s.Upkeep.ToString("#,0");
+            if (s.Use >= 0)
+            {
+                _barRow.Visible = true;
+                var school = s.Kind is BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University
+                    or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic;
+                _barIcon.Texture = Icons.Texture(school ? "people" : icon, 40, school ? Colors.White : tint);
+                // a plant running near its limit is a warning; a full school is a good thing until it overflows
+                var color = s.Use > 0.95f ? Palette.Bad : s.Use > 0.8f ? Palette.Power : Palette.Good;
+                Fill(_bar, Mathf.Clamp(s.Use, 0, 1), color);
+                _barText.Text = $"{Mathf.Min(s.Use, 9.99f) * 100:0}%";
+            }
+        }
+    }
+
+    /// <summary>Three bars of rising height; the lit ones are the building's size class.</summary>
+    private sealed partial class Skyline : Control
+    {
+        private int _level;
+
+        public void Set(int level)
+        {
+            if (level == _level) return;
+            _level = level;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var h = Size.Y * (0.4f + 0.3f * i);
+                var c = i < _level ? new Color(0.85f, 0.9f, 0.96f) : new Color(1, 1, 1, 0.16f);
+                DrawRect(new Rect2(i * 9, Size.Y - h, 7, h), c);
+            }
+        }
+    }
+
+    /// <summary>A round badge: coloured icon on a dark disc when fine, white on red when not, faint when absent.</summary>
+    private sealed partial class Chip : Control
+    {
+        public enum State { Ok, Part, Off, Bad }
+
+        private readonly string _name;
+        private readonly Color _tint;
+        private State _state = (State)(-1);
+
+        public Chip(string name, Color tint)
+        {
+            _name = name;
+            _tint = tint;
+            CustomMinimumSize = new Vector2(30, 30);
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public void Set(State s) => Set(true, s);
+
+        public void Set(bool shown, State s)
+        {
+            Visible = shown;
+            if (s == _state) return;
+            _state = s;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var mid = Size / 2;
+            var (disc, ink) = _state switch
+            {
+                State.Bad => (Palette.Bad, Colors.White),
+                State.Ok => (new Color(1, 1, 1, 0.1f), _tint),
+                State.Part => (new Color(1, 1, 1, 0.1f), new Color(_tint, 0.55f)),
+                _ => (new Color(1, 1, 1, 0.05f), new Color(1, 1, 1, 0.2f)),
+            };
+            DrawCircle(mid, 15, disc);
+            if (_state == State.Ok) DrawArc(mid, 14, 0, Mathf.Tau, 40, new Color(Palette.Good, 0.9f), 1.5f, true);
+            DrawTextureRect(Icons.Texture(_name, 40, new Color(ink.R, ink.G, ink.B)), new Rect2(mid - new Vector2(9, 9), new Vector2(18, 18)), false, new Color(1, 1, 1, ink.A));
+        }
+    }
+}
