@@ -17,6 +17,7 @@ public partial class Main : Node3D
     private DayNight _dayNight = null!;
     private RoadRenderer _roads = null!;
     private BuildingRenderer _buildings = null!;
+    private CivicRenderer _civic = null!;
     private VehicleRenderer _vehicles = null!;
     private Scenery _scenery = null!;
     private FlowLines _flowLines = null!;
@@ -51,6 +52,7 @@ public partial class Main : Node3D
         _scenery = Add(new Scenery());
         _roads = Add(new RoadRenderer());
         _buildings = Add(new BuildingRenderer());
+        _civic = Add(new CivicRenderer());
         _vehicles = Add(new VehicleRenderer());
         _flowLines = Add(new FlowLines());
         _metro = Add(new MetroRenderer());
@@ -82,6 +84,8 @@ public partial class Main : Node3D
         if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
         var shot = Array.Find(args, a => a.StartsWith("--shot="));
         if (shot is not null) _ = Autopilot(shot["--shot=".Length..]);
+        var gallery = Array.Find(args, a => a.StartsWith("--models="));
+        if (gallery is not null) _ = Gallery(gallery["--models=".Length..]);
         if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
@@ -244,10 +248,12 @@ public partial class Main : Node3D
                 _shownWorld = w;
                 _roads.Invalidate();
                 _buildings.Invalidate();
+                _civic.Invalidate();
             }
             _roads.Overlay = _hud.OverlayOn || _selectedRoad >= 0;
             _roads.Sync(w);
             _buildings.Sync(w);
+            _civic.Sync(w);
             _metro.Sync(w);
             _underground.Sync(w);
             _terrain.Sync(w);
@@ -329,6 +335,84 @@ public partial class Main : Node3D
         _audio.UpdateAmbience(delta, _dayNight.Night, Mathf.Clamp(busy / 90f, 0, 1), built, height, nearWater, Host.Speed == GameSpeed.Paused);
     }
 
+    /// <summary>Jump the calendar to the wanted hour (visual checks only).</summary>
+    private void JumpToHour(double hour) => Host.ReadLocked(w =>
+    {
+        var target = (long)Math.Round(((hour * 3600 - SimClock.StartCalendarSeconds) % 86400 + 86400) % 86400 / SimClock.CalendarPerTick);
+        var dayTicks = 72000L;
+        var cur = w.Clock.Tick;
+        var baseTick = cur - cur % dayTicks;
+        var t = baseTick + target;
+        while (t < cur) t += dayTicks;
+        while (w.Clock.Tick < t - 9000) w.Clock.Tick += 50 * 60;
+        while (w.Clock.Tick < t) w.Step();
+    });
+
+    /// <summary>
+    /// Model review (--models=DIR): every hand-placed building alone on a street, by day and by night,
+    /// then close views of grown streets in the sample town.
+    /// </summary>
+    private async Task Gallery(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        async Task Shot(string name, Vector3 target, float dist, float pitch, float yaw)
+        {
+            Rig.Target = target;
+            Rig.Distance = dist;
+            Rig.Pitch = Mathf.DegToRad(pitch);
+            Rig.Yaw = Mathf.DegToRad(yaw);
+            await Wait(2.0);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"model {name}");
+        }
+
+        var kinds = new[]
+        {
+            BuildingKind.PowerPlant, BuildingKind.WaterPump, BuildingKind.SewagePlant, BuildingKind.GarbageDump, BuildingKind.MetroStation,
+            BuildingKind.ElementarySchool, BuildingKind.HighSchool, BuildingKind.University, BuildingKind.SmallPark, BuildingKind.LargePark,
+        };
+        var empty = SimWorld.CreateEmpty(1);
+        empty.Budget.Money = 10_000_000;
+        empty.PlaceRoad(new Int2(26, 80), new Int2(26 + kinds.Length * 6, 80), 2);
+        for (var i = 0; i < kinds.Length; i++)
+        {
+            var at = new Int2(30 + i * 6, 81);
+            if (kinds[i] == BuildingKind.MetroStation) empty.PlaceStation(at);
+            else empty.PlaceUtility(at, kinds[i]);
+        }
+        Host.Replace(empty);
+        SetSpeed(GameSpeed.Normal);
+        await Wait(1.0);
+        foreach (var hour in new[] { 10.0, 21.5 })
+        {
+            JumpToHour(hour);
+            for (var i = 0; i < kinds.Length; i++)
+            {
+                var size = Specs.Size(kinds[i]);
+                var mid = new Vector3((30 + i * 6 + size / 2f) * 24, 0, (81 + size / 2f) * 24);
+                var tag = hour < 12 ? "day" : "night";
+                await Shot($"{tag}-{i:00}-{kinds[i]}", mid, 55 + size * 42, 34, 205);
+                if (hour < 12) await Shot($"{tag}-{i:00}-{kinds[i]}-back", mid, 55 + size * 42, 40, 40);
+            }
+        }
+
+        var town = DemoCity.Create(3);
+        town.Prebuild(600);
+        Host.Replace(town);
+        await Wait(1.0);
+        var spots = new[] { new Int2(38, 75), new Int2(48, 80), new Int2(55, 72), new Int2(60, 86), new Int2(44, 90), new Int2(31, 70), new Int2(52, 64), new Int2(66, 78) };
+        foreach (var hour in new[] { 10.0, 21.5 })
+        {
+            JumpToHour(hour);
+            var tag = hour < 12 ? "day" : "night";
+            for (var i = 0; i < spots.Length; i++)
+                await Shot($"town-{tag}-{i}", new Vector3(spots[i].X * 24, 0, spots[i].Y * 24), i % 2 == 0 ? 150 : 260, 34, -25 + i * 40);
+            await Shot($"town-{tag}-wide", new Vector3(48 * 24, 0, 80 * 24), 800, 40, 15);
+        }
+        GetTree().Quit();
+    }
+
     // ---------- screenshot autopilot (for development checks) ----------
     private async Task Autopilot(string dir)
     {
@@ -346,18 +430,7 @@ public partial class Main : Node3D
         };
         foreach (var s in shots)
         {
-            Host.ReadLocked(w =>
-            {
-                // jump the calendar to the wanted hour (visual check only)
-                var target = (long)Math.Round(((s.hour * 3600 - SimClock.StartCalendarSeconds) % 86400 + 86400) % 86400 / SimClock.CalendarPerTick);
-                var dayTicks = 72000L;
-                var cur = w.Clock.Tick;
-                var baseTick = cur - cur % dayTicks;
-                var t = baseTick + target;
-                while (t < cur) t += dayTicks;
-                while (w.Clock.Tick < t - 9000) w.Clock.Tick += 50 * 60;
-                while (w.Clock.Tick < t) w.Step();
-            });
+            JumpToHour(s.hour);
             Rig.Target = s.target;
             Rig.Distance = s.dist;
             Rig.Pitch = Mathf.DegToRad(s.pitch);
@@ -589,6 +662,7 @@ public partial class Main : Node3D
     {
         _underground.Visible = on;
         _buildings.Visible = !on;
+        _civic.Visible = !on;
         _scenery.Visible = !on;
         _vehicles.Visible = !on;
         _bus.Visible = !on;

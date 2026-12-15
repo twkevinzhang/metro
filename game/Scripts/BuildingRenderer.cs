@@ -4,7 +4,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Procedural buildings from (zone, level, seed): houses, apartments, towers, shops, offices, factories, plants.</summary>
+/// <summary>Procedural zoned buildings from (zone, level, seed): houses, apartments, towers, shops, offices, factories.</summary>
 public partial class BuildingRenderer : Node3D
 {
     private struct Inst
@@ -30,12 +30,7 @@ public partial class BuildingRenderer : Node3D
     private Mesh _bodyMesh = null!, _cylMesh = null!, _trashMesh = null!;
 
     private readonly List<Inst> _bodies = new(), _roofs = new(), _cyl = new(), _pads = new(), _zones = new();
-    private readonly List<Transform3D> _stations = new();
-    private MultiMesh _mStations = null!, _mSewage = null!, _mDumps = null!;
-    private readonly List<Transform3D> _sewage = new(), _dumps = new();
-    private readonly List<Transform3D> _plants = new(), _pumps = new(), _warnPower = new(), _warnWater = new();
     private MultiMesh _mBodies = null!, _mRoofs = null!, _mCyl = null!, _mPads = null!, _mZones = null!;
-    private MultiMesh _mPlants = null!, _mPumps = null!, _mWarnPower = null!, _mWarnWater = null!;
     private int _version = -1;
 
     public override void _Ready()
@@ -59,25 +54,9 @@ public partial class BuildingRenderer : Node3D
         zone.FlatRect(-10.5f, -10.5f, 10.5f, 10.5f, 0.05f, Colors.White);
         _mZones = NewMulti(zone.ToMesh(Shaders.VertexColor(0.9f, unshaded: false, transparent: true)), shadow: false);
 
-        _mPlants = NewMulti(PlantMesh());
-        _mPumps = NewMulti(PumpMesh());
-        _mStations = NewMulti(StationMesh());
-        _mSewage = NewMulti(SewageMesh());
-        _mDumps = NewMulti(DumpMesh());
         _trashMesh = TrashMesh();
         for (var i = 0; i < _detail.Length; i++) _detail[i] = new DetailChunk();
         Settings.Changed += ApplyDetailRange;
-
-        var quad = new QuadMesh { Size = new Vector2(1, 1) };
-        var pm = Shaders.Make(Shaders.Billboard);
-        pm.SetShaderParameter("tex", Icons.Texture("power", 64, Palette.Power));
-        quad.Material = pm;
-        _mWarnPower = NewMulti(quad, shadow: false);
-        var quad2 = new QuadMesh { Size = new Vector2(1, 1) };
-        var wm = Shaders.Make(Shaders.Billboard);
-        wm.SetShaderParameter("tex", Icons.Texture("water", 64, Palette.Water));
-        quad2.Material = wm;
-        _mWarnWater = NewMulti(quad2, shadow: false);
     }
 
     public override void _ExitTree() => Settings.Changed -= ApplyDetailRange;
@@ -127,49 +106,8 @@ public partial class BuildingRenderer : Node3D
 
     private DetailChunk ChunkOf(Int2 c) => _detail[c.Y / ChunkCells * ChunksPerSide + c.X / ChunkCells];
 
-    private static ArrayMesh PlantMesh()
-    {
-        var k = new MeshKit();
-        var wall = new Color(0.72f, 0.7f, 0.66f);
-        k.Box(new Vector3(-20, 0, -8), new Vector3(4, 14, 14), wall);
-        k.Box(new Vector3(-18, 14, -6), new Vector3(-4, 18, 6), new Color(0.5f, 0.52f, 0.55f));
-        k.Prism(new Vector3(13, 0, -9), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
-        k.Prism(new Vector3(13, 0, 11), 8, 5.5f, 30, 20, new Color(0.85f, 0.84f, 0.8f), cap: false);
-        k.Prism(new Vector3(-14, 18, 10), 1.2f, 1.0f, 26, 10, new Color(0.6f, 0.25f, 0.2f));
-        return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
-    }
 
-    private static ArrayMesh SewageMesh()
-    {
-        var k = new MeshKit();
-        var concrete = new Color(0.74f, 0.73f, 0.7f);
-        var water = new Color(0.42f, 0.5f, 0.36f);
-        foreach (var (x, z) in new[] { (-10f, -10f), (10f, -10f), (-10f, 10f) })
-        {
-            k.Prism(new Vector3(x, 0, z), 8.5f, 8.5f, 2.6f, 28, concrete);
-            k.Prism(new Vector3(x, 2.6f, z), 7.6f, 7.6f, 0.05f, 28, water);
-            k.Box(new Vector3(x - 7.6f, 2.8f, z - 0.3f), new Vector3(x + 7.6f, 3.2f, z + 0.3f), new Color(0.45f, 0.47f, 0.5f));
-        }
-        k.Box(new Vector3(4, 0, 4), new Vector3(20, 7, 18), new Color(0.82f, 0.78f, 0.7f));
-        k.Box(new Vector3(3.5f, 7, 3.5f), new Vector3(20.5f, 7.6f, 18.5f), new Color(0.55f, 0.42f, 0.3f));
-        return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
-    }
 
-    private static ArrayMesh DumpMesh()
-    {
-        var k = new MeshKit();
-        var fence = new Color(0.45f, 0.5f, 0.42f);
-        k.Box(new Vector3(-22, 0, -22), new Vector3(22, 2.2f, -21.4f), fence);
-        k.Box(new Vector3(-22, 0, 21.4f), new Vector3(22, 2.2f, 22), fence);
-        k.Box(new Vector3(-22, 0, -22), new Vector3(-21.4f, 2.2f, 22), fence);
-        k.Prism(new Vector3(-6, 0, -4), 15, 4, 7, 9, new Color(0.5f, 0.46f, 0.38f));
-        k.Prism(new Vector3(-9, 6.5f, -6), 3, 1, 2, 7, new Color(0.38f, 0.55f, 0.3f));
-        k.Box(new Vector3(8, 0, 6), new Vector3(20, 6, 20), new Color(0.35f, 0.55f, 0.32f));
-        k.Box(new Vector3(7.5f, 6, 5.5f), new Vector3(20.5f, 6.5f, 20.5f), new Color(0.82f, 0.82f, 0.78f));
-        for (var i = 0; i < 4; i++)
-            k.Box(new Vector3(9 + i * 2.8f, 0, 1.5f), new Vector3(11 + i * 2.8f, 2.2f, 4.5f), new Color(0.3f, 0.6f, 0.25f));
-        return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
-    }
 
     private static ArrayMesh TrashMesh()
     {
@@ -182,27 +120,7 @@ public partial class BuildingRenderer : Node3D
         return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
     }
 
-    private static ArrayMesh StationMesh()
-    {
-        var k = new MeshKit();
-        var blue = new Color(0.25f, 0.55f, 0.95f);
-        k.Box(new Vector3(-9, 0, -7), new Vector3(9, 0.6f, 7), new Color(0.75f, 0.76f, 0.78f));
-        k.Box(new Vector3(-6, 0.6f, -4), new Vector3(6, 4.2f, 4), new Color(0.55f, 0.72f, 0.85f));
-        k.Box(new Vector3(-8, 4.2f, -6), new Vector3(8, 5.0f, 6), blue);
-        k.Box(new Vector3(7, 0.6f, 4.5f), new Vector3(8, 8, 5.5f), blue);
-        k.Box(new Vector3(6.4f, 7, 3.9f), new Vector3(8.6f, 9.2f, 6.1f), new Color(0.95f, 0.95f, 1f));
-        return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
-    }
 
-    private static ArrayMesh PumpMesh()
-    {
-        var k = new MeshKit();
-        k.Prism(new Vector3(-8, 0, -6), 9, 9, 12, 24, new Color(0.45f, 0.65f, 0.85f));
-        k.Prism(new Vector3(-8, 12, -6), 9, 0.5f, 3, 24, new Color(0.35f, 0.5f, 0.65f));
-        k.Box(new Vector3(4, 0, -4), new Vector3(20, 8, 18), new Color(0.8f, 0.82f, 0.84f));
-        k.Prism(new Vector3(12, 8, 7), 4, 4, 3, 16, new Color(0.3f, 0.55f, 0.8f));
-        return k.ToMesh(Shaders.TexturedMaterial("concrete", 4f, 0.35f, 0.4f));
-    }
 
     private MultiMesh NewMulti(Mesh mesh, bool custom = false, bool shadow = true)
     {
@@ -247,7 +165,6 @@ public partial class BuildingRenderer : Node3D
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
         _bodies.Clear(); _roofs.Clear(); _cyl.Clear(); _pads.Clear(); _zones.Clear();
-        _plants.Clear(); _pumps.Clear(); _stations.Clear(); _sewage.Clear(); _dumps.Clear(); _warnPower.Clear(); _warnWater.Clear();
         foreach (var ch in _detail) { ch.Bodies.Clear(); ch.Cyl.Clear(); ch.Trash.Clear(); }
 
         for (var i = 0; i < Grid.CellCount; i++)
@@ -260,39 +177,12 @@ public partial class BuildingRenderer : Node3D
             var c = Grid.FromIndex(i);
             if (w.LowDensity[i]) col = new Color(col.Lerp(Colors.White, 0.45f), col.A * 0.75f);
             _zones.Add(new Inst { T = new Transform3D(Basis.Identity, Center(c)), C = col });
-            // empty zone next to a road that utilities do not reach: say why it is not growing
-            for (var d = 0; d < 4; d++)
-            {
-                var n = Grid.Neighbor(i, d);
-                if (n < 0 || w.Roads.Lanes[n] == 0) continue;
-                var at = Center(c) + new Vector3(0, 6, 0);
-                if (!w.PowerReaches(n)) _warnPower.Add(new Transform3D(Basis.Identity, at + new Vector3(-2.5f, 0, 0)));
-                if (!w.WaterReaches(n)) _warnWater.Add(new Transform3D(Basis.Identity, at + new Vector3(2.5f, 0, 0)));
-                break;
-            }
         }
 
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
-            if (b.Kind == BuildingKind.PowerPlant)
-            {
-                _plants.Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
-                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.5f, 0.5f, 0.48f) });
-                continue;
-            }
-            if (b.Kind == BuildingKind.WaterPump)
-            {
-                _pumps.Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
-                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.52f, 0.55f, 0.52f) });
-                continue;
-            }
-            if (b.Kind is BuildingKind.SewagePlant or BuildingKind.GarbageDump)
-            {
-                (b.Kind == BuildingKind.SewagePlant ? _sewage : _dumps).Add(new Transform3D(Basis.Identity, Center(b.Cell, 2)));
-                _pads.Add(new Inst { T = new Transform3D(Basis.Identity.Scaled(new Vector3(2.05f, 1, 2.05f)), Center(b.Cell, 2)), C = new Color(0.5f, 0.5f, 0.46f) });
-                continue;
-            }
+            if (b.Kind != BuildingKind.Zoned) continue;   // plants, schools, parks, stations: see CivicRenderer
             if (b.TrashPile && !b.Abandoned && w.BuildingOn(b.Cell) == b && b.AccessCell >= 0)
             {
                 // bags sit on the curb, between the lot and its road
@@ -300,11 +190,6 @@ public partial class BuildingRenderer : Node3D
                 var lot = Center(b.Cell);
                 var curb = lot.Lerp(Center(road), 0.42f);
                 ChunkOf(b.Cell).Trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
-            }
-            if (b.Kind == BuildingKind.MetroStation)
-            {
-                _stations.Add(new Transform3D(Basis.Identity, Center(b.Cell)));
-                continue;
             }
             AddZoned(w, b);
         }
@@ -314,19 +199,12 @@ public partial class BuildingRenderer : Node3D
         Push(_mCyl, _cyl);
         Push(_mPads, _pads);
         Push(_mZones, _zones);
-        Push(_mPlants, _plants);
-        Push(_mPumps, _pumps);
-        Push(_mStations, _stations);
-        Push(_mSewage, _sewage);
-        Push(_mDumps, _dumps);
         foreach (var ch in _detail)
         {
             if (ch.MBodies is not null || ch.Bodies.Count > 0) Push(ch.MBodies ??= NewDetail(_bodyMesh, custom: true), ch.Bodies);
             if (ch.MCyl is not null || ch.Cyl.Count > 0) Push(ch.MCyl ??= NewDetail(_cylMesh), ch.Cyl);
             if (ch.MTrash is not null || ch.Trash.Count > 0) Push(ch.MTrash ??= NewDetail(_trashMesh), ch.Trash);
         }
-        Push(_mWarnPower, _warnPower);
-        Push(_mWarnWater, _warnWater);
     }
 
     private void AddZoned(SimWorld w, Building b)
@@ -489,13 +367,6 @@ public partial class BuildingRenderer : Node3D
                 Cyl(new Vector3(7, h, 6), 1.3f, 24, new Color(0.62f, 0.3f, 0.22f));
                 break;
             }
-        }
-
-        if (!b.Abandoned && !b.HasUtilities)
-        {
-            var at = center + new Vector3(0, 12 + b.Level * 8, 0);
-            if (!b.Powered) _warnPower.Add(new Transform3D(Basis.Identity, at + new Vector3(-2.5f, 0, 0)));
-            if (!b.Watered) _warnWater.Add(new Transform3D(Basis.Identity, at + new Vector3(2.5f, 0, 0)));
         }
     }
 
