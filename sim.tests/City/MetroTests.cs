@@ -25,7 +25,7 @@ public class MetroTests
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 5_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(150, y), 2);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(150, y), 2);
         w.PlaceRoad(new(150, y), new(150, y + 10), 2);
         w.PlaceRoad(new(30, y + 10), new(150, y + 10), 2);
         w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
@@ -45,7 +45,7 @@ public class MetroTests
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 5_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(60, y), 2);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(60, y), 2);
         w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
         w.PaintZone(new(30, y - 1), new(34, y - 1), ZoneType.Residential);
@@ -65,7 +65,7 @@ public class MetroTests
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 5_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(70, y), 2);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(70, y), 2);
         w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
         w.PaintZone(new(35, y - 1), new(39, y - 1), ZoneType.Residential);
@@ -97,7 +97,7 @@ public class MetroTests
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 5_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(70, y), 2);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(70, y), 2);
         w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
         w.PaintZone(new(35, y - 1), new(39, y - 1), ZoneType.Residential);

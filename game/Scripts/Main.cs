@@ -152,7 +152,7 @@ public partial class Main : Node3D
         else w = SimWorld.CreateNew(Seed());
         Host.Replace(w);
         LeaveCity();
-        Rig.Target = demo ? new Vector3(48 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(30 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+        Rig.Target = demo ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = demo ? 900 : 520;
         SetSpeed(GameSpeed.Normal);
     }
@@ -427,7 +427,7 @@ public partial class Main : Node3D
         {
             for (var i = 0; i < 72000 + 30000; i++) w.Step();
             foreach (var b in w.Buildings.ToArray())
-                if (b is { Kind: BuildingKind.PowerPlant or BuildingKind.SewagePlant, Cell.X: < 60 }) w.Bulldoze(b.Cell, b.Cell);
+                if (b is { Kind: BuildingKind.PowerPlant or BuildingKind.SewagePlant, Cell.X: < 46 }) w.Bulldoze(b.Cell, b.Cell);
             for (var i = 0; i < 3000; i++) w.Step();
         });
         async Task Shot(string name, Vector3 target, float dist, float pitch, float yaw, Int2? mouse = null, bool click = false)
@@ -549,22 +549,22 @@ public partial class Main : Node3D
         Tools.SetTool(Tool.Inspect);
         await Wait(0.3);
 
-        await Shot("1-ghost-plant", At(24, 84), 210, 40, -30, new Int2(23, 83));
-        await Shot("1-ghost-plant-blocked", At(28, 81), 210, 40, -30, new Int2(27, 79));
+        await Shot("1-ghost-plant", At(24, 106), 210, 40, -30, new Int2(23, 105));
+        await Shot("1-ghost-plant-blocked", At(14, 81), 210, 40, -30, new Int2(13, 79));
         _hud.PressTool(Tool.School1);
-        await Shot("1-ghost-school", At(58, 74), 620, 50, 0, new Int2(57, 72));
+        await Shot("1-ghost-school", At(44, 74), 620, 50, 0, new Int2(43, 72));
         _hud.PressTool(Tool.ParkL);
         Tools.SetTool(Tool.ParkL);
-        await Shot("1-ghost-park", At(58, 74), 330, 45, 20, new Int2(57, 72));
+        await Shot("1-ghost-park", At(44, 74), 330, 45, 20, new Int2(43, 72));
         Tools.SetTool(Tool.University);
-        await Shot("1-ghost-university", At(24, 76), 330, 42, -20, new Int2(22, 75));
+        await Shot("1-ghost-university", At(24, 106), 330, 42, -20, new Int2(22, 105));
 
         Tools.SetTool(Tool.Inspect);
-        await Shot("4-bubbles-far", At(48, 80), 1150, 48, -20);
-        await Shot("4-bubbles-mid", At(36, 70), 520, 44, -20);
-        await Shot("4-bubbles-near", At(33, 66), 230, 40, -20);
+        await Shot("4-bubbles-far", At(34, 80), 1150, 48, -20);
+        await Shot("4-bubbles-mid", At(22, 70), 520, 44, -20);
+        await Shot("4-bubbles-near", At(19, 66), 230, 40, -20);
 
-        await Shot("5-card-home", At(34, 67), 200, 40, -20, new Int2(34, 67), true);
+        await Shot("5-card-home", At(20, 67), 200, 40, -20, new Int2(20, 67), true);
         Int2 shop = default, factory = default, school = default, plant = default, park = default;
         Host.ReadLocked(w =>
         {
@@ -618,14 +618,14 @@ public partial class Main : Node3D
             {
                 Tools.SetTool(Tool.Inspect);
                 Domains.Set(d, v);
-                await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(44, 74), 900, 52, 0);
+                await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(30, 74), 900, 52, 0);
             }
         // the industry map in English, then a park nobody can move into and one that stands idle
         Settings.SetLanguage(1);
         Domains.Set(Domain.Industry, 0);
-        await Shot("6-map-industry-kind-en", At(44, 74), 900, 52, 0);
+        await Shot("6-map-industry-kind-en", At(30, 74), 900, 52, 0);
         Settings.SetLanguage(0);
-        var plot = new Int2(70, 60);
+        var plot = new Int2(56, 60);
         Host.ReadLocked(w =>
         {
             w.Budget.Money += 1_000_000;
@@ -646,10 +646,10 @@ public partial class Main : Node3D
         });
         _bubbles.Invalidate();
         Domains.Set(Domain.Industry, 2);
-        await Shot("6-map-industry-leaving", At(36, 66), 270, 48, 0);
+        await Shot("6-map-industry-leaving", At(22, 66), 270, 48, 0);
         Settings.SetLanguage(tongue);
         Domains.Set(Domain.Police, 3);
-        await Shot("6-map-police-live-close", At(42, 73), 330, 45, 20);
+        await Shot("6-map-police-live-close", At(28, 73), 330, 45, 20);
         // a few emergencies to look at: fires and calls around the west half
         Int2 fireAt = default, callAt = default;
         Host.ReadLocked(w =>
@@ -695,9 +695,9 @@ public partial class Main : Node3D
             Domains.Set(Domain.Metro, 2);
             await Shot("6-map-metro-waiting-close", At(mid.X, mid.Y), 520, 42, 20);
             Domains.Set(Domain.Parks, 2);
-            await Shot("6-map-parks-visitors-close", At(44, 74), 520, 38, 20);
+            await Shot("6-map-parks-visitors-close", At(30, 74), 520, 38, 20);
             Domains.Set(Domain.Bus, 1);
-            await Shot("6-map-bus-waiting-close", At(44, 74), 420, 38, 20);
+            await Shot("6-map-bus-waiting-close", At(30, 74), 420, 38, 20);
             Domains.Set(Domain.None);
             await Shot("9-metro-line-panel", At(mid.X, mid.Y), 520, 45, 20, mid, true);
             Tools.SetTool(Tool.MetroLine);
@@ -716,13 +716,13 @@ public partial class Main : Node3D
             Tools.SetTool(Tool.Inspect);
             await Wait(0.2);
             _hud.PressTool(tool, low);
-            await Shot("7-tray-" + name, At(44, 74), 700, 50, 0);
+            await Shot("7-tray-" + name, At(30, 74), 700, 50, 0);
         }
         Settings.SetLanguage(1);
         Tools.SetTool(Tool.Inspect);
         _hud.PressTool(Tool.Police);
         Domains.SetView(3);
-        await Shot("7-tray-police-en", At(44, 74), 700, 50, 0);
+        await Shot("7-tray-police-en", At(30, 74), 700, 50, 0);
         Settings.SetLanguage(tongue);
         Tools.SetTool(Tool.Inspect);
         Domains.Set(Domain.None);
@@ -731,7 +731,7 @@ public partial class Main : Node3D
         bare.PaintIndustry(new(40, 70), new(44, 74), IndustryKind.Manufacturing);
         for (var i = 0; i < 72000 * 6 + 1000; i++) bare.Step();
         Host.Replace(bare);
-        await Shot("4-bubble-idle-land", At(42, 72), 260, 45, 0);
+        await Shot("4-bubble-idle-land", At(28, 72), 260, 45, 0);
         GetTree().Quit();
     }
 
@@ -810,14 +810,14 @@ public partial class Main : Node3D
         town.Prebuild(600);
         Host.Replace(town);
         await Wait(1.0);
-        var spots = new[] { new Int2(38, 75), new Int2(48, 80), new Int2(55, 72), new Int2(60, 86), new Int2(44, 90), new Int2(31, 70), new Int2(52, 64), new Int2(66, 78) };
+        var spots = new[] { new Int2(24, 75), new Int2(34, 80), new Int2(41, 72), new Int2(46, 86), new Int2(30, 90), new Int2(17, 70), new Int2(38, 64), new Int2(52, 78) };
         foreach (var hour in new[] { 10.0, 21.5 })
         {
             JumpToHour(hour);
             var tag = hour < 12 ? "day" : "night";
             for (var i = 0; i < spots.Length; i++)
                 await Shot($"town-{tag}-{i}", new Vector3(spots[i].X * 24, 0, spots[i].Y * 24), i % 2 == 0 ? 150 : 260, 34, -25 + i * 40);
-            await Shot($"town-{tag}-wide", new Vector3(48 * 24, 0, 80 * 24), 800, 40, 15);
+            await Shot($"town-{tag}-wide", new Vector3(34 * 24, 0, 80 * 24), 800, 40, 15);
         }
         GetTree().Quit();
     }
@@ -831,11 +831,11 @@ public partial class Main : Node3D
         await Wait(1.0);
         var shots = new (string name, double hour, Vector3 target, float dist, float pitch, float yaw, bool overlay)[]
         {
-            ("01-morning-wide", 8.2, new Vector3(48 * 24, 0, 80 * 24), 1300, 50, -35, false),
-            ("02-street", 8.4, new Vector3(38 * 24, 0, 75 * 24), 220, 32, -20, false),
-            ("03-dusk", 18.6, new Vector3(48 * 24, 0, 80 * 24), 900, 38, 40, false),
-            ("04-night", 21.5, new Vector3(48 * 24, 0, 80 * 24), 700, 42, 10, false),
-            ("05-traffic", 8.6, new Vector3(45 * 24, 0, 80 * 24), 800, 70, 0, true),
+            ("01-morning-wide", 8.2, new Vector3(34 * 24, 0, 80 * 24), 1300, 50, -35, false),
+            ("02-street", 8.4, new Vector3(24 * 24, 0, 75 * 24), 220, 32, -20, false),
+            ("03-dusk", 18.6, new Vector3(34 * 24, 0, 80 * 24), 900, 38, 40, false),
+            ("04-night", 21.5, new Vector3(34 * 24, 0, 80 * 24), 700, 42, 10, false),
+            ("05-traffic", 8.6, new Vector3(31 * 24, 0, 80 * 24), 800, 70, 0, true),
         };
         foreach (var s in shots)
         {
@@ -853,14 +853,14 @@ public partial class Main : Node3D
         // bus lines: routes on, at the stop the two demo lines share
         Tools.SetTool(Tool.BusLine);
         SetOverlay(false);
-        Rig.Target = new Vector3(50 * 24, 0, 80 * 24);
+        Rig.Target = new Vector3(36 * 24, 0, 80 * 24);
         Rig.Distance = 300;
         Rig.Pitch = Mathf.DegToRad(48);
         Rig.Yaw = Mathf.DegToRad(-15);
         await Wait(2.5);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "06-bus-routes.png"));
         Tools.SetTool(Tool.Inspect);
-        Rig.Target = new Vector3(40 * 24, 0, 80 * 24);
+        Rig.Target = new Vector3(26 * 24, 0, 80 * 24);
         Rig.Distance = 95;
         Rig.Pitch = Mathf.DegToRad(50);
         Rig.Yaw = 0;
@@ -916,6 +916,8 @@ public partial class Main : Node3D
         Directory.CreateDirectory(dir);
         _hud.HideStart();
         NewCity(false);
+        // the town of this test stands a little way in from the end of the first street
+        Host.ReadLocked(w => w.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4));
         Rig.Target = new Vector3(37 * 24, 0, 81 * 24);
         Rig.Distance = 700;
         Rig.Pitch = Mathf.DegToRad(80);

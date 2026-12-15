@@ -59,7 +59,7 @@ internal static class Scenarios
         var y = Grid.Size / 2;
         for (var k = -10; k <= 10; k += 5) w.PlaceRoad(new(28, y + k), new(60, y + k), 2);
         w.PlaceRoad(new(28, y - 10), new(28, y + 10), 4);
-        w.PlaceRoad(new(27, y), new(28, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(28, y), 4);
         w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(54, y + 1), BuildingKind.SewagePlant);
@@ -74,7 +74,7 @@ internal static class Scenarios
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 50_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(90, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(90, y), 4);
         foreach (var x0 in new[] { 28, 70 })
         {
             for (var k = -10; k <= 10; k += 5) if (k != 0) w.PlaceRoad(new(x0, y + k), new(x0 + 20, y + k), 2);

@@ -158,7 +158,7 @@ public class CivicTests
             var w = SimWorld.CreateNew(7);
             w.Budget.Money = 5_000_000;
             var y = Grid.Size / 2;
-            w.PlaceRoad(new(27, y), new(60, y), 2);
+            w.PlaceRoad(new(SimWorld.StreetEndX, y), new(60, y), 2);
             w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
             w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
             w.PaintZone(new(30, y - 1), new(34, y - 1), ZoneType.Residential);

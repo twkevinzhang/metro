@@ -8,7 +8,7 @@ public static class DemoCity
         var w = SimWorld.CreateNew(seed);
         w.Budget.Money = 10_000_000;
         var y0 = Grid.Size / 2 - size / 2;
-        const int x0 = 28;
+        const int x0 = SimWorld.StreetEndX + 1;
         for (var k = 0; k <= size; k += 5)
         {
             var lanes = k % 10 == 0 ? (byte)4 : (byte)2;
@@ -16,7 +16,7 @@ public static class DemoCity
             w.PlaceRoad(new(x0, y0 + k), new(x0 + size, y0 + k), lanes);
             w.PlaceRoad(new(x0 + k, y0), new(x0 + k, y0 + size), lanes);
         }
-        w.PlaceRoad(new(27, Grid.Size / 2), new(x0, Grid.Size / 2), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, Grid.Size / 2), new(x0, Grid.Size / 2), 4);
         for (var by = 0; by < size; by += 5)
         for (var bx = 0; bx < size; bx += 5)
         {

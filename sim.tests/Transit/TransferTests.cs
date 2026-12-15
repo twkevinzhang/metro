@@ -16,7 +16,7 @@ public class TransferTests
     {
         var w = SimWorld.CreateNew(7);
         w.Budget.Money = 50_000_000;
-        w.PlaceRoad(new(27, Y), new(125, Y), 2);
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(125, Y), 2);
         w.PlaceUtility(new(45, Y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(48, Y + 1), BuildingKind.WaterPump);
         w.PaintZone(new(30, Y + 1), new(42, Y + 1), ZoneType.Residential);

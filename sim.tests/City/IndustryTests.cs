@@ -17,7 +17,7 @@ public class IndustryTests
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 1_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(60, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(60, y), 4);
         w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         return w;
@@ -256,7 +256,7 @@ public class IndustryTests
     {
         var w = SimWorld.CreateNew(3); var y = Grid.Size / 2;
         w.Budget.Money = 5_000_000;
-        w.PlaceRoad(new(27, y), new(150, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(150, y), 4);
         w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         // three homes leave 397 units: 99 firms of 4 units and one to spare

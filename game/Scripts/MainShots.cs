@@ -48,14 +48,14 @@ public partial class Main
         {
             Settings.SetLanguage(language);
             Tools.Browse(Domain.Zones);
-            await Look($"use-{tag}", new(44, y - 4), 900, 52);
+            await Look($"use-{tag}", new(30, y - 4), 900, 52);
             Domains.SetView(OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.level"));
-            await Look($"level-{tag}", new(44, y - 4), 900, 52);
+            await Look($"level-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = 1;
-            await Look($"level-focus-{tag}", new(44, y - 4), 900, 52);
+            await Look($"level-focus-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = -1;
             Tools.Browse(Domain.Industry);
-            await Look($"industry-{tag}", new(44, y - 4), 900, 52);
+            await Look($"industry-{tag}", new(30, y - 4), 900, 52);
         }
         Settings.SetLanguage(0);
         // what each sort of building lacks for its next level

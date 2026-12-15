@@ -15,7 +15,7 @@ public class CityTests
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 1_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(60, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(60, y), 4);
         w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         return w;
@@ -46,7 +46,7 @@ public class CityTests
     {
         var w = SimWorld.CreateNew(3);
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(60, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(60, y), 4);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         w.PaintZone(new(30, y - 1), new(50, y - 1), ZoneType.Residential);
         Ticks(w, SimWorld.CityStepTicks * 30);

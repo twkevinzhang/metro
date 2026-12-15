@@ -11,7 +11,7 @@ public class ServicesTests
         var w = SimWorld.CreateNew(21);
         w.Budget.Money = 5_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(27, y), new(70, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(70, y), 4);
         w.PlaceUtility(new(60, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(62, y + 1), BuildingKind.WaterPump);
         if (sewage) w.PlaceUtility(new(64, y + 1), BuildingKind.SewagePlant);

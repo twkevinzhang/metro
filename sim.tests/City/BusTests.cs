@@ -13,7 +13,7 @@ public class BusTests
     {
         var w = SimWorld.CreateNew(11);
         w.Budget.Money = 5_000_000;
-        w.PlaceRoad(new(27, Y), new(100, Y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(100, Y), 4);
         w.PlaceUtility(new(60, Y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(62, Y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(64, Y + 1), BuildingKind.SewagePlant);

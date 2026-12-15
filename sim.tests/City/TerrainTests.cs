@@ -77,6 +77,22 @@ public class TerrainTests
     }
 
     [Fact]
+    public void TheCityStartsAtTheWestEdge()
+    {
+        var w = SimWorld.CreateNew(5);
+        Assert.Equal(13, SimWorld.StreetEndX);
+        Assert.True(w.Roads.IsRoad(new Int2(13, Y)));
+        Assert.False(w.Roads.IsRoad(new Int2(14, Y)));
+
+        var town = DemoCity.Create(3);
+        Assert.Equal(14, town.Buildings.Where(b => b is not null).Min(b => b!.Cell.X) - 1);
+        Assert.Equal(8, town.Buildings.Count(b => b is { Kind: BuildingKind.PowerPlant, Cell.X: < 60 }));
+        Assert.Contains(town.Buildings, b => b is { Kind: BuildingKind.PowerPlant, Cell.X: > 60 }); // the waterfront district over the bridge
+        Assert.Contains(Enumerable.Range(0, Grid.CellCount), i => town.Water[i] && town.Roads.Lanes[i] > 0);
+        Assert.All(town.Buildings.Where(b => b is not null), b => Assert.True(b!.AccessCell >= 0, $"{b.Kind} at {b.Cell}"));
+    }
+
+    [Fact]
     public void Highway_CarriesThroughTraffic_ThatCostsTheCityNothing()
     {
         var w = SimWorld.CreateNew(5);

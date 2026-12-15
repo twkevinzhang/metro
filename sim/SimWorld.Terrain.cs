@@ -5,6 +5,8 @@ public sealed partial class SimWorld
 {
     /// <summary>Column of the north–south highway near the west edge.</summary>
     public const int HighwayX = 10;
+    /// <summary>Where the street that leads into the city from the highway stops on a new map.</summary>
+    public const int StreetEndX = 13;
     public const int BridgeCostFactor = 5;
     public const int BridgeUpkeepFactor = 3;
     public const int WaterViewRadius = 3;
@@ -72,7 +74,7 @@ public sealed partial class SimWorld
             Roads.Set(i, 6);
             Roads.Highway[i] = true;
         }
-        for (var x = HighwayX + 1; x < 28; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), 4);
+        for (var x = HighwayX + 1; x <= StreetEndX; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), 4);
         OutsideCell = Grid.Index(HighwayX, 0);
         OutsideCell2 = Grid.Index(HighwayX, Grid.Size - 1);
     }
