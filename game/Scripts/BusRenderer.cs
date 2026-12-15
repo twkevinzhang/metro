@@ -27,9 +27,9 @@ public partial class BusRenderer : Node3D
         new(0.2f, 0.3f, 0.5f), new(0.6f, 0.2f, 0.2f), new(0.25f, 0.45f, 0.3f), new(0.75f, 0.6f, 0.3f), new(0.35f, 0.35f, 0.38f), new(0.55f, 0.35f, 0.55f),
     };
 
-    public override void _Ready()
+    /// <summary>A stop's shelter. Local frame: the road runs along X, the shelter stands on the +Z kerb facing the road.</summary>
+    public static ArrayMesh Shelter()
     {
-        // local frame: the road runs along X, the shelter stands on the +Z kerb facing the road
         var frame = new Color(0.25f, 0.27f, 0.3f);
         var s = new MeshKit();
         s.Box(new Vector3(-2.3f, 0.3f, 0.55f), new Vector3(2.3f, 2.3f, 0.62f), new Color(0.62f, 0.8f, 0.88f));
@@ -39,7 +39,12 @@ public partial class BusRenderer : Node3D
         s.Box(new Vector3(-1.3f, 0.45f, 0.15f), new Vector3(1.3f, 0.56f, 0.5f), new Color(0.6f, 0.45f, 0.3f));
         s.Box(new Vector3(3.25f, 0, -0.05f), new Vector3(3.35f, 3.1f, 0.05f), frame);
         s.Box(new Vector3(2.95f, 2.45f, -0.07f), new Vector3(3.65f, 3.15f, 0.07f), Palette.Bus);
-        _shelters = NewMulti(s.ToMesh(Shaders.VertexColor(0.6f)), colors: false);
+        return s.ToMesh(Shaders.VertexColor(0.6f));
+    }
+
+    public override void _Ready()
+    {
+        _shelters = NewMulti(Shelter(), colors: false);
 
         var p = new MeshKit();
         p.Box(new Vector3(-0.22f, 0, -0.15f), new Vector3(0.22f, 1.25f, 0.15f), Colors.White);

@@ -405,6 +405,42 @@ public partial class Main : Node3D
 
         JumpToHour(10);
         Tools.SetTool(Tool.Power);
+        // the build trays in both languages, and a tooltip
+        var tongue = Settings.Language;
+        async Task Menu(string name, Tool tool, int language)
+        {
+            Settings.SetLanguage(language);
+            Tools.SetTool(Tool.Inspect);
+            await Wait(0.2);
+            _hud.PressTool(tool);
+            await Wait(0.8);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        await Menu("2-menu-education-zh", Tool.School1, 0);
+        await Menu("2-menu-education-en", Tool.School1, 1);
+        await Menu("2-menu-safety-zh", Tool.Police, 0);
+        await Menu("2-menu-parks-zh", Tool.ParkS, 0);
+        await Menu("2-menu-power-zh", Tool.Power, 0);
+        await Menu("2-menu-bus-zh", Tool.BusStop, 0);
+        async Task Hover(string name, Tool tool, int language)
+        {
+            Settings.SetLanguage(language);
+            Tools.SetTool(Tool.Inspect);
+            var at = _hud.ToolPoint(tool);
+            for (var i = 0; i < 3; i++)
+            {
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = at + new Vector2(i, 0), GlobalPosition = at + new Vector2(i, 0), Relative = Vector2.Right });
+                await Wait(0.1);
+            }
+            await Wait(1.2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        await Hover("3-tip-oneway-zh", Tool.OneWay, 0);
+        await Hover("3-tip-busline-en", Tool.BusLine, 1);
+        Settings.SetLanguage(tongue);
+        Tools.SetTool(Tool.Inspect);
+        await Wait(0.3);
+
         await Shot("1-ghost-plant", At(24, 84), 210, 40, -30, new Int2(23, 83));
         await Shot("1-ghost-plant-blocked", At(28, 81), 210, 40, -30, new Int2(27, 79));
         _hud.PressTool(Tool.School1);

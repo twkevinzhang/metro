@@ -128,6 +128,18 @@ public partial class StatusCard : PanelContainer
         _icon.Texture = Icons.Texture(icon, 60, tint);
 
         _skyline.Visible = _wealth.Visible = _occRow.Visible = _chipRow.Visible = zoned;
+        // hovering a row says what it measures
+        void Hint(Control c, string key)
+        {
+            c.MouseFilter = MouseFilterEnum.Pass;
+            c.TooltipText = L10n.T(key);
+        }
+        Hint(_skyline, "card.level");
+        Hint(_wealth, "card.value");
+        Hint(_occRow, "card.occupants");
+        Hint(_row, "card.commute");
+        Hint(_barRow, zoned ? "card.attendance" : "card.use");
+        Hint(_upkeepRow, "card.upkeep");
         _row.Visible = home && !s.Abandoned && s.Commute > 0;
         _upkeepRow.Visible = !zoned;
         _barRow.Visible = false;
@@ -226,7 +238,7 @@ public partial class StatusCard : PanelContainer
             _name = name;
             _tint = tint;
             CustomMinimumSize = new Vector2(30, 30);
-            MouseFilter = MouseFilterEnum.Ignore;
+            MouseFilter = MouseFilterEnum.Pass;
         }
 
         public void Set(State s) => Set(true, s);
@@ -234,6 +246,7 @@ public partial class StatusCard : PanelContainer
         public void Set(bool shown, State s)
         {
             Visible = shown;
+            TooltipText = $"{L10n.T("need." + _name)}：{L10n.T("state." + s)}";
             if (s == _state) return;
             _state = s;
             QueueRedraw();

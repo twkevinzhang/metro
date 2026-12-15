@@ -18,6 +18,9 @@ public static class Settings
     /// <summary>Master sound volume, 0 (off) to 1.</summary>
     public static float Volume { get; private set; } = VolumeDefault;
 
+    /// <summary>0 Taiwanese Mandarin, 1 English; a fresh install follows the system language.</summary>
+    public static int Language { get; private set; } = OS.GetLocale().StartsWith("zh") ? 0 : 1;
+
     public static event Action? Changed;
 
     public static void Load()
@@ -27,6 +30,8 @@ public static class Settings
         var pan = cfg.GetValue("input", "pan", PanDefault);
         var q = cfg.GetValue("video", "quality", QualityDefault);
         var vol = cfg.GetValue("audio", "volume", VolumeDefault);
+        var lang = cfg.GetValue("ui", "language", Language);
+        if (lang.VariantType == Variant.Type.Int) Language = Mathf.Clamp(lang.AsInt32(), 0, 1);
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
         Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
@@ -50,12 +55,19 @@ public static class Settings
         Save();
     }
 
+    public static void SetLanguage(int l)
+    {
+        Language = Mathf.Clamp(l, 0, 1);
+        Save();
+    }
+
     private static void Save()
     {
         var cfg = new ConfigFile();
         cfg.SetValue("input", "pan", PanSensitivity);
         cfg.SetValue("video", "quality", Quality);
         cfg.SetValue("audio", "volume", Volume);
+        cfg.SetValue("ui", "language", Language);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

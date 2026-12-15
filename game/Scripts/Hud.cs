@@ -32,6 +32,7 @@ public partial class Hud : CanvasLayer
     private Leader _leader = null!;
     private Label _edu = null!;
     private readonly List<(Button button, PanelContainer panel)> _flyouts = new();
+    private readonly Dictionary<Tool, Button> _cards = new();
 
     // bus line panel
     private PanelContainer _line = null!;
@@ -50,9 +51,10 @@ public partial class Hud : CanvasLayer
     public override void _Ready()
     {
         _main = GetParent<Main>();
-        var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = MakeTheme() };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
+        Settings.Changed += ApplyTexts;
 
         BuildTopLeft(root);
         BuildTopRight(root);
@@ -69,6 +71,51 @@ public partial class Hud : CanvasLayer
         _cost.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
         _cost.AddThemeConstantOverride("outline_size", 6);
         root.AddChild(_cost);
+    }
+
+    public override void _ExitTree() => Settings.Changed -= ApplyTexts;
+
+    // ---------- text ----------
+    private readonly List<Action> _texts = new();
+    private int _language = -1;
+
+    /// <summary>Run now and again whenever the language changes.</summary>
+    private void Localized(Action set)
+    {
+        _texts.Add(set);
+        set();
+    }
+
+    /// <summary>Hovering <paramref name="c"/> names it (and says what it does, when the text table has a ".d" line for it).</summary>
+    private void Tip(Control c, string key)
+    {
+        if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Stop;
+        Localized(() => c.TooltipText = L10n.Tip(key));
+    }
+
+    private void ApplyTexts()
+    {
+        if (_language == Settings.Language) return;
+        _language = Settings.Language;
+        foreach (var set in _texts) set();
+    }
+
+    /// <summary>The engine's own font for Latin and digits, the system's Chinese font behind it; dark rounded tooltips.</summary>
+    private static Theme MakeTheme()
+    {
+        var cjk = new SystemFont { FontNames = ["PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "Heiti TC"] };
+        var font = new FontVariation { BaseFont = ThemeDB.FallbackFont, Fallbacks = [cjk] };
+        var theme = new Theme { DefaultFont = font };
+        var tip = Panel(0.96f);
+        tip.ContentMarginLeft = tip.ContentMarginRight = 10;
+        tip.ContentMarginTop = tip.ContentMarginBottom = 6;
+        tip.CornerRadiusTopLeft = tip.CornerRadiusTopRight = tip.CornerRadiusBottomLeft = tip.CornerRadiusBottomRight = 8;
+        tip.ShadowSize = 0;
+        theme.SetStylebox("panel", "TooltipPanel", tip);
+        theme.SetColor("font_color", "TooltipLabel", new Color(0.93f, 0.95f, 0.98f));
+        theme.SetFontSize("font_size", "TooltipLabel", 15);
+        theme.SetFont("font", "TooltipLabel", font);
+        return theme;
     }
 
     // ---------- helpers ----------
@@ -145,23 +192,20 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
         p.AddChild(row);
-        NewIcon(row, "coin", 24, new Color(1f, 0.82f, 0.3f));
-        _money = NewLabel(row, 24);
-        _deltaArrow = NewIcon(row, "arrowUp", 14, Palette.Good);
-        _delta = NewLabel(row, 15);
+        void Both(Control icon, Control label, string key)
+        {
+            Tip(icon, key);
+            Tip(label, key);
+        }
+        Both(NewIcon(row, "coin", 24, new Color(1f, 0.82f, 0.3f)), _money = NewLabel(row, 24), "money");
+        Both(_deltaArrow = NewIcon(row, "arrowUp", 14, Palette.Good), _delta = NewLabel(row, 15), "delta");
         row.AddChild(new VSeparator());
-        NewIcon(row, "people", 22);
-        _pop = NewLabel(row, 20);
-        NewIcon(row, "job", 20);
-        _jobs = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
-        NewIcon(row, "car", 20);
-        _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
-        _ridersIcon = NewIcon(row, "metro", 20, new Color(0.45f, 0.75f, 1f));
-        _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f));
-        _busRidersIcon = NewIcon(row, "bus", 20, Palette.Bus);
-        _busRiders = NewLabel(row, 17, Palette.Bus.Lightened(0.3f));
-        NewIcon(row, "university", 20, new Color(0.72f, 0.6f, 1f));
-        _edu = NewLabel(row, 17, new Color(0.84f, 0.78f, 1f));
+        Both(NewIcon(row, "people", 22), _pop = NewLabel(row, 20), "pop");
+        Both(NewIcon(row, "job", 20), _jobs = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
+        Both(NewIcon(row, "car", 20), _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f)), "cars");
+        Both(_ridersIcon = NewIcon(row, "metro", 20, new Color(0.45f, 0.75f, 1f)), _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f)), "riders");
+        Both(_busRidersIcon = NewIcon(row, "bus", 20, Palette.Bus), _busRiders = NewLabel(row, 17, Palette.Bus.Lightened(0.3f)), "busRiders");
+        Both(NewIcon(row, "university", 20, new Color(0.72f, 0.6f, 1f)), _edu = NewLabel(row, 17, new Color(0.84f, 0.78f, 1f)), "edu");
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -169,6 +213,8 @@ public partial class Hud : CanvasLayer
         t.AddChild(trow);
         _dayIcon = NewIcon(trow, "sun", 20, new Color(1f, 0.85f, 0.4f));
         _clock = NewLabel(trow, 18);
+        Tip(_dayIcon, "clock");
+        Tip(_clock, "clock");
         _clock.CustomMinimumSize = new Vector2(96, 0);
         var names = new[] { "pause", "play1", "play2", "play3" };
         var group = new ButtonGroup();
@@ -178,6 +224,7 @@ public partial class Hud : CanvasLayer
             _speed[i] = NewButton(trow, names[i], px: 16, toggle: true);
             _speed[i].ButtonGroup = group;
             _speed[i].Pressed += () => _main.SetSpeed(speed);
+            Tip(_speed[i], names[i]);
         }
         _speed[1].ButtonPressed = true;
     }
@@ -190,8 +237,10 @@ public partial class Hud : CanvasLayer
         p.AddChild(row);
         _demand = new DemandBars { CustomMinimumSize = new Vector2(64, 40) };
         row.AddChild(_demand);
+        Tip(_demand, "demand");
         row.AddChild(new VSeparator());
         _overlay = NewButton(row, "traffic", toggle: true);
+        Tip(_overlay, "traffic");
         var under = NewButton(row, "underground", toggle: true);
         under.Toggled += on => _main.SetUnderground(on);
         var budget = NewButton(row, "budget", toggle: true);
@@ -204,6 +253,11 @@ public partial class Hud : CanvasLayer
         save.Pressed += () => _main.SaveCity();
         var load = NewButton(row, "load");
         load.Pressed += () => _main.LoadCity();
+        Tip(under, "underground");
+        Tip(budget, "budget");
+        Tip(gear, "gear");
+        Tip(save, "save");
+        Tip(load, "load");
     }
 
     private void BuildToolbar(Control root)
@@ -219,40 +273,34 @@ public partial class Hud : CanvasLayer
             b.ButtonGroup = group;
             b.Pressed += () => _main.Tools.SetTool(t);
             _toolButtons[t] = b;
+            Tip(b, t.ToString());
         }
-        // one toolbar button that opens a row of related buildings, each with its price
-        void Group(string icon, Color tint, params (Tool tool, string icon)[] items)
+        // one toolbar button that opens a tray of buildings to choose from: a picture of each, its name and price
+        void Tray(string icon, Color tint, string key, params Tool[] items)
         {
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
-            var fly = NewPanel(root, 0.9f);
+            Tip(g, key);
+            var fly = NewPanel(root, 0.92f);
             fly.Visible = false;
             var frow = new HBoxContainer();
-            frow.AddThemeConstantOverride("separation", 10);
+            frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
-            foreach (var (tool, itemIcon) in items)
+            var cards = new ButtonGroup();
+            foreach (var tool in items)
             {
-                var cell = new VBoxContainer();
-                cell.AddThemeConstantOverride("separation", 2);
-                frow.AddChild(cell);
-                var b = NewButton(cell, itemIcon, tint, 30);
-                var price = NewLabel(cell, 14, new Color(1f, 0.86f, 0.5f));
-                price.HorizontalAlignment = HorizontalAlignment.Center;
-                price.Text = Fmt(Specs.UtilityCost(ToolController.Placed(tool)!.Value));
-                b.Pressed += () =>
-                {
-                    _main.Tools.SetTool(tool);
-                    g.Icon = Icons.Texture(itemIcon, 56, tint);
-                };
+                var card = NewCard(frow, tool);
+                card.ButtonGroup = cards;
+                card.Pressed += () => _main.Tools.SetTool(tool);
                 _toolButtons[tool] = g;
+                _cards[tool] = card;
             }
             g.Pressed += () =>
             {
                 var open = !fly.Visible;
                 foreach (var (_, other) in _flyouts) other.Visible = false;
-                fly.Visible = open;
-                // the group stands for whichever of its tools was used last
-                if (ToolController.Placed(_main.Tools.Tool) is null || _toolButtons.GetValueOrDefault(_main.Tools.Tool) != g) _main.Tools.SetTool(items[0].tool);
+                // the group stands for whichever of its buildings was picked last
+                if (_toolButtons.GetValueOrDefault(_main.Tools.Tool) != g) _main.Tools.SetTool(cards.GetPressedButton() is { } last ? items[last.GetIndex()] : items[0]);
                 fly.Visible = open;
             };
             _flyouts.Add((g, fly));
@@ -275,28 +323,88 @@ public partial class Hud : CanvasLayer
             if (_main.Tools.LowDensity != on) _main.Tools.SetLowDensity(on);
         };
         _density.Modulate = new Color(1, 1, 1, 0.4f);
+        Tip(_density, "Density");
         row.AddChild(new VSeparator());
-        Add(Tool.Power, "power", Palette.Power);
-        Add(Tool.Water, "water", Palette.Water);
-        Add(Tool.Sewage, "sewage", Palette.Sewage);
-        Add(Tool.Dump, "garbage", Palette.Garbage);
+        Tray("power", Palette.Power, "Power", Tool.Power);
+        Tray("water", Palette.Water, "Water", Tool.Water);
+        Tray("sewage", Palette.Sewage, "Sewage", Tool.Sewage);
+        Tray("garbage", Palette.Garbage, "Dump", Tool.Dump);
         row.AddChild(new VSeparator());
         var learn = new Color(0.72f, 0.6f, 1f);
         var leaf = new Color(0.5f, 0.85f, 0.45f);
-        Group("university", learn, (Tool.School1, "school1"), (Tool.School2, "school2"), (Tool.University, "university"));
-        Group("parkL", leaf, (Tool.ParkS, "parkS"), (Tool.ParkL, "parkL"));
-        Group("police", new Color(0.55f, 0.72f, 1f), (Tool.Police, "police"), (Tool.Fire, "fire"), (Tool.Clinic, "clinic"));
+        Tray("university", learn, "Education", Tool.School1, Tool.School2, Tool.University);
+        Tray("parkL", leaf, "Parks", Tool.ParkS, Tool.ParkL);
+        Tray("police", new Color(0.55f, 0.72f, 1f), "Safety", Tool.Police, Tool.Fire, Tool.Clinic);
         row.AddChild(new VSeparator());
-        Add(Tool.Station, "metro", new Color(0.45f, 0.75f, 1f));
+        Tray("metro", new Color(0.45f, 0.75f, 1f), "Metro", Tool.Station);
         Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
         row.AddChild(new VSeparator());
-        Add(Tool.BusStop, "busStop", Palette.Bus);
+        Tray("busStop", Palette.Bus, "Bus", Tool.BusStop);
         Add(Tool.BusLine, "busLine", Palette.Bus);
         Add(Tool.BusLane, "busLane", new Color(0.95f, 0.45f, 0.36f));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
+
+    /// <summary>One choice in a build tray: the model itself, its name, what it costs to build and to run.</summary>
+    private Button NewCard(Control parent, Tool tool)
+    {
+        var kind = ToolController.Placed(tool);
+        var key = kind?.ToString() ?? tool.ToString();
+        var cost = kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
+        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : 0;
+        var picture = kind is { } m
+            ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
+            : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
+
+        var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(164, 186) };
+        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.05f), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = new Color(1, 1, 1, 0.13f);
+        var pressed = (StyleBoxFlat)normal.Duplicate();
+        pressed.BgColor = new Color(0.3f, 0.6f, 1f, 0.28f);
+        pressed.BorderColor = new Color(0.45f, 0.72f, 1f);
+        pressed.BorderWidthLeft = pressed.BorderWidthRight = pressed.BorderWidthTop = pressed.BorderWidthBottom = 2;
+        b.AddThemeStyleboxOverride("normal", normal);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", pressed);
+        b.AddThemeStyleboxOverride("hover_pressed", pressed);
+        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        parent.AddChild(b);
+
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+        col.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        col.AddThemeConstantOverride("separation", 2);
+        b.AddChild(col);
+        col.AddChild(new TextureRect
+        {
+            Texture = picture,
+            CustomMinimumSize = new Vector2(148, 108),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        var name = NewLabel(col, 15);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        var money = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        money.AddThemeConstantOverride("separation", 4);
+        col.AddChild(money);
+        NewIcon(money, "coin", 14, new Color(1f, 0.82f, 0.3f));
+        NewLabel(money, 15, new Color(1f, 0.86f, 0.5f)).Text = Fmt(cost);
+        var run = NewLabel(col, 12, new Color(0.72f, 0.76f, 0.82f));
+        run.HorizontalAlignment = HorizontalAlignment.Center;
+        Localized(() =>
+        {
+            name.Text = L10n.T(key);
+            run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{L10n.T("perDay")}" : " ";
+            b.TooltipText = L10n.Tip(key);
+        });
+        return b;
+    }
+
+    /// <summary>Centre of a tool's toolbar button (development checks).</summary>
+    internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
     internal void PressTool(Tool t) => _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
@@ -305,6 +413,7 @@ public partial class Hud : CanvasLayer
     {
         if (!_toolButtons.TryGetValue(t, out var b)) return;
         b.ButtonPressed = true;
+        if (_cards.TryGetValue(t, out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
             if (button != b) panel.Visible = false;
     }
@@ -373,7 +482,7 @@ public partial class Hud : CanvasLayer
         var pan = new HBoxContainer();
         pan.AddThemeConstantOverride("separation", 10);
         col.AddChild(pan);
-        NewIcon(pan, "pan", 22);
+        Tip(NewIcon(pan, "pan", 22), "pan");
         var s = new HSlider { MinValue = Settings.PanMin, MaxValue = Settings.PanMax, Step = 0.05, Value = Settings.PanSensitivity, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
         pan.AddChild(s);
         var v = NewLabel(pan, 18);
@@ -388,7 +497,7 @@ public partial class Hud : CanvasLayer
         var snd = new HBoxContainer();
         snd.AddThemeConstantOverride("separation", 10);
         col.AddChild(snd);
-        NewIcon(snd, "sound", 22);
+        Tip(NewIcon(snd, "sound", 22), "sound");
         var vs = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.Volume, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
         snd.AddChild(vs);
         var vv = NewLabel(snd, 18);
@@ -403,7 +512,21 @@ public partial class Hud : CanvasLayer
         var q = new HBoxContainer();
         q.AddThemeConstantOverride("separation", 10);
         col.AddChild(q);
-        NewIcon(q, "quality", 22);
+        Tip(NewIcon(q, "quality", 22), "quality");
+
+        var lang = new HBoxContainer();
+        lang.AddThemeConstantOverride("separation", 10);
+        col.AddChild(lang);
+        Tip(NewIcon(lang, "globe", 22), "language");
+        var tongues = new ButtonGroup();
+        foreach (var (id, label) in new[] { (0, "繁體中文"), (1, "English") })
+        {
+            var b = new Button { Text = label, ToggleMode = true, ButtonGroup = tongues, ButtonPressed = Settings.Language == id, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(104, 32) };
+            b.AddThemeFontSizeOverride("font_size", 15);
+            b.Pressed += () => Settings.SetLanguage(id);
+            lang.AddChild(b);
+        }
+
         var group = new ButtonGroup();
         for (var i = 0; i < 4; i++)
         {
@@ -516,10 +639,13 @@ public partial class Hud : CanvasLayer
         _start.AddChild(row);
         var fresh = NewButton(row, "plus", px: 72);
         fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
+        Tip(fresh, "new");
         var demo = NewButton(row, "star", new Color(1f, 0.85f, 0.4f), px: 72);
         demo.Pressed += () => { _start.Visible = false; _main.NewCity(true); };
+        Tip(demo, "demo");
         var load = NewButton(row, "load", px: 72);
         load.Pressed += () => { _start.Visible = false; _main.LoadCity(); };
+        Tip(load, "load");
     }
 
     public void HideStart() => _start.Visible = false;

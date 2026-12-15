@@ -3,6 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+if pgrep -f "$PWD/build/" >/dev/null; then
+  echo "a game is running from build/; quit it first (exporting replaces its files)" >&2
+  exit 1
+fi
 rm -rf build
 mkdir -p build/macos build/windows
 "$GODOT" --headless --path game --import >/dev/null 2>&1 || true
@@ -10,4 +14,6 @@ mkdir -p build/macos build/windows
 "$GODOT" --headless --path game --export-release "Windows" ../build/windows/opencity.exe
 (cd build/windows && zip -qr ../opencity-windows.zip .)
 (cd build/macos && ditto -c -k --keepParent opencity.app ../opencity-macos.zip)
+# the app people double-click lives at build/opencity.app
+ditto -x -k build/opencity-macos.zip build/
 ls -lh build/*.zip
