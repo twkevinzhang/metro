@@ -46,6 +46,8 @@ public sealed class Building
     public int FreightTripsToday;
     /// <summary>Industry: how much longer than on empty streets its lorries took over the last full day (1 = none went out).</summary>
     public float FreightRatio = 1f;
+    /// <summary>Industry: what made the last full day a bad one, or None.</summary>
+    public ExitReason Exit;
     /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>
     public float Education;
     /// <summary>Homes: average commute of the last full day, in game minutes (0 = nobody commuted).</summary>

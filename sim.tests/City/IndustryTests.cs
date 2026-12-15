@@ -258,4 +258,42 @@ public class IndustryTests
         Assert.True(w.ExternalWorkers < outside / 2, $"ext={w.ExternalWorkers} was {outside}");
         Assert.True(w.Employed > outside / 2, $"emp={w.Employed}");
     }
+
+    [Fact]
+    public void TaxAboveTolerance_FirmsLeaveAfterFourDays()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day * 3);
+        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: false });
+        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 15);
+        Ticks(w, Day * 3);
+        Assert.DoesNotContain(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: true });
+        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Exit: ExitReason.Tax, BadDays: 3 });
+        Ticks(w, Day * 2);
+        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: true, Exit: ExitReason.Tax });
+    }
+
+    [Fact]
+    public void TaxAtTolerance_NobodyLeavesOverIt()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 14);
+        Ticks(w, Day * 6);
+        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial });
+        Assert.DoesNotContain(w.Buildings, b => b is { Exit: ExitReason.Tax });
+    }
+
+    [Fact]
+    public void ExitReason_FollowsTheWorstTroubleFirst()
+    {
+        var b = new Building { Zone = ZoneType.Industrial, Industry = IndustryKind.Logistics, Powered = true, Watered = true, Occupants = 5, Attendance = 1f };
+        Assert.Equal(ExitReason.None, SimWorld.ExitReasonOf(b, tax: 9));
+        b.FreightRatio = 4f;
+        Assert.Equal(ExitReason.Freight, SimWorld.ExitReasonOf(b, tax: 9));
+        b.Attendance = 0.49f;
+        Assert.Equal(ExitReason.Attendance, SimWorld.ExitReasonOf(b, tax: 9));
+        Assert.Equal(ExitReason.Tax, SimWorld.ExitReasonOf(b, tax: 14));
+        b.Powered = false;
+        Assert.Equal(ExitReason.Utilities, SimWorld.ExitReasonOf(b, tax: 14));
+    }
 }

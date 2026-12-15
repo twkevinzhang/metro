@@ -6,8 +6,15 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 /// <summary>Why no firm will move onto a prepared cell.</summary>
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue }
 
+/// <summary>What drives a firm out; four such days in a row and it closes.</summary>
+public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax }
+
 public static class IndustrySpecs
 {
+    /// <summary>Highest tax rate a kind stays for.</summary>
+    public static int TaxTolerance(IndustryKind k) => k switch { IndustryKind.Logistics => 13, IndustryKind.Electronics => 12, IndustryKind.Headquarters => 11, _ => 14 };
+    /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
+    public const float ExitAttendance = 0.5f;
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = 20;
     /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>

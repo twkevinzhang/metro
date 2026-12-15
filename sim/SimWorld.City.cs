@@ -576,7 +576,8 @@ public sealed partial class SimWorld
                 b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
-                bad = b.Occupants > 0 && b.Attendance < 0.3f;
+                b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
+                bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
                 income += b.Industry != IndustryKind.None
                     ? (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) * jobTax)
                     : (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);

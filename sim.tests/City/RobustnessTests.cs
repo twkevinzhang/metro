@@ -49,4 +49,17 @@ public class RobustnessTests
         Assert.Equal(10, h.Pump(0.2));
         Assert.NotNull(h.LastError);
     }
+
+    [Fact]
+    public void AllIndustryTaxesAtTwenty_CityShrinksWithoutBreaking()
+    {
+        var w = DemoCity.Create(42, 20);
+        for (var i = 0; i < 72000 * 2; i++) w.Step();
+        var before = w.Population;
+        foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 20);
+        for (var i = 0; i < 72000 * 12; i++) w.Step();
+        Assert.InRange(w.Population, 0, before);
+        Assert.True(w.Unemployed >= 0);
+        Assert.All(w.Buildings, b => Assert.True(b is null || b.Occupants >= 0));
+    }
 }

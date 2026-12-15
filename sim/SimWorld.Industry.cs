@@ -57,6 +57,14 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>Why a firm taxed at this rate would rather leave, the gravest reason first.</summary>
+    internal static ExitReason ExitReasonOf(Building b, int tax) =>
+        !b.HasUtilities ? ExitReason.Utilities
+        : tax > IndustrySpecs.TaxTolerance(b.Industry) ? ExitReason.Tax
+        : b.Occupants > 0 && b.Attendance < IndustrySpecs.ExitAttendance ? ExitReason.Attendance
+        : b.FreightRatio >= IndustrySpecs.FreightAwful ? ExitReason.Freight
+        : ExitReason.None;
+
     private void SendLorry(Building b, int dest)
     {
         var cells = Math.Max(1, Grid.FromIndex(b.AccessCell).ManhattanTo(Grid.FromIndex(dest)));
