@@ -1,57 +1,247 @@
 namespace OpenCity.Sim;
 
+/// <summary>A metro line: stations in the order the player clicked; trains run in straight tunnels between them.</summary>
+public sealed class MetroLine
+{
+    public int Id;
+    /// <summary>Palette slot, 0..<see cref="MetroNetwork.MaxLines"/>-1.</summary>
+    public int Color;
+    /// <summary>Station building ids.</summary>
+    public List<int> Stations = [];
+    public bool Loop;
+    /// <summary>Target number of trains (<see cref="MetroNetwork.MinTrains"/>..<see cref="MetroNetwork.MaxTrains"/>).</summary>
+    public int Trains = MetroNetwork.DefaultTrains;
+    /// <summary>Boardings on this line (a transfer counts on both lines).</summary>
+    public int RidersToday, RidersYesterday;
+    /// <summary>Fullest any train of the line got (0..1), today so far and over yesterday.</summary>
+    public float PeakLoadToday, PeakLoadYesterday;
+    /// <summary>How full the trains are on average as they leave a station (0..1).</summary>
+    public float AvgLoadToday => LoadCountToday > 0 ? LoadSumToday / LoadCountToday : 0;
+    public float AvgLoadYesterday;
+    /// <summary>People on platforms waiting for this line right now.</summary>
+    public int Waiting;
+    internal float LoadSumToday;
+    internal int LoadCountToday;
+    /// <summary>When a train last left each route position; the next one holds back to keep the line evenly spaced.</summary>
+    internal double[] LastDeparture = [];
+
+    /// <summary>Station ids in running order; a back-and-forth line repeats its inner stations on the way back.</summary>
+    public int[] Route = [];
+    /// <summary>Physics seconds a train takes from Route[i] to Route[i+1].</summary>
+    public float[] SegSeconds = [];
+    /// <summary>World position of each route station's centre.</summary>
+    internal float[] X = [], Z = [];
+    /// <summary>Physics seconds for one full round, dwells included.</summary>
+    internal float CycleSeconds;
+
+    internal void Rebuild(List<Building?> buildings)
+    {
+        var r = new List<int>(Stations);
+        if (!Loop)
+            for (var i = Stations.Count - 2; i >= 1; i--) r.Add(Stations[i]);
+        Route = r.ToArray();
+        var n = Route.Length;
+        SegSeconds = new float[n];
+        X = new float[n];
+        Z = new float[n];
+        LastDeparture = new double[n];
+        Array.Fill(LastDeparture, double.NegativeInfinity);
+        for (var i = 0; i < n; i++)
+        {
+            if (buildings[Route[i]] is not { } b) continue;
+            X[i] = (b.Cell.X + b.Size / 2f) * Grid.CellMeters;
+            Z[i] = (b.Cell.Y + b.Size / 2f) * Grid.CellMeters;
+        }
+        CycleSeconds = 0;
+        for (var i = 0; i < n; i++)
+        {
+            var j = (i + 1) % n;
+            SegSeconds[i] = MathF.Max(1f, MathF.Sqrt((X[j] - X[i]) * (X[j] - X[i]) + (Z[j] - Z[i]) * (Z[j] - Z[i])) / MetroNetwork.TrainSpeed);
+            CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds;
+        }
+    }
+}
+
+internal struct MetroRider
+{
+    public int Token;
+    /// <summary>Cell the trip began at.</summary>
+    public int From;
+    public int DestStation;
+    public int DestCell;
+    /// <summary>Physics time the whole trip began (walking, waiting and riding count toward the commute).</summary>
+    public double Start;
+    public double WaitingSince;
+    public int Line, BoardPos, AlightPos;
+    /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
+    public bool Paid;
+}
+
+/// <summary>A train for drawing: world position, direction of travel in radians (0 = +X, π/2 = +Z) and load.</summary>
+public struct MetroTrainView
+{
+    public float X, Z, Heading;
+    public int Line, Color, Riders;
+    public bool AtStation;
+}
+
 /// <summary>
-/// Underground lines between stations. A traveller takes the metro when walking + waiting + riding beats
-/// the current (congestion-aware) driving estimate; riders never touch the road network.
+/// Underground lines through stations, each with its own trains. A traveller takes the metro when walking + waiting
+/// + riding beats the current (congestion-aware) driving estimate; riders and trains never touch the road network.
 /// </summary>
 public sealed class MetroNetwork
 {
     public const int StationCost = 8_000;
     public const int StationUpkeep = 150;
     public const int LineCostPerCell = 60;
+    /// <summary>Per train per day.</summary>
+    public const int TrainUpkeep = 250;
+    public const int TrainCapacity = 180;
+    public const int MinTrains = 1, MaxTrains = 8, DefaultTrains = 2;
+    public const int MaxLines = 8;
     public const int WalkRadiusCells = 6;
     public const float WalkSpeed = 1.4f;
     public const float TrainSpeed = 22f;
-    public const float WaitSeconds = 60f;
-    public const float StopSeconds = 40f;
     public const float ParkingSeconds = 60f;
+    /// <summary>Extra physics seconds a car owner accepts from the metro over driving: nothing on short hops, up to 90 on trips across town.</summary>
+    public static float DriverSlack(int cells) => Math.Clamp((cells - 12) * 10f, 0f, 90f);
     public const int Fare = 2;
+    /// <summary>Longest anyone stands on a platform before giving up, in game minutes.</summary>
+    public const int MaxWaitMinutes = 20;
+    public const float MaxWaitSeconds = MaxWaitMinutes * 60 / (float)SimClock.CalendarPerPhysics;
+    public const float DwellSeconds = 10f;
+    public const float BoardSeconds = 0.02f;
+    /// <summary>Longest a train waits at a station to restore its spacing from the train ahead.</summary>
+    public const float MaxHoldSeconds = 30f;
 
-    /// <summary>Pairs of station building ids.</summary>
-    public readonly List<(int a, int b)> Lines = [];
+    public readonly List<MetroLine> Lines = [];
     public int Version { get; private set; }
+    /// <summary>Trips by metro (a transfer does not count twice); each pays one fare.</summary>
     public int RidersToday { get; internal set; }
     public int RidersYesterday { get; internal set; }
+    public int TotalTrains => Lines.Sum(l => l.Trains);
+    public int WaitingTotal => Platforms.Values.Sum(q => q.Count);
 
+    /// <summary>Riders walking away from their last station: (owner, door-to-door travel) by arrival time.</summary>
     internal readonly PriorityQueue<(int owner, float travel), double> InTransit = new();
+    /// <summary>Waiting riders by station id, in order of arrival.</summary>
+    internal readonly Dictionary<int, List<MetroRider>> Platforms = [];
+    /// <summary>Every station that is on a line.</summary>
+    internal int[] Served = [];
+    private readonly Dictionary<int, int> _index = [];
+    private readonly Dictionary<int, Tree> _trees = [];
 
-    internal void Touch() => Version++;
-
-    public bool Connected(int a, int b) => Lines.Exists(l => (l.a == a && l.b == b) || (l.a == b && l.b == a));
-
-    /// <summary>Ride length in cells and hop count from station a to b over the line graph, or null.</summary>
-    internal (int cells, int hops)? Route(int from, int to, List<Building?> buildings)
+    private sealed class Tree
     {
-        if (from == to) return (0, 0);
-        var dist = new Dictionary<int, int> { [from] = 0 };
-        var hops = new Dictionary<int, int> { [from] = 0 };
-        var pq = new PriorityQueue<int, int>();
-        pq.Enqueue(from, 0);
-        while (pq.TryDequeue(out var s, out var d))
-        {
-            if (s == to) return (d, hops[s]);
-            if (d > dist[s]) continue;
-            foreach (var (a, b) in Lines)
+        public float[] Dist = [];
+        public (int line, int board, int alight)[] Next = [];
+    }
+
+    /// <summary>Lines or trains changed: redraw, and plan routes afresh.</summary>
+    internal void Touch()
+    {
+        Version++;
+        _trees.Clear();
+        _index.Clear();
+        foreach (var l in Lines)
+        foreach (var s in l.Stations)
+            _index.TryAdd(s, _index.Count);
+        Served = [.. _index.Keys];
+    }
+
+    /// <summary>Statistics changed only.</summary>
+    internal void Bump() => Version++;
+
+    public MetroLine? Line(int id) => Lines.Find(l => l.Id == id);
+
+    /// <summary>Colour the next new line will get (for previews).</summary>
+    public int FreeColorOrDefault() => Math.Max(0, FreeColor());
+
+    internal int FreeColor()
+    {
+        for (var c = 0; c < MaxLines; c++)
+            if (!Lines.Exists(l => l.Color == c)) return c;
+        return -1;
+    }
+
+    /// <summary>People waiting at a station, for any line.</summary>
+    public int Waiting(int stationId) => Platforms.TryGetValue(stationId, out var q) ? q.Count : 0;
+
+    /// <summary>People waiting at a station for one line.</summary>
+    public int Waiting(int stationId, int lineId)
+    {
+        var n = 0;
+        if (Platforms.TryGetValue(stationId, out var q))
+            foreach (var r in q)
+                if (r.Line == lineId) n++;
+        return n;
+    }
+
+    /// <summary>Expected gap between trains at a station, in game minutes.</summary>
+    public float HeadwayMinutes(MetroLine l) =>
+        (float)(l.CycleSeconds / Math.Max(1, l.Trains) * SimClock.CalendarPerPhysics / 60);
+
+    /// <summary>Whether some line already tunnels directly between the two stations.</summary>
+    public bool Connected(int a, int b)
+    {
+        foreach (var l in Lines)
+            for (var i = 0; i < l.Route.Length; i++)
             {
-                var n = a == s ? b : b == s ? a : -1;
-                if (n < 0 || buildings[n] is not { } nb || buildings[s] is not { } sb) continue;
-                var nd = d + nb.Cell.ManhattanTo(sb.Cell);
-                if (dist.TryGetValue(n, out var old) && old <= nd) continue;
-                dist[n] = nd;
-                hops[n] = hops[s] + 1;
-                pq.Enqueue(n, nd);
+                int x = l.Route[i], y = l.Route[(i + 1) % l.Route.Length];
+                if ((x == a && y == b) || (x == b && y == a)) return true;
+            }
+        return false;
+    }
+
+    /// <summary>Physics seconds from station to station by train (waits and transfers included), and the first leg.</summary>
+    internal float Plan(int from, int dest, out (int line, int board, int alight) leg)
+    {
+        leg = default;
+        if (from == dest || !_index.TryGetValue(from, out var s) || !_index.TryGetValue(dest, out var target)) return float.PositiveInfinity;
+        if (!_trees.TryGetValue(dest, out var t)) _trees[dest] = t = Build(target);
+        leg = t.Next[s];
+        return t.Dist[s];
+    }
+
+    private Tree Build(int target)
+    {
+        var n = Served.Length;
+        var t = new Tree { Dist = new float[n], Next = new (int, int, int)[n] };
+        Array.Fill(t.Dist, float.PositiveInfinity);
+        t.Dist[target] = 0;
+        var pq = new PriorityQueue<int, float>();
+        pq.Enqueue(target, 0);
+        while (pq.TryDequeue(out var x, out var d))
+        {
+            if (d > t.Dist[x]) continue;
+            var xId = Served[x];
+            foreach (var l in Lines)
+            {
+                var len = l.Route.Length;
+                if (l.Trains <= 0 || len < 2) continue;
+                var wait = l.CycleSeconds / (2f * l.Trains);
+                for (var q = 0; q < len; q++)
+                {
+                    if (l.Route[q] != xId) continue;
+                    float ride = 0;
+                    for (var k = 1; k < len; k++)
+                    {
+                        var p = (q - k + len) % len;
+                        ride += l.SegSeconds[p] + (k > 1 ? DwellSeconds : 0);
+                        var sId = l.Route[p];
+                        if (sId == xId) break;
+                        var s = _index[sId];
+                        var cand = d + wait + ride;
+                        if (cand < t.Dist[s])
+                        {
+                            t.Dist[s] = cand;
+                            t.Next[s] = (l.Id, p, q);
+                            pq.Enqueue(s, cand);
+                        }
+                    }
+                }
             }
         }
-        return null;
+        return t;
     }
 }

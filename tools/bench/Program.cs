@@ -9,6 +9,7 @@ Console.WriteLine($"roads={w.Roads.RoadCellCount} money={w.Budget.Money}");
 var sw = new Stopwatch();
 var peak = 0;
 double worstSecondMs = 0;
+var metroWaitingPeak = 0;
 int crimeSamples = 0, crimesIn = 0, crimesOut = 0, crimesPeak = 0, visitorPeak = 0;
 for (var d = 0; d < days; d++)
 {
@@ -27,6 +28,7 @@ for (var d = 0; d < days; d++)
                 if (w.PoliceAt(e.Cell) > 0) crimesIn++; else crimesOut++;
             crimesPeak = Math.Max(crimesPeak, w.Crimes.Count);
             visitorPeak = Math.Max(visitorPeak, w.VisitorCarsOut);
+            metroWaitingPeak = Math.Max(metroWaitingPeak, w.Metro.WaitingTotal);
         }
         worstSecondMs = Math.Max(worstSecondMs, sw.Elapsed.TotalMilliseconds);
     }
@@ -42,7 +44,11 @@ for (var d = 0; d < days; d++)
     var risk = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned }).Select(b => b!.FireRisk).DefaultIfEmpty(0).Average();
     Console.WriteLine($"       fires={w.FiresYesterday} out={w.FiresOutYesterday} burned={w.BurnedYesterday} fireResp={w.FireResponseYesterday:F1}min risk={risk:F2} engines={w.FireEnginesOut} " +
                       $"calls={w.CallsYesterday} treated={w.TreatedYesterday} missed={w.MissedYesterday} ambResp={w.AmbulanceResponseYesterday:F1}min health={w.HealthRate:F2} ambulances={w.AmbulancesOut}");
+    Console.WriteLine($"       metro: lines={w.Metro.Lines.Count} trains={w.TrainsOut} riders={w.Metro.RidersYesterday} waiting={w.Metro.WaitingTotal} waitingPeak={metroWaitingPeak} " +
+                      $"peakLoad={w.Metro.Lines.Select(l => l.PeakLoadYesterday).DefaultIfEmpty(0).Max():P0} avgLoad={w.Metro.Lines.Select(l => l.AvgLoadYesterday).DefaultIfEmpty(0).Max():P0} gaveup={w.MetroRidersGaveUp} " +
+                      $"boarded=[{string.Join(" ", w.Metro.Lines.SelectMany(l => l.Stations).Distinct().Select(s => w.Buildings[s]!.BoardedYesterday))}] headway={w.Metro.Lines.Select(l => w.Metro.HeadwayMinutes(l)).DefaultIfEmpty(0).Min():F1}min");
     peak = 0;
+    metroWaitingPeak = 0;
     worstSecondMs = 0;
     crimeSamples = crimesIn = crimesOut = crimesPeak = visitorPeak = 0;
 }

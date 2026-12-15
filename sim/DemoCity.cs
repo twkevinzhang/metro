@@ -74,6 +74,13 @@ public static class DemoCity
             w.PaintBusLane(new(x0, ym), new(x0 + size, ym), true);
             w.PaintBusLane(new(xm, y0), new(xm, y0 + size), true);
         }
+        if (size >= 40)
+        {
+            // one metro line cutting across the blocks, from the homes in the north-west to the factories in the south-east corner
+            Int2[] metro = [new(x0 + 9, y0 + 9), new(x0 + 19, y0 + 19), new(x0 + 26, y0 + 26), new(x0 + 34, y0 + 34)];
+            foreach (var s in metro) w.PlaceStation(s);
+            w.CreateMetroLine(metro, false);
+        }
         if (size >= 40 && w.HasWater)
         {
             // the main avenue carries on east over the river to a small waterfront district

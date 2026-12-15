@@ -45,6 +45,8 @@ public sealed class Building
     public float CommuteYesterday;
     /// <summary>Parks: people who came today so far, and over the last full day.</summary>
     public int VisitorsToday, VisitorsYesterday;
+    /// <summary>Metro stations: people who boarded a train here (transfers included), today so far and over the last full day.</summary>
+    public int BoardedToday, BoardedYesterday;
     /// <summary>Zoned buildings: how crime-ridden the place is, 0..1 (see <see cref="SimWorld.CrimeAt"/>).</summary>
     public float Crime;
     /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>

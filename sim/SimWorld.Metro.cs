@@ -1,7 +1,33 @@
 namespace OpenCity.Sim;
 
+/// <summary>Metro stations, lines and the trains that run them; riders wait on platforms and board in order.</summary>
 public sealed partial class SimWorld
 {
+    private sealed class MetroTrain
+    {
+        public int Id, Line, Color;
+        /// <summary>Route index of the station the train is at or heading to.</summary>
+        public int Pos;
+        public readonly List<MetroRider> Riders = [];
+        public double DepartedAt, ArrivesAt;
+        public bool Retire, Dwelling;
+    }
+
+    private readonly Dictionary<int, MetroTrain> _trains = [];
+    private readonly PriorityQueue<int, double> _trainEvents = new();
+    private readonly PriorityQueue<MetroRider, double> _walkToStation = new();
+    private readonly List<int> _nearFromStations = [], _nearToStations = [];
+    private int _nextTrainId, _nextMetroLineId;
+
+    public int TrainsOut => _trains.Count;
+    public int MaxTrainLoad => _trains.Count == 0 ? 0 : _trains.Values.Max(t => t.Riders.Count);
+    /// <summary>Riders walking to or from a station, waiting, or on board.</summary>
+    public int MetroTripsInProgress => _walkToStation.Count + Metro.InTransit.Count + Metro.WaitingTotal + _trains.Values.Sum(t => t.Riders.Count);
+    /// <summary>Riders who gave up waiting and drove instead (running total).</summary>
+    public int MetroRidersGaveUp { get; private set; }
+
+    // ---- player actions ----
+
     public bool PlaceStation(Int2 cell)
     {
         if (!Grid.InBounds(cell) || Roads.IsRoad(cell) || Water[Grid.Index(cell)])
@@ -30,8 +56,61 @@ public sealed partial class SimWorld
         return true;
     }
 
+    /// <summary>Price of a new line: each station-to-station hop that no line tunnels yet, by its length in cells. 0 when the line is not valid.</summary>
+    public long QuoteMetroLine(Int2[] stations, bool loop) =>
+        MetroStations(stations, ref loop) is { } ids ? MetroLineCost(ids, loop) : 0;
+
+    /// <summary>New line through existing stations, in order. A loop carries on from the last station to the first; otherwise trains turn round at the ends.</summary>
+    public bool CreateMetroLine(Int2[] stations, bool loop)
+    {
+        if (MetroStations(stations, ref loop) is not { } ids || Metro.Lines.Count >= MetroNetwork.MaxLines)
+        {
+            Emit(SimEvent.Invalid);
+            return false;
+        }
+        if (!Budget.TrySpend(MetroLineCost(ids, loop)))
+        {
+            Emit(SimEvent.NotEnoughMoney);
+            return false;
+        }
+        AddMetroLine(ids, loop, MetroNetwork.DefaultTrains, Metro.FreeColorOrDefault());
+        Metro.Touch();
+        Emit(SimEvent.Built);
+        return true;
+    }
+
+    public void SetMetroTrains(int lineId, int count)
+    {
+        if (Metro.Line(lineId) is not { } line) return;
+        line.Trains = Math.Clamp(count, MetroNetwork.MinTrains, MetroNetwork.MaxTrains);
+        var active = 0;
+        foreach (var t in _trains.Values)
+            if (t.Line == lineId && !t.Retire) active++;
+        if (active < line.Trains) SpawnTrains(line, active);
+        else
+            foreach (var t in _trains.Values)
+            {
+                if (active <= line.Trains) break;
+                if (t.Line != lineId || t.Retire) continue;
+                t.Retire = true;
+                active--;
+            }
+        Metro.Touch();
+    }
+
+    public void DeleteMetroLine(int lineId)
+    {
+        if (Metro.Line(lineId) is not { } line) return;
+        var stranded = ScrapTrains(line);
+        Metro.Lines.Remove(line);
+        Metro.Touch();
+        ResettleRiders(stranded);
+    }
+
+    /// <summary>Price of a two-station line between the cells.</summary>
     public long QuoteMetro(Int2 a, Int2 b) => (long)MetroNetwork.LineCostPerCell * a.ManhattanTo(b);
 
+    /// <summary>A two-station back-and-forth line; fails when the two are already joined directly.</summary>
     public bool ConnectMetro(Int2 a, Int2 b)
     {
         if (BuildingOn(a) is not { Kind: BuildingKind.MetroStation } sa || BuildingOn(b) is not { Kind: BuildingKind.MetroStation } sb || sa.Id == sb.Id || Metro.Connected(sa.Id, sb.Id))
@@ -39,62 +118,364 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Budget.TrySpend(QuoteMetro(sa.Cell, sb.Cell)))
-        {
-            Emit(SimEvent.NotEnoughMoney);
-            return false;
-        }
-        Metro.Lines.Add((sa.Id, sb.Id));
-        Metro.Touch();
-        Emit(SimEvent.Built);
-        return true;
+        return CreateMetroLine([a, b], false);
     }
 
-    private Building? NearestStation(int cell)
+    /// <summary>All trains for drawing, interpolated along their tunnels.</summary>
+    public void SnapshotTrains(List<MetroTrainView> into)
     {
-        if (Metro.Lines.Count == 0) return null;
-        var c = Grid.FromIndex(cell);
-        Building? best = null;
-        var bestD = MetroNetwork.WalkRadiusCells + 1;
-        foreach (var (a, b) in Metro.Lines)
+        into.Clear();
+        var now = Clock.PhysicsSeconds;
+        foreach (var t in _trains.Values)
         {
-            foreach (var id in new[] { a, b })
+            if (Metro.Line(t.Line) is not { } line || t.Pos >= line.Route.Length) continue;
+            var len = line.Route.Length;
+            // standing: face the next station; moving: somewhere between the last one and this one
+            int a = t.Dwelling ? t.Pos : (t.Pos - 1 + len) % len, b = t.Dwelling ? (t.Pos + 1) % len : t.Pos;
+            var f = t.Dwelling ? 0f : (float)Math.Clamp((now - t.DepartedAt) / Math.Max(1e-3, t.ArrivesAt - t.DepartedAt), 0, 1);
+            into.Add(new MetroTrainView
             {
-                if (Buildings[id] is not { } s) continue;
-                var d = s.Cell.ManhattanTo(c);
-                if (d < bestD) { bestD = d; best = s; }
+                X = line.X[a] + (line.X[b] - line.X[a]) * f, Z = line.Z[a] + (line.Z[b] - line.Z[a]) * f,
+                Heading = MathF.Atan2(line.Z[b] - line.Z[a], line.X[b] - line.X[a]),
+                Line = line.Id, Color = line.Color, Riders = t.Riders.Count, AtStation = t.Dwelling,
+            });
+        }
+    }
+
+    // ---- lines and trains ----
+
+    /// <summary>Station ids under the clicked cells, or null when that is not a line (off a station, fewer than two stations).</summary>
+    private List<int>? MetroStations(Int2[] cells, ref bool loop)
+    {
+        var ids = new List<int>();
+        foreach (var c in cells)
+        {
+            if (!Grid.InBounds(c) || BuildingOn(c) is not { Kind: BuildingKind.MetroStation } s) return null;
+            if (ids.Count == 0 || ids[^1] != s.Id) ids.Add(s.Id);
+        }
+        if (ids.Count > 1 && ids[0] == ids[^1])
+        {
+            ids.RemoveAt(ids.Count - 1);
+            loop = true;
+        }
+        if (ids.Count < 2) return null;
+        if (ids.Count == 2) loop = false;
+        return ids;
+    }
+
+    private long MetroLineCost(List<int> ids, bool loop)
+    {
+        var seen = new HashSet<(int, int)>();
+        long cells = 0;
+        for (var i = 0; i + 1 < ids.Count || (loop && i < ids.Count); i++)
+        {
+            int a = ids[i], b = ids[(i + 1) % ids.Count];
+            if (!seen.Add((Math.Min(a, b), Math.Max(a, b))) || Metro.Connected(a, b)) continue;
+            cells += Buildings[a]!.Cell.ManhattanTo(Buildings[b]!.Cell);
+        }
+        return cells * MetroNetwork.LineCostPerCell;
+    }
+
+    private MetroLine AddMetroLine(List<int> ids, bool loop, int trains, int color)
+    {
+        var line = new MetroLine { Id = _nextMetroLineId++, Color = color, Stations = ids, Loop = loop, Trains = Math.Clamp(trains, MetroNetwork.MinTrains, MetroNetwork.MaxTrains) };
+        line.Rebuild(Buildings);
+        Metro.Lines.Add(line);
+        SpawnTrains(line, 0);
+        return line;
+    }
+
+    private void SpawnTrains(MetroLine line, int from)
+    {
+        var len = line.Route.Length;
+        var now = Clock.PhysicsSeconds;
+        for (var i = from; i < line.Trains; i++)
+        {
+            var along = i * len / (float)line.Trains;
+            var pos = (int)along % len;
+            var t = new MetroTrain { Id = _nextTrainId++, Line = line.Id, Color = line.Color, Pos = pos, Dwelling = true };
+            _trains[t.Id] = t;
+            _trainEvents.Enqueue(t.Id, now + 1 + (along - (int)along) * line.SegSeconds[pos]);
+        }
+    }
+
+    /// <summary>Takes a line's trains away at once; returns who was on board and the station each is put off at.</summary>
+    private List<(MetroRider rider, int station)> ScrapTrains(MetroLine line)
+    {
+        var off = new List<(MetroRider, int)>();
+        foreach (var t in _trains.Values.Where(t => t.Line == line.Id).ToList())
+        {
+            _trains.Remove(t.Id);
+            foreach (var r in t.Riders) off.Add((r, line.Route[t.Pos]));
+        }
+        return off;
+    }
+
+    /// <summary>After the network changed: everyone put off a train or standing on a platform finds a new way, or drives.</summary>
+    private void ResettleRiders(List<(MetroRider rider, int station)> stranded)
+    {
+        var now = Clock.PhysicsSeconds;
+        foreach (var l in Metro.Lines) l.Waiting = 0;
+        foreach (var (station, q) in Metro.Platforms)
+        {
+            var keep = 0;
+            for (var i = 0; i < q.Count; i++)
+            {
+                var r = q[i];
+                if (!float.IsFinite(Metro.Plan(station, r.DestStation, out var leg)))
+                {
+                    MetroFallback(r, station);
+                    continue;
+                }
+                (r.Line, r.BoardPos, r.AlightPos) = leg;
+                Metro.Line(r.Line)!.Waiting++;
+                q[keep++] = r;
+            }
+            q.RemoveRange(keep, q.Count - keep);
+        }
+        foreach (var (r, station) in stranded) ArriveAtStation(r, station, now);
+    }
+
+    /// <summary>A demolished station leaves its lines; a line left with fewer than two stations goes too.</summary>
+    private void RemoveMetroStation(Building station)
+    {
+        var id = station.Id;
+        var stranded = new List<(MetroRider, int)>();
+        foreach (var line in Metro.Lines.Where(l => l.Stations.Contains(id)).ToList())
+        {
+            stranded.AddRange(ScrapTrains(line));
+            line.Stations.RemoveAll(s => s == id);
+            for (var i = line.Stations.Count - 1; i > 0; i--)
+                if (line.Stations[i] == line.Stations[i - 1]) line.Stations.RemoveAt(i);
+            if (line.Loop && line.Stations.Count > 1 && line.Stations[0] == line.Stations[^1]) line.Stations.RemoveAt(line.Stations.Count - 1);
+            if (line.Stations.Count < 2)
+            {
+                Metro.Lines.Remove(line);
+                continue;
+            }
+            if (line.Stations.Count == 2) line.Loop = false;
+            line.Rebuild(Buildings);
+            SpawnTrains(line, 0);
+        }
+        Metro.Platforms.Remove(id, out var platform);
+        Metro.Touch();
+        ResettleRiders(stranded);
+        // the station's own access road is where its stranded riders set off from
+        foreach (var r in platform ?? []) Traffic.Spawn(MetroDriveFrom(station, r), r.DestCell, r.Token, KindCar, r.Start);
+    }
+
+    // ---- riders ----
+
+    private float WalkSeconds(int cell, Building station) =>
+        station.Cell.ManhattanTo(Grid.FromIndex(cell)) * Grid.CellMeters / MetroNetwork.WalkSpeed;
+
+    private Building? Station(int id) => Buildings.ElementAtOrDefault(id) is { Kind: BuildingKind.MetroStation } s ? s : null;
+
+    /// <summary>Best door-to-door physics seconds by metro, or +inf; also the stations to walk to and from.</summary>
+    private float MetroSeconds(int from, int to, out int s1, out int s2)
+    {
+        s1 = s2 = -1;
+        if (Metro.Lines.Count == 0) return float.PositiveInfinity;
+        Int2 f = Grid.FromIndex(from), t = Grid.FromIndex(to);
+        _nearFromStations.Clear();
+        _nearToStations.Clear();
+        foreach (var id in Metro.Served)
+        {
+            var c = Buildings[id]!.Cell;
+            if (c.ManhattanTo(f) <= MetroNetwork.WalkRadiusCells) _nearFromStations.Add(id);
+            if (c.ManhattanTo(t) <= MetroNetwork.WalkRadiusCells) _nearToStations.Add(id);
+        }
+        var best = float.PositiveInfinity;
+        foreach (var b in _nearToStations)
+        foreach (var a in _nearFromStations)
+        {
+            if (a == b) continue;
+            var total = Metro.Plan(a, b, out _) + WalkSeconds(from, Buildings[a]!) + WalkSeconds(to, Buildings[b]!);
+            if (total < best)
+            {
+                best = total;
+                (s1, s2) = (a, b);
             }
         }
         return best;
     }
 
-    /// <summary>Door-to-door physics seconds by metro, or +inf when no station pair serves the trip.</summary>
-    private float MetroSeconds(int from, int to)
+    internal void StartMetroTrip(int token, int from, int to, int s1, int s2, double now)
     {
-        var s1 = NearestStation(from);
-        var s2 = NearestStation(to);
-        if (s1 is null || s2 is null || s1.Id == s2.Id) return float.PositiveInfinity;
-        if (Metro.Route(s1.Id, s2.Id, Buildings) is not { } rt) return float.PositiveInfinity;
-        var walkCells = s1.Cell.ManhattanTo(Grid.FromIndex(from)) + s2.Cell.ManhattanTo(Grid.FromIndex(to));
-        return walkCells * Grid.CellMeters / MetroNetwork.WalkSpeed
-               + MetroNetwork.WaitSeconds
-               + rt.cells * Grid.CellMeters / MetroNetwork.TrainSpeed
-               + rt.hops * MetroNetwork.StopSeconds;
+        var r = new MetroRider { Token = token, From = from, DestStation = s2, DestCell = to, Start = now };
+        // while walking, Line holds the station being walked to
+        _walkToStation.Enqueue(r with { Line = s1 }, now + WalkSeconds(from, Buildings[s1]!));
     }
 
-    private void RideMetro(int token, float seconds, double now)
+    /// <summary>On foot at a station: walk out if this is the last one, otherwise join the platform for the next train.</summary>
+    private void ArriveAtStation(MetroRider r, int station, double now)
     {
-        Metro.InTransit.Enqueue((token, seconds), now + seconds);
-        Metro.RidersToday++;
+        if (Station(station) is not { } s)
+        {
+            MetroFallback(r, station);
+            return;
+        }
+        if (station == r.DestStation)
+        {
+            var walk = WalkSeconds(r.DestCell, s);
+            Metro.InTransit.Enqueue((r.Token, (float)(now + walk - r.Start)), now + walk);
+            return;
+        }
+        if (!float.IsFinite(Metro.Plan(station, r.DestStation, out var leg)))
+        {
+            MetroFallback(r, station);
+            return;
+        }
+        (r.Line, r.BoardPos, r.AlightPos) = leg;
+        r.WaitingSince = now;
+        if (!Metro.Platforms.TryGetValue(station, out var q)) Metro.Platforms[station] = q = [];
+        q.Add(r);
+        Metro.Line(r.Line)!.Waiting++;
     }
 
-    private void DeliverMetroRiders()
+    /// <summary>Gave up on the metro: drive from the station, like a bus rider from the stop. The time already lost stays in the commute.</summary>
+    private void MetroFallback(MetroRider r, int station) =>
+        Traffic.Spawn(MetroDriveFrom(Station(station), r), r.DestCell, r.Token, KindCar, r.Start);
+
+    /// <summary>The station's road access, or where the trip began when the station has none.</summary>
+    private int MetroDriveFrom(Building? station, MetroRider r) =>
+        station is { AccessCell: >= 0 } && Roads.Lanes[station.AccessCell] > 0 ? station.AccessCell : r.From;
+
+    // ---- per tick / per minute / per day ----
+
+    private void StepMetro()
     {
         var now = Clock.PhysicsSeconds;
-        while (Metro.InTransit.TryPeek(out var rider, out var at) && at <= now)
+        while (_walkToStation.TryPeek(out var r, out var at) && at <= now)
+        {
+            _walkToStation.Dequeue();
+            ArriveAtStation(r, r.Line, now);
+        }
+        while (Metro.InTransit.TryPeek(out var done, out var at) && at <= now)
         {
             Metro.InTransit.Dequeue();
-            OnArrive(rider.owner, false, rider.travel);
+            OnArrive(done.owner, false, done.travel);
         }
+        while (_trainEvents.TryPeek(out var id, out var at) && at <= now)
+        {
+            _trainEvents.Dequeue();
+            if (!_trains.TryGetValue(id, out var t)) continue;
+            if (t.Dwelling) TrainDepart(t, now);
+            else TrainArrive(t, now);
+        }
+    }
+
+    private void TrainDepart(MetroTrain t, double now)
+    {
+        var line = Metro.Line(t.Line)!;
+        if (t.Retire)
+        {
+            _trains.Remove(t.Id);
+            foreach (var r in t.Riders) ArriveAtStation(r, line.Route[t.Pos], now);
+            return;
+        }
+        var from = t.Pos;
+        line.LastDeparture[from] = now;
+        t.Pos = (from + 1) % line.Route.Length;
+        t.Dwelling = false;
+        t.DepartedAt = now;
+        t.ArrivesAt = now + line.SegSeconds[from];
+        _trainEvents.Enqueue(t.Id, t.ArrivesAt);
+    }
+
+    private void TrainArrive(MetroTrain t, double now)
+    {
+        var line = Metro.Line(t.Line)!;
+        var station = line.Route[t.Pos];
+        var moved = 0;
+        for (var i = t.Riders.Count - 1; i >= 0; i--)
+        {
+            var r = t.Riders[i];
+            if (r.AlightPos != t.Pos && !t.Retire) continue;
+            t.Riders.RemoveAt(i);
+            moved++;
+            ArriveAtStation(r, station, now);
+        }
+        if (t.Retire)
+        {
+            _trains.Remove(t.Id);
+            return;
+        }
+        if (Metro.Platforms.TryGetValue(station, out var q) && q.Count > 0)
+        {
+            var keep = 0;
+            for (var i = 0; i < q.Count; i++)
+            {
+                var r = q[i];
+                if (r.Line == line.Id && r.BoardPos == t.Pos && t.Riders.Count < MetroNetwork.TrainCapacity)
+                {
+                    if (!r.Paid) Metro.RidersToday++;
+                    r.Paid = true;
+                    t.Riders.Add(r);
+                    line.RidersToday++;
+                    line.Waiting--;
+                    moved++;
+                    if (Buildings[station] is { } s) s.BoardedToday++;
+                }
+                else q[keep++] = r;
+            }
+            q.RemoveRange(keep, q.Count - keep);
+        }
+        var load = t.Riders.Count / (float)MetroNetwork.TrainCapacity;
+        line.PeakLoadToday = Math.Max(line.PeakLoadToday, load);
+        line.LoadSumToday += load;
+        line.LoadCountToday++;
+        t.Dwelling = true;
+        var ready = now + MetroNetwork.DwellSeconds + MetroNetwork.BoardSeconds * moved;
+        // a train that has caught up with the one ahead holds, so the line stays evenly spaced
+        var spacing = 0.8 * line.CycleSeconds / line.Trains;
+        ready = Math.Max(ready, Math.Min(line.LastDeparture[t.Pos] + spacing, now + MetroNetwork.MaxHoldSeconds));
+        _trainEvents.Enqueue(t.Id, ready);
+    }
+
+    private void MetroMinute()
+    {
+        if (Metro.Platforms.Count == 0) return;
+        var now = Clock.PhysicsSeconds;
+        foreach (var (station, q) in Metro.Platforms)
+        {
+            var keep = 0;
+            for (var i = 0; i < q.Count; i++)
+            {
+                if (now - q[i].WaitingSince > MetroNetwork.MaxWaitSeconds)
+                {
+                    MetroRidersGaveUp++;
+                    if (Metro.Line(q[i].Line) is { } l) l.Waiting--;
+                    MetroFallback(q[i], station);
+                }
+                else q[keep++] = q[i];
+            }
+            q.RemoveRange(keep, q.Count - keep);
+        }
+    }
+
+    private void MetroDaily(ref long income, ref long expense)
+    {
+        income += (long)Metro.RidersToday * MetroNetwork.Fare;
+        expense += (long)Metro.TotalTrains * MetroNetwork.TrainUpkeep;
+        Metro.RidersYesterday = Metro.RidersToday;
+        Metro.RidersToday = 0;
+        foreach (var l in Metro.Lines)
+        {
+            l.RidersYesterday = l.RidersToday;
+            l.RidersToday = 0;
+            l.PeakLoadYesterday = l.PeakLoadToday;
+            l.PeakLoadToday = 0;
+            l.AvgLoadYesterday = l.AvgLoadToday;
+            l.LoadSumToday = 0;
+            l.LoadCountToday = 0;
+        }
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.MetroStation }) continue;
+            b.BoardedYesterday = b.BoardedToday;
+            b.BoardedToday = 0;
+        }
+        Metro.Bump();
     }
 }

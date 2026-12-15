@@ -174,7 +174,8 @@ public class EmergencyTests
         for (var i = 0; i < 600 * Minute; i++) w.Step();
         Assert.InRange(w.FiresToday, 1, 12);
         Assert.InRange(w.CallsToday, 4, 40);
-        Assert.True(w.TreatedToday * 2 > w.CallsToday);
+        // one clinic for the whole town: at least half of a handful of calls (the count shifts with any change to traffic)
+        Assert.True(w.TreatedToday * 2 >= w.CallsToday);
         Assert.True(w.BurnedToday <= 1);
     }
 

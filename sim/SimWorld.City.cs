@@ -371,6 +371,7 @@ public sealed partial class SimWorld
         LeisureMinute(minute, now);
         ThroughTraffic(minute, now);
         BusMinute(minute);
+        MetroMinute();
         var shop = _shopBucket[minute];
         foreach (var r in shop)
         {
@@ -400,12 +401,13 @@ public sealed partial class SimWorld
         }
         // whichever is fastest door to door right now: car, metro or bus
         var car = Traffic.Paths.TravelSeconds(from, to) + MetroNetwork.ParkingSeconds;
-        var metro = MetroSeconds(from, to);
+        var metro = MetroSeconds(from, to, out var m1, out var m2);
         var bus = BusSeconds(from, to, out var s1, out var s2);
         // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
         var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
         if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
-        else if (metro < limit) RideMetro(token, metro, now);
+        // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
+        else if (metro < (Residents.CarFree(r) ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))))) StartMetroTrip(token, from, to, m1, m2, now);
         else Traffic.Spawn(from, to, token, kind, now);
     }
 
@@ -568,9 +570,7 @@ public sealed partial class SimWorld
         foreach (var d in Buildings)
             if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;
         ThroughToday = 0;
-        income += (long)Metro.RidersToday * MetroNetwork.Fare;
-        Metro.RidersYesterday = Metro.RidersToday;
-        Metro.RidersToday = 0;
+        MetroDaily(ref income, ref expense);
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;

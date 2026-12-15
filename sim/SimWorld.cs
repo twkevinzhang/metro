@@ -114,9 +114,18 @@ public sealed partial class SimWorld
             w._departWork[rd.WorkMinute].Add(r);
             w._departHome[rd.HomeMinute].Add(r);
         }
-        foreach (var l in d.MetroLines)
-            if (l.Length == 2 && w.Buildings.ElementAtOrDefault(l[0]) is { Kind: BuildingKind.MetroStation } && w.Buildings.ElementAtOrDefault(l[1]) is { Kind: BuildingKind.MetroStation })
-                w.Metro.Lines.Add((l[0], l[1]));
+        // saves made before metro lines had trains hold station pairs: each becomes a two-station line
+        foreach (var ld in d.Metro ?? d.MetroLines.Where(l => l.Length == 2).Select(l => new SaveGame.MetroLineData { Stations = l, Trains = MetroNetwork.DefaultTrains, Color = -1 }))
+        {
+            var ids = ld.Stations.Where(s => w.Station(s) is not null).ToList();
+            for (var i = ids.Count - 1; i > 0; i--)
+                if (ids[i] == ids[i - 1]) ids.RemoveAt(i);
+            if (ids.Count > 1 && ids[0] == ids[^1]) ids.RemoveAt(ids.Count - 1);
+            // an old save may hold more pairs than there are colours: they all stay, sharing colours
+            if (ids.Count < 2 || (d.Metro is not null && w.Metro.Lines.Count >= MetroNetwork.MaxLines)) continue;
+            var color = w.Metro.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= MetroNetwork.MaxLines ? w.Metro.FreeColor() : ld.Color;
+            w.AddMetroLine(ids, ld.Loop && ids.Count > 2, ld.Trains, color < 0 ? w.Metro.Lines.Count % MetroNetwork.MaxLines : color);
+        }
         w.Metro.Touch();
         w.AfterRoadsChanged();
         foreach (var cell in d.BusStops ?? [])
@@ -142,7 +151,7 @@ public sealed partial class SimWorld
     {
         Clock.Advance();
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
-        DeliverMetroRiders();
+        StepMetro();
         StepBuses();
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);

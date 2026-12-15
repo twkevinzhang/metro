@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OpenCity.Sim;
 
-/// <summary>JSON save of the city. Vehicles in transit are not saved: travellers resume from where their trip started.</summary>
+/// <summary>JSON save of the city. Vehicles in transit (buses and metro trains too) are not saved: travellers resume from where their trip started.</summary>
 public static class SaveGame
 {
     public const int FormatVersion = 1;
@@ -24,7 +24,9 @@ public static class SaveGame
         public bool Bankrupt { get; set; }
         public List<long> History { get; set; } = [];
         public List<ResidentData> Residents { get; set; } = [];
+        /// <summary>Station pairs, from saves made before metro lines had trains; new saves write <see cref="Metro"/>.</summary>
         public List<int[]> MetroLines { get; set; } = [];
+        public List<MetroLineData>? Metro { get; set; }
         /// <summary>Bus fields are null in saves made before buses existed.</summary>
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
@@ -41,6 +43,15 @@ public static class SaveGame
         public int[] Stops { get; set; } = [];
         public bool Loop { get; set; }
         public int Buses { get; set; }
+        public int Color { get; set; }
+    }
+
+    public sealed class MetroLineData
+    {
+        /// <summary>Station building ids.</summary>
+        public int[] Stations { get; set; } = [];
+        public bool Loop { get; set; }
+        public int Trains { get; set; }
         public int Color { get; set; }
     }
 
@@ -99,7 +110,7 @@ public static class SaveGame
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
-            MetroLines = w.Metro.Lines.Select(l => new[] { l.a, l.b }).ToList(),
+            Metro = w.Metro.Lines.Select(l => new MetroLineData { Stations = [.. l.Stations], Loop = l.Loop, Trains = l.Trains, Color = l.Color }).ToList(),
             BusStops = [.. w.Buses.Stops.Keys],
             BusLines = w.Buses.Lines.Select(l => new BusLineData { Stops = [.. l.Stops], Loop = l.Loop, Buses = l.Buses, Color = l.Color }).ToList(),
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
