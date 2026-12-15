@@ -56,9 +56,13 @@ public class RobustnessTests
         var w = DemoCity.Create(42, 20);
         for (var i = 0; i < 72000 * 2; i++) w.Step();
         var before = w.Population;
+        int Firms() => w.Buildings.Count(b => b is { Abandoned: false } && b.Industry != IndustryKind.None);
+        var firms = Firms();
         foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 20);
-        for (var i = 0; i < 72000 * 12; i++) w.Step();
-        Assert.InRange(w.Population, 0, before);
+        for (var i = 0; i < 72000 * 20; i++) w.Step();
+        Assert.True(firms > 20);
+        Assert.Equal(0, Firms());
+        Assert.InRange(w.Population, 0, before * 9 / 10);
         Assert.True(w.Unemployed >= 0);
         Assert.All(w.Buildings, b => Assert.True(b is null || b.Occupants >= 0));
     }

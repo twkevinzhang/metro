@@ -220,10 +220,12 @@ public sealed partial class SimWorld
             var demand = z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
-            if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
+            if (road < 0 || !_powerReach[road] || !_waterReach[road]) continue;
+            // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
+            var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
+            if (_powerSpare < load || _waterSpare < load) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
-            var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             _powerSpare -= load;
             _waterSpare -= load;
             var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);

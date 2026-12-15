@@ -44,6 +44,15 @@ public sealed partial class SimWorld
             jobs[(int)b.Industry] += b.Capacity;
             staff[(int)b.Industry] += b.Occupants;
         }
+        // the city's figure speaks for the land that is there to be built on: a kind without any has no traffic
+        // and no vacancies, so it always looks keen. With no land at all it tells whether anyone would come.
+        Span<bool> open = stackalloc bool[IndustrySpecs.Kinds];
+        var anyOpen = false;
+        for (var c = 0; c < Grid.CellCount; c++)
+        {
+            if (Industry[c] == IndustryKind.None || open[(int)Industry[c]] || IndustryBlockAt(c) != IndustryBlock.None) continue;
+            open[(int)Industry[c]] = anyOpen = true;
+        }
         DemandI = -1;
         foreach (var k in IndustrySpecs.All)
         {
@@ -53,7 +62,8 @@ public sealed partial class SimWorld
             var vacancy = jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0;
             var shortage = Math.Max(0, vacancy - IndustrySpecs.VacancyTolerated) * 2;
             _industryDemand[i] = Math.Clamp(Market(k) * (1.4f * access - 0.4f) - 0.04f * (Budget.Tax(k) - 9) - shortage, -1f, 1f);
-            DemandI = Math.Max(DemandI, _industryDemand[i]);
+            if (Budget.Tax(k) > IndustrySpecs.TaxTolerance(k)) _industryDemand[i] = Math.Min(_industryDemand[i], 0);
+            if (open[i] || !anyOpen) DemandI = Math.Max(DemandI, _industryDemand[i]);
         }
     }
 
@@ -223,5 +233,19 @@ public sealed partial class SimWorld
         if (People.WorkMinute[r] == minute) return;
         People.WorkMinute[r] = minute;
         _departWork[minute].Add(r);
+    }
+
+    internal SaveGame.IndustryData CaptureIndustry() => new()
+    {
+        CommuteYesterday = [.. _commuteYesterday], FreightYesterday = [.. _freightYesterday], CommuteSum = [.. _commuteSum], CommuteCount = [.. _commuteCount],
+    };
+
+    private void RestoreIndustry(SaveGame.IndustryData? d)
+    {
+        if (d is not { CommuteYesterday.Length: IndustrySpecs.Kinds, FreightYesterday.Length: IndustrySpecs.Kinds, CommuteSum.Length: IndustrySpecs.Kinds, CommuteCount.Length: IndustrySpecs.Kinds }) return;
+        d.CommuteYesterday.CopyTo(_commuteYesterday, 0);
+        d.FreightYesterday.CopyTo(_freightYesterday, 0);
+        d.CommuteSum.CopyTo(_commuteSum, 0);
+        d.CommuteCount.CopyTo(_commuteCount, 0);
     }
 }

@@ -168,6 +168,8 @@ public static class L10n
         ["view.industry.freight.lo"] = ("4 倍以上", "4× or more"), ["view.industry.freight.hi"] = ("1.5 倍以內", "Within 1.5×"),
         ["ind.market"] = ("近 30 天景氣", "Market over the last 30 days"),
         ["ind.market.d"] = ("越高，企業越想進駐", "The higher it is, the keener firms are to come"),
+        ["ind.demand"] = ("企業進駐意願", "How much firms want to come"),
+        ["ind.demand.d"] = ("塞車、缺工或高稅會壓低，負值就不再有企業來", "Congestion, vacancies and high taxes lower it; below zero no more firms come"),
         ["ind.jobs"] = ("工作機會", "Jobs"),
         ["ind.open"] = ("缺工比例", "Jobs left open"),
         ["ind.open.d"] = ("超過 15% 企業就不想再來", "Beyond 15% no more firms want to come"),

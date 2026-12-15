@@ -93,6 +93,9 @@ public sealed partial class SimWorld
                 Id = bd.Id, Cell = new Int2(bd.X, bd.Y), Size = bd.Size, Kind = (BuildingKind)bd.Kind, Zone = (ZoneType)bd.Zone,
                 Level = bd.Level, LandValue = bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
+                Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit, CommuteYesterday = bd.CommuteYesterday,
+                ArrivalsToday = bd.Arrivals, DueToday = bd.Due, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
+                FreightMean = bd.FreightMean, FreightActualToday = bd.FreightActual, FreightTripsToday = bd.FreightTrips,
             };
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
             w.Buildings[b.Id] = b;
@@ -102,6 +105,7 @@ public sealed partial class SimWorld
         }
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
+        w.RestoreIndustry(d.IndustryTraffic);
         var bg = w.Budget;
         bg.Money = d.Money;
         (bg.TaxR, bg.TaxC) = (d.Taxes[0], d.Taxes[1]);

@@ -73,4 +73,40 @@ public class SaveGameTests
         d.Bonds = null;
         Assert.Empty(SimWorld.Restore(d).Budget.Bonds);
     }
+
+    [Fact]
+    public void Congestion_SurvivesSaveAndLoad()
+    {
+        var w = DemoCity.Create(5, 20);
+        for (var i = 0; i < 72000 * 2 + 3000 * 6; i++) w.Step(); // noon of the third day: everyone is at work
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        foreach (var k in IndustrySpecs.All)
+            Assert.Equal((w.CommuteMinutes(k), w.FreightRatio(k)), (r.CommuteMinutes(k), r.FreightRatio(k)));
+        Assert.True(w.CommuteMinutes(IndustryKind.Manufacturing) > 0);
+        Assert.NotEqual(1f, w.FreightRatio(IndustryKind.Manufacturing));
+        foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned }))
+        {
+            var c = r.Buildings[b!.Id]!;
+            Assert.Equal((b.Attendance, b.FreightRatio, b.Exit, b.CommuteYesterday), (c.Attendance, c.FreightRatio, c.Exit, c.CommuteYesterday));
+            Assert.Equal((b.FreightMean, b.FreightActualToday, b.FreightTripsToday), (c.FreightMean, c.FreightActualToday, c.FreightTripsToday));
+            Assert.Equal((b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday), (c.ArrivalsToday, c.CommuteSumToday, c.CommuteCountToday));
+        }
+        Assert.Contains(r.Buildings, b => b is { ArrivalsToday: > 0 });
+        for (var i = 0; i < 72000 / 2 + 3000; i++) { w.Step(); r.Step(); }
+        // the next day's figures come from the whole day, not from the part after loading
+        Assert.Equal(w.CommuteMinutes(IndustryKind.Manufacturing), r.CommuteMinutes(IndustryKind.Manufacturing), 1);
+    }
+
+    [Fact]
+    public void PeopleOnTheirWayWhenSaved_AreNotCountedAsAbsent()
+    {
+        var w = DemoCity.Create(5, 20);
+        for (var i = 0; i < 72000 + 3000 * 2; i++) w.Step(); // 08:00
+        Assert.Contains(Enumerable.Range(0, w.People.Capacity), i => w.People.Alive[i] && w.People.State[i] == ResidentState.ToWork);
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        foreach (var b in r.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && b.Zone != ZoneType.Residential))
+            Assert.InRange(b!.DueToday, 0, w.Buildings[b.Id]!.DueToday);
+        Assert.True(r.Buildings.Sum(b => b?.DueToday ?? 0) < w.Buildings.Sum(b => b?.DueToday ?? 0));
+        Assert.True(r.Buildings.Sum(b => b?.DueToday ?? 0) > 0);
+    }
 }

@@ -40,11 +40,21 @@ public static class SaveGame
         public int? OutsideCell2 { get; set; }
         /// <summary>Kind of industry per cell; null in saves made before industry had kinds (every industrial cell is manufacturing).</summary>
         public byte[]? Industry { get; set; }
+        /// <summary>Commutes and lorry trips per kind of industry, by <see cref="IndustryKind"/>; null in older saves (an easy day).</summary>
+        public IndustryData? IndustryTraffic { get; set; }
         /// <summary>[daily payment, days left] of each bond; null in saves made before bonds existed.</summary>
         public List<long[]>? Bonds { get; set; }
         /// <summary>Yesterday's income sets how much the city may borrow; 0 in older saves until the first midnight.</summary>
         public long LastIncome { get; set; }
         public long LastExpense { get; set; }
+    }
+
+    public sealed class IndustryData
+    {
+        public float[] CommuteYesterday { get; set; } = [];
+        public float[] FreightYesterday { get; set; } = [];
+        public float[] CommuteSum { get; set; } = [];
+        public int[] CommuteCount { get; set; } = [];
     }
 
     public sealed class BusLineData
@@ -82,6 +92,18 @@ public static class SaveGame
         /// <summary>Null in saves made before garbage existed: they get a fresh grace period.</summary>
         public int? LastCollectedDay { get; set; }
         public bool TrashPile { get; set; }
+        // yesterday's traffic and today's so far: without them every load would be a day without congestion
+        public float Attendance { get; set; } = 1f;
+        public float FreightRatio { get; set; } = 1f;
+        public byte Exit { get; set; }
+        public float CommuteYesterday { get; set; }
+        public int Arrivals { get; set; }
+        public int Due { get; set; }
+        public float CommuteSum { get; set; }
+        public int CommuteCount { get; set; }
+        public float FreightMean { get; set; }
+        public float FreightActual { get; set; }
+        public int FreightTrips { get; set; }
     }
 
     public sealed class ResidentData
@@ -130,9 +152,15 @@ public static class SaveGame
             OutsideCell2 = w.OutsideCell2,
             Industry = w.Industry.Select(k => (byte)k).ToArray(),
             Bonds = w.Budget.Bonds.Select(b => new[] { b.Daily, b.DaysLeft }).ToList(),
+            IndustryTraffic = w.CaptureIndustry(),
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
         };
+        var p = w.People;
+        // people on their way to work resume at home and do not set out again today, so nobody is waiting for them
+        var travelling = new Dictionary<int, int>();
+        for (var r = 0; r < p.Capacity; r++)
+            if (p.Alive[r] && p.State[r] == ResidentState.ToWork && p.Job[r] >= 0) travelling[p.Job[r]] = travelling.GetValueOrDefault(p.Job[r]) + 1;
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
@@ -141,9 +169,11 @@ public static class SaveGame
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, BadDays = b.BadDays, Abandoned = b.Abandoned, AbandonedDays = b.AbandonedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
+                Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday,
+                Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
+                FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
             });
         }
-        var p = w.People;
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r]) continue;

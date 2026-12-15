@@ -219,9 +219,59 @@ public class IndustryTests
     {
         var w = Town(); Ticks(w, SimWorld.CityStepTicks);
         var m = w.IndustryDemand(IndustryKind.Manufacturing); var e = w.IndustryDemand(IndustryKind.Electronics);
-        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 19); Ticks(w, SimWorld.CityStepTicks);
-        Assert.Equal(m - 0.4f, w.IndustryDemand(IndustryKind.Manufacturing), 2);
+        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 13); Ticks(w, SimWorld.CityStepTicks);
+        Assert.Equal(m - 0.16f, w.IndustryDemand(IndustryKind.Manufacturing), 2);
         Assert.Equal(e, w.IndustryDemand(IndustryKind.Electronics), 2);
+    }
+
+    [Fact]
+    public void TaxBeyondWhatAKindBears_StopsItComing()
+    {
+        var w = Town();
+        foreach (var k in IndustrySpecs.All)
+        {
+            w.Budget.SetIndustryTax(k, IndustrySpecs.TaxTolerance(k)); Ticks(w, SimWorld.CityStepTicks);
+            Assert.True(w.IndustryDemand(k) > 0, $"{k} at a rate it accepts");
+            w.Budget.SetIndustryTax(k, IndustrySpecs.TaxTolerance(k) + 1); Ticks(w, SimWorld.CityStepTicks);
+            Assert.True(w.IndustryDemand(k) <= 0, $"{k} at a rate it leaves for");
+        }
+    }
+
+    [Fact]
+    public void CityDemand_SpeaksForTheKindsThatHaveLand()
+    {
+        var w = Town(); var y = Grid.Size / 2;
+        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 20); Ticks(w, SimWorld.CityStepTicks);
+        Assert.True(w.DemandI > 0); // nothing prepared yet: some kind would come
+        w.PaintIndustry(new(40, y - 1), new(49, y - 1), IndustryKind.Manufacturing); Ticks(w, SimWorld.CityStepTicks);
+        Assert.Equal(w.IndustryDemand(IndustryKind.Manufacturing), w.DemandI);
+        // electronics would come, but not to a town without schools: its land does not count
+        w.PaintIndustry(new(50, y - 1), new(52, y - 1), IndustryKind.Electronics); Ticks(w, SimWorld.CityStepTicks);
+        Assert.True(w.IndustryDemand(IndustryKind.Electronics) > 0);
+        Assert.Equal(w.IndustryDemand(IndustryKind.Manufacturing), w.DemandI);
+    }
+
+    [Fact]
+    public void PowerThatCannotSupplyAnotherFirm_BringsNoMore()
+    {
+        var w = SimWorld.CreateNew(3); var y = Grid.Size / 2;
+        w.Budget.Money = 5_000_000;
+        w.PlaceRoad(new(27, y), new(150, y), 4);
+        w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
+        // three homes leave 397 units: 99 firms of 4 units and one to spare
+        w.PaintZone(new(30, y - 1), new(32, y - 1), ZoneType.Residential);
+        while (w.Buildings.Count(b => b is { Zone: ZoneType.Residential, Kind: BuildingKind.Zoned }) < 3) w.Step();
+        w.PaintIndustry(new(34, y - 1), new(150, y - 1), IndustryKind.Electronics);
+        w.PaintIndustry(new(60, y + 1), new(150, y + 1), IndustryKind.Electronics);
+        for (var i = 0; i < 100; i++)
+        {
+            w.Education = 0.8f;
+            Ticks(w, SimWorld.CityStepTicks);
+        }
+        var firms = w.Buildings.Where(b => b is { Industry: IndustryKind.Electronics }).ToList();
+        Assert.InRange(firms.Count, 90, 99);
+        Assert.All(firms, b => Assert.True(b!.HasUtilities));
     }
 
     [Fact]

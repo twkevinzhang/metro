@@ -11,6 +11,8 @@ public struct IndustryFigures
 
     public int Jobs, Staff, Tax;
     public IndustryBlock Block;
+    /// <summary>How much firms want to come, -1..1.</summary>
+    public float Demand;
     public float Commute, Freight;
     /// <summary>The kind's market over the last days, oldest first, today last (0.6..1).</summary>
     public float[] Market;
@@ -23,6 +25,7 @@ public struct IndustryFigures
             f.Jobs = f.Staff = 0;
             f.Tax = w.Budget.Tax(k);
             f.Block = w.KindBlock(k);
+            f.Demand = w.IndustryDemand(k);
             f.Commute = w.CommuteMinutes(k);
             f.Freight = w.FreightRatio(k);
             f.Market ??= new float[MarketDays];
@@ -44,7 +47,8 @@ public partial class IndustryPanel : VBoxContainer
     {
         public Control Figures = null!, Closed = null!;
         public MarketLine Market = null!;
-        public Label Jobs = null!, Open = null!, Tax = null!, Why = null!;
+        public Label Demand = null!, Jobs = null!, Open = null!, Tax = null!, Why = null!;
+        public TextureRect Arrow = null!;
         public HSlider Slider = null!;
         public double Held;
     }
@@ -112,6 +116,11 @@ public partial class IndustryPanel : VBoxContainer
         row.Figures = figures;
         row.Market = Hint(new MarketLine { CustomMinimumSize = new Vector2(64, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter }, "ind.market");
         figures.AddChild(row.Market);
+        var demand = Hint(new HBoxContainer { CustomMinimumSize = new Vector2(62, 0) }, "ind.demand");
+        demand.AddThemeConstantOverride("separation", 4);
+        figures.AddChild(demand);
+        row.Arrow = Hud.NewIcon(demand, "arrowUp", 14);
+        row.Demand = Hud.NewLabel(demand, 15);
         Pair(figures, "job", "ind.jobs", 74, out row.Jobs);
         Pair(figures, "empty", "ind.open", 60, out row.Open);
         row.Slider = Hint(new HSlider { MinValue = 0, MaxValue = 20, Step = 1, CustomMinimumSize = new Vector2(110, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter, FocusMode = FocusModeEnum.None }, "ind.tax");
@@ -165,6 +174,9 @@ public partial class IndustryPanel : VBoxContainer
             row.Figures.Visible = !closed;
             row.Why.Text = closed ? L10n.T("block." + f.Block) : "";
             row.Market.Set(f.Market);
+            var growing = f.Demand > 0;
+            row.Arrow.Texture = Icons.Texture(growing ? "arrowUp" : "arrowDown", 28, growing ? Palette.Good : Palette.Bad.Lightened(0.2f));
+            row.Demand.Text = $"{f.Demand * 100:0}%";
             row.Jobs.Text = f.Jobs.ToString("#,0");
             row.Open.Text = f.Jobs > 0 ? $"{(f.Jobs - f.Staff) * 100f / f.Jobs:0}%" : "–";
             if (row.Held > 0) continue;
