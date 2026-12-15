@@ -24,7 +24,6 @@ public partial class Main : Node3D
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
     private Scenery _scenery = null!;
-    private FlowLines _flowLines = null!;
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
     private BusRenderer _bus = null!;
@@ -36,11 +35,9 @@ public partial class Main : Node3D
 
     private readonly List<VehicleView> _views = new();
     private readonly HudData _data = new();
-    private readonly List<(int origin, int dest)> _flows = new();
     private Int2? _selected;
-    private int _selectedRoad = -1;
     private int _selectedLine = -1;
-    private double _flowTimer, _sceneryTimer;
+    private double _sceneryTimer;
     private GameSpeed _lastRunningSpeed = GameSpeed.Normal;
     private SimWorld? _shownWorld;
     private string _frameSplit = "";
@@ -67,7 +64,6 @@ public partial class Main : Node3D
             Visible = false,
         });
         _vehicles = Add(new VehicleRenderer());
-        _flowLines = Add(new FlowLines());
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
         _bus = Add(new BusRenderer());
@@ -194,9 +190,7 @@ public partial class Main : Node3D
     private void ClearSelection()
     {
         _selected = null;
-        _selectedRoad = -1;
         _selectedLine = -1;
-        _flowLines.Clear();
     }
 
     public void DeleteLine(int id)
@@ -227,12 +221,7 @@ public partial class Main : Node3D
         ClearSelection();
         _selectedLine = line;
         if (line >= 0) return;
-        if (road >= 0)
-        {
-            _selectedRoad = road;
-            _flowTimer = 0;
-        }
-        else if (building) _selected = cell;
+        if (building) _selected = cell;
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -252,10 +241,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         double hour = 6;
-        _flowTimer -= delta;
         _sceneryTimer -= delta;
-        var refreshFlows = _selectedRoad >= 0 && _flowTimer <= 0;
-        if (refreshFlows) _flowTimer = 0.5;
         var refreshScenery = _sceneryTimer <= 0;
         if (refreshScenery) _sceneryTimer = 0.5;
 
@@ -275,7 +261,7 @@ public partial class Main : Node3D
                 _bubbles.Invalidate();
                 Domains.Invalidate();
             }
-            _roads.Overlay = Domains.Active is { Traffic: true } || _selectedRoad >= 0;
+            _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _buildings.Sync(w);
             _civic.Sync(w);
@@ -294,11 +280,6 @@ public partial class Main : Node3D
             _data.Capture(w, _selected, _selectedLine);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
-            if (refreshFlows)
-            {
-                if (w.Roads.Lanes[_selectedRoad] == 0) _selectedRoad = -1;
-                else w.Traffic.FlowsThrough(_selectedRoad, _flows);
-            }
         });
 
         var tIn = sw.Elapsed.TotalMilliseconds;
@@ -307,6 +288,22 @@ public partial class Main : Node3D
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : hour, Rig.Distance);
         _frame.Visible = _data.Selected is not null;
+        // one lot glows as a whole: what the bulldozer is over, else the selected building
+        var spot = Tools.Spot;
+        var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
+        if (spot is null && _data.Selected is { } lit)
+        {
+            spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
+            spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);
+        }
+        if (spot != _spot)
+        {
+            _spot = spot;
+            var r = spot ?? default;
+            // a hair inside the lot, so the street next to it stays dark
+            RenderingServer.GlobalShaderParameterSet("spot_rect", new Vector4(r.Position.X + 0.3f, r.Position.Y + 0.3f, r.End.X - 0.3f, r.End.Y - 0.3f));
+            RenderingServer.GlobalShaderParameterSet("spot_tint", spot is null ? Vector4.Zero : spotTint);
+        }
         if (_data.Selected is { } sel)
         {
             var side = sel.Size * Grid.CellMeters;
@@ -316,11 +313,6 @@ public partial class Main : Node3D
         _hud.Refresh(_data, delta);
         Sounds((float)delta, nearWater, built);
         if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
-        if (refreshFlows)
-        {
-            if (_selectedRoad >= 0) _flowLines.Show(_selectedRoad, _flows);
-            else _flowLines.Clear();
-        }
     }
 
     /// <summary>What lies around the point the camera looks at: closeness to the river and how built-up it is (both 0..1).</summary>
@@ -489,6 +481,10 @@ public partial class Main : Node3D
         await Shot("5-card-park", At(park.X + 1, park.Y + 1), 260, 42, 15, park, true);
         JumpToHour(21.5);
         await Shot("5-card-night", At(shop.X, shop.Y), 230, 42, 15, shop, true);
+        ClearSelection();
+        Tools.SetTool(Tool.Bulldoze);
+        await Shot("5-bulldoze-night", At(shop.X, shop.Y), 230, 42, 15, shop);
+        Tools.SetTool(Tool.Inspect);
 
         // the domain maps: every view of every domain over the west half, at night on purpose (a map must still read as day)
         ClearSelection();
@@ -502,6 +498,23 @@ public partial class Main : Node3D
             }
         Domains.Set(Domain.Police, 3);
         await Shot("6-map-police-live-close", At(42, 73), 330, 45, 20);
+        // a few emergencies to look at: fires and calls around the west half
+        Int2 fireAt = default, callAt = default;
+        Host.ReadLocked(w =>
+        {
+            var n = 0;
+            foreach (var b in w.Buildings)
+            {
+                if (b is not { Kind: BuildingKind.Zoned, Abandoned: false, Occupants: > 0 } || b.Cell.X > 60) continue;
+                if (++n % 23 == 0 && w.StartFire(b.Cell)) fireAt = b.Cell;
+                if (n % 11 == 0 && b.Zone == ZoneType.Residential && w.StartCall(b.Cell)) callAt = b.Cell;
+            }
+        });
+        await Wait(4);
+        Domains.Set(Domain.Fire, 0);
+        await Shot("6-map-fire-live-close", At(fireAt.X, fireAt.Y), 420, 45, 20);
+        Domains.Set(Domain.Health, 0);
+        await Shot("6-map-health-live-close", At(callAt.X, callAt.Y), 420, 45, 20);
         Domains.Set(Domain.None);
         // the regrouped toolbar: each tray, with its domain map behind it
         Settings.SetLanguage(0);
@@ -755,10 +768,10 @@ public partial class Main : Node3D
         Rig.Target = new Vector3(37 * 24, 0, 81 * 24);
         Rig.Distance = 560;
         Rig.Pitch = Mathf.DegToRad(70);
-        SetUnderground(true);
+        Domains.Set(Domain.Water);
         await Wait(1.5);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p4-underground.png"));
-        SetUnderground(false);
+        Domains.Set(Domain.None);
         _hud.ShowSettings();
         await Wait(1);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p5-settings.png"));
@@ -836,13 +849,14 @@ public partial class Main : Node3D
 
     private void SetOverlay(bool on) => Domains.Set(on ? Domain.Roads : Domain.None, 1);
 
-    private bool _under;
+    private Rect2? _spot;
 
     private void ApplyDomain()
     {
         var view = Domains.Active;
-        var under = view is { Underground: true };
-        if (under != _under) SetUnderground(_under = under);
+        var d0 = Domains.Current;
+        _underground.Mode = view?.Pipes ?? 0;
+        _bus.Keep(d0 == Domain.Bus);
         _vehicles.Highlight = view?.Highlight ?? 255;
         var d = Domains.Current;
         var all = view is not { Clay: true };
@@ -860,19 +874,6 @@ public partial class Main : Node3D
             Bubbles.Problem.Abandoned or Bubbles.Problem.Empty => d == Domain.Zones,
             _ => false,
         });
-    }
-
-    public void SetUnderground(bool on)
-    {
-        _underground.Visible = on;
-        _buildings.Visible = !on;
-        _civic.Visible = !on;
-        _bubbles.Visible = !on;
-        _scenery.Visible = !on;
-        _vehicles.Visible = !on;
-        _bus.Visible = !on;
-        _terrain.Visible = !on;
-        _roads.SetUnderground(on);
     }
 
     private async Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);

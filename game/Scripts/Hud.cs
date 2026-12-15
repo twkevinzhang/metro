@@ -31,6 +31,7 @@ public partial class Hud : CanvasLayer
     private Button _maps = null!;
     private PanelContainer _mapMenu = null!, _domain = null!;
     private VBoxContainer _domainBody = null!;
+    private VBoxContainer? _domainFigures;
     private readonly List<Label> _domainValues = new();
     private int _domainStats = -1;
 
@@ -482,11 +483,6 @@ public partial class Hud : CanvasLayer
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _main.Tools.SetTool(Tool.Inspect);
 
-        // figures: filled in by RefreshDomain once the sim has been read
-        var stats = new VBoxContainer { Name = "stats" };
-        stats.AddThemeConstantOverride("separation", 3);
-        _domainBody.AddChild(stats);
-
         var views = Domains.Views[maps.Current];
         if (views.Length > 1)
         {
@@ -516,6 +512,11 @@ public partial class Hud : CanvasLayer
             }
         }
 
+        // figures: filled in by RefreshDomain once the sim has been read
+        var stats = _domainFigures = new VBoxContainer();
+        stats.AddThemeConstantOverride("separation", 3);
+        _domainBody.AddChild(stats);
+
         var view = maps.Active!;
         if (view.Ramp != 0)
         {
@@ -540,8 +541,8 @@ public partial class Hud : CanvasLayer
         var maps = _main.Domains;
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
-        var stats = _domainBody.GetNodeOrNull<VBoxContainer>("stats");
-        if (stats is null) return;
+        var stats = _domainFigures;
+        if (stats is null || !IsInstanceValid(stats)) return;
         if (_domainValues.Count != maps.Stats.Count)
         {
             foreach (var c in stats.GetChildren()) c.QueueFree();
@@ -696,6 +697,7 @@ public partial class Hud : CanvasLayer
         root.AddChild(_leader);
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
+        _card.OpenMap += d => _main.Domains.Set(d);
     }
 
     internal static ProgressBar NewBar(Control parent, float width)

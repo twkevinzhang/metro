@@ -95,7 +95,26 @@ public partial class StatusCard : PanelContainer
         _upkeepRow = up;
         Hud.NewIcon(up, "coin", 18, Gold);
         _upkeep = Hud.NewLabel(up, 16, Palette.Bad.Lightened(0.25f));
+
+        // a service building leads to the map of its domain
+        _map = new Button { Flat = false, FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 32) };
+        _map.AddThemeFontSizeOverride("font_size", 15);
+        _map.AddThemeConstantOverride("icon_max_width", 20);
+        var box = new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.3f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, ContentMarginLeft = 10, ContentMarginRight = 10 };
+        var over = (StyleBoxFlat)box.Duplicate();
+        over.BgColor = new Color(0.3f, 0.6f, 1f, 0.55f);
+        _map.AddThemeStyleboxOverride("normal", box);
+        _map.AddThemeStyleboxOverride("hover", over);
+        _map.AddThemeStyleboxOverride("pressed", over);
+        _map.Pressed += () => OpenMap?.Invoke(_domain);
+        col.AddChild(_map);
     }
+
+    /// <summary>The player asked for the domain map of the building shown.</summary>
+    public event Action<Domain>? OpenMap;
+    private Button _map = null!;
+    private Domain _domain;
+    private int _mapLanguage = -1;
 
     private static void Fill(ProgressBar bar, float value, Color color)
     {
@@ -105,6 +124,20 @@ public partial class StatusCard : PanelContainer
 
     public void Show(HudData.BuildingInfo s)
     {
+        var domain = Domains.Of(s.Kind);
+        _map.Visible = domain != Domain.None;
+        if (domain != _domain || _mapLanguage != Settings.Language)
+        {
+            _domain = domain;
+            _mapLanguage = Settings.Language;
+            if (domain != Domain.None)
+            {
+                var (mapIcon, mapTint) = Domains.Look(domain);
+                _map.Icon = Icons.Texture(mapIcon, 40, mapTint);
+                _map.Text = " " + string.Format(L10n.T("card.openMap"), L10n.T("domain." + domain));
+                _map.TooltipText = L10n.T("card.openMap.d");
+            }
+        }
         var zoned = s.Kind == BuildingKind.Zoned;
         var home = zoned && s.Zone == ZoneType.Residential;
         var (icon, tint) = s.Kind switch
@@ -203,7 +236,7 @@ public partial class StatusCard : PanelContainer
         }
     }
 
-    /// <summary>Three bars of rising height; the lit ones are the building's size class.</summary>
+    /// <summary>A little building of three stacked floors; the lit ones, from the ground up, are the building's size class.</summary>
     private sealed partial class Skyline : Control
     {
         private int _level;
@@ -217,11 +250,18 @@ public partial class StatusCard : PanelContainer
 
         public override void _Draw()
         {
+            var floor = (Size.Y - 4) / 3f;
+            var wide = Mathf.Min(Size.X, 22f);
             for (var i = 0; i < 3; i++)
             {
-                var h = Size.Y * (0.4f + 0.3f * i);
-                var c = i < _level ? new Color(0.85f, 0.9f, 0.96f) : new Color(1, 1, 1, 0.16f);
-                DrawRect(new Rect2(i * 9, Size.Y - h, 7, h), c);
+                var lit = i < _level;
+                var c = lit ? new Color(0.85f, 0.9f, 0.96f) : new Color(1, 1, 1, 0.16f);
+                var y = Size.Y - (i + 1) * floor - i * 2;
+                DrawRect(new Rect2(0, y, wide, floor), c);
+                // windows cut into a lit floor
+                if (lit)
+                    for (var k = 0; k < 3; k++)
+                        DrawRect(new Rect2(3 + k * (wide - 4) / 3f, y + floor * 0.3f, (wide - 4) / 3f - 3, floor * 0.4f), new Color(0.1f, 0.13f, 0.17f));
             }
         }
     }

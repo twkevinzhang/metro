@@ -64,6 +64,8 @@ public partial class ToolController : Node3D
     public bool PreviewAffordable { get; private set; } = true;
 
     private Main _main = null!;
+    /// <summary>World rectangle (x, z) the bulldozer is about to clear, shown as a glow on everything in it.</summary>
+    public Rect2? Spot { get; private set; }
     private Int2? _dragStart;
     private MultiMesh _ghost = null!;
     private MeshInstance3D _model = null!, _reach = null!;
@@ -256,6 +258,7 @@ public partial class ToolController : Node3D
 
     private void UpdatePreview()
     {
+        if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
@@ -299,15 +302,33 @@ public partial class ToolController : Node3D
                 break;
             }
             case Tool.Bulldoze:
+            {
                 Rect(a, h, cells);
                 col = new Color(1f, 0.3f, 0.25f, 0.4f);
                 height = 3;
+                // everything that would go lights up whole: a building under the pointer counts with its full lot
+                var lo = new Int2(Math.Min(a.X, h.X), Math.Min(a.Y, h.Y));
+                var hi = new Int2(Math.Max(a.X, h.X), Math.Max(a.Y, h.Y));
+                _main.Host.ReadLocked(w =>
+                {
+                    for (var y = lo.Y; y <= hi.Y; y++)
+                    for (var x = lo.X; x <= hi.X; x++)
+                        if (w.BuildingOn(new Int2(x, y)) is { } b)
+                        {
+                            lo = new Int2(Math.Min(lo.X, b.Cell.X), Math.Min(lo.Y, b.Cell.Y));
+                            hi = new Int2(Math.Max(hi.X, b.Cell.X + b.Size - 1), Math.Max(hi.Y, b.Cell.Y + b.Size - 1));
+                        }
+                });
+                Spot = new Rect2(lo.X * Grid.CellMeters, lo.Y * Grid.CellMeters, (hi.X - lo.X + 1) * Grid.CellMeters, (hi.Y - lo.Y + 1) * Grid.CellMeters);
                 break;
+            }
             case Tool.ZoneR or Tool.ZoneC or Tool.ZoneI:
                 Rect(a, h, cells);
                 col = Tool == Tool.ZoneR ? Palette.ZoneR : Tool == Tool.ZoneC ? Palette.ZoneC : Palette.ZoneI;
                 if (LowDensity) col = col.Lerp(Colors.White, 0.45f);
                 col.A = LowDensity ? 0.3f : 0.45f;
+                // on a pale domain map a faint tile disappears
+                if (_main.Domains.ClayOn) col = new Color(col.Darkened(LowDensity ? 0.1f : 0.25f), LowDensity ? 0.6f : 0.8f);
                 height = LowDensity ? 0.3f : 0.9f;
                 break;
             case var _ when Placed(Tool) is { } kind:

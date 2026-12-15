@@ -68,7 +68,7 @@ public partial class VehicleRenderer : Node3D
         int nc = 0, nt = 0, nb = 0;
         foreach (var v in views)
             if (v.Kind == SimWorld.KindBus) nb++;
-            else if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage) nt++;
+            else if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage or Domains.KindFireEngine) nt++;
             else nc++;
         Ensure(_cars, ref _carBuf, nc);
         Ensure(_trucks, ref _truckBuf, nt);
@@ -76,7 +76,7 @@ public partial class VehicleRenderer : Node3D
         int ic = 0, it = 0, ib = 0;
         foreach (var v in views)
         {
-            var truck = v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage;
+            var truck = v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage or Domains.KindFireEngine;
             var bus = v.Kind == SimWorld.KindBus;
             var buf = bus ? _busBuf : truck ? _truckBuf : _carBuf;
             var o = (bus ? ib++ : truck ? it++ : ic++) * 16;
@@ -88,6 +88,8 @@ public partial class VehicleRenderer : Node3D
             if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
             if (bus) col = Palette.BusLine3D(v.Tag);
             if (v.Kind == Domains.KindPolice) col = new Color(0.12f, 0.25f, 0.8f);
+            if (v.Kind == Domains.KindFireEngine) col = new Color(0.85f, 0.1f, 0.08f);
+            if (v.Kind == Domains.KindAmbulance) col = new Color(0.96f, 0.97f, 0.98f);
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = v.Kind == Highlight ? 0 : 1;
         }
         Commit(_cars, _carBuf, nc);

@@ -13,7 +13,7 @@ public enum Domain { None, Roads, Zones, Power, Water, Sewage, Garbage, Educatio
 /// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour;
 /// <paramref name="Highlight"/>: the vehicle kind that keeps its colour.
 /// </summary>
-public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, bool Underground = false, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false);
+public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false);
 
 /// <summary>
 /// The domain maps: paints one colour per city cell into the texture every pale surface reads, and keeps the figures,
@@ -26,19 +26,19 @@ public partial class Domains : Node3D
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
         [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1), new("zones.level", Ramp: 2)],
         [Domain.Power] = [new("power.reach", Ramp: 1)],
-        [Domain.Water] = [new("water.reach", Ramp: 1), new("water.pipes", Clay: false, Underground: true)],
-        [Domain.Sewage] = [new("sewage.reach", Ramp: 1), new("sewage.pipes", Clay: false, Underground: true)],
+        [Domain.Water] = [new("water.reach", Ramp: 1, Pipes: 1)],
+        [Domain.Sewage] = [new("sewage.reach", Ramp: 1, Pipes: 2)],
         [Domain.Garbage] = [new("garbage.piles", Ramp: 1, Highlight: SimWorld.KindGarbage, Live: true)],
         [Domain.Education] = [new("edu.level", Ramp: 1), new("edu.school1", Ramp: 2), new("edu.school2", Ramp: 2)],
         [Domain.Parks] = [new("parks.reach", Ramp: 2), new("parks.value", Ramp: 1), new("parks.visitors", Ramp: 2), new("parks.traffic", Highlight: KindVisitor, Live: true)],
         [Domain.Police] = [new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
-        [Domain.Fire] = [new("fire.reach", Ramp: 2)],
-        [Domain.Health] = [new("health.reach", Ramp: 2)],
-        [Domain.Metro] = [new("metro.lines", Clay: false, Underground: true)],
-        [Domain.Bus] = [new("bus.routes", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
+        [Domain.Fire] = [new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
+        [Domain.Health] = [new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
+        [Domain.Metro] = [new("metro.lines", Ramp: 2)],
+        [Domain.Bus] = [new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true)],
     };
 
-    public const byte KindPolice = 5, KindVisitor = 6;
+    public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
 
     public static Domain Of(Tool t) => t switch
     {
@@ -55,6 +55,22 @@ public partial class Domains : Node3D
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
         Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        _ => Domain.None,
+    };
+
+    /// <summary>The domain a placed building belongs to (none for what grows in zones).</summary>
+    public static Domain Of(BuildingKind k) => k switch
+    {
+        BuildingKind.PowerPlant => Domain.Power,
+        BuildingKind.WaterPump => Domain.Water,
+        BuildingKind.SewagePlant => Domain.Sewage,
+        BuildingKind.GarbageDump => Domain.Garbage,
+        BuildingKind.MetroStation => Domain.Metro,
+        BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
+        BuildingKind.PoliceStation => Domain.Police,
+        BuildingKind.FireStation => Domain.Fire,
+        BuildingKind.Clinic => Domain.Health,
+        var park when Specs.IsPark(park) => Domain.Parks,
         _ => Domain.None,
     };
 
@@ -93,9 +109,12 @@ public partial class Domains : Node3D
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
     private readonly byte[] _buf = new byte[Grid.CellCount * 4];
+    private readonly float[] _walk = new float[Grid.CellCount];
     private Image _img = null!;
     private ImageTexture _tex = null!;
     private float _clay;
+    private byte _marked = 255;
+    private string _eventIcon = "crime";
     private bool _dirty = true;
     private int _version = -1;
     private double _sinceRepaint, _sinceStats = 1;
@@ -116,6 +135,20 @@ public partial class Domains : Node3D
         _cars = NewMarks("police", new Color(0.2f, 0.4f, 0.9f));
         _stuck = NewMarks("police", Bad);
     }
+
+    /// <summary>The bubble over a highlighted vehicle; urgent ones turn red when they stand still.</summary>
+    private static (string icon, Color tint, bool urgent)? CarLook(byte kind) => kind switch
+    {
+        KindPolice => ("police", new Color(0.2f, 0.4f, 0.9f), true),
+        KindFireEngine => ("fire", new Color(0.95f, 0.45f, 0.15f), true),
+        KindAmbulance => ("clinic", new Color(0.1f, 0.65f, 0.55f), true),
+        KindVisitor => ("parkL", new Color(0.25f, 0.65f, 0.25f), false),
+        SimWorld.KindGarbage => ("garbage", new Color(0.35f, 0.6f, 0.2f), false),
+        _ => null,
+    };
+
+    private static void SetIcon(MultiMesh mm, string icon, Color tint) =>
+        ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint));
 
     private MultiMesh NewMarks(string icon, Color tint)
     {
@@ -169,13 +202,26 @@ public partial class Domains : Node3D
             if (view is not null) Figures(w);
             StatsVersion++;
         }
-        // patrol cars are followed every frame; one held up in traffic shows red
-        if (view is { Highlight: KindPolice })
+        // the vehicles a view is about are followed every frame, each under its own bubble;
+        // an emergency vehicle held up in traffic shows red
+        var kind = view?.Highlight ?? 255;
+        if (kind != _marked)
+        {
+            _marked = kind;
+            _cars.InstanceCount = 0;
+            _stuck.InstanceCount = 0;
+            if (CarLook(kind) is { } look)
+            {
+                SetIcon(_cars, look.icon, look.tint);
+                SetIcon(_stuck, look.icon, Bad);
+            }
+        }
+        if (CarLook(kind) is { } shown)
         {
             _carAt.Clear();
             _stuckAt.Clear();
             foreach (var v in vehicles)
-                if (v.Kind == KindPolice) (v.Speed < 1.5f ? _stuckAt : _carAt).Add(new Vector3(v.X, 5, v.Z));
+                if (v.Kind == kind) (shown.urgent && v.Speed < 1.5f ? _stuckAt : _carAt).Add(new Vector3(v.X, 5, v.Z));
             Place(_cars, _carAt);
             Place(_stuck, _stuckAt);
         }
@@ -193,7 +239,6 @@ public partial class Domains : Node3D
         _tagsUsed = 0;
         _markAt.Clear();
         Paint(w, view.Key);
-        if (view.Highlight != KindPolice) { _cars.InstanceCount = 0; _stuck.InstanceCount = 0; }
         _img.SetData(Grid.Size, Grid.Size, false, Image.Format.Rgba8, _buf);
         _tex.Update(_img);
         for (var i = _tagsUsed; i < _tags.Count; i++) _tags[i].Visible = false;
@@ -266,6 +311,34 @@ public partial class Domains : Node3D
             foreach (var p in w.Buildings)
                 if (p is not null && Specs.IsPark(p.Kind)) most = Math.Max(most, p.VisitorsYesterday);
 
+        float[]? walk = null;
+        if (key is "metro.lines" or "bus.routes")
+        {
+            // how near the closest station or stop is, 1 at its door to 0 at the end of the walk
+            walk = _walk;
+            Array.Clear(walk);
+            void Stamp(Int2 at, int size, int radius)
+            {
+                for (var y = at.Y - radius; y < at.Y + size + radius; y++)
+                for (var x = at.X - radius; x < at.X + size + radius; x++)
+                {
+                    if (!Grid.InBounds(new Int2(x, y))) continue;
+                    var dx = Math.Max(0, Math.Max(at.X - x, x - (at.X + size - 1)));
+                    var dy = Math.Max(0, Math.Max(at.Y - y, y - (at.Y + size - 1)));
+                    var near = 1f - Math.Max(dx, dy) / (radius + 1f);
+                    var k = Grid.Index(x, y);
+                    if (near > walk[k]) walk[k] = near;
+                }
+            }
+            if (key == "metro.lines")
+            {
+                foreach (var st in w.Buildings)
+                    if (st is { Kind: BuildingKind.MetroStation }) Stamp(st.Cell, st.Size, MetroNetwork.WalkRadiusCells);
+            }
+            else
+                foreach (var stop in w.Buses.Stops.Keys) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
+        }
+
         for (var i = 0; i < Grid.CellCount; i++)
         {
             var id = w.BuildingAt[i];
@@ -301,7 +374,6 @@ public partial class Domains : Node3D
                 case "water.reach":
                     if (zoned) Put(i, b!.Watered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.WaterPump }) Put(i, strong, 1);
-                    else if (w.Roads.Lanes[i] > 0 && w.WaterReaches(i)) Put(i, tint, 0.75f);
                     break;
                 case "sewage.reach":
                     if (zoned) Put(i, b!.Sewered ? Good : Bad, 1);
@@ -355,6 +427,29 @@ public partial class Domains : Node3D
                     else if (seen > 0.02f) Put(i, tint, 0.15f + 0.8f * seen);
                     break;
                 }
+                case "metro.lines" or "bus.routes":
+                    if (b is { Kind: BuildingKind.MetroStation } && key == "metro.lines") Put(i, strong, 1);
+                    else if (walk![i] > 0) Put(i, tint.Lightened(0.3f), (zoned ? 0.35f : 0.15f) + 0.6f * walk[i]);
+                    break;
+                case "fire.live" or "fire.risk":
+                    if (zoned) Put(i, Grade(1 - b!.FireRisk * 1.6f), key == "fire.live" ? 0.5f : 1);
+                    else if (b is { Kind: BuildingKind.FireStation }) Put(i, strong, 1);
+                    break;
+                case "health.live" or "health.level":
+                    if (home) Put(i, Grade(b!.Health), key == "health.live" ? 0.5f : 1);
+                    else if (b is { Kind: BuildingKind.Clinic }) Put(i, strong, 1);
+                    break;
+                case "fire.minutes" or "health.minutes":
+                {
+                    var fire = key == "fire.minutes";
+                    if (b is not null && b.Kind == (fire ? BuildingKind.FireStation : BuildingKind.Clinic)) Put(i, strong, 1);
+                    else if (fire ? zoned : home)
+                    {
+                        var minutes = fire ? w.FireMinutesAt(cell) : w.AmbulanceMinutesAt(cell);
+                        Put(i, float.IsFinite(minutes) ? Grade(1 - minutes / 30f) : Bad, 1);
+                    }
+                    break;
+                }
                 case "fire.reach":
                     Cover(i, b, w.FireAt(cell), BuildingKind.FireStation, zoned, needs);
                     break;
@@ -363,9 +458,12 @@ public partial class Domains : Node3D
                     break;
             }
         }
-        if (key == "police.live")
-            foreach (var c in w.Crimes)
-                _markAt.Add(new Vector3((c.Cell.X + 0.5f) * Grid.CellMeters, 16, (c.Cell.Y + 0.5f) * Grid.CellMeters));
+        void Mark(Int2 c) => _markAt.Add(new Vector3((c.X + 0.5f) * Grid.CellMeters, 16, (c.Y + 0.5f) * Grid.CellMeters));
+        var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => null };
+        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, new Color(0.86f, 0.2f, 0.2f));
+        if (key == "police.live") foreach (var c in w.Crimes) Mark(c.Cell);
+        if (key == "fire.live") foreach (var f in w.Fires) Mark(f.Cell);
+        if (key == "health.live") foreach (var c in w.Calls) Mark(c.Cell);
 
         void Cover(int i, Building? b, float cover, BuildingKind station, bool counts, bool missed)
         {
@@ -379,6 +477,7 @@ public partial class Domains : Node3D
     {
         void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
         static string Pct(float v) => $"{v * 100:0}%";
+        static string Minutes(float v) => v > 0 ? $"{v:0} {L10n.T("minutes")}" : "–";
         switch (Current)
         {
             case Domain.Roads:
@@ -421,9 +520,20 @@ public partial class Domains : Node3D
                 Add("car", "stat.patrols", w.PatrolCarsOut.ToString());
                 break;
             case Domain.Fire:
+                Add("fire", "stat.firesToday", w.FiresToday.ToString("#,0"));
+                Add("water", "stat.firesOut", w.FiresOutToday.ToString("#,0"));
+                Add("abandoned", "stat.burned", w.BurnedToday.ToString("#,0"));
+                Add("clock", "stat.response", Minutes(w.FireResponseToday > 0 ? w.FireResponseToday : w.FireResponseYesterday));
+                Add("car", "stat.engines", w.FireEnginesOut.ToString());
                 Add("fire", "stat.cover", Pct(w.FireCover));
                 break;
             case Domain.Health:
+                Add("clinic", "stat.health", Pct(w.HealthRate));
+                Add("people", "stat.callsToday", w.CallsToday.ToString("#,0"));
+                Add("clinic", "stat.treated", w.TreatedToday.ToString("#,0"));
+                Add("cross", "stat.missed", w.MissedToday.ToString("#,0"));
+                Add("clock", "stat.response", Minutes(w.AmbulanceResponseToday > 0 ? w.AmbulanceResponseToday : w.AmbulanceResponseYesterday));
+                Add("car", "stat.ambulances", w.AmbulancesOut.ToString());
                 Add("clinic", "stat.cover", Pct(w.ClinicCover));
                 break;
             case Domain.Metro:

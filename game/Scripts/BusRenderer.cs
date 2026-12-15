@@ -42,6 +42,13 @@ public partial class BusRenderer : Node3D
         return s.ToMesh(Shaders.VertexColor(0.6f));
     }
 
+    /// <summary>On the bus map the stops and the people waiting keep their colours while the city goes pale.</summary>
+    public void Keep(bool on)
+    {
+        foreach (var mm in new[] { _shelters, _people })
+            (mm.Mesh.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("clay_keep", on ? 1f : 0f);
+    }
+
     public override void _Ready()
     {
         _shelters = NewMulti(Shelter(), colors: false);

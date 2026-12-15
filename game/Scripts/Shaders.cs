@@ -549,6 +549,9 @@ public static class Shaders
         var decl = """
 
             global uniform float clay;
+            global uniform vec4 spot_rect;
+            global uniform vec4 spot_tint;
+            varying vec3 spot_at;
             global uniform sampler2D domain_map : source_color, filter_linear, repeat_disable;
             uniform float clay_keep = 0.0;
             varying vec3 clay_at;
@@ -559,7 +562,7 @@ public static class Shaders
         var semi = code.IndexOf(';', head) + 1;
         code = code[..semi] + decl + code[semi..];
 
-        var at = origin ? "clay_at = MODEL_MATRIX[3].xyz;" : "clay_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;";
+        var at = "spot_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; " + (origin ? "clay_at = MODEL_MATRIX[3].xyz;" : "clay_at = spot_at;");
         var v = System.Text.RegularExpressions.Regex.Match(code, @"void vertex\(\)\s*\{");
         if (v.Success) code = code[..(v.Index + v.Length)] + " " + at + code[(v.Index + v.Length)..];
         else code = code.Replace("void fragment()", "void vertex() { " + at + " }\n void fragment()");
@@ -579,6 +582,10 @@ public static class Shaders
                     EMISSION = EMISSION * (1.0 - k) + shown * (0.13 * k);
                     ROUGHNESS = mix(ROUGHNESS, 0.92, k);
                     METALLIC = METALLIC * (1.0 - k);
+                    // the lot under the pointer or the selected building glows as a whole, so it reads at night too
+                    float lit = step(spot_rect.x, spot_at.x) * step(spot_at.x, spot_rect.z) * step(spot_rect.y, spot_at.z) * step(spot_at.z, spot_rect.w) * spot_tint.a;
+                    ALBEDO = mix(ALBEDO, spot_tint.rgb, lit * 0.35);
+                    EMISSION += mix(ALBEDO, spot_tint.rgb, 0.5) * lit * 0.9;
                 }
 
             """;
