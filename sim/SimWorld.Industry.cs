@@ -3,7 +3,67 @@ namespace OpenCity.Sim;
 /// <summary>Prepared industrial land: which firms would come, and why they stay away.</summary>
 public sealed partial class SimWorld
 {
+    /// <summary>Owner id of a lorry: this minus the id of the plant that sent it.</summary>
+    internal const int FreightOwnerBase = -500_000_000;
+
     private int[]? _highwayDistance;
+    private readonly float[] _commuteSum = new float[IndustrySpecs.Kinds], _commuteYesterday = new float[IndustrySpecs.Kinds], _freightYesterday = [1, 1, 1, 1, 1];
+    private readonly int[] _commuteCount = new int[IndustrySpecs.Kinds];
+
+    /// <summary>Average commute to this kind's workplaces over the last full day, in game minutes (0 = nobody commuted).</summary>
+    public float CommuteMinutes(IndustryKind k) => _commuteYesterday[(int)k];
+    /// <summary>How much longer than on empty streets this kind's lorries took over the last full day (1 = none went out).</summary>
+    public float FreightRatio(IndustryKind k) => _freightYesterday[(int)k];
+    public float CommuteScore(IndustryKind k) => CommuteScoreOf(CommuteMinutes(k));
+    public float FreightScore(IndustryKind k) => FreightScoreOf(FreightRatio(k));
+    /// <summary>1 while a commute is bearable, falling to 0 where nobody would take the job.</summary>
+    public static float CommuteScoreOf(float minutes) => Math.Clamp(1 - (minutes - IndustrySpecs.CommuteGood) / (IndustrySpecs.CommuteAwful - IndustrySpecs.CommuteGood), 0f, 1f);
+    public static float FreightScoreOf(float ratio) => Math.Clamp(1 - (ratio - IndustrySpecs.FreightGood) / (IndustrySpecs.FreightAwful - IndustrySpecs.FreightGood), 0f, 1f);
+
+    private void SendLorry(Building b, int dest)
+    {
+        var cells = Math.Max(1, Grid.FromIndex(b.AccessCell).ManhattanTo(Grid.FromIndex(dest)));
+        var free = cells * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed;
+        b.FreightMean = b.FreightMean <= 0 ? free : b.FreightMean + (free - b.FreightMean) * 0.05f;
+        Traffic.Spawn(b.AccessCell, dest, FreightOwnerBase - b.Id, KindTruck, Clock.PhysicsSeconds);
+    }
+
+    private void OnLorryArrive(int building, bool failed, float travel)
+    {
+        if (building >= Buildings.Count || Buildings[building] is not { Zone: ZoneType.Industrial } b) return;
+        b.FreightTripsToday++;
+        b.FreightActualToday += failed ? b.FreightMean * IndustrySpecs.FreightAwful : travel;
+    }
+
+    private void CountIndustryCommute(Building job, float minutes)
+    {
+        if (job.Industry == IndustryKind.None) return;
+        _commuteSum[(int)job.Industry] += Math.Min(minutes, Specs.CommuteFailMinutes);
+        _commuteCount[(int)job.Industry]++;
+    }
+
+    /// <summary>Turns the day's lorry trips and commutes into yesterday's figures.</summary>
+    private void IndustryDaily()
+    {
+        Span<float> actual = stackalloc float[IndustrySpecs.Kinds], free = stackalloc float[IndustrySpecs.Kinds];
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Industry == IndustryKind.None) continue;
+            var expected = b.FreightTripsToday * b.FreightMean;
+            b.FreightRatio = expected > 0 ? b.FreightActualToday / expected : 1f;
+            actual[(int)b.Industry] += b.FreightActualToday;
+            free[(int)b.Industry] += expected;
+            b.FreightActualToday = 0;
+            b.FreightTripsToday = 0;
+        }
+        for (var k = 0; k < IndustrySpecs.Kinds; k++)
+        {
+            _freightYesterday[k] = free[k] > 0 ? actual[k] / free[k] : 1f;
+            _commuteYesterday[k] = _commuteCount[k] > 0 ? _commuteSum[k] / _commuteCount[k] : 0;
+            _commuteSum[k] = 0;
+            _commuteCount[k] = 0;
+        }
+    }
 
     /// <summary>Cells to the nearest highway cell, or <see cref="int.MaxValue"/> on a map without one.</summary>
     public int HighwayDistance(int cell)

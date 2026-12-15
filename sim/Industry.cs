@@ -15,6 +15,12 @@ public static class IndustrySpecs
     /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
     public const int LandValueRadius = 6;
     public const float BareLandValue = 0.5f;
+    /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>
+    public const float CommuteGood = 30f, CommuteAwful = 75f;
+    /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets.</summary>
+    public const float FreightGood = 1.5f, FreightAwful = 4f;
+    /// <summary>Speed lorries would make on an empty two-lane street, in metres per second.</summary>
+    public const float FreeFlowSpeed = 11f;
     /// <summary>Headquarters staff all set out within this half hour (minutes of the day).</summary>
     public const int HeadquartersWorkFrom = 510, HeadquartersWorkTo = 540;
 

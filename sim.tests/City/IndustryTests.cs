@@ -151,4 +151,46 @@ public class IndustryTests
         Assert.NotEmpty(staff);
         Assert.All(staff, r => Assert.InRange(w.People.WorkMinute[r], 510, 540));
     }
+
+    [Theory]
+    [InlineData(0f, 1f)]
+    [InlineData(30f, 1f)]
+    [InlineData(52.5f, 0.5f)]
+    [InlineData(75f, 0f)]
+    [InlineData(120f, 0f)]
+    public void CommuteScore_IsLinearBetween30And75(float minutes, float score) =>
+        Assert.Equal(score, SimWorld.CommuteScoreOf(minutes), 3);
+
+    [Theory]
+    [InlineData(1f, 1f)]
+    [InlineData(1.5f, 1f)]
+    [InlineData(2.75f, 0.5f)]
+    [InlineData(4f, 0f)]
+    [InlineData(9f, 0f)]
+    public void FreightScore_IsLinearBetween1_5And4(float ratio, float score) =>
+        Assert.Equal(score, SimWorld.FreightScoreOf(ratio), 3);
+
+    [Fact]
+    public void NoSamples_ScoresAreOne()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        Ticks(w, Day);
+        foreach (var k in IndustrySpecs.All)
+        {
+            Assert.Equal(1f, w.CommuteScore(k));
+            Assert.Equal(1f, w.FreightScore(k));
+            Assert.Equal(1f, w.FreightRatio(k));
+        }
+    }
+
+    [Fact]
+    public void WorkingTown_RecordsCommuteAndFreightForItsKind()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day * 4);
+        Assert.InRange(w.CommuteMinutes(IndustryKind.Manufacturing), 0.1f, 90f);
+        Assert.InRange(w.FreightRatio(IndustryKind.Manufacturing), 0.3f, 4f);
+        Assert.NotEqual(1f, w.FreightRatio(IndustryKind.Manufacturing));
+        Assert.Equal(0f, w.CommuteMinutes(IndustryKind.Headquarters));
+    }
 }

@@ -346,7 +346,7 @@ public sealed partial class SimWorld
                 ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
                 : Gate(b.Id);
             if (dest < 0) continue;
-            Traffic.Spawn(b.AccessCell, dest, -1, KindTruck, Clock.PhysicsSeconds);
+            SendLorry(b, dest);
         }
     }
 
@@ -438,6 +438,11 @@ public sealed partial class SimWorld
             OnPatrolArrive(PoliceOwnerBase - token, failed);
             return;
         }
+        if (token <= FreightOwnerBase)
+        {
+            OnLorryArrive(FreightOwnerBase - token, failed, travelPhysics);
+            return;
+        }
         if (token <= GarbageOwnerBase)
         {
             OnGarbageTruckArrive(GarbageOwnerBase - token, failed);
@@ -454,6 +459,7 @@ public sealed partial class SimWorld
                 p.LastCommute[r] = minutes;
                 var bad = failed || minutes > Specs.CommuteFailMinutes;
                 if (p.Job[r] >= 0 && !bad) Buildings[p.Job[r]]!.ArrivalsToday++;
+                if (p.Job[r] >= 0) CountIndustryCommute(Buildings[p.Job[r]]!, minutes);
                 if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home)
                 {
                     home.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);
@@ -499,6 +505,7 @@ public sealed partial class SimWorld
         SafetyDaily();
         EmergencyDaily();
         RecomputeCivic();
+        IndustryDaily();
         var jobTax = 1 + Specs.EducationJobTax * Education;
 
         for (var bi = 0; bi < Buildings.Count; bi++)

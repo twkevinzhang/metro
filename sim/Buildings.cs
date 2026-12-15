@@ -41,6 +41,11 @@ public sealed class Building
     public float CommuteSumToday;
     public int CommuteCountToday;
     public float Attendance = 1f;
+    /// <summary>Industry: free-flow seconds its average lorry trip would take, and today's actual seconds and trips ended so far.</summary>
+    public float FreightMean, FreightActualToday;
+    public int FreightTripsToday;
+    /// <summary>Industry: how much longer than on empty streets its lorries took over the last full day (1 = none went out).</summary>
+    public float FreightRatio = 1f;
     /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>
     public float Education;
     /// <summary>Homes: average commute of the last full day, in game minutes (0 = nobody commuted).</summary>
