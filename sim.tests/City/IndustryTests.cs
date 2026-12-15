@@ -193,4 +193,69 @@ public class IndustryTests
         Assert.NotEqual(1f, w.FreightRatio(IndustryKind.Manufacturing));
         Assert.Equal(0f, w.CommuteMinutes(IndustryKind.Headquarters));
     }
+
+    [Fact]
+    public void Market_StaysBetween0_6And1_AndDependsOnlyOnSeedAndDay()
+    {
+        var a = SimWorld.CreateEmpty(7); var b = SimWorld.CreateEmpty(7);
+        foreach (var k in IndustrySpecs.All)
+            for (var day = 0; day < 60; day++)
+            {
+                Assert.InRange(a.Market(k, day), 0.599f, 1.001f);
+                Assert.Equal(a.Market(k, day), b.Market(k, day));
+            }
+    }
+
+    [Fact]
+    public void FreshMap_IndustryDemandIsPositive_WithoutAnyPopulation()
+    {
+        var w = Town(); Ticks(w, SimWorld.CityStepTicks);
+        Assert.Equal(0, w.Population);
+        Assert.True(w.IndustryDemand(IndustryKind.Manufacturing) > 0.5f);
+    }
+
+    [Fact]
+    public void HigherIndustryTax_LowersThatKindOnly()
+    {
+        var w = Town(); Ticks(w, SimWorld.CityStepTicks);
+        var m = w.IndustryDemand(IndustryKind.Manufacturing); var e = w.IndustryDemand(IndustryKind.Electronics);
+        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 19); Ticks(w, SimWorld.CityStepTicks);
+        Assert.Equal(m - 0.4f, w.IndustryDemand(IndustryKind.Manufacturing), 2);
+        Assert.Equal(e, w.IndustryDemand(IndustryKind.Electronics), 2);
+    }
+
+    [Fact]
+    public void NoIndustry_TownStaysAVillage()
+    {
+        var w = Town(); var y = Grid.Size / 2;
+        w.PaintZone(new(28, y - 1), new(55, y - 1), ZoneType.Residential);
+        w.PaintZone(new(28, y + 1), new(50, y + 1), ZoneType.Commercial);
+        Ticks(w, Day * 10);
+        Assert.InRange(w.Population, 1, 800);
+    }
+
+    [Fact]
+    public void Industry_PullsInResidents()
+    {
+        var w = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(w, Day * 6);
+        Assert.True(w.Jobs >= 50, $"jobs={w.Jobs}");
+        Assert.True(w.Population > 100, $"pop={w.Population}");
+    }
+
+    [Fact]
+    public void CommutersFromOutside_MoveIn_WhenThereAreHomes()
+    {
+        var w = Town(); var y = Grid.Size / 2;
+        w.PaintIndustry(new(40, y - 1), new(54, y - 1), IndustryKind.Manufacturing);
+        Ticks(w, Day * 2);
+        var outside = w.ExternalWorkers;
+        Assert.True(outside > 50, $"ext={outside}");
+        Assert.True(w.DemandR > 0.3f, $"R={w.DemandR}"); // people who work here want to live here
+        w.PaintZone(new(28, y - 1), new(38, y - 1), ZoneType.Residential);
+        w.PaintZone(new(28, y + 1), new(50, y + 1), ZoneType.Residential);
+        Ticks(w, Day * 3);
+        Assert.True(w.ExternalWorkers < outside / 2, $"ext={w.ExternalWorkers} was {outside}");
+        Assert.True(w.Employed > outside / 2, $"emp={w.Employed}");
+    }
 }

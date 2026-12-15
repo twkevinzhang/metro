@@ -17,6 +17,7 @@ public class EmergencyTests
         Assert.True(w.PlaceUtility(new Int2(55, 81), BuildingKind.WaterPump));
         if (station is { } kind) Assert.True(w.PlaceUtility(StationLot, kind));
         w.PaintZone(new Int2(64, 79), new Int2(100, 79), ZoneType.Residential);
+        w.PaintZone(new Int2(104, 81), new Int2(110, 81), ZoneType.Industrial); // people only come where there is work
         w.Prebuild(60);
         return w;
     }

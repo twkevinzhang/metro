@@ -195,9 +195,12 @@ public sealed partial class SimWorld
         OutsideJobs = outsideJobs;
         Jobs = jobsC + jobsI;
         var vacant = Jobs - filled;
-        DemandR = Math.Clamp((vacant - unemployed + 30 + pop * 0.08f) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
-        DemandC = Math.Clamp((pop * 0.22f - jobsC + 10) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
-        DemandI = Math.Clamp((pop * 0.30f - jobsI + unemployed * 0.5f + 20) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxI - 9) * 0.04f;
+        // people come for jobs (those who commute in from outside would rather live here), shops come for people:
+        // only industry grows on its own account
+        var outsideLeft = OutsideCell >= 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
+        DemandR = Math.Clamp((vacant + external + outsideLeft - unemployed) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
+        DemandC = Math.Clamp((pop * 0.22f - jobsC) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
+        UpdateIndustryDemand();
     }
 
     public float Demand(ZoneType z) => z switch
@@ -214,7 +217,7 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
-            var demand = Demand(z);
+            var demand = z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
@@ -238,7 +241,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities || !b.Sewered || b.TrashPile) continue;
-            if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f || LowDensity[Grid.Index(b.Cell)]) continue;
+            if (b.Occupants < b.Capacity * 0.9f || (b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f || LowDensity[Grid.Index(b.Cell)]) continue;
             if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
             var extra = b.LoadPerLevel;
             if (_powerSpare < extra || _waterSpare < extra || _sewerSpare < extra) continue;
@@ -252,20 +255,42 @@ public sealed partial class SimWorld
 
     private void MoveIn()
     {
-        if (DemandR <= -0.2f) return;
+        if (DemandR <= 0) return;
+        var outsideComp = ComponentOf(OutsideCell);
+        var from = 0;
         foreach (var b in Buildings)
         {
             if (b is null || b.Zone != ZoneType.Residential || b.Abandoned || !b.HasUtilities) continue;
             var room = b.Capacity - b.Occupants;
             if (room <= 0) continue;
             var n = Math.Min(room, Math.Max(1, b.Capacity / 6));
-            for (var k = 0; k < n; k++) NewResident(b.Id, Residents.None);
+            var linked = outsideComp >= 0 && ComponentOf(b.AccessCell) == outsideComp;
+            for (var k = 0; k < n; k++)
+            {
+                var worker = Rng.NextDouble() < WorkerShare;
+                if (worker && linked && NextCommuter(ref from) is var r and >= 0)
+                {
+                    People.Home[r] = b.Id;
+                    b.Occupants++;
+                }
+                else NewResident(b.Id, Residents.None, worker);
+            }
         }
     }
 
-    private int NewResident(int home, int job)
+    /// <summary>The next person who works here, lives off the map and is at home just now, or -1.</summary>
+    private int NextCommuter(ref int from)
     {
-        var worker = home == Residents.Outside || job >= 0 || Rng.NextDouble() < 0.55;
+        var p = People;
+        for (; from < p.Capacity; from++)
+            if (p.Alive[from] && p.Home[from] == Residents.Outside && p.Job[from] >= 0 && p.State[from] == ResidentState.Home) return from++;
+        return -1;
+    }
+
+    private const double WorkerShare = 0.55;
+
+    private int NewResident(int home, int job, bool worker = true)
+    {
         var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111), worker);
         if (home >= 0) Buildings[home]!.Occupants++;
         if (job >= 0) Buildings[job]!.Occupants++;
@@ -284,7 +309,7 @@ public sealed partial class SimWorld
 
         var p = People;
         var outsideComp = ComponentOf(OutsideCell);
-        var outsideJobsLeft = 200 + Population / 10 - OutsideJobs;
+        var outsideJobsLeft = IndustrySpecs.OutsideJobs - OutsideJobs;
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r] || !p.Worker[r] || p.Job[r] != Residents.None || p.Home[r] < 0) continue;

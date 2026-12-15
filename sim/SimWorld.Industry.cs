@@ -20,6 +20,43 @@ public sealed partial class SimWorld
     public static float CommuteScoreOf(float minutes) => Math.Clamp(1 - (minutes - IndustrySpecs.CommuteGood) / (IndustrySpecs.CommuteAwful - IndustrySpecs.CommuteGood), 0f, 1f);
     public static float FreightScoreOf(float ratio) => Math.Clamp(1 - (ratio - IndustrySpecs.FreightGood) / (IndustrySpecs.FreightAwful - IndustrySpecs.FreightGood), 0f, 1f);
 
+    private readonly float[] _industryDemand = new float[IndustrySpecs.Kinds];
+
+    /// <summary>How much firms of this kind want to come or expand, -1..1. Nothing here depends on how many people live in the city.</summary>
+    public float IndustryDemand(IndustryKind k) => _industryDemand[(int)k];
+
+    /// <summary>State of this kind's market beyond the city, 0.6..1: a slow wave set by the map's seed.</summary>
+    public float Market(IndustryKind k) => Market(k, Clock.Day);
+
+    public float Market(IndustryKind k, int day)
+    {
+        var period = IndustrySpecs.MarketPeriodDays(k);
+        var phase = (int)(((long)Seed * 31 + (int)k * 7) % period);
+        return 0.8f + 0.2f * MathF.Sin(MathF.Tau * (day + phase) / period);
+    }
+
+    private void UpdateIndustryDemand()
+    {
+        Span<int> jobs = stackalloc int[IndustrySpecs.Kinds], staff = stackalloc int[IndustrySpecs.Kinds];
+        foreach (var b in Buildings)
+        {
+            if (b is null || b.Abandoned || b.Industry == IndustryKind.None) continue;
+            jobs[(int)b.Industry] += b.Capacity;
+            staff[(int)b.Industry] += b.Occupants;
+        }
+        DemandI = -1;
+        foreach (var k in IndustrySpecs.All)
+        {
+            var i = (int)k;
+            var w = IndustrySpecs.CommuteWeight(k);
+            var access = w * CommuteScore(k) + (1 - w) * FreightScore(k);
+            var vacancy = jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0;
+            var shortage = Math.Max(0, vacancy - IndustrySpecs.VacancyTolerated) * 2;
+            _industryDemand[i] = Math.Clamp(Market(k) * (1.4f * access - 0.4f) - 0.04f * (Budget.Tax(k) - 9) - shortage, -1f, 1f);
+            DemandI = Math.Max(DemandI, _industryDemand[i]);
+        }
+    }
+
     private void SendLorry(Building b, int dest)
     {
         var cells = Math.Max(1, Grid.FromIndex(b.AccessCell).ManhattanTo(Grid.FromIndex(dest)));

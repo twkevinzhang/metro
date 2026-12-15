@@ -59,14 +59,14 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Nearest building with a truckload-worthy pile that no other truck is heading to.</summary>
+    /// <summary>Nearest building with a pile worth a stop, or bags already on the curb, that no other truck is heading to.</summary>
     private int NearestGarbage(Int2 from, int component, int maxDist)
     {
         var best = -1;
         var bestD = maxDist;
         foreach (var b in Buildings)
         {
-            if (b is not { Kind: BuildingKind.Zoned } || b.Garbage < 10 || b.AccessCell < 0) continue;
+            if (b is not { Kind: BuildingKind.Zoned } || b.Garbage < 10 && !b.TrashPile || b.AccessCell < 0) continue;
             if (_garbageTargeted.Contains(b.Id) || ComponentOf(b.AccessCell) != component) continue;
             var d = b.Cell.ManhattanTo(from);
             if (d < bestD) { bestD = d; best = b.Id; }

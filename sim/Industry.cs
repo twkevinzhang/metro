@@ -21,6 +21,14 @@ public static class IndustrySpecs
     public const float FreightGood = 1.5f, FreightAwful = 4f;
     /// <summary>Speed lorries would make on an empty two-lane street, in metres per second.</summary>
     public const float FreeFlowSpeed = 11f;
+    /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>
+    public static float CommuteWeight(IndustryKind k) => k switch { IndustryKind.Logistics => 0.1f, IndustryKind.Electronics => 0.7f, IndustryKind.Headquarters => 1f, _ => 0.3f };
+    /// <summary>Days from one boom of a kind's market to the next.</summary>
+    public static int MarketPeriodDays(IndustryKind k) => k switch { IndustryKind.Logistics => 31, IndustryKind.Electronics => 37, IndustryKind.Headquarters => 43, _ => 23 };
+    /// <summary>Share of jobs left open that a kind accepts before it stops expanding for want of workers.</summary>
+    public const float VacancyTolerated = 0.15f;
+    /// <summary>Jobs beyond the map that residents can commute to.</summary>
+    public const int OutsideJobs = 200;
     /// <summary>Headquarters staff all set out within this half hour (minutes of the day).</summary>
     public const int HeadquartersWorkFrom = 510, HeadquartersWorkTo = 540;
 

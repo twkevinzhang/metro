@@ -21,6 +21,7 @@ public sealed partial class SimWorld
 
     public float DemandR { get; private set; }
     public float DemandC { get; private set; }
+    /// <summary>The keenest kind of industry's <see cref="IndustryDemand"/>.</summary>
     public float DemandI { get; private set; }
     public int Population { get; private set; }
     public int Jobs { get; private set; }
