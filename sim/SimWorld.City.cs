@@ -21,6 +21,8 @@ public sealed partial class SimWorld
     internal void AfterRoadsChanged()
     {
         _highwayDistance = null;
+        var gates = _gates.ToArray();
+        FindGates();
         Traffic.OnRoadsChanged();
         ComputeComponents();
         foreach (var b in Buildings)
@@ -28,6 +30,7 @@ public sealed partial class SimWorld
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();
+        GatesAfterRoadsChanged(gates);
         CityVersion++;
     }
 
@@ -197,7 +200,7 @@ public sealed partial class SimWorld
         var vacant = Jobs - filled;
         // people come for jobs (those who commute in from outside would rather live here), shops come for people:
         // only industry grows on its own account
-        var outsideLeft = OutsideCell >= 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
+        var outsideLeft = _gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
         DemandR = Math.Clamp((vacant + external + outsideLeft - unemployed) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
         DemandC = Math.Clamp((pop * 0.22f - jobsC) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
         UpdateIndustryDemand();
@@ -276,7 +279,6 @@ public sealed partial class SimWorld
     private void MoveIn()
     {
         if (DemandR <= 0) return;
-        var outsideComp = ComponentOf(OutsideCell);
         var from = 0;
         foreach (var b in Buildings)
         {
@@ -284,7 +286,7 @@ public sealed partial class SimWorld
             var room = b.Capacity - b.Occupants;
             if (room <= 0) continue;
             var n = Math.Min(room, Math.Max(1, b.Capacity / 6));
-            var linked = outsideComp >= 0 && ComponentOf(b.AccessCell) == outsideComp;
+            var linked = LeadsOutside(ComponentOf(b.AccessCell));
             for (var k = 0; k < n; k++)
             {
                 var worker = Rng.NextDouble() < WorkerShare;
@@ -329,7 +331,6 @@ public sealed partial class SimWorld
                 _vacant.Add(b.Id);
 
         var p = People;
-        var outsideComp = ComponentOf(OutsideCell);
         var outsideJobsLeft = IndustrySpecs.OutsideJobs - OutsideJobs;
         for (var r = 0; r < p.Capacity; r++)
         {
@@ -360,7 +361,7 @@ public sealed partial class SimWorld
                 KeepOfficeHours(r, best);
                 p.UnemployedDays[r] = 0;
             }
-            else if (_vacant.Count == 0 && comp == outsideComp && outsideJobsLeft > 0 && Rng.NextDouble() < 0.25)
+            else if (_vacant.Count == 0 && LeadsOutside(comp) && outsideJobsLeft > 0 && Rng.NextDouble() < 0.25)
             {
                 outsideJobsLeft--;
                 p.Job[r] = Residents.Outside;
@@ -369,12 +370,12 @@ public sealed partial class SimWorld
         }
 
         // Commuters from outside fill what locals leave open.
-        if (outsideComp < 0 || Unemployed > Population / 20) return;
+        if (_gates.Count == 0 || Unemployed > Population / 20) return;
         var budget = 40;
         foreach (var id in _vacant)
         {
             var j = Buildings[id]!;
-            if (ComponentOf(j.AccessCell) != outsideComp) continue;
+            if (!LeadsOutside(ComponentOf(j.AccessCell))) continue;
             var room = (j.Capacity - j.Occupants) / 4;
             for (var k = 0; k < room && budget > 0; k++, budget--) NewResident(Residents.Outside, id);
             if (budget == 0) break;
@@ -383,20 +384,27 @@ public sealed partial class SimWorld
 
     private void SendFreight()
     {
-        if (_commercial.Count == 0 && OutsideCell < 0) return;
+        if (_commercial.Count == 0 && _gates.Count == 0) return;
         foreach (var b in Buildings)
         {
             if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
             if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level) continue;
             var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
                 ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
-                : Gate(b.Id);
+                // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
+                : GateFor(b.AccessCell, b.Id, inbound: false) is >= 0 and var gate ? gate : _gates.Count > 0 ? _gates[0] : -1;
             if (dest < 0) continue;
             SendLorry(b, dest);
         }
     }
 
-    private int CellOf(int place, int who) => place == Residents.Outside ? Gate(who) : place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
+    private int CellOf(int place) => place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
+
+    /// <summary>Road cells a trip between two places starts and ends at; whichever of them lies outside is a gate.</summary>
+    private (int from, int to) TripBetween(int from, int to, int who) =>
+        from == Residents.Outside ? (GateFor(CellOf(to), who, inbound: true), CellOf(to))
+        : to == Residents.Outside ? (CellOf(from), GateFor(CellOf(from), who, inbound: false))
+        : (CellOf(from), CellOf(to));
 
     private void OnMinute(int minute)
     {
@@ -410,19 +418,19 @@ public sealed partial class SimWorld
             if (p.Job[r] >= 0) Buildings[p.Job[r]]!.DueToday++;
             if (p.State[r] != ResidentState.Home) continue;
             p.State[r] = ResidentState.ToWork;
-            StartTrip(r, CellOf(p.Home[r], r), CellOf(p.Job[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+            StartTrip(r, p.Home[r], p.Job[r], p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         foreach (var r in _departHome[minute])
         {
             if (!p.Alive[r] || p.HomeMinute[r] != minute || p.State[r] != ResidentState.Work) continue;
             p.State[r] = ResidentState.ToHome;
-            StartTrip(r, CellOf(p.Job[r], r), CellOf(p.Home[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+            StartTrip(r, p.Job[r], p.Home[r], p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
         SafetyMinute(minute);
         EmergencyMinute(minute);
         LeisureMinute(minute, now);
-        ThroughTraffic(minute, now);
+        ThroughTraffic(minute);
         BusMinute(minute);
         MetroMinute();
         var shop = _shopBucket[minute];
@@ -433,12 +441,12 @@ public sealed partial class SimWorld
             {
                 p.ShopAt[r] = _commercial[Rng.Next(_commercial.Count)];
                 p.State[r] = ResidentState.ToShop;
-                StartTrip(r, CellOf(p.Home[r], r), CellOf(p.ShopAt[r], r), KindCar, now);
+                StartTrip(r, p.Home[r], p.ShopAt[r], KindCar, now);
             }
             else if (p.State[r] == ResidentState.Shop)
             {
                 p.State[r] = ResidentState.FromShop;
-                StartTrip(r, CellOf(p.ShopAt[r], r), CellOf(p.Home[r], r), KindCar, now);
+                StartTrip(r, p.ShopAt[r], p.Home[r], KindCar, now);
             }
         }
         shop.Clear();
@@ -447,9 +455,10 @@ public sealed partial class SimWorld
     /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
     private const float DriveMemory = 0.95f;
 
-    private void StartTrip(int r, int from, int to, byte kind, double now)
+    private void StartTrip(int r, int place, int destination, byte kind, double now)
     {
         var token = People.Token(r);
+        var (from, to) = TripBetween(place, destination, r);
         if (from < 0 || to < 0)
         {
             People.Drives[r] = false; // nobody drove: nothing to remember
@@ -457,7 +466,8 @@ public sealed partial class SimWorld
             return;
         }
         // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
-        var drive = Traffic.Paths.TravelSeconds(from, to);
+        var comingIn = place == Residents.Outside;
+        var drive = Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0);
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
         var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
@@ -476,7 +486,8 @@ public sealed partial class SimWorld
         else
         {
             People.Drives[r] = true;
-            Traffic.Spawn(from, to, token, kind, now);
+            if (comingIn) EnterCity(from, to, token, kind);
+            else Traffic.Spawn(from, to, token, kind, now);
             return;
         }
         People.Drives[r] = false;
@@ -644,7 +655,7 @@ public sealed partial class SimWorld
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Roads.Lanes[c] > 0 && !IsGate(c) && !Roads.Highway[c])
+            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c])
                 expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         for (var c = 0; c < Grid.CellCount; c++)

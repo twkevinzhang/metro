@@ -204,6 +204,7 @@ public sealed partial class SimWorld
             if (link < 0) continue;
             output.Add(Traffic.ViewAt(link, 0, KindBus, bus.Color, bus.Id));
         }
+        SnapshotOutside(output);
     }
 
     // ---- lines and buses ----

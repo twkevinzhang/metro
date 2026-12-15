@@ -46,7 +46,7 @@ public sealed partial class SimWorld
         Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
-        Traffic = new Traffic(Roads) { OnArrive = OnArrive };
+        Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit };
         _lastDay = Clock.Day;
     }
 
@@ -169,6 +169,7 @@ public sealed partial class SimWorld
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();
+        StepGates();
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();

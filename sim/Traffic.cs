@@ -40,7 +40,7 @@ public sealed class Traffic
     private readonly int[] _waitV = new int[Grid.CellCount];
     private readonly List<int> _intersections = [];
     private int _intersectionVersion = -1;
-    private readonly List<(int origin, int dest, int owner, byte kind, double start)> _pending = [];
+    private readonly List<(int origin, int dest, int owner, byte kind, double start, int seed, double since)> _pending = [];
 
     // vehicle SoA
     private int _cap;
@@ -71,6 +71,9 @@ public sealed class Traffic
 
     private Pathfinder PathsFor(byte kind) => kind == SimWorld.KindBus ? BusPaths : Paths;
     public ArriveHandler? OnArrive { get; set; }
+    /// <summary>Cells where an arriving vehicle drives on off the map, and who is told: cell, lane, kind, seed.</summary>
+    public readonly bool[] Exits = new bool[Grid.CellCount];
+    public Action<int, int, byte, int>? OnExit { get; set; }
     public int Count { get; private set; }
     public int PendingCount => _pending.Count;
 
@@ -94,18 +97,19 @@ public sealed class Traffic
         return n;
     }
 
-    public void Spawn(int originCell, int destCell, int owner, byte kind, double now)
+    /// <summary>Puts a vehicle on the road as soon as there is room. Its trip is timed from <paramref name="start"/>, which may lie in the past; <paramref name="seed"/> keeps the looks of a car already seen.</summary>
+    public void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0)
     {
         if (originCell == destCell)
         {
             OnArrive?.Invoke(owner, false, 0);
             return;
         }
-        if (!TryPlace(originCell, destCell, owner, kind, now))
-            _pending.Add((originCell, destCell, owner, kind, now));
+        if (!TryPlace(originCell, destCell, owner, kind, start, seed))
+            _pending.Add((originCell, destCell, owner, kind, start, seed, -1));
     }
 
-    private bool TryPlace(int origin, int dest, int owner, byte kind, double start)
+    private bool TryPlace(int origin, int dest, int owner, byte kind, double start, int seed)
     {
         var next = PathsFor(kind).NextLink(origin, dest);
         if (next < 0)
@@ -118,7 +122,7 @@ public sealed class Traffic
         var v = Alloc();
         _link[v] = next; _lane[v] = lane; _pos[v] = 0; _speed[v] = 0; _wait[v] = 0;
         _dest[v] = dest; _owner[v] = owner; _origin[v] = origin; _kind[v] = kind; _start[v] = start;
-        _seed[v] = ++_seedCounter; _moved[v] = _tickNo;
+        _seed[v] = seed != 0 ? seed : ++_seedCounter; _moved[v] = _tickNo;
         Enqueue(next, lane, v);
         return true;
     }
@@ -212,12 +216,14 @@ public sealed class Traffic
         for (var i = 0; i < _pending.Count; i++)
         {
             var p = _pending[i];
-            if (now - p.start > GridlockSeconds)
+            // time lost before this trip reached the road is no sign of a jam here
+            if (p.since < 0) p.since = now;
+            if (now - p.since > GridlockSeconds)
             {
                 OnArrive?.Invoke(p.owner, true, (float)(now - p.start));
                 continue;
             }
-            if (!TryPlace(p.origin, p.dest, p.owner, p.kind, p.start)) _pending[keep++] = p;
+            if (!TryPlace(p.origin, p.dest, p.owner, p.kind, p.start, p.seed)) _pending[keep++] = p;
         }
         _pending.RemoveRange(keep, _pending.Count - keep);
     }
@@ -307,6 +313,7 @@ public sealed class Traffic
 
                 if (arriving && i == 0 && _pos[v] >= RoadNetwork.LinkLength - 0.01f)
                 {
+                    if (Exits[to]) OnExit?.Invoke(to, l, _kind[v], _seed[v]);
                     Finish(v, failed: false, now - _start[v]);
                     q.RemoveAt(i--);
                     frontPos = float.PositiveInfinity;
@@ -432,6 +439,15 @@ public sealed class Traffic
             }
         }
         _pending.RemoveAll(p => match(p.owner));
+    }
+
+    /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is.</summary>
+    public void Redirect(int[] dests, Func<int, int, int> pick)
+    {
+        for (var v = 0; v < _cap; v++)
+            if (_alive[v] && Array.IndexOf(dests, _dest[v]) >= 0 && pick(RoadNetwork.LinkTo(_link[v]), _owner[v]) is >= 0 and var to) _dest[v] = to;
+        for (var i = 0; i < _pending.Count; i++)
+            if (Array.IndexOf(dests, _pending[i].dest) >= 0 && pick(_pending[i].origin, _pending[i].owner) is >= 0 and var to) _pending[i] = _pending[i] with { dest = to };
     }
 
     /// <summary>Owner and current cell of every vehicle of one kind that is on a road.</summary>

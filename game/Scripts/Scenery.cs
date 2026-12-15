@@ -82,6 +82,7 @@ public partial class Scenery : Node3D
             ulong v = (ulong)(w.Roads.Lanes[i] > 0 ? 1 : 0) | (ulong)(w.Zones[i] != ZoneType.None ? 2 : 0) | (ulong)(w.BuildingAt[i] >= 0 ? 4 : 0) | (ulong)(w.Water[i] ? 8 : 0);
             sig = (sig ^ v) * 1099511628211UL;
         }
+        foreach (var g in w.Gates) sig = (sig ^ (ulong)g) * 1099511628211UL;
         if (sig == _sig) return;
         _sig = sig;
 
@@ -93,6 +94,9 @@ public partial class Scenery : Node3D
         {
             var inside = x >= 0 && y >= 0 && x < Grid.Size && y < Grid.Size;
             var residentialYard = false;
+            // the road out of a gate runs straight on through the woods
+            int ex = Mathf.Clamp(x, 0, Grid.Size - 1), ey = Mathf.Clamp(y, 0, Grid.Size - 1);
+            if (!inside && (ex == x || ey == y) && w.IsGate(Grid.Index(ex, ey))) continue;
             if (inside)
             {
                 var i = Grid.Index(x, y);

@@ -26,6 +26,9 @@ public partial class RoadRenderer : Node3D
     private readonly MeshInstance3D[] _chunks = new MeshInstance3D[Chunks * Chunks];
     private readonly ulong[] _signature = new ulong[Chunks * Chunks];
     private readonly MeshKit _kit = new();
+    /// <summary>How far, in cells, a road that leaves the map runs on into the haze.</summary>
+    private const int BeyondCells = 60;
+    private MeshInstance3D _beyond = null!;
     private Material _mat = null!;
     private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!, _utilityPoles = null!, _wires = null!;
     private const float WireHeight = 9.4f;
@@ -41,6 +44,8 @@ public partial class RoadRenderer : Node3D
             _chunks[i] = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_chunks[i]);
         }
+        _beyond = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_beyond);
 
         var pole = new MeshKit();
         pole.Box(new Vector3(-0.15f, 0, -0.15f), new Vector3(0.15f, 8, 0.15f), new Color(0.3f, 0.32f, 0.34f));
@@ -123,8 +128,37 @@ public partial class RoadRenderer : Node3D
         if (_lightsVersion != w.Roads.Version)
         {
             _lightsVersion = w.Roads.Version;
+            BuildBeyond(w);
             BuildLights(w);
         }
+    }
+
+    /// <summary>The roads beyond the edge: scenery only, so plain strips with the lines that the last cell ends on.</summary>
+    private void BuildBeyond(SimWorld w)
+    {
+        _kit.Clear();
+        const float end = BeyondCells * Grid.CellMeters;
+        foreach (var gate in w.Gates)
+        {
+            var c = Grid.FromIndex(gate);
+            float cx = (c.X + 0.5f) * Grid.CellMeters, cz = (c.Y + 0.5f) * Grid.CellMeters;
+            var d = (int)SimWorld.GateSide(gate);
+            var hw = w.Roads.Lanes[gate] * 3.5f / 2;
+            var highway = w.Roads.Highway[gate];
+            _lift = w.Water[gate] ? TerrainRenderer.WaterY + 0.05f : 0;
+            Arm(cx, cz, d, H, end, -hw, hw, 0.02f, highway ? HighwayAsphalt : Asphalt);
+            var verge = highway ? ShoulderWidth : 2.4f;
+            foreach (var s in new[] { 1, -1 })
+            {
+                Arm(cx, cz, d, H, end, s * hw, s * (hw + verge), highway ? 0.03f : 0.06f, highway ? Shoulder : Sidewalk);
+                if (highway) Arm(cx, cz, d, H, end, s * (hw - 0.3f), s * (hw - 0.12f), 0.04f, White);
+                for (var k = 1; k < w.Roads.Lanes[gate] / 2; k++)
+                    for (var a = H; a < end; a += 6) Arm(cx, cz, d, a, a + 3, s * k * 3.5f - 0.08f, s * k * 3.5f + 0.08f, 0.04f, White);
+            }
+            if (highway) ArmBox(cx, cz, d, H, end, -0.3f, 0.3f, 0, 0.9f, Barrier);
+            else Arm(cx, cz, d, H, end, -0.12f, 0.12f, 0.04f, Yellow);
+        }
+        _kit.ToMesh(_mat, (ArrayMesh)_beyond.Mesh);
     }
 
     private ulong Signature(SimWorld w, int cx, int cy)
@@ -136,7 +170,8 @@ public partial class RoadRenderer : Node3D
         {
             if (x < 0 || y < 0 || x >= Grid.Size || y >= Grid.Size) continue;
             var i = Grid.Index(x, y);
-            ulong v = r.Lanes[i] | (ulong)(byte)r.OneWay[i] << 8 | (r.BusLane[i] ? 1UL << 16 : 0) | (r.Highway[i] ? 1UL << 17 : 0) | (w.Water[i] ? 1UL << 18 : 0);
+            ulong v = r.Lanes[i] | (ulong)(byte)r.OneWay[i] << 8 | (r.BusLane[i] ? 1UL << 16 : 0) | (r.Highway[i] ? 1UL << 17 : 0) | (w.Water[i] ? 1UL << 18 : 0)
+                | ((x == 0 || y == 0 || x == Grid.Size - 1 || y == Grid.Size - 1) && w.IsGate(i) ? 1UL << 19 : 0);
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
@@ -180,12 +215,19 @@ public partial class RoadRenderer : Node3D
             conn[d] = r.IsRoad(Grid.Neighbor(i, d));
             if (conn[d]) n++;
         }
+        // a gate's road carries on off the map
+        var way = w.IsGate(i) ? (int)SimWorld.GateSide(i) : -1;
+        if (way >= 0)
+        {
+            conn[way] = true;
+            n++;
+        }
         var intersection = n >= 3;
         var oneWay = r.OneWay[i];
         var highway = r.Highway[i];
         var bridge = w.Water[i];
         _lift = bridge ? TerrainRenderer.WaterY + 0.05f : 0;
-        if (r.IsBend(i, out var bendA, out var bendB))
+        if (way < 0 && r.IsBend(i, out var bendA, out var bendB))
         {
             BuildBend(w, i, cx, cz, bendA, bendB, hw, bridge);
             return;
@@ -199,7 +241,7 @@ public partial class RoadRenderer : Node3D
         {
             if (!conn[d]) continue;
             var col = plain;
-            if (Overlay)
+            if (Overlay && d != way)
             {
                 var out1 = w.Traffic.Congestion(RoadNetwork.LinkId(i, d));
                 var nb = Grid.Neighbor(i, d);
@@ -260,10 +302,10 @@ public partial class RoadRenderer : Node3D
             var start = intersection ? hw + (r.Lanes[i] <= 4 ? 4.6f : 0.5f) : 0;
 
             // bus lanes: the kerb lane of each direction that has one, painted red
-            var nb = Grid.Neighbor(i, d);
+            var nb = d == way ? i : Grid.Neighbor(i, d);
             var armHw = (intersection ? r.Lanes[nb] : r.Lanes[i]) * 3.5f / 2;
             if (r.BusLaneActive(RoadNetwork.LinkId(i, d))) Arm(cx, cz, d, start, H, armHw - 3.3f, armHw - 0.25f, 0.03f, BusLanePaint);
-            if (r.BusLaneActive(RoadNetwork.LinkId(nb, (d + 2) & 3))) Arm(cx, cz, d, start, H, -armHw + 0.25f, -armHw + 3.3f, 0.03f, BusLanePaint);
+            if (d != way && r.BusLaneActive(RoadNetwork.LinkId(nb, (d + 2) & 3))) Arm(cx, cz, d, start, H, -armHw + 0.25f, -armHw + 3.3f, 0.03f, BusLanePaint);
             if (oneWay < 0)
             {
                 if (!highway || intersection) Arm(cx, cz, d, start, H, -0.12f, 0.12f, 0.04f, Yellow);

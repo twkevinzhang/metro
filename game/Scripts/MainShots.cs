@@ -71,6 +71,18 @@ public partial class Main
         }
         Settings.SetQuality(quality);
         Tools.SetTool(Tool.Inspect);
+        // a small road and an avenue out to the east: cars on their way in and out, some of them waiting
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 50_000_000;
+            w.PlaceRoad(new(54, 70), new(Grid.Size - 1, 70), 2);
+            w.PlaceRoad(new(54, 80), new(Grid.Size - 1, 80), 4);
+            while (w.Clock.MinuteOfDay != 8 * 60) w.Step();
+            GD.Print($"maps gates={w.Gates.Count} queued={w.QueuedOutside} outsiders={w.ExternalWorkers}");
+        });
+        await Look("gate-far", new(Grid.Size + 4, 75), 900, 35);
+        await Look("gate-near", new(Grid.Size - 1, 70), 200, 35);
+        await Look("gate-highway", new(SimWorld.HighwayX, 0), 400, 35);
         await Look("plain-near", home, 200, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();

@@ -79,13 +79,8 @@ public sealed partial class SimWorld
         OutsideCell2 = Grid.Index(HighwayX, Grid.Size - 1);
     }
 
-    /// <summary>Which gate an off-map person or lorry uses: split evenly between the highway's two ends.</summary>
-    private int Gate(int who) => OutsideCell2 >= 0 && (who & 1) == 1 ? OutsideCell2 : OutsideCell;
-
-    private bool IsGate(int cell) => cell >= 0 && (cell == OutsideCell || cell == OutsideCell2);
-
     /// <summary>Cars and lorries that drive the highway end to end without stopping: busy by day, thin at night.</summary>
-    private void ThroughTraffic(int minute, double now)
+    private void ThroughTraffic(int minute)
     {
         if (OutsideCell < 0 || OutsideCell2 < 0) return;
         var hour = minute / 60f;
@@ -96,7 +91,7 @@ public sealed partial class SimWorld
             for (var k = 0; k < n; k++)
             {
                 var (from, to) = dir == 0 ? (OutsideCell, OutsideCell2) : (OutsideCell2, OutsideCell);
-                Traffic.Spawn(from, to, -1, _throughRng.NextDouble() < 0.35 ? KindTruck : KindCar, now);
+                EnterCity(from, to, -1, _throughRng.NextDouble() < 0.35 ? KindTruck : KindCar);
                 ThroughToday++;
             }
         }

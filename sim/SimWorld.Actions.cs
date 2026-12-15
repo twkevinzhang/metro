@@ -93,7 +93,7 @@ public sealed partial class SimWorld
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
             Industry[i] = IndustryKind.None;
-            if (Roads.Lanes[i] > 0 && !IsGate(i) && !Roads.Highway[i])
+            if (Roads.Lanes[i] > 0 && !IsFixedGate(i) && !Roads.Highway[i])
             {
                 Roads.Set(i, 0);
                 roadsChanged = true;
