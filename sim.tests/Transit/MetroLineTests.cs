@@ -10,10 +10,13 @@ public class MetroLineTests
     private static SimWorld World(params Int2[] stations)
     {
         var w = SimWorld.CreateEmpty(1);
-        w.Budget.Money = 1_000_000;
+        w.Budget.Money = 20_000_000;
         foreach (var s in stations) Assert.True(w.PlaceStation(s));
         return w;
     }
+
+    private const int Day = 1440 * SimClock.TicksPerGameMinute;
+    private const int NewTrains = MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
 
     private static Building St(SimWorld w, Int2 c) => w.BuildingOn(c)!;
 
@@ -43,10 +46,10 @@ public class MetroLineTests
     public void Create_ChargesPerCell_AndSharedTunnelsOnlyOnce()
     {
         var w = World(A, B, C, D);
-        Assert.Equal(20 * MetroNetwork.LineCostPerCell, w.QuoteMetroLine([A, B, C], false));
+        Assert.Equal(20 * MetroNetwork.LineCostPerCell + NewTrains, w.QuoteMetroLine([A, B, C], false));
         var before = w.Budget.Money;
         Assert.True(w.CreateMetroLine([A, B, C], false));
-        Assert.Equal(before - 20 * MetroNetwork.LineCostPerCell, w.Budget.Money);
+        Assert.Equal(before - 20 * MetroNetwork.LineCostPerCell - NewTrains, w.Budget.Money);
         var line = Assert.Single(w.Metro.Lines);
         Assert.Equal([St(w, A).Id, St(w, B).Id, St(w, C).Id], line.Stations);
         Assert.False(line.Loop);
@@ -54,15 +57,15 @@ public class MetroLineTests
         Assert.Equal(MetroNetwork.DefaultTrains, w.TrainsOut);
 
         // B–C is already dug: only C–D is new
-        Assert.Equal(20 * MetroNetwork.LineCostPerCell, w.QuoteMetroLine([B, C, D], false));
+        Assert.Equal(20 * MetroNetwork.LineCostPerCell + NewTrains, w.QuoteMetroLine([B, C, D], false));
         // closing the loop adds D–B
-        Assert.Equal(30 * MetroNetwork.LineCostPerCell, w.QuoteMetroLine([B, C, D], true));
-        Assert.Equal(0, w.QuoteMetroLine([C, B, A], false));
+        Assert.Equal(30 * MetroNetwork.LineCostPerCell + NewTrains, w.QuoteMetroLine([B, C, D], true));
+        Assert.Equal(NewTrains, w.QuoteMetroLine([C, B, A], false));
         before = w.Budget.Money;
         Assert.True(w.CreateMetroLine([B, C, D, B], false));
         Assert.True(w.Metro.Lines[1].Loop);
         Assert.Equal(3, w.Metro.Lines[1].Stations.Count);
-        Assert.Equal(before - 30 * MetroNetwork.LineCostPerCell, w.Budget.Money);
+        Assert.Equal(before - 30 * MetroNetwork.LineCostPerCell - NewTrains, w.Budget.Money);
         Assert.NotEqual(w.Metro.Lines[0].Color, w.Metro.Lines[1].Color);
     }
 
@@ -78,7 +81,7 @@ public class MetroLineTests
         w.Budget.Money = 10;
         Assert.False(w.CreateMetroLine([A, B], false));
         Assert.Empty(w.Metro.Lines);
-        w.Budget.Money = 1_000_000;
+        w.Budget.Money = 20_000_000;
         for (var i = 0; i < MetroNetwork.MaxLines; i++) Assert.True(w.CreateMetroLine([A, B, C], false));
         Assert.Equal(Enumerable.Range(0, MetroNetwork.MaxLines), w.Metro.Lines.Select(l => l.Color).Order());
         Assert.False(w.CreateMetroLine([A, B, C], false));
@@ -312,8 +315,119 @@ public class MetroLineTests
         Assert.True(line.PeakLoadYesterday > 0 && line.AvgLoadYesterday > 0);
         Assert.Equal(1, St(w, A).BoardedYesterday);
         Assert.Equal(0, St(w, A).BoardedToday);
-        Assert.Equal(plain.Budget.LastExpense + 3 * MetroNetwork.TrainUpkeep, w.Budget.LastExpense);
+        Assert.Equal(plain.Budget.LastExpense + 3 * MetroNetwork.TrainUpkeep + 10 * MetroNetwork.TunnelUpkeepPerCell, w.Budget.LastExpense);
         Assert.Equal(plain.Budget.LastIncome + MetroNetwork.Fare, w.Budget.LastIncome);
+    }
+
+    [Fact]
+    public void Station_IsPaidInFull_OrNotBuilt()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = MetroNetwork.StationCost * 3 / 2;
+        Assert.True(w.PlaceStation(A));
+        Assert.Equal(MetroNetwork.StationCost / 2, w.Budget.Money);
+        Assert.False(w.PlaceStation(B));
+        Assert.Null(w.BuildingOn(B));
+        Assert.Equal(MetroNetwork.StationCost / 2, w.Budget.Money);
+    }
+
+    [Fact]
+    public void AddingTrains_CostsEach_RemovingRefundsNothing()
+    {
+        var w = World(A, B);
+        w.CreateMetroLine([A, B], false);
+        var id = w.Metro.Lines[0].Id;
+        var before = w.Budget.Money;
+        w.SetMetroTrains(id, 4);
+        Assert.Equal(before - 2 * MetroNetwork.TrainCost, w.Budget.Money);
+        w.SetMetroTrains(id, 1);
+        Assert.Equal(before - 2 * MetroNetwork.TrainCost, w.Budget.Money);
+        Assert.Equal(1, w.Metro.Lines[0].Trains);
+    }
+
+    [Fact]
+    public void AddingTrains_WithoutMoney_KeepsTheCount()
+    {
+        var w = World(A, B);
+        w.CreateMetroLine([A, B], false);
+        w.Budget.Money = MetroNetwork.TrainCost;
+        w.SetMetroTrains(w.Metro.Lines[0].Id, 5);
+        Assert.Equal(2, w.Metro.Lines[0].Trains);
+        Assert.Equal(MetroNetwork.TrainCost, w.Budget.Money);
+    }
+
+    [Fact]
+    public void DailyUpkeep_IsStationsTunnelsAndTrains_AndSharedTunnelsCountOnce()
+    {
+        var w = World(A, B, C);
+        Run(w, Day);
+        Assert.Equal(3 * MetroNetwork.StationUpkeep, w.Budget.LastExpense);
+        Assert.Equal(20 * MetroNetwork.TunnelUpkeepPerCell + 2 * MetroNetwork.TrainUpkeep, w.QuoteMetroLineDaily([A, B, C], false));
+        w.CreateMetroLine([A, B, C], false);
+        Assert.Equal(2 * MetroNetwork.TrainUpkeep, w.QuoteMetroLineDaily([A, B], false));
+        w.CreateMetroLine([A, B], false);
+        Assert.Equal(20, w.Metro.TunnelCells);
+        Run(w, Day);
+        Assert.Equal(3 * MetroNetwork.StationUpkeep + 20 * MetroNetwork.TunnelUpkeepPerCell + 4 * MetroNetwork.TrainUpkeep, w.Budget.LastExpense);
+        // A, B and the tunnel between them are shared by both lines
+        var shared = (2 * MetroNetwork.StationUpkeep + 10 * MetroNetwork.TunnelUpkeepPerCell) / 2;
+        Assert.Equal(2 * MetroNetwork.TrainUpkeep + shared, w.Metro.Lines[1].CostYesterday);
+        Assert.Equal(w.Budget.LastExpense, w.Metro.Lines.Sum(l => l.CostYesterday));
+    }
+
+    [Fact]
+    public void FareGoesToTheLineFirstBoarded()
+    {
+        var w = World(A, B, D);
+        w.CreateMetroLine([A, B], false);
+        w.CreateMetroLine([B, D], false);
+        Rider(w, A, D);
+        Run(w, Day);
+        Assert.Equal((1, 1), (w.Metro.Lines[0].RidersYesterday, w.Metro.Lines[1].RidersYesterday));
+        Assert.Equal((MetroNetwork.Fare, 0L), (w.Metro.Lines[0].IncomeYesterday, w.Metro.Lines[1].IncomeYesterday));
+        var l = w.Metro.Lines[0];
+        Assert.InRange((long)l.BreakEvenRiders * MetroNetwork.Fare, l.CostYesterday, l.CostYesterday + MetroNetwork.Fare - 1);
+    }
+
+    [Fact]
+    public void BondedLine_LeavesCashAlone_AndTheDebtOutlivesTheLine()
+    {
+        var w = World(A, B);
+        w.Budget.LastIncome = 100_000;
+        var before = w.Budget.Money;
+        var cost = w.QuoteMetroLine([A, B], false);
+        Assert.True(w.CreateMetroLine([A, B], false, bond: true));
+        Assert.Equal(before, w.Budget.Money);
+        Assert.Equal(Budget.BondPayment(cost), w.Budget.BondDaily);
+        w.DeleteMetroLine(w.Metro.Lines[0].Id);
+        Assert.Equal(Budget.BondPayment(cost), w.Budget.BondDaily);
+        Assert.Equal(before, w.Budget.Money);
+    }
+
+    [Fact]
+    public void Bond_WithNoIncome_BuildsNothing()
+    {
+        var w = World(A, B);
+        w.CreateMetroLine([A, B], false);
+        w.Budget.LastIncome = 0;
+        Assert.False(w.CreateMetroLine([A, B], false, bond: true));
+        Assert.False(w.PlaceStation(C, bond: true));
+        w.SetMetroTrains(w.Metro.Lines[0].Id, 5, bond: true);
+        Assert.Single(w.Metro.Lines);
+        Assert.Equal(2, w.Metro.Lines[0].Trains);
+        Assert.Null(w.BuildingOn(C));
+        Assert.Empty(w.Budget.Bonds);
+    }
+
+    [Fact]
+    public void LoadedLine_IsNotChargedAgain_ButPaysUpkeep()
+    {
+        var w = World(A, B);
+        w.CreateMetroLine([A, B], false);
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        Assert.Equal(w.Budget.Money, r.Budget.Money);
+        Run(r, Day);
+        Assert.Equal(2 * MetroNetwork.StationUpkeep + 10 * MetroNetwork.TunnelUpkeepPerCell + 2 * MetroNetwork.TrainUpkeep, r.Budget.LastExpense);
     }
 
     [Fact]

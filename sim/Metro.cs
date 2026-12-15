@@ -13,6 +13,12 @@ public sealed class MetroLine
     public int Trains = MetroNetwork.DefaultTrains;
     /// <summary>Boardings on this line (a transfer counts on both lines).</summary>
     public int RidersToday, RidersYesterday;
+    /// <summary>Riders whose trip began on this line: it gets the fare.</summary>
+    internal int FaresToday;
+    /// <summary>Yesterday's fares, and what the line cost: its trains plus its share of the tunnels and stations it uses.</summary>
+    public long IncomeYesterday, CostYesterday;
+    /// <summary>Riders a day whose fares would cover <see cref="CostYesterday"/>.</summary>
+    public int BreakEvenRiders => (int)Math.Ceiling(CostYesterday / (double)MetroNetwork.Fare);
     /// <summary>Fullest any train of the line got (0..1), today so far and over yesterday.</summary>
     public float PeakLoadToday, PeakLoadYesterday;
     /// <summary>How full the trains are on average as they leave a station (0..1).</summary>
@@ -91,11 +97,15 @@ public struct MetroTrainView
 /// </summary>
 public sealed class MetroNetwork
 {
-    public const int StationCost = 8_000;
-    public const int StationUpkeep = 150;
-    public const int LineCostPerCell = 60;
+    public const int StationCost = 120_000;
+    public const int StationUpkeep = 3_000;
+    public const int LineCostPerCell = 2_500;
+    /// <summary>Per cell of tunnel per day, however many lines share it.</summary>
+    public const int TunnelUpkeepPerCell = 50;
+    /// <summary>Paid once for each train the player adds.</summary>
+    public const int TrainCost = 20_000;
     /// <summary>Per train per day.</summary>
-    public const int TrainUpkeep = 250;
+    public const int TrainUpkeep = 2_000;
     public const int TrainCapacity = 180;
     public const int MinTrains = 1, MaxTrains = 8, DefaultTrains = 2;
     public const int MaxLines = 8;
@@ -105,7 +115,7 @@ public sealed class MetroNetwork
     public const float ParkingSeconds = 60f;
     /// <summary>Extra physics seconds a car owner accepts from the metro over driving: nothing on short hops, up to 90 on trips across town.</summary>
     public static float DriverSlack(int cells) => Math.Clamp((cells - 12) * 10f, 0f, 90f);
-    public const int Fare = 2;
+    public const int Fare = 3;
     /// <summary>Longest anyone stands on a platform before giving up, in game minutes.</summary>
     public const int MaxWaitMinutes = 20;
     public const float MaxWaitSeconds = MaxWaitMinutes * 60 / (float)SimClock.CalendarPerPhysics;
@@ -131,6 +141,12 @@ public sealed class MetroNetwork
     private readonly Dictionary<int, int> _index = [];
     private readonly Dictionary<int, Tree> _trees = [];
 
+    /// <summary>Every tunnelled station pair: its length in cells and the lines that run through it.</summary>
+    private readonly Dictionary<(int, int), (int cells, List<MetroLine> lines)> _tunnels = [];
+
+    /// <summary>Length of all tunnels, each counted once.</summary>
+    public int TunnelCells { get; private set; }
+
     private sealed class Tree
     {
         public float[] Dist = [];
@@ -147,6 +163,28 @@ public sealed class MetroNetwork
         foreach (var s in l.Stations)
             _index.TryAdd(s, _index.Count);
         Served = [.. _index.Keys];
+        _tunnels.Clear();
+        foreach (var l in Lines)
+            for (var i = 0; i < l.Route.Length; i++)
+            {
+                var j = (i + 1) % l.Route.Length;
+                var pair = (Math.Min(l.Route[i], l.Route[j]), Math.Max(l.Route[i], l.Route[j]));
+                if (!_tunnels.TryGetValue(pair, out var t))
+                    _tunnels[pair] = t = ((int)MathF.Round((MathF.Abs(l.X[j] - l.X[i]) + MathF.Abs(l.Z[j] - l.Z[i])) / Grid.CellMeters), []);
+                if (!t.lines.Contains(l)) t.lines.Add(l);
+            }
+        TunnelCells = _tunnels.Values.Sum(t => t.cells);
+    }
+
+    /// <summary>What the line costs per day; tunnels and stations that several lines use are split evenly between them.</summary>
+    public long DailyCost(MetroLine line)
+    {
+        double cost = (double)line.Trains * TrainUpkeep;
+        foreach (var (cells, lines) in _tunnels.Values)
+            if (lines.Contains(line)) cost += (double)cells * TunnelUpkeepPerCell / lines.Count;
+        foreach (var s in line.Stations.Distinct())
+            cost += (double)StationUpkeep / Lines.Count(l => l.Stations.Contains(s));
+        return (long)Math.Round(cost);
     }
 
     /// <summary>Statistics changed only.</summary>

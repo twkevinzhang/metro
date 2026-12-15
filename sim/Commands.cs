@@ -57,9 +57,9 @@ public sealed record RepayLoan : ISimCommand
     public void Apply(SimWorld w) => w.RepayLoan();
 }
 
-public sealed record PlaceStation(Int2 Cell) : ISimCommand
+public sealed record PlaceStation(Int2 Cell, bool Bond = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.PlaceStation(Cell);
+    public void Apply(SimWorld w) => w.PlaceStation(Cell, Bond);
 }
 
 public sealed record ConnectMetro(Int2 A, Int2 B) : ISimCommand
@@ -67,14 +67,14 @@ public sealed record ConnectMetro(Int2 A, Int2 B) : ISimCommand
     public void Apply(SimWorld w) => w.ConnectMetro(A, B);
 }
 
-public sealed record CreateMetroLine(Int2[] Stations, bool Loop) : ISimCommand
+public sealed record CreateMetroLine(Int2[] Stations, bool Loop, bool Bond = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.CreateMetroLine(Stations, Loop);
+    public void Apply(SimWorld w) => w.CreateMetroLine(Stations, Loop, Bond);
 }
 
-public sealed record SetMetroTrains(int Line, int Trains) : ISimCommand
+public sealed record SetMetroTrains(int Line, int Trains, bool Bond = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.SetMetroTrains(Line, Trains);
+    public void Apply(SimWorld w) => w.SetMetroTrains(Line, Trains, Bond);
 }
 
 public sealed record DeleteMetroLine(int Line) : ISimCommand

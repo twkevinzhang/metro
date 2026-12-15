@@ -8,13 +8,13 @@ public class MetroTests
     public void Connect_RequiresTwoStations_AndCharges()
     {
         var w = SimWorld.CreateEmpty(1);
-        w.Budget.Money = 100_000;
+        w.Budget.Money = 5_000_000;
         Assert.True(w.PlaceStation(new(10, 10)));
         Assert.False(w.ConnectMetro(new(10, 10), new(30, 10)));
         Assert.True(w.PlaceStation(new(30, 10)));
         var before = w.Budget.Money;
         Assert.True(w.ConnectMetro(new(10, 10), new(30, 10)));
-        Assert.Equal(before - 20 * MetroNetwork.LineCostPerCell, w.Budget.Money);
+        Assert.Equal(before - 20 * MetroNetwork.LineCostPerCell - MetroNetwork.DefaultTrains * MetroNetwork.TrainCost, w.Budget.Money);
         Assert.False(w.ConnectMetro(new(30, 10), new(10, 10)));
     }
 
@@ -63,7 +63,7 @@ public class MetroTests
     public void BulldozeStation_RemovesLines()
     {
         var w = SimWorld.CreateEmpty(1);
-        w.Budget.Money = 100_000;
+        w.Budget.Money = 5_000_000;
         w.PlaceStation(new(10, 10));
         w.PlaceStation(new(20, 10));
         w.ConnectMetro(new(10, 10), new(20, 10));
@@ -75,7 +75,7 @@ public class MetroTests
     public void SaveLoad_KeepsLines()
     {
         var w = SimWorld.CreateEmpty(1);
-        w.Budget.Money = 100_000;
+        w.Budget.Money = 5_000_000;
         w.PlaceStation(new(10, 10));
         w.PlaceStation(new(20, 10));
         w.ConnectMetro(new(10, 10), new(20, 10));

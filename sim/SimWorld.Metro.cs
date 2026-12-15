@@ -28,7 +28,15 @@ public sealed partial class SimWorld
 
     // ---- player actions ----
 
-    public bool PlaceStation(Int2 cell)
+    /// <summary>Pays for metro works in cash or with a bond; false (and the player is told) when that is not possible.</summary>
+    internal bool Pay(long cost, bool bond)
+    {
+        if (cost <= 0 || (bond ? Budget.IssueBond(cost) : Budget.TrySpend(cost))) return true;
+        Emit(SimEvent.NotEnoughMoney);
+        return false;
+    }
+
+    public bool PlaceStation(Int2 cell, bool bond = false)
     {
         if (!Grid.InBounds(cell) || Roads.IsRoad(cell) || Water[Grid.Index(cell)])
         {
@@ -41,11 +49,7 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Budget.TrySpend(MetroNetwork.StationCost))
-        {
-            Emit(SimEvent.NotEnoughMoney);
-            return false;
-        }
+        if (!Pay(MetroNetwork.StationCost, bond)) return false;
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
         Zones[i] = ZoneType.None;
         LowDensity[i] = false;
@@ -58,33 +62,36 @@ public sealed partial class SimWorld
         return true;
     }
 
-    /// <summary>Price of a new line: each station-to-station hop that no line tunnels yet, by its length in cells. 0 when the line is not valid.</summary>
+    /// <summary>Price of a new line: each station-to-station hop that no line tunnels yet, by its length in cells, and the first trains. 0 when the line is not valid.</summary>
     public long QuoteMetroLine(Int2[] stations, bool loop) =>
         MetroStations(stations, ref loop) is { } ids ? MetroLineCost(ids, loop) : 0;
 
+    /// <summary>What a new line would add to the daily expenses. 0 when the line is not valid.</summary>
+    public long QuoteMetroLineDaily(Int2[] stations, bool loop) =>
+        MetroStations(stations, ref loop) is { } ids ? NewTunnelCells(ids, loop) * MetroNetwork.TunnelUpkeepPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainUpkeep : 0;
+
     /// <summary>New line through existing stations, in order. A loop carries on from the last station to the first; otherwise trains turn round at the ends.</summary>
-    public bool CreateMetroLine(Int2[] stations, bool loop)
+    public bool CreateMetroLine(Int2[] stations, bool loop, bool bond = false)
     {
         if (MetroStations(stations, ref loop) is not { } ids || Metro.Lines.Count >= MetroNetwork.MaxLines)
         {
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Budget.TrySpend(MetroLineCost(ids, loop)))
-        {
-            Emit(SimEvent.NotEnoughMoney);
-            return false;
-        }
+        if (!Pay(MetroLineCost(ids, loop), bond)) return false;
         AddMetroLine(ids, loop, MetroNetwork.DefaultTrains, Metro.FreeColorOrDefault());
         Metro.Touch();
         Emit(SimEvent.Built);
         return true;
     }
 
-    public void SetMetroTrains(int lineId, int count)
+    /// <summary>Each train added is bought; taking trains away refunds nothing.</summary>
+    public void SetMetroTrains(int lineId, int count, bool bond = false)
     {
         if (Metro.Line(lineId) is not { } line) return;
-        line.Trains = Math.Clamp(count, MetroNetwork.MinTrains, MetroNetwork.MaxTrains);
+        count = Math.Clamp(count, MetroNetwork.MinTrains, MetroNetwork.MaxTrains);
+        if (!Pay((long)(count - line.Trains) * MetroNetwork.TrainCost, bond)) return;
+        line.Trains = count;
         var active = 0;
         foreach (var t in _trains.Values)
             if (t.Line == lineId && !t.Retire) active++;
@@ -108,9 +115,6 @@ public sealed partial class SimWorld
         Metro.Touch();
         ResettleRiders(stranded);
     }
-
-    /// <summary>Price of a two-station line between the cells.</summary>
-    public long QuoteMetro(Int2 a, Int2 b) => (long)MetroNetwork.LineCostPerCell * a.ManhattanTo(b);
 
     /// <summary>A two-station back-and-forth line; fails when the two are already joined directly.</summary>
     public bool ConnectMetro(Int2 a, Int2 b)
@@ -165,7 +169,10 @@ public sealed partial class SimWorld
         return ids;
     }
 
-    private long MetroLineCost(List<int> ids, bool loop)
+    private long MetroLineCost(List<int> ids, bool loop) =>
+        NewTunnelCells(ids, loop) * MetroNetwork.LineCostPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
+
+    private long NewTunnelCells(List<int> ids, bool loop)
     {
         var seen = new HashSet<(int, int)>();
         long cells = 0;
@@ -175,7 +182,7 @@ public sealed partial class SimWorld
             if (!seen.Add((Math.Min(a, b), Math.Max(a, b))) || Metro.Connected(a, b)) continue;
             cells += Buildings[a]!.Cell.ManhattanTo(Buildings[b]!.Cell);
         }
-        return cells * MetroNetwork.LineCostPerCell;
+        return cells;
     }
 
     private MetroLine AddMetroLine(List<int> ids, bool loop, int trains, int color)
@@ -411,7 +418,11 @@ public sealed partial class SimWorld
                 var r = q[i];
                 if (r.Line == line.Id && r.BoardPos == t.Pos && t.Riders.Count < MetroNetwork.TrainCapacity)
                 {
-                    if (!r.Paid) Metro.RidersToday++;
+                    if (!r.Paid)
+                    {
+                        Metro.RidersToday++;
+                        line.FaresToday++;
+                    }
                     r.Paid = true;
                     t.Riders.Add(r);
                     line.RidersToday++;
@@ -459,13 +470,16 @@ public sealed partial class SimWorld
     private void MetroDaily(ref long income, ref long expense)
     {
         income += (long)Metro.RidersToday * MetroNetwork.Fare;
-        expense += (long)Metro.TotalTrains * MetroNetwork.TrainUpkeep;
+        expense += (long)Metro.TotalTrains * MetroNetwork.TrainUpkeep + (long)Metro.TunnelCells * MetroNetwork.TunnelUpkeepPerCell;
         Metro.RidersYesterday = Metro.RidersToday;
         Metro.RidersToday = 0;
         foreach (var l in Metro.Lines)
         {
             l.RidersYesterday = l.RidersToday;
             l.RidersToday = 0;
+            l.IncomeYesterday = (long)l.FaresToday * MetroNetwork.Fare;
+            l.FaresToday = 0;
+            l.CostYesterday = Metro.DailyCost(l);
             l.PeakLoadYesterday = l.PeakLoadToday;
             l.PeakLoadToday = 0;
             l.AvgLoadYesterday = l.AvgLoadToday;
