@@ -292,7 +292,7 @@ public sealed partial class SimWorld
             BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = -1;
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
-        if (b.Kind == BuildingKind.MetroStation) RemoveMetroStation(b);
+        if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) RemoveMetroStation(b);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);

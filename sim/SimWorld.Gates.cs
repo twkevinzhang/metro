@@ -44,7 +44,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
-    public int OutsiderLimit => Math.Max(OutsidersAlways, (int)(Jobs * OutsiderShare));
+    public int OutsiderLimit => Math.Max(OutsidersAlways, (int)(Jobs * (OutsideLines > 0 ? OutsiderShareByMetro : OutsiderShare)));
 
     /// <summary>Whether a road network leads outside.</summary>
     private bool LeadsOutside(int component) => component >= 0 && _outsideComps.Contains(component);
@@ -128,10 +128,10 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Sends a car in from outside: it drives up to the gate, and at a gate of the player's own waits its turn. Its trip is timed from its arrival at the gate.</summary>
-    internal void EnterCity(int gate, int dest, int owner, byte kind)
+    internal void EnterCity(int gate, int dest, int owner, byte kind, double? start = null)
     {
         var ready = Clock.PhysicsSeconds + ApproachSeconds;
-        Join(gate, new Incoming(dest, owner, kind, ++_incomingSeed, ready, ready));
+        Join(gate, new Incoming(dest, owner, kind, ++_incomingSeed, ready, start ?? ready));
     }
 
     private void Join(int gate, Incoming car)

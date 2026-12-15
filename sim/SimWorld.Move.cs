@@ -6,7 +6,7 @@ public sealed partial class SimWorld
     /// <summary>Share of the building price a move costs.</summary>
     public const float MoveCostShare = 0.2f;
 
-    private Building? Movable(int id) => Buildings.ElementAtOrDefault(id) is { Kind: not BuildingKind.Zoned } b ? b : null;
+    private Building? Movable(int id) => Buildings.ElementAtOrDefault(id) is { Kind: not (BuildingKind.Zoned or BuildingKind.MetroPortal) } b ? b : null;
 
     private static IEnumerable<Int2> Lot(Int2 cell, int size) => Rect(cell, cell + new Int2(size - 1, size - 1));
 
@@ -110,6 +110,6 @@ public sealed partial class SimWorld
         TouchMetro();
         ResettleRiders(stranded);
         foreach (var r in platform ?? [])
-            Traffic.Spawn(oldAccess >= 0 && Roads.Lanes[oldAccess] > 0 ? oldAccess : r.From, r.DestCell, r.Token, KindCar, r.Start);
+            DriveOn(r.Token, oldAccess >= 0 && Roads.Lanes[oldAccess] > 0 ? oldAccess : r.From, r.DestCell, r.Start);
     }
 }

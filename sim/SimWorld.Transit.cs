@@ -56,9 +56,8 @@ public sealed partial class SimWorld
     private void FindAccess(int cell, List<int> near, List<Access> into, bool outbound)
     {
         into.Clear();
-        var c = Grid.FromIndex(cell);
         foreach (var id in Metro.Served)
-            if (Buildings[id] is { } s && s.Cell.ManhattanTo(c) <= MetroNetwork.WalkRadiusCells) into.Add(new Access(id, WalkSeconds(cell, s), -1, -1));
+            if (OnFoot(cell, id)) into.Add(new Access(id, WalkSeconds(cell, Buildings[id]!), -1, -1));
         if (near.Count == 0) return;
         foreach (var (station, stops) in _interchanges)
         {
@@ -77,6 +76,7 @@ public sealed partial class SimWorld
     private void StopsNear(int cell, List<int> into)
     {
         into.Clear();
+        if (cell == OffMap) return;
         var c = Grid.FromIndex(cell);
         foreach (var stop in Buses.Stops.Keys)
             if (Grid.FromIndex(stop).ManhattanTo(c) <= BusNetwork.WalkRadiusCells) into.Add(stop);

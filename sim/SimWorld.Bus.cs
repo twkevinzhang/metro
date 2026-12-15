@@ -341,7 +341,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Gave up on the bus: drive from the stop. The time already lost stays in the commute.</summary>
-    private void FallbackDrive(BusRider r, int cell) => Traffic.Spawn(cell, r.DestCell, r.Token, KindCar, r.Start);
+    private void FallbackDrive(BusRider r, int cell) => DriveOn(r.Token, cell, r.DestCell, r.Start);
 
     private void Alight(BusRider r, int cell, double now)
     {

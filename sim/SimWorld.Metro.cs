@@ -8,9 +8,13 @@ public sealed partial class SimWorld
         public int Id, Line, Color;
         /// <summary>Route index of the station the train is at or heading to.</summary>
         public int Pos;
+        /// <summary>People who got off at this stop.</summary>
+        public int Moved;
         public readonly List<MetroRider> Riders = [];
         public double DepartedAt, ArrivesAt;
         public bool Retire, Dwelling;
+        /// <summary>Off the map, beyond the portal it called at last.</summary>
+        public bool Away;
     }
 
     private readonly Dictionary<int, MetroTrain> _trains = [];
@@ -47,38 +51,45 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        var i = Grid.Index(cell);
         if (!Pay(MetroNetwork.StationCost, bond)) return false;
-        if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-        Zones[i] = ZoneType.None;
-        LowDensity[i] = false;
-        Industry[i] = IndustryKind.None;
-        var b = NewBuilding(cell, BuildingKind.MetroStation, ZoneType.None, 1);
-        BuildingAt[i] = b.Id;
-        b.AccessCell = FindAccess(b);
+        PutStop(cell, BuildingKind.MetroStation);
         TouchMetro();
         Emit(SimEvent.Built);
         return true;
     }
 
-    /// <summary>Price of a new line: each station-to-station hop that no line tunnels yet, by its length in cells, and the first trains. 0 when the line is not valid.</summary>
+    private Building PutStop(Int2 cell, BuildingKind kind)
+    {
+        var i = Grid.Index(cell);
+        if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
+        Zones[i] = ZoneType.None;
+        LowDensity[i] = false;
+        Industry[i] = IndustryKind.None;
+        var b = NewBuilding(cell, kind, ZoneType.None, 1);
+        BuildingAt[i] = b.Id;
+        b.AccessCell = FindAccess(b);
+        return b;
+    }
+
+    /// <summary>Price of a new line: each station-to-station hop that no line tunnels yet, by its length in cells, the portals it needs, and the first trains. 0 when the line is not valid.</summary>
     public long QuoteMetroLine(Int2[] stations, bool loop) =>
         MetroStations(stations, ref loop) is { } ids ? MetroLineCost(ids, loop) : 0;
 
     /// <summary>What a new line would add to the daily expenses. 0 when the line is not valid.</summary>
     public long QuoteMetroLineDaily(Int2[] stations, bool loop) =>
-        MetroStations(stations, ref loop) is { } ids ? NewTunnelCells(ids, loop) * MetroNetwork.TunnelUpkeepPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainUpkeep : 0;
+        MetroStations(stations, ref loop) is { } ids ? NewTunnelCells(ids, loop) * MetroNetwork.TunnelUpkeepPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainUpkeep
+            + ids.Count(id => id < 0) * (long)MetroNetwork.StationUpkeep : 0;
 
     /// <summary>Riders a day whose fares would carry a new line together with its stations that no line serves yet. 0 when the line is not valid.</summary>
     public int QuoteMetroLineBreakEven(Int2[] stations, bool loop)
     {
         var asked = loop;
         if (MetroStations(stations, ref asked) is not { } ids) return 0;
-        var idle = ids.Distinct().Count(id => !Metro.Served.Contains(id));
+        var idle = ids.Distinct().Count(id => id >= 0 && !Metro.Served.Contains(id));
         return (int)Math.Ceiling((QuoteMetroLineDaily(stations, loop) + (long)idle * MetroNetwork.StationUpkeep) / (double)MetroNetwork.Fare);
     }
 
-    /// <summary>New line through existing stations, in order. A loop carries on from the last station to the first; otherwise trains turn round at the ends.</summary>
+    /// <summary>New line through existing stations, in order; a free cell on the edge of the map as its first or last stop becomes a portal. A loop carries on from the last station to the first; otherwise trains turn round at the ends.</summary>
     public bool CreateMetroLine(Int2[] stations, bool loop, bool bond = false)
     {
         if (MetroStations(stations, ref loop) is not { } ids || Metro.Lines.Count >= MetroNetwork.MaxLines)
@@ -87,6 +98,7 @@ public sealed partial class SimWorld
             return false;
         }
         if (!Pay(MetroLineCost(ids, loop), bond)) return false;
+        BuildPortals(ids);
         AddMetroLine(ids, loop, MetroNetwork.DefaultTrains, Metro.FreeColorOrDefault());
         TouchMetro();
         Emit(SimEvent.Built);
@@ -147,6 +159,19 @@ public sealed partial class SimWorld
         {
             if (Metro.Line(t.Line) is not { } line || t.Pos >= line.Route.Length) continue;
             var len = line.Route.Length;
+            if (t.Away)
+            {
+                // half the time outward, half of it back
+                var side = GateSide(Grid.Index(StopCell(line.Route[t.Pos])));
+                var along = (float)Math.Clamp((now - t.DepartedAt) / MetroNetwork.OffMapSeconds, 0, 1) * 2;
+                var out1 = (along < 1 ? along : 2 - along) * MetroNetwork.OffMapCells / 2 * Grid.CellMeters;
+                into.Add(new MetroTrainView
+                {
+                    X = line.X[t.Pos] + Dirs.Offsets[(int)side].X * out1, Z = line.Z[t.Pos] + Dirs.Offsets[(int)side].Y * out1,
+                    Heading = (int)(along < 1 ? side : side.Opposite()) * MathF.PI / 2, Line = line.Id, Color = line.Color, Riders = t.Riders.Count,
+                });
+                continue;
+            }
             // standing: face the next station; moving: somewhere between the last one and this one
             int a = t.Dwelling ? t.Pos : (t.Pos - 1 + len) % len, b = t.Dwelling ? (t.Pos + 1) % len : t.Pos;
             var f = t.Dwelling ? 0f : (float)Math.Clamp((now - t.DepartedAt) / Math.Max(1e-3, t.ArrivesAt - t.DepartedAt), 0, 1);
@@ -181,14 +206,18 @@ public sealed partial class SimWorld
 
     // ---- lines and trains ----
 
-    /// <summary>Station ids under the clicked cells, or null when that is not a line (off a station, fewer than two stations).</summary>
+    /// <summary>Stop ids under the clicked cells (see <see cref="PlannedPortal"/>), or null when that is not a line: off a station, fewer than two of them, or a portal in the wrong place.</summary>
     private List<int>? MetroStations(Int2[] cells, ref bool loop)
     {
         var ids = new List<int>();
         foreach (var c in cells)
         {
-            if (!Grid.InBounds(c) || BuildingOn(c) is not { Kind: BuildingKind.MetroStation } s) return null;
-            if (ids.Count == 0 || ids[^1] != s.Id) ids.Add(s.Id);
+            if (!Grid.InBounds(c)) return null;
+            int id;
+            if (Stop(BuildingAt[Grid.Index(c)]) is { } s) id = s.Id;
+            else if (CanPlacePortal(c)) id = PlannedPortal(c);
+            else return null;
+            if (ids.Count == 0 || ids[^1] != id) ids.Add(id);
         }
         if (ids.Count > 1 && ids[0] == ids[^1])
         {
@@ -197,11 +226,11 @@ public sealed partial class SimWorld
         }
         if (ids.Count < 2) return null;
         if (ids.Count == 2) loop = false;
-        return ids;
+        return PortalsFit(ids, loop) ? ids : null;
     }
 
     private long MetroLineCost(List<int> ids, bool loop) =>
-        NewTunnelCells(ids, loop) * MetroNetwork.LineCostPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
+        ids.Count(id => id < 0) * (long)MetroNetwork.PortalCost + NewTunnelCells(ids, loop) * MetroNetwork.LineCostPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
 
     private long NewTunnelCells(List<int> ids, bool loop)
     {
@@ -211,7 +240,7 @@ public sealed partial class SimWorld
         {
             int a = ids[i], b = ids[(i + 1) % ids.Count];
             if (!seen.Add((Math.Min(a, b), Math.Max(a, b))) || Metro.Connected(a, b)) continue;
-            cells += Buildings[a]!.Cell.ManhattanTo(Buildings[b]!.Cell);
+            cells += StopCell(a).ManhattanTo(StopCell(b));
         }
         return cells;
     }
@@ -276,7 +305,7 @@ public sealed partial class SimWorld
         foreach (var (r, station) in stranded) ArriveAtStation(r, station, now);
     }
 
-    /// <summary>A demolished station leaves its lines; a line left with fewer than two stations goes too.</summary>
+    /// <summary>A demolished station or portal leaves its lines; a line left with fewer than two stops, or none in the city, goes too.</summary>
     private void RemoveMetroStation(Building station)
     {
         var id = station.Id;
@@ -288,7 +317,7 @@ public sealed partial class SimWorld
             for (var i = line.Stations.Count - 1; i > 0; i--)
                 if (line.Stations[i] == line.Stations[i - 1]) line.Stations.RemoveAt(i);
             if (line.Loop && line.Stations.Count > 1 && line.Stations[0] == line.Stations[^1]) line.Stations.RemoveAt(line.Stations.Count - 1);
-            if (line.Stations.Count < 2)
+            if (line.Stations.Count < 2 || line.Stations.TrueForAll(IsPortal))
             {
                 Metro.Lines.Remove(line);
                 continue;
@@ -301,13 +330,13 @@ public sealed partial class SimWorld
         TouchMetro();
         ResettleRiders(stranded);
         // the station's own access road is where its stranded riders set off from
-        foreach (var r in platform ?? []) Traffic.Spawn(MetroDriveFrom(station, r), r.DestCell, r.Token, KindCar, r.Start);
+        foreach (var r in platform ?? []) DriveOn(r.Token, MetroDriveFrom(station, r), r.DestCell, r.Start);
     }
 
     // ---- riders ----
 
     private float WalkSeconds(int cell, Building station) =>
-        station.Cell.ManhattanTo(Grid.FromIndex(cell)) * Grid.CellMeters / MetroNetwork.WalkSpeed;
+        cell == OffMap ? 0 : station.Cell.ManhattanTo(Grid.FromIndex(cell)) * Grid.CellMeters / MetroNetwork.WalkSpeed;
 
     private Building? Station(int id) => Buildings.ElementAtOrDefault(id) is { Kind: BuildingKind.MetroStation } s ? s : null;
 
@@ -316,14 +345,12 @@ public sealed partial class SimWorld
     {
         s1 = s2 = -1;
         if (Metro.Lines.Count == 0) return float.PositiveInfinity;
-        Int2 f = Grid.FromIndex(from), t = Grid.FromIndex(to);
         _nearFromStations.Clear();
         _nearToStations.Clear();
         foreach (var id in Metro.Served)
         {
-            var c = Buildings[id]!.Cell;
-            if (c.ManhattanTo(f) <= MetroNetwork.WalkRadiusCells) _nearFromStations.Add(id);
-            if (c.ManhattanTo(t) <= MetroNetwork.WalkRadiusCells) _nearToStations.Add(id);
+            if (OnFoot(from, id)) _nearFromStations.Add(id);
+            if (OnFoot(to, id)) _nearToStations.Add(id);
         }
         var best = float.PositiveInfinity;
         foreach (var b in _nearToStations)
@@ -340,6 +367,11 @@ public sealed partial class SimWorld
         return best;
     }
 
+    /// <summary>Whether someone at this end of a trip can walk to the stop: from outside that is every portal, from within the city never one.</summary>
+    private bool OnFoot(int cell, int stop) =>
+        cell == OffMap ? IsPortal(stop)
+            : Buildings[stop] is { Kind: BuildingKind.MetroStation } s && s.Cell.ManhattanTo(Grid.FromIndex(cell)) <= MetroNetwork.WalkRadiusCells;
+
     internal void StartMetroTrip(int token, int from, int to, int s1, int s2, double now, TransitPlan? onward = null)
     {
         var r = new MetroRider { Token = token, From = from, DestStation = s2, DestCell = to, Start = now, Onward = onward };
@@ -350,7 +382,7 @@ public sealed partial class SimWorld
     /// <summary>On foot at a station: walk out if this is the last one, otherwise join the platform for the next train.</summary>
     private void ArriveAtStation(MetroRider r, int station, double now)
     {
-        if (Station(station) is not { } s)
+        if (Stop(station) is not { } s)
         {
             MetroFallback(r, station);
             return;
@@ -380,7 +412,7 @@ public sealed partial class SimWorld
 
     /// <summary>Gave up on the metro: drive from the station, like a bus rider from the stop. The time already lost stays in the commute.</summary>
     private void MetroFallback(MetroRider r, int station) =>
-        Traffic.Spawn(MetroDriveFrom(Station(station), r), r.DestCell, r.Token, KindCar, r.Start);
+        DriveOn(r.Token, MetroDriveFrom(Station(station), r), r.DestCell, r.Start);
 
     /// <summary>The station's road access, or where the trip began when the station has none.</summary>
     private int MetroDriveFrom(Building? station, MetroRider r) =>
@@ -405,7 +437,8 @@ public sealed partial class SimWorld
         {
             _trainEvents.Dequeue();
             if (!_trains.TryGetValue(id, out var t)) continue;
-            if (t.Dwelling) TrainDepart(t, now);
+            if (t.Away) TrainBoard(t, now);
+            else if (t.Dwelling) TrainDepart(t, now);
             else TrainArrive(t, now);
         }
     }
@@ -446,6 +479,24 @@ public sealed partial class SimWorld
             _trains.Remove(t.Id);
             return;
         }
+        t.Moved = moved;
+        if (!IsPortal(station))
+        {
+            TrainBoard(t, now);
+            return;
+        }
+        // on beyond the edge and back; those who wait at the portal board when it returns
+        t.Away = true;
+        t.DepartedAt = now;
+        _trainEvents.Enqueue(t.Id, now + MetroNetwork.OffMapSeconds);
+    }
+
+    private void TrainBoard(MetroTrain t, double now)
+    {
+        var line = Metro.Line(t.Line)!;
+        var station = line.Route[t.Pos];
+        var moved = t.Moved;
+        t.Away = false;
         if (Metro.Platforms.TryGetValue(station, out var q) && q.Count > 0)
         {
             var keep = 0;
@@ -524,7 +575,7 @@ public sealed partial class SimWorld
         }
         foreach (var b in Buildings)
         {
-            if (b is not { Kind: BuildingKind.MetroStation }) continue;
+            if (b is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) continue;
             b.BoardedYesterday = b.BoardedToday;
             b.BoardedToday = 0;
         }

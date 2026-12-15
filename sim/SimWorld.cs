@@ -133,7 +133,7 @@ public sealed partial class SimWorld
         // saves made before metro lines had trains hold station pairs: each becomes a two-station line
         foreach (var ld in d.Metro ?? d.MetroLines.Where(l => l.Length == 2).Select(l => new SaveGame.MetroLineData { Stations = l, Trains = MetroNetwork.DefaultTrains, Color = -1 }))
         {
-            var ids = ld.Stations.Where(s => w.Station(s) is not null).ToList();
+            var ids = ld.Stations.Where(s => w.Stop(s) is not null).ToList();
             for (var i = ids.Count - 1; i > 0; i--)
                 if (ids[i] == ids[i - 1]) ids.RemoveAt(i);
             if (ids.Count > 1 && ids[0] == ids[^1]) ids.RemoveAt(ids.Count - 1);

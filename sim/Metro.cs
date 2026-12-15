@@ -63,7 +63,7 @@ public sealed class MetroLine
         {
             var j = (i + 1) % n;
             SegSeconds[i] = MathF.Max(1f, MathF.Sqrt((X[j] - X[i]) * (X[j] - X[i]) + (Z[j] - Z[i]) * (Z[j] - Z[i])) / MetroNetwork.TrainSpeed);
-            CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds;
+            CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings[Route[i]] is { Kind: BuildingKind.MetroPortal } ? MetroNetwork.OffMapSeconds : 0);
         }
     }
 }
@@ -101,6 +101,11 @@ public sealed class MetroNetwork
 {
     public const int StationCost = 50_000;
     public const int StationUpkeep = 1_800;
+    /// <summary>The end of a line that leaves the map; built along with the line.</summary>
+    public const int PortalCost = 50_000;
+    /// <summary>Length of the track beyond the edge, out and back, in cells: a train is away that long at a portal.</summary>
+    public const int OffMapCells = 20;
+    internal const float OffMapSeconds = OffMapCells * Grid.CellMeters / TrainSpeed;
     public const int LineCostPerCell = 1_200;
     /// <summary>Per cell of tunnel per day, however many lines share it.</summary>
     public const int TunnelUpkeepPerCell = 40;

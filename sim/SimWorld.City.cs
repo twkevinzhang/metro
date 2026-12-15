@@ -370,16 +370,18 @@ public sealed partial class SimWorld
         }
 
         // Commuters from outside fill what locals leave open.
-        if (_gates.Count == 0 || Unemployed > Population / 20) return;
-        var budget = Math.Min(40, OutsiderLimit - ExternalWorkers);
+        if (Unemployed > Population / 20) return;
+        var left = OutsiderLimit - ExternalWorkers;
+        var budget = Math.Min(40, left);
         foreach (var id in _vacant)
         {
             var j = Buildings[id]!;
             if (!LeadsOutside(ComponentOf(j.AccessCell))) continue;
             var room = (j.Capacity - j.Occupants) / 4;
-            for (var k = 0; k < room && budget > 0; k++, budget--) NewResident(Residents.Outside, id);
+            for (var k = 0; k < room && budget > 0; k++, budget--, left--) NewResident(Residents.Outside, id);
             if (budget <= 0) break;
         }
+        HireByMetro(ref left);
     }
 
     private void SendFreight()
@@ -459,7 +461,9 @@ public sealed partial class SimWorld
     {
         var token = People.Token(r);
         var (from, to) = TripBetween(place, destination, r);
-        if (from < 0 || to < 0)
+        // by transit, an end outside is not a gate but any portal
+        int start = place == Residents.Outside ? OffMap : from, end = destination == Residents.Outside ? OffMap : to;
+        if (start == -1 || end == -1)
         {
             People.Drives[r] = false; // nobody drove: nothing to remember
             OnArrive(token, true, 0);
@@ -467,26 +471,28 @@ public sealed partial class SimWorld
         }
         // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
         var comingIn = place == Residents.Outside;
-        var drive = Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0);
+        var road = from >= 0 && to >= 0;
+        var drive = road ? Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0) : float.PositiveInfinity;
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
         var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
         if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
         var car = drive + MetroNetwork.ParkingSeconds;
-        var metro = MetroSeconds(from, to, out var m1, out var m2);
-        var bus = BusSeconds(from, to, out var s1, out var s2);
+        var metro = MetroSeconds(start, end, out var m1, out var m2);
+        var bus = BusSeconds(start, end, out var s1, out var s2);
         // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
         var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
         // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
-        var railLimit = Residents.CarFree(r) ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
-        var both = TransitSeconds(from, to, out var plan);
-        if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, from, to, plan, now);
-        else if (bus < limit && bus <= metro) StartBusTrip(token, from, to, s1, s2, now);
-        else if (metro < railLimit) StartMetroTrip(token, from, to, m1, m2, now);
+        var railLimit = Residents.CarFree(r) || !road ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
+        var both = TransitSeconds(start, end, out var plan);
+        if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, start, end, plan, now);
+        else if (bus < limit && bus <= metro) StartBusTrip(token, start, end, s1, s2, now);
+        else if (metro < railLimit) StartMetroTrip(token, start, end, m1, m2, now);
         else
         {
-            People.Drives[r] = true;
-            if (comingIn) EnterCity(from, to, token, kind);
+            People.Drives[r] = road;
+            if (!road) OnArrive(token, true, 0);
+            else if (comingIn) EnterCity(from, to, token, kind);
             else Traffic.Spawn(from, to, token, kind, now);
             return;
         }
