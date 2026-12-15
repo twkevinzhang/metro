@@ -12,6 +12,7 @@ public partial class Main : Node3D
 {
     public SimHost Host { get; private set; } = null!;
     public CameraRig Rig { get; private set; } = null!;
+    public Domains Domains { get; private set; } = null!;
     public ToolController Tools { get; private set; } = null!;
 
     private DayNight _dayNight = null!;
@@ -75,7 +76,15 @@ public partial class Main : Node3D
         _audio.SetVolume(Settings.Volume);
         Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
+        Domains = Add(new Domains());
         _hud = Add(new Hud());
+        // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
+        Tools.ToolChanged += t =>
+        {
+            var d = OpenCity.Game.Domains.Of(t);
+            Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : 0);
+        };
+        Domains.Changed += ApplyDomain;
         Tools.ToolChanged += _hud.OnToolChanged;
         Tools.ToolChanged += _ => ClearSelection();
         Tools.Inspected += OnInspect;
@@ -264,8 +273,9 @@ public partial class Main : Node3D
                 _buildings.Invalidate();
                 _civic.Invalidate();
                 _bubbles.Invalidate();
+                Domains.Invalidate();
             }
-            _roads.Overlay = _hud.OverlayOn || _selectedRoad >= 0;
+            _roads.Overlay = Domains.Active is { Traffic: true } || _selectedRoad >= 0;
             _roads.Sync(w);
             _buildings.Sync(w);
             _civic.Sync(w);
@@ -275,11 +285,12 @@ public partial class Main : Node3D
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
-            _bus.ShowRoutes = Tools.Tool is Tool.BusStop or Tool.BusLine or Tool.BusLane || _selectedLine >= 0;
+            _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
             _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
+            Domains.Sync(w, _views);
             _data.Capture(w, _selected, _selectedLine);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
@@ -293,7 +304,8 @@ public partial class Main : Node3D
         var tIn = sw.Elapsed.TotalMilliseconds;
         _vehicles.Draw(_views);
         var tVeh = sw.Elapsed.TotalMilliseconds;
-        _dayNight.Apply(hour, Rig.Distance);
+        // a domain map is read by colour, so it is always shown in daylight
+        _dayNight.Apply(Domains.ClayOn ? 12 : hour, Rig.Distance);
         _frame.Visible = _data.Selected is not null;
         if (_data.Selected is { } sel)
         {
@@ -477,6 +489,35 @@ public partial class Main : Node3D
         await Shot("5-card-park", At(park.X + 1, park.Y + 1), 260, 42, 15, park, true);
         JumpToHour(21.5);
         await Shot("5-card-night", At(shop.X, shop.Y), 230, 42, 15, shop, true);
+
+        // the domain maps: every view of every domain over the west half, at night on purpose (a map must still read as day)
+        ClearSelection();
+        SetSpeed(GameSpeed.Normal);
+        foreach (var (d, views) in OpenCity.Game.Domains.Views)
+            for (var v = 0; v < views.Length; v++)
+            {
+                Tools.SetTool(Tool.Inspect);
+                Domains.Set(d, v);
+                await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(44, 74), 900, 52, 0);
+            }
+        Domains.Set(Domain.Police, 3);
+        await Shot("6-map-police-live-close", At(42, 73), 330, 45, 20);
+        Domains.Set(Domain.None);
+        // the regrouped toolbar: each tray, with its domain map behind it
+        Settings.SetLanguage(0);
+        foreach (var (name, tool, low) in new[] { ("roads", Tool.Road4, false), ("zoneR", Tool.ZoneR, true), ("police", Tool.Police, false), ("fire", Tool.Fire, false), ("parks", Tool.Amusement, false), ("metro", Tool.MetroLine, false), ("bus", Tool.BusLine, false), ("water", Tool.Water, false) })
+        {
+            Tools.SetTool(Tool.Inspect);
+            await Wait(0.2);
+            _hud.PressTool(tool, low);
+            await Shot("7-tray-" + name, At(44, 74), 700, 50, 0);
+        }
+        Settings.SetLanguage(1);
+        Tools.SetTool(Tool.Inspect);
+        _hud.PressTool(Tool.Police);
+        Domains.SetView(3);
+        await Shot("7-tray-police-en", At(44, 74), 700, 50, 0);
+        Settings.SetLanguage(tongue);
         GetTree().Quit();
     }
 
@@ -793,7 +834,33 @@ public partial class Main : Node3D
         }
     }
 
-    private void SetOverlay(bool on) => _hud.SetOverlay(on);
+    private void SetOverlay(bool on) => Domains.Set(on ? Domain.Roads : Domain.None, 1);
+
+    private bool _under;
+
+    private void ApplyDomain()
+    {
+        var view = Domains.Active;
+        var under = view is { Underground: true };
+        if (under != _under) SetUnderground(_under = under);
+        _vehicles.Highlight = view?.Highlight ?? 255;
+        var d = Domains.Current;
+        var all = view is not { Clay: true };
+        _bubbles.Show(p => all || p switch
+        {
+            Bubbles.Problem.Power => d == Domain.Power,
+            Bubbles.Problem.Water => d == Domain.Water,
+            Bubbles.Problem.Sewage => d == Domain.Sewage,
+            Bubbles.Problem.Trash => d == Domain.Garbage,
+            Bubbles.Problem.Jam => d == Domain.Roads,
+            Bubbles.Problem.Crime => d == Domain.Police,
+            Bubbles.Problem.Fire => d == Domain.Fire,
+            Bubbles.Problem.Health => d == Domain.Health,
+            Bubbles.Problem.School => d == Domain.Education,
+            Bubbles.Problem.Abandoned or Bubbles.Problem.Empty => d == Domain.Zones,
+            _ => false,
+        });
+    }
 
     public void SetUnderground(bool on)
     {

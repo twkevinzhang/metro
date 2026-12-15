@@ -9,11 +9,8 @@ namespace OpenCity.Game;
 public partial class Hud : CanvasLayer
 {
     private Main _main = null!;
-    private Label _riders = null!;
-    private TextureRect _ridersIcon = null!;
-    private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _cars = null!, _clock = null!, _cost = null!;
+    private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _clock = null!, _cost = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
-    private DemandBars _demand = null!;
     private PanelContainer _settings = null!;
     private PanelContainer _budget = null!, _bankrupt = null!, _start = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
@@ -23,30 +20,30 @@ public partial class Hud : CanvasLayer
     private HBoxContainer _loanPips = null!;
     private readonly Dictionary<Tool, Button> _toolButtons = new();
     private readonly Button[] _speed = new Button[4];
-    private Button _overlay = null!;
     private float _flash;
     private bool _syncingSliders;
 
     private StatusCard _card = null!;
     private HudData.BuildingInfo? _selected;
     private Leader _leader = null!;
-    private Label _edu = null!;
     private readonly List<(Button button, PanelContainer panel)> _flyouts = new();
-    private readonly Dictionary<Tool, Button> _cards = new();
+    private readonly Dictionary<(Tool, bool low), Button> _cards = new();
+    private Button _maps = null!;
+    private PanelContainer _mapMenu = null!, _domain = null!;
+    private VBoxContainer _domainBody = null!;
+    private readonly List<Label> _domainValues = new();
+    private int _domainStats = -1;
 
     // bus line panel
     private PanelContainer _line = null!;
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
     private HSlider _lineBuses = null!;
-    private Button _density = null!;
     private Button _lineDelete = null!;
-    private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!, _busRiders = null!;
-    private TextureRect _busRidersIcon = null!;
+    private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!;
     private ProgressBar _lineLoad = null!;
     private int _lineId = -1;
 
-    public bool OverlayOn => _overlay.ButtonPressed;
 
     public override void _Ready()
     {
@@ -60,6 +57,7 @@ public partial class Hud : CanvasLayer
         BuildTopRight(root);
         BuildToolbar(root);
         BuildBudget(root);
+        BuildDomain(root);
         BuildSettings(root);
         BuildInspector(root);
         BuildLine(root);
@@ -202,10 +200,6 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Both(NewIcon(row, "people", 22), _pop = NewLabel(row, 20), "pop");
         Both(NewIcon(row, "job", 20), _jobs = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
-        Both(NewIcon(row, "car", 20), _cars = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f)), "cars");
-        Both(_ridersIcon = NewIcon(row, "metro", 20, new Color(0.45f, 0.75f, 1f)), _riders = NewLabel(row, 17, new Color(0.6f, 0.82f, 1f)), "riders");
-        Both(_busRidersIcon = NewIcon(row, "bus", 20, Palette.Bus), _busRiders = NewLabel(row, 17, Palette.Bus.Lightened(0.3f)), "busRiders");
-        Both(NewIcon(row, "university", 20, new Color(0.72f, 0.6f, 1f)), _edu = NewLabel(row, 17, new Color(0.84f, 0.78f, 1f)), "edu");
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -235,25 +229,42 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         p.AddChild(row);
-        _demand = new DemandBars { CustomMinimumSize = new Vector2(64, 40) };
-        row.AddChild(_demand);
-        Tip(_demand, "demand");
-        row.AddChild(new VSeparator());
-        _overlay = NewButton(row, "traffic", toggle: true);
-        Tip(_overlay, "traffic");
-        var under = NewButton(row, "underground", toggle: true);
-        under.Toggled += on => _main.SetUnderground(on);
+        _maps = NewButton(row, "layers", toggle: true);
+        Tip(_maps, "maps");
+        _mapMenu = NewPanel(root, 0.92f);
+        _mapMenu.Visible = false;
+        var list = new GridContainer { Columns = 2 };
+        list.AddThemeConstantOverride("h_separation", 6);
+        list.AddThemeConstantOverride("v_separation", 4);
+        _mapMenu.AddChild(list);
+        foreach (var d in Domains.Views.Keys)
+        {
+            var (icon, tint) = Domains.Look(d);
+            var b = new Button { Icon = Icons.Texture(icon, 40, tint), ExpandIcon = false, Flat = true, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(150, 34) };
+            b.AddThemeFontSizeOverride("font_size", 15);
+            b.AddThemeConstantOverride("icon_max_width", 20);
+            Localized(() => b.Text = " " + L10n.T("domain." + d));
+            b.Pressed += () =>
+            {
+                // look only: put the tools down, then open the map
+                _main.Tools.SetTool(Tool.Inspect);
+                _main.Domains.Set(d);
+                _maps.ButtonPressed = false;
+            };
+            list.AddChild(b);
+        }
+        _maps.Toggled += on => _mapMenu.Visible = on;
         var budget = NewButton(row, "budget", toggle: true);
         budget.Toggled += on => _budget.Visible = on;
         var gear = NewButton(row, "gear", toggle: true);
         gear.Toggled += on => _settings.Visible = on;
-        budget.Toggled += on => { if (on) gear.ButtonPressed = false; };
-        gear.Toggled += on => { if (on) budget.ButtonPressed = false; };
+        budget.Toggled += on => { if (on) gear.ButtonPressed = _maps.ButtonPressed = false; };
+        gear.Toggled += on => { if (on) budget.ButtonPressed = _maps.ButtonPressed = false; };
+        _maps.Toggled += on => { if (on) budget.ButtonPressed = gear.ButtonPressed = false; };
         var save = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = NewButton(row, "load");
         load.Pressed += () => _main.LoadCity();
-        Tip(under, "underground");
         Tip(budget, "budget");
         Tip(gear, "gear");
         Tip(save, "save");
@@ -275,8 +286,8 @@ public partial class Hud : CanvasLayer
             _toolButtons[t] = b;
             Tip(b, t.ToString());
         }
-        // one toolbar button that opens a tray of buildings to choose from: a picture of each, its name and price
-        void Tray(string icon, Color tint, string key, params Tool[] items)
+        // one toolbar button that opens a tray of things to choose from: a picture of each, its name and price
+        void Tray(string icon, Color tint, string key, params Pick[] items)
         {
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
@@ -287,78 +298,89 @@ public partial class Hud : CanvasLayer
             frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
             var cards = new ButtonGroup();
-            foreach (var tool in items)
+            Button? first = null;
+            foreach (var item in items)
             {
-                var card = NewCard(frow, tool);
+                var card = NewCard(frow, item, tint);
                 card.ButtonGroup = cards;
-                card.Pressed += () => _main.Tools.SetTool(tool);
-                _toolButtons[tool] = g;
-                _cards[tool] = card;
+                card.Pressed += () =>
+                {
+                    if (item.Low is { } low && _main.Tools.LowDensity != low) _main.Tools.SetLowDensity(low);
+                    _main.Tools.SetTool(item.Tool);
+                };
+                first ??= card;
+                _toolButtons[item.Tool] = g;
+                _cards[(item.Tool, item.Low ?? false)] = card;
             }
             g.Pressed += () =>
             {
                 var open = !fly.Visible;
                 foreach (var (_, other) in _flyouts) other.Visible = false;
-                // the group stands for whichever of its buildings was picked last
-                if (_toolButtons.GetValueOrDefault(_main.Tools.Tool) != g) _main.Tools.SetTool(cards.GetPressedButton() is { } last ? items[last.GetIndex()] : items[0]);
+                // the button stands for whichever of its choices was picked last
+                if (_toolButtons.GetValueOrDefault(_main.Tools.Tool) != g)
+                {
+                    var last = cards.GetPressedButton() as Button ?? first!;
+                    last.ButtonPressed = true;
+                    last.EmitSignal(BaseButton.SignalName.Pressed);
+                }
                 fly.Visible = open;
             };
             _flyouts.Add((g, fly));
         }
-        Add(Tool.Inspect, "inspect");
-        row.AddChild(new VSeparator());
-        Add(Tool.Road2, "road2");
-        Add(Tool.Road4, "road4");
-        Add(Tool.Road6, "road6");
-        Add(Tool.OneWay, "oneway");
-        row.AddChild(new VSeparator());
-        Add(Tool.ZoneR, "zoneR", Palette.ZoneR);
-        Add(Tool.ZoneC, "zoneC", Palette.ZoneC);
-        Add(Tool.ZoneI, "zoneI", Palette.ZoneI);
-        // zone density: lit = low (houses and small shops only), dim = high
-        _density = NewButton(row, "density", new Color(0.85f, 0.95f, 0.8f), 28, toggle: true);
-        _density.Toggled += on =>
-        {
-            _density.Modulate = new Color(1, 1, 1, on ? 1 : 0.4f);
-            if (_main.Tools.LowDensity != on) _main.Tools.SetLowDensity(on);
-        };
-        _density.Modulate = new Color(1, 1, 1, 0.4f);
-        Tip(_density, "Density");
-        row.AddChild(new VSeparator());
-        Tray("power", Palette.Power, "Power", Tool.Power);
-        Tray("water", Palette.Water, "Water", Tool.Water);
-        Tray("sewage", Palette.Sewage, "Sewage", Tool.Sewage);
-        Tray("garbage", Palette.Garbage, "Dump", Tool.Dump);
-        row.AddChild(new VSeparator());
+        Pick P(Tool t) => new(t, (ToolController.Placed(t)?.ToString()) ?? t.ToString());
         var learn = new Color(0.72f, 0.6f, 1f);
         var leaf = new Color(0.5f, 0.85f, 0.45f);
-        Tray("university", learn, "Education", Tool.School1, Tool.School2, Tool.University);
-        Tray("parkL", leaf, "Parks", Tool.ParkS, Tool.ParkL);
-        Tray("police", new Color(0.55f, 0.72f, 1f), "Safety", Tool.Police, Tool.Fire, Tool.Clinic);
+        var rail = new Color(0.45f, 0.75f, 1f);
+        var road = new Color(0.9f, 0.92f, 0.96f);
+
+        Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
-        Tray("metro", new Color(0.45f, 0.75f, 1f), "Metro", Tool.Station);
-        Add(Tool.MetroLine, "metroLine", new Color(0.45f, 0.75f, 1f));
+        Tray("road4", road, "Roads",
+            new(Tool.Road2, "Road2", "road2", Specs.RoadCostPer2Lanes, PerCell: true),
+            new(Tool.Road4, "Road4", "road4", Specs.RoadCostPer2Lanes * 2, PerCell: true),
+            new(Tool.Road6, "Road6", "road6", Specs.RoadCostPer2Lanes * 3, PerCell: true),
+            new(Tool.OneWay, "OneWay", "oneway"));
         row.AddChild(new VSeparator());
-        Tray("busStop", Palette.Bus, "Bus", Tool.BusStop);
-        Add(Tool.BusLine, "busLine", Palette.Bus);
-        Add(Tool.BusLane, "busLane", new Color(0.95f, 0.45f, 0.36f));
+        Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
+        Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
+        Tray("zoneI", Palette.ZoneI, "ZoneI", new(Tool.ZoneI, "ZoneI.high", "density", Low: false), new(Tool.ZoneI, "ZoneI.low", "zoneI", Low: true));
+        row.AddChild(new VSeparator());
+        Tray("power", Palette.Power, "Power", P(Tool.Power));
+        Tray("water", Palette.Water, "Water", P(Tool.Water));
+        Tray("sewage", Palette.Sewage, "Sewage", P(Tool.Sewage));
+        Tray("garbage", Palette.Garbage, "Dump", P(Tool.Dump));
+        row.AddChild(new VSeparator());
+        Tray("university", learn, "Education", P(Tool.School1), P(Tool.School2), P(Tool.University));
+        Tray("parkL", leaf, "Parks", P(Tool.ParkS), P(Tool.ParkL), P(Tool.Playground), P(Tool.Sports), P(Tool.Amusement));
+        row.AddChild(new VSeparator());
+        Tray("police", new Color(0.55f, 0.72f, 1f), "Police", P(Tool.Police));
+        Tray("fire", new Color(1f, 0.55f, 0.3f), "Fire", P(Tool.Fire));
+        Tray("clinic", new Color(0.4f, 0.85f, 0.75f), "Health", P(Tool.Clinic));
+        row.AddChild(new VSeparator());
+        Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
+        Tray("bus", Palette.Bus, "Bus", P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
 
-    /// <summary>One choice in a build tray: the model itself, its name, what it costs to build and to run.</summary>
-    private Button NewCard(Control parent, Tool tool)
-    {
-        var kind = ToolController.Placed(tool);
-        var key = kind?.ToString() ?? tool.ToString();
-        var cost = kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
-        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : 0;
-        var picture = kind is { } m
-            ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
-            : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
+    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density.</summary>
+    private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null);
 
-        var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(164, 186) };
+    /// <summary>A tray card: the model itself (or the tool's icon), its name, what it costs to build and to run.</summary>
+    private Button NewCard(Control parent, Pick pick, Color tint)
+    {
+        var tool = pick.Tool;
+        var kind = ToolController.Placed(tool);
+        var key = pick.Key;
+        var cost = pick.Icon is not null ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
+        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : 0;
+        var picture = pick.Icon is { } icon ? Icons.Texture(icon, 128, tint)
+            : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
+            : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
+        var small = pick.Icon is not null;
+
+        var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = small ? new Vector2(124, 128) : new Vector2(164, 186) };
         var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.05f), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(1, 1, 1, 0.13f);
@@ -380,7 +402,7 @@ public partial class Hud : CanvasLayer
         col.AddChild(new TextureRect
         {
             Texture = picture,
-            CustomMinimumSize = new Vector2(148, 108),
+            CustomMinimumSize = small ? new Vector2(56, 56) : new Vector2(148, 108),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -391,12 +413,14 @@ public partial class Hud : CanvasLayer
         money.AddThemeConstantOverride("separation", 4);
         col.AddChild(money);
         NewIcon(money, "coin", 14, new Color(1f, 0.82f, 0.3f));
-        NewLabel(money, 15, new Color(1f, 0.86f, 0.5f)).Text = Fmt(cost);
+        var price = NewLabel(money, 15, new Color(1f, 0.86f, 0.5f));
+        money.Modulate = new Color(1, 1, 1, cost >= 0 ? 1 : 0);
         var run = NewLabel(col, 12, new Color(0.72f, 0.76f, 0.82f));
         run.HorizontalAlignment = HorizontalAlignment.Center;
         Localized(() =>
         {
             name.Text = L10n.T(key);
+            price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
             run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{L10n.T("perDay")}" : " ";
             b.TooltipText = L10n.Tip(key);
         });
@@ -407,15 +431,134 @@ public partial class Hud : CanvasLayer
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
-    internal void PressTool(Tool t) => _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+    internal void PressTool(Tool t, bool low = false)
+    {
+        _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+        if (_cards.TryGetValue((t, low), out var card) && (_main.Tools.Tool != t || _main.Tools.LowDensity != low))
+        {
+            card.ButtonPressed = true;
+            card.EmitSignal(BaseButton.SignalName.Pressed);
+        }
+    }
 
     public void OnToolChanged(Tool t)
     {
         if (!_toolButtons.TryGetValue(t, out var b)) return;
         b.ButtonPressed = true;
-        if (_cards.TryGetValue(t, out var card)) card.ButtonPressed = true;
+        if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC or Tool.ZoneI && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
             if (button != b) panel.Visible = false;
+    }
+
+    /// <summary>The panel of the domain map in hand: what it is, its figures, the ways of looking at it, what the colours mean.</summary>
+    private void BuildDomain(Control root)
+    {
+        _domain = NewPanel(root, 0.9f);
+        _domain.Visible = false;
+        _domainBody = new VBoxContainer { CustomMinimumSize = new Vector2(232, 0) };
+        _domainBody.AddThemeConstantOverride("separation", 8);
+        _domain.AddChild(_domainBody);
+        _main.Domains.Changed += FillDomain;
+        Localized(FillDomain);
+    }
+
+    private void FillDomain()
+    {
+        var maps = _main.Domains;
+        foreach (var c in _domainBody.GetChildren()) c.QueueFree();
+        _domainValues.Clear();
+        _domainStats = -1;
+        _domain.Visible = maps.Current != Domain.None;
+        if (maps.Current == Domain.None) return;
+
+        var (icon, tint) = Domains.Look(maps.Current);
+        var head = new HBoxContainer();
+        head.AddThemeConstantOverride("separation", 8);
+        _domainBody.AddChild(head);
+        NewIcon(head, icon, 24, tint);
+        var title = NewLabel(head, 18);
+        title.Text = L10n.T("domain." + maps.Current);
+        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var close = NewButton(head, "cross", null, 14);
+        close.Pressed += () => _main.Tools.SetTool(Tool.Inspect);
+
+        // figures: filled in by RefreshDomain once the sim has been read
+        var stats = new VBoxContainer { Name = "stats" };
+        stats.AddThemeConstantOverride("separation", 3);
+        _domainBody.AddChild(stats);
+
+        var views = Domains.Views[maps.Current];
+        if (views.Length > 1)
+        {
+            var group = new ButtonGroup();
+            var list = new VBoxContainer();
+            list.AddThemeConstantOverride("separation", 3);
+            _domainBody.AddChild(list);
+            for (var i = 0; i < views.Length; i++)
+            {
+                var index = i;
+                var b = new Button { Text = L10n.T("view." + views[i].Key), ToggleMode = true, ButtonGroup = group, ButtonPressed = i == maps.ViewIndex, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 30) };
+                b.AddThemeFontSizeOverride("font_size", 15);
+                var on = new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.4f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, ContentMarginLeft = 10, ContentMarginRight = 10 };
+                var off = (StyleBoxFlat)on.Duplicate();
+                off.BgColor = new Color(1, 1, 1, 0.05f);
+                var over = (StyleBoxFlat)on.Duplicate();
+                over.BgColor = new Color(1, 1, 1, 0.13f);
+                b.AddThemeStyleboxOverride("normal", off);
+                b.AddThemeStyleboxOverride("hover", over);
+                b.AddThemeStyleboxOverride("pressed", on);
+                b.AddThemeStyleboxOverride("hover_pressed", on);
+                b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+                b.TooltipText = L10n.T("view." + views[i].Key + ".d");
+                if (b.TooltipText.StartsWith("view.")) b.TooltipText = "";
+                b.Pressed += () => maps.SetView(index);
+                list.AddChild(b);
+            }
+        }
+
+        var view = maps.Active!;
+        if (view.Ramp != 0)
+        {
+            var legend = new VBoxContainer();
+            legend.AddThemeConstantOverride("separation", 2);
+            _domainBody.AddChild(legend);
+            var from = view.Ramp == 1 ? Domains.Bad : tint.Lightened(0.6f);
+            var to = view.Ramp == 1 ? Domains.Good : tint.Darkened(0.3f);
+            var ramp = new Gradient { Offsets = view.Ramp == 1 ? [0f, 0.5f, 1f] : [0f, 1f], Colors = view.Ramp == 1 ? [from, Domains.Mid, to] : [from, to] };
+            legend.AddChild(new TextureRect { Texture = new GradientTexture1D { Gradient = ramp, Width = 64 }, CustomMinimumSize = new Vector2(0, 10), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale });
+            var ends = new HBoxContainer();
+            legend.AddChild(ends);
+            var lo = NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f));
+            lo.Text = L10n.T("view." + view.Key + ".lo");
+            lo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f)).Text = L10n.T("view." + view.Key + ".hi");
+        }
+    }
+
+    private void RefreshDomain()
+    {
+        var maps = _main.Domains;
+        if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
+        _domainStats = maps.StatsVersion;
+        var stats = _domainBody.GetNodeOrNull<VBoxContainer>("stats");
+        if (stats is null) return;
+        if (_domainValues.Count != maps.Stats.Count)
+        {
+            foreach (var c in stats.GetChildren()) c.QueueFree();
+            _domainValues.Clear();
+            foreach (var (icon, key, _) in maps.Stats)
+            {
+                var row = new HBoxContainer();
+                row.AddThemeConstantOverride("separation", 8);
+                stats.AddChild(row);
+                NewIcon(row, icon, 18, new Color(0.8f, 0.85f, 0.92f));
+                var name = NewLabel(row, 14, new Color(0.8f, 0.85f, 0.92f));
+                name.Text = L10n.T(key);
+                name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                _domainValues.Add(NewLabel(row, 16));
+            }
+        }
+        for (var i = 0; i < _domainValues.Count; i++) _domainValues[i].Text = maps.Stats[i].value;
     }
 
     private void BuildBudget(Control root)
@@ -664,7 +807,6 @@ public partial class Hud : CanvasLayer
         return new Vector2(r.Position.X + r.Size.X * t, r.Position.Y + r.Size.Y / 2);
     }
 
-    public void SetOverlay(bool on) => _overlay.ButtonPressed = on;
 
     // ---------- per-frame ----------
     public void Refresh(HudData d, double delta)
@@ -678,18 +820,12 @@ public partial class Hud : CanvasLayer
         _delta.AddThemeColorOverride("font_color", net >= 0 ? Palette.Good : Palette.Bad);
         _pop.Text = Fmt(d.Population);
         _jobs.Text = Fmt(d.Jobs);
-        _cars.Text = Fmt(d.Cars);
-        _riders.Text = Fmt(d.Riders);
-        _riders.Visible = _ridersIcon.Visible = d.HasMetro;
-        _busRiders.Text = Fmt(d.BusRiders);
-        _busRiders.Visible = _busRidersIcon.Visible = d.HasBus;
-        _edu.Text = $"{d.Education * 100:0}%";
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{d.Day}  {h:00}:{m:00}";
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
-        _demand.Set(d.DemandR, d.DemandC, d.DemandI);
+        RefreshDomain();
 
         foreach (var e in d.Events)
             if (e == SimEvent.NotEnoughMoney) _flash = 1;
@@ -711,7 +847,6 @@ public partial class Hud : CanvasLayer
         }
 
         _bankrupt.Visible = d.Bankrupt;
-        _overlay.Disabled = false;
 
         _card.Visible = _leader.Visible = d.Selected is not null;
         if (d.Selected is { } s)
@@ -759,12 +894,14 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card, _domain, _mapMenu }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
         _budget.Position = new Vector2(vp.X - _budget.Size.X - m, m + _topRight.Size.Y + 8);
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
+        _mapMenu.Position = new Vector2(vp.X - _mapMenu.Size.X - m, m + _topRight.Size.Y + 8);
+        _domain.Position = new Vector2(m, m + _stats.Size.Y + 8 + _time.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
         float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;

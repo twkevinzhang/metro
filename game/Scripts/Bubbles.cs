@@ -60,6 +60,7 @@ public partial class Bubbles : Node3D
     }
 
     private readonly MultiMesh[] _mm = new MultiMesh[(int)Problem.Count];
+    private readonly MultiMeshInstance3D[] _shown = new MultiMeshInstance3D[(int)Problem.Count];
     private readonly List<(Vector3 at, Color data)>[] _lists = new List<(Vector3, Color)>[(int)Problem.Count];
     private readonly Dictionary<int, Cluster> _clusters = new();
     private readonly Stack<Cluster> _pool = new();
@@ -80,7 +81,7 @@ public partial class Bubbles : Node3D
                 Mesh = new QuadMesh { Size = Vector2.One, Material = mat },
             };
             _lists[i] = new List<(Vector3, Color)>();
-            AddChild(new MultiMeshInstance3D
+            AddChild(_shown[i] = new MultiMeshInstance3D
             {
                 Multimesh = _mm[i],
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -91,6 +92,12 @@ public partial class Bubbles : Node3D
     }
 
     public void Invalidate() => _version = -1;
+
+    /// <summary>Which kinds of bubble are drawn: a domain map keeps only its own.</summary>
+    public void Show(Func<Problem, bool> wanted)
+    {
+        for (var i = 0; i < _shown.Length; i++) _shown[i].Visible = wanted((Problem)i);
+    }
 
     private static float TopOf(Building b) => b.Level switch { 1 => 11, 2 => 24, _ => 34 };
 

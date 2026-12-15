@@ -35,7 +35,7 @@ public partial class RoadRenderer : Node3D
 
     public override void _Ready()
     {
-        _mat = Shaders.TexturedMaterial("asphalt", 6f, 0.55f, 0.35f, keepBright: true);
+        _mat = Shaders.TexturedMaterial("asphalt", 6f, 0.55f, 0.35f, keepBright: true, clayTone: 0.74f);
         for (var i = 0; i < _chunks.Length; i++)
         {
             _chunks[i] = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -109,6 +109,8 @@ public partial class RoadRenderer : Node3D
     /// <summary>Rebuild only chunks whose road data (or congestion, in overlay mode) changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {
+        // the congestion colours are the point of the overlay: a pale domain map must not wash them out
+        ((ShaderMaterial)_mat).SetShaderParameter("clay_keep", Overlay ? 1f : 0f);
         for (var cy = 0; cy < Chunks; cy++)
         for (var cx = 0; cx < Chunks; cx++)
         {

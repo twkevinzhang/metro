@@ -177,7 +177,7 @@ public static class ModelShaders
     public static ShaderMaterial KitMaterial()
     {
         if (_kit != null) return _kit;
-        var m = Shaders.Make(Kit);
+        var m = Shaders.Make(Shaders.Clay(Kit, origin: true));
         foreach (var t in new[] { "concrete_c", "concrete_n", "steel_c", "steel_n", "bricks_c", "bricks_n", "roof_c", "roof_n", "asphalt_c", "grass_c" })
             m.SetShaderParameter(t, Shaders.Tex(t));
         return _kit = m;

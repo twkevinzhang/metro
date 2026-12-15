@@ -149,7 +149,7 @@ public partial class Scenery : Node3D
 
     private static ShaderMaterial GroundMaterial()
     {
-        var m = Shaders.Make(Shaders.Ground);
+        var m = Shaders.Make(Shaders.Clay(Shaders.Ground, tint: 0.62f));
         m.SetShaderParameter("grass_c", Shaders.Tex("grass_c"));
         return m;
     }

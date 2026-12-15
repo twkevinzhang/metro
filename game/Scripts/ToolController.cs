@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, ZoneI, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -43,6 +43,9 @@ public partial class ToolController : Node3D
         Tool.Police => BuildingKind.PoliceStation,
         Tool.Fire => BuildingKind.FireStation,
         Tool.Clinic => BuildingKind.Clinic,
+        Tool.Playground => BuildingKind.Playground,
+        Tool.Sports => BuildingKind.SportsPark,
+        Tool.Amusement => BuildingKind.AmusementPark,
         _ => null,
     };
 
@@ -51,8 +54,7 @@ public partial class ToolController : Node3D
     {
         BuildingKind.ElementarySchool => Specs.ElementaryRadius,
         BuildingKind.HighSchool => Specs.HighSchoolRadius,
-        BuildingKind.SmallPark => Specs.SmallParkRadius,
-        BuildingKind.LargePark => Specs.LargeParkRadius,
+        var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         _ => 0,
     };

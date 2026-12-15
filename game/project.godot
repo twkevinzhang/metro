@@ -33,3 +33,11 @@ night={
 "type": "float",
 "value": 0.0
 }
+clay={
+"type": "float",
+"value": 0.0
+}
+domain_map={
+"type": "sampler2D",
+"value": ""
+}

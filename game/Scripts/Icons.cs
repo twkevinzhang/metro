@@ -10,6 +10,8 @@ public static class Icons
 
     private static readonly Dictionary<string, string> Svg = new()
     {
+        ["layers"] = $"<path {S} d='M12 3l9 5-9 5-9-5z'/><path {S} d='M3 12.5l9 5 9-5M3 17l9 5 9-5'/>",
+        ["crime"] = $"<path {S} d='M3 9c3-1.5 6-2 9-2s6 .5 9 2c0 5-2.5 8-5 8-1.6 0-2.6-1.5-4-1.5S9.600 17 8 17c-2.500 0-5-3-5-8z'/><path {S} d='M7 11.500h3M14 11.500h3'/>",
         ["inspect"] = $"<path {S} d='M5 3l14 8-6 1.5L10 19z'/>",
         ["road2"] = $"<path {S} d='M7 3L5 21M17 3l2 18'/><path {S} stroke-dasharray='2.5 2.5' d='M12 3v18'/>",
         ["road4"] = $"<path {S} d='M4 3L2 21M20 3l2 18'/><path {S} d='M11.2 3v18M12.8 3v18'/><path {S} stroke-width='1.5' stroke-dasharray='2 2.5' d='M7.2 3l-.8 18M16.8 3l.8 18'/>",

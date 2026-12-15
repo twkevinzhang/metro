@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
+public enum Domain { None, Roads, Zones, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus }
+
+/// <summary>
+/// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
+/// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour;
+/// <paramref name="Highlight"/>: the vehicle kind that keeps its colour.
+/// </summary>
+public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, bool Underground = false, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false);
+
+/// <summary>
+/// The domain maps: paints one colour per city cell into the texture every pale surface reads, and keeps the figures,
+/// number tags and markers that go with the view in hand.
+/// </summary>
+public partial class Domains : Node3D
+{
+    public static readonly Dictionary<Domain, MapView[]> Views = new()
+    {
+        [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
+        [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1), new("zones.level", Ramp: 2)],
+        [Domain.Power] = [new("power.reach", Ramp: 1)],
+        [Domain.Water] = [new("water.reach", Ramp: 1), new("water.pipes", Clay: false, Underground: true)],
+        [Domain.Sewage] = [new("sewage.reach", Ramp: 1), new("sewage.pipes", Clay: false, Underground: true)],
+        [Domain.Garbage] = [new("garbage.piles", Ramp: 1, Highlight: SimWorld.KindGarbage, Live: true)],
+        [Domain.Education] = [new("edu.level", Ramp: 1), new("edu.school1", Ramp: 2), new("edu.school2", Ramp: 2)],
+        [Domain.Parks] = [new("parks.reach", Ramp: 2), new("parks.value", Ramp: 1), new("parks.visitors", Ramp: 2), new("parks.traffic", Highlight: KindVisitor, Live: true)],
+        [Domain.Police] = [new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
+        [Domain.Fire] = [new("fire.reach", Ramp: 2)],
+        [Domain.Health] = [new("health.reach", Ramp: 2)],
+        [Domain.Metro] = [new("metro.lines", Clay: false, Underground: true)],
+        [Domain.Bus] = [new("bus.routes", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
+    };
+
+    public const byte KindPolice = 5, KindVisitor = 6;
+
+    public static Domain Of(Tool t) => t switch
+    {
+        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay => Domain.Roads,
+        Tool.ZoneR or Tool.ZoneC or Tool.ZoneI => Domain.Zones,
+        Tool.Power => Domain.Power,
+        Tool.Water => Domain.Water,
+        Tool.Sewage => Domain.Sewage,
+        Tool.Dump => Domain.Garbage,
+        Tool.School1 or Tool.School2 or Tool.University => Domain.Education,
+        Tool.ParkS or Tool.ParkL or Tool.Playground or Tool.Sports or Tool.Amusement => Domain.Parks,
+        Tool.Police => Domain.Police,
+        Tool.Fire => Domain.Fire,
+        Tool.Clinic => Domain.Health,
+        Tool.Station or Tool.MetroLine => Domain.Metro,
+        Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        _ => Domain.None,
+    };
+
+    public static (string icon, Color tint) Look(Domain d) => d switch
+    {
+        Domain.Roads => ("road4", new Color(0.86f, 0.88f, 0.92f)),
+        Domain.Zones => ("zoneR", Palette.ZoneR),
+        Domain.Power => ("power", Palette.Power),
+        Domain.Water => ("water", Palette.Water),
+        Domain.Sewage => ("sewage", Palette.Sewage),
+        Domain.Garbage => ("garbage", Palette.Garbage),
+        Domain.Education => ("university", new Color(0.72f, 0.6f, 1f)),
+        Domain.Parks => ("parkL", new Color(0.5f, 0.85f, 0.45f)),
+        Domain.Police => ("police", new Color(0.45f, 0.65f, 1f)),
+        Domain.Fire => ("fire", new Color(1f, 0.55f, 0.3f)),
+        Domain.Health => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
+        Domain.Metro => ("metro", new Color(0.45f, 0.75f, 1f)),
+        Domain.Bus => ("bus", Palette.Bus),
+        _ => ("inspect", Colors.White),
+    };
+
+    public Domain Current { get; private set; }
+    public int ViewIndex { get; private set; }
+    public MapView? Active => Current == Domain.None ? null : Views[Current][ViewIndex];
+    /// <summary>The city is shown pale right now (or on its way there).</summary>
+    public bool ClayOn => Active is { Clay: true };
+    public event Action? Changed;
+
+    /// <summary>Figures for the panel: icon, text key, value.</summary>
+    public readonly List<(string icon, string key, string value)> Stats = new();
+    /// <summary>Bumped whenever <see cref="Stats"/> is rewritten.</summary>
+    public int StatsVersion { get; private set; }
+
+    public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f);
+
+    public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
+
+    private readonly byte[] _buf = new byte[Grid.CellCount * 4];
+    private Image _img = null!;
+    private ImageTexture _tex = null!;
+    private float _clay;
+    private bool _dirty = true;
+    private int _version = -1;
+    private double _sinceRepaint, _sinceStats = 1;
+
+    // number tags over buildings and markers over events
+    private readonly List<Label3D> _tags = new();
+    private int _tagsUsed;
+    private MultiMesh _marks = null!, _cars = null!, _stuck = null!;
+    private readonly List<Vector3> _markAt = new(), _carAt = new(), _stuckAt = new();
+
+    public override void _Ready()
+    {
+        _img = Image.CreateEmpty(Grid.Size, Grid.Size, false, Image.Format.Rgba8);
+        _tex = ImageTexture.CreateFromImage(_img);
+        RenderingServer.GlobalShaderParameterSet("domain_map", _tex.GetRid());
+        RenderingServer.GlobalShaderParameterSet("clay", 0f);
+        _marks = NewMarks("crime", new Color(0.86f, 0.2f, 0.2f));
+        _cars = NewMarks("police", new Color(0.2f, 0.4f, 0.9f));
+        _stuck = NewMarks("police", Bad);
+    }
+
+    private MultiMesh NewMarks(string icon, Color tint)
+    {
+        var mat = Shaders.Make(Fx.Bubble);
+        mat.SetShaderParameter("tex", Icons.Bubble(icon, tint));
+        mat.RenderPriority = 21;
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Size = Vector2.One, Material = mat } };
+        AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = mm,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            CustomAabb = new Aabb(0, -10, 0, Grid.Size * Grid.CellMeters, 400, Grid.Size * Grid.CellMeters),
+        });
+        return mm;
+    }
+
+    public void Set(Domain d, int view = 0)
+    {
+        if (d == Current && (d == Domain.None || view == ViewIndex)) return;
+        Current = d;
+        ViewIndex = d == Domain.None ? 0 : Mathf.Clamp(view, 0, Views[d].Length - 1);
+        _dirty = true;
+        _sinceStats = 1;
+        Changed?.Invoke();
+    }
+
+    public void SetView(int view) => Set(Current, view);
+
+    public void Invalidate() => _version = -1;
+
+    public override void _Process(double delta)
+    {
+        var target = ClayOn ? 1f : 0f;
+        if (_clay != target)
+        {
+            _clay = Mathf.MoveToward(_clay, target, (float)delta * 5f);
+            RenderingServer.GlobalShaderParameterSet("clay", _clay);
+        }
+        _sinceRepaint += delta;
+        _sinceStats += delta;
+    }
+
+    /// <summary>Under the sim lock: repaint the map if the city, the view or (for live views) the moment changed.</summary>
+    public void Sync(SimWorld w, List<VehicleView> vehicles)
+    {
+        var view = Active;
+        if (_sinceStats >= 0.5)
+        {
+            _sinceStats = 0;
+            Stats.Clear();
+            if (view is not null) Figures(w);
+            StatsVersion++;
+        }
+        // patrol cars are followed every frame; one held up in traffic shows red
+        if (view is { Highlight: KindPolice })
+        {
+            _carAt.Clear();
+            _stuckAt.Clear();
+            foreach (var v in vehicles)
+                if (v.Kind == KindPolice) (v.Speed < 1.5f ? _stuckAt : _carAt).Add(new Vector3(v.X, 5, v.Z));
+            Place(_cars, _carAt);
+            Place(_stuck, _stuckAt);
+        }
+        var live = view is { Live: true } && _sinceRepaint > 0.4;
+        if (view is null || !view.Clay)
+        {
+            if (_dirty) Clear();
+            _dirty = false;
+            return;
+        }
+        if (!_dirty && _version == w.CityVersion && !live && _sinceRepaint < 2) return;
+        _dirty = false;
+        _version = w.CityVersion;
+        _sinceRepaint = 0;
+        _tagsUsed = 0;
+        _markAt.Clear();
+        Paint(w, view.Key);
+        if (view.Highlight != KindPolice) { _cars.InstanceCount = 0; _stuck.InstanceCount = 0; }
+        _img.SetData(Grid.Size, Grid.Size, false, Image.Format.Rgba8, _buf);
+        _tex.Update(_img);
+        for (var i = _tagsUsed; i < _tags.Count; i++) _tags[i].Visible = false;
+        Place(_marks, _markAt);
+    }
+
+    private void Clear()
+    {
+        _tagsUsed = 0;
+        foreach (var t in _tags) t.Visible = false;
+        _marks.InstanceCount = 0;
+        _cars.InstanceCount = 0;
+        _stuck.InstanceCount = 0;
+    }
+
+    private static void Place(MultiMesh mm, List<Vector3> at)
+    {
+        mm.InstanceCount = at.Count;
+        for (var i = 0; i < at.Count; i++)
+        {
+            mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, at[i]));
+            mm.SetInstanceCustomData(i, new Color(1, (i * 0.618f) % 1f, 0, 0));
+        }
+    }
+
+    private void Tag(Vector3 at, string text, Color color)
+    {
+        if (_tagsUsed == _tags.Count)
+        {
+            var l = new Label3D
+            {
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                FixedSize = true,
+                PixelSize = 0.0011f,
+                FontSize = 40,
+                OutlineSize = 12,
+                OutlineModulate = new Color(1, 1, 1, 0.95f),
+                NoDepthTest = true,
+                RenderPriority = 22,
+            };
+            AddChild(l);
+            _tags.Add(l);
+        }
+        var tag = _tags[_tagsUsed++];
+        tag.Visible = true;
+        tag.Position = at;
+        tag.Text = text;
+        tag.Modulate = color;
+    }
+
+    private void Put(int i, Color c, float a)
+    {
+        var o = i * 4;
+        _buf[o] = (byte)(Mathf.Clamp(c.R, 0, 1) * 255);
+        _buf[o + 1] = (byte)(Mathf.Clamp(c.G, 0, 1) * 255);
+        _buf[o + 2] = (byte)(Mathf.Clamp(c.B, 0, 1) * 255);
+        _buf[o + 3] = (byte)(Mathf.Clamp(a, 0, 1) * 255);
+    }
+
+    private static Vector3 Top(Building b) => CivicRenderer.Center(b.Cell, b.Size) + new Vector3(0, b.Size * 9 + 8, 0);
+
+    private void Paint(SimWorld w, string key)
+    {
+        Array.Clear(_buf);
+        var tint = Look(Current).tint.Darkened(0.12f);
+        var strong = tint.Darkened(0.3f);
+        var needs = w.NeedsServices;
+        var most = 1;
+        if (key == "parks.visitors")
+            foreach (var p in w.Buildings)
+                if (p is not null && Specs.IsPark(p.Kind)) most = Math.Max(most, p.VisitorsYesterday);
+
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            var id = w.BuildingAt[i];
+            var b = id >= 0 ? w.Buildings[id] : null;
+            var cell = Grid.FromIndex(i);
+            var zoned = b is { Kind: BuildingKind.Zoned, Abandoned: false };
+            var home = zoned && b!.Zone == ZoneType.Residential;
+            var first = b is not null && b.Cell == cell;
+            switch (key)
+            {
+                case "roads.commute":
+                    if (home && b!.CommuteYesterday > 0) Put(i, Grade(1 - b.CommuteYesterday / 80f), 1);
+                    break;
+                case "zones.value" or "parks.value":
+                    if (zoned) Put(i, Grade((b!.LandValue - 0.2f) / 0.7f), 1);
+                    else if (b is not null && Specs.IsPark(b.Kind) && key == "parks.value") Put(i, strong, 1);
+                    break;
+                case "zones.fill":
+                    if (zoned) Put(i, Grade(b!.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0), 1);
+                    break;
+                case "zones.level":
+                    if (zoned)
+                    {
+                        var zc = b!.Zone == ZoneType.Residential ? Palette.ZoneR : b.Zone == ZoneType.Commercial ? Palette.ZoneC : Palette.ZoneI;
+                        Put(i, zc.Lightened(0.55f).Lerp(zc.Darkened(0.35f), (b.Level - 1) / 2f), 1);
+                    }
+                    break;
+                case "power.reach":
+                    if (zoned) Put(i, b!.Powered ? Good : Bad, 1);
+                    else if (b is { Kind: BuildingKind.PowerPlant }) Put(i, strong, 1);
+                    else if (w.Roads.Lanes[i] > 0 && w.PowerReaches(i)) Put(i, tint, 0.75f);
+                    break;
+                case "water.reach":
+                    if (zoned) Put(i, b!.Watered ? Good : Bad, 1);
+                    else if (b is { Kind: BuildingKind.WaterPump }) Put(i, strong, 1);
+                    else if (w.Roads.Lanes[i] > 0 && w.WaterReaches(i)) Put(i, tint, 0.75f);
+                    break;
+                case "sewage.reach":
+                    if (zoned) Put(i, b!.Sewered ? Good : Bad, 1);
+                    else if (b is { Kind: BuildingKind.SewagePlant }) Put(i, strong, 1);
+                    break;
+                case "garbage.piles":
+                    if (zoned) Put(i, b!.TrashPile ? Bad : b.Garbage > 0 ? Mid.Lerp(Good, 0.5f) : Good, 1);
+                    else if (b is { Kind: BuildingKind.GarbageDump }) Put(i, strong, 1);
+                    break;
+                case "edu.level":
+                    if (home) Put(i, Grade(b!.Education), 1);
+                    else if (b is { Kind: BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University }) Put(i, strong, 1);
+                    break;
+                case "edu.school1" or "edu.school2":
+                {
+                    var mine = key == "edu.school1" ? BuildingKind.ElementarySchool : BuildingKind.HighSchool;
+                    var near = key == "edu.school1" ? w.ElementaryNear(cell) : w.HighSchoolNear(cell);
+                    if (b is not null && b.Kind == mine) Put(i, strong, 1);
+                    else if (home) Put(i, near ? tint : Bad, 1);
+                    else if (near) Put(i, tint, 0.4f);
+                    break;
+                }
+                case "parks.reach":
+                {
+                    var lift = w.ParkBonusAt(cell);
+                    if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
+                    else if (lift > 0) Put(i, tint, 0.25f + 0.7f * Mathf.Clamp(lift / 0.14f, 0, 1));
+                    break;
+                }
+                case "parks.visitors":
+                    if (b is not null && Specs.IsPark(b.Kind))
+                    {
+                        Put(i, tint.Lightened(0.5f).Lerp(strong, b.VisitorsYesterday / (float)most), 1);
+                        if (first) Tag(Top(b), b.VisitorsYesterday.ToString("#,0"), strong.Darkened(0.3f));
+                    }
+                    break;
+                case "parks.traffic":
+                    if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
+                    break;
+                case "police.crime" or "police.live":
+                    if (zoned) Put(i, Grade(1 - b!.Crime * 1.7f), key == "police.live" ? 0.55f : 1);
+                    else if (b is { Kind: BuildingKind.PoliceStation }) Put(i, strong, 1);
+                    break;
+                case "police.reach":
+                    Cover(i, b, w.PoliceAt(cell), BuildingKind.PoliceStation, zoned, needs);
+                    break;
+                case "police.patrol":
+                {
+                    var seen = w.PatrolAt(cell);
+                    if (b is { Kind: BuildingKind.PoliceStation }) Put(i, strong, 1);
+                    else if (seen > 0.02f) Put(i, tint, 0.15f + 0.8f * seen);
+                    break;
+                }
+                case "fire.reach":
+                    Cover(i, b, w.FireAt(cell), BuildingKind.FireStation, zoned, needs);
+                    break;
+                case "health.reach":
+                    Cover(i, b, w.ClinicAt(cell), BuildingKind.Clinic, home, needs);
+                    break;
+            }
+        }
+        if (key == "police.live")
+            foreach (var c in w.Crimes)
+                _markAt.Add(new Vector3((c.Cell.X + 0.5f) * Grid.CellMeters, 16, (c.Cell.Y + 0.5f) * Grid.CellMeters));
+
+        void Cover(int i, Building? b, float cover, BuildingKind station, bool counts, bool missed)
+        {
+            if (b is not null && b.Kind == station) Put(i, strong, 1);
+            else if (cover > 0) Put(i, tint.Lightened(0.35f).Lerp(tint, cover), counts ? 1 : 0.4f);
+            else if (counts && missed) Put(i, Bad, 1);
+        }
+    }
+
+    private void Figures(SimWorld w)
+    {
+        void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
+        static string Pct(float v) => $"{v * 100:0}%";
+        switch (Current)
+        {
+            case Domain.Roads:
+                Add("car", "stat.cars", w.Traffic.Count.ToString("#,0"));
+                Add("oneway", "stat.through", w.ThroughToday.ToString("#,0"));
+                break;
+            case Domain.Zones:
+                Add("zoneR", "stat.demandR", Pct(w.DemandR));
+                Add("zoneC", "stat.demandC", Pct(w.DemandC));
+                Add("zoneI", "stat.demandI", Pct(w.DemandI));
+                break;
+            case Domain.Power:
+                Add("power", "stat.spare", w.PowerSpare.ToString("#,0"));
+                break;
+            case Domain.Water:
+                Add("water", "stat.spare", w.WaterSpare.ToString("#,0"));
+                break;
+            case Domain.Garbage:
+                Add("garbage", "stat.trucks", w.GarbageTrucksOut.ToString());
+                break;
+            case Domain.Education:
+                Add("university", "stat.edu", Pct(w.Education));
+                Add("school1", "stat.seats1", Pct(w.ElementaryCover));
+                Add("school2", "stat.seats2", Pct(w.HighSchoolCover));
+                Add("university", "stat.seats3", Pct(w.UniversityCover));
+                break;
+            case Domain.Parks:
+            {
+                var visitors = 0;
+                foreach (var b in w.Buildings)
+                    if (b is not null && Specs.IsPark(b.Kind)) visitors += b.VisitorsYesterday;
+                Add("people", "stat.visitors", visitors.ToString("#,0"));
+                Add("car", "stat.visitorCars", w.VisitorCarsOut.ToString());
+                break;
+            }
+            case Domain.Police:
+                Add("police", "stat.crime", Pct(w.CrimeRate));
+                Add("crime", "stat.crimesToday", w.CrimesToday.ToString("#,0"));
+                Add("police", "stat.caught", w.CaughtToday.ToString("#,0"));
+                Add("car", "stat.patrols", w.PatrolCarsOut.ToString());
+                break;
+            case Domain.Fire:
+                Add("fire", "stat.cover", Pct(w.FireCover));
+                break;
+            case Domain.Health:
+                Add("clinic", "stat.cover", Pct(w.ClinicCover));
+                break;
+            case Domain.Metro:
+                Add("metro", "stat.riders", w.Metro.RidersToday.ToString("#,0"));
+                break;
+            case Domain.Bus:
+                Add("bus", "stat.riders", w.Buses.RidersToday.ToString("#,0"));
+                break;
+        }
+    }
+}

@@ -186,7 +186,7 @@ public partial class BuildingRenderer : Node3D
             Vector3 a = iv[it[i]].Normalized() * h, b = iv[it[i + 1]].Normalized() * h, c = iv[it[i + 2]].Normalized() * h;
             blob.Tri(a + up, b + up, c + up, (a + b + c).Normalized(), w);
         }
-        _meshes[(int)Part.Blob] = blob.ToMesh(Shaders.Make(Shaders.Foliage));
+        _meshes[(int)Part.Blob] = blob.ToMesh(Shaders.Make(Shaders.Clay(Shaders.Foliage, origin: true, tone: 0.9f, tint: 0.5f)));
     }
 
     private static void DetailRange(out float shadowEnd, out float end)

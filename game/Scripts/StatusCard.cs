@@ -119,6 +119,8 @@ public partial class StatusCard : PanelContainer
             BuildingKind.University => ("university", Learn),
             BuildingKind.SmallPark => ("parkS", Leaf),
             BuildingKind.LargePark => ("parkL", Leaf),
+            BuildingKind.Playground => ("parkS", Leaf),
+            BuildingKind.SportsPark or BuildingKind.AmusementPark => ("parkL", Leaf),
             BuildingKind.PoliceStation => ("police", new Color(0.55f, 0.72f, 1f)),
             BuildingKind.FireStation => ("fire", new Color(1f, 0.55f, 0.3f)),
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),

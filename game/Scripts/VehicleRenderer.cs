@@ -19,7 +19,7 @@ public partial class VehicleRenderer : Node3D
 
     public override void _Ready()
     {
-        var mat = Shaders.Make(Shaders.Car);
+        var mat = Shaders.Make(Shaders.Clay(Shaders.Car, tone: 0.8f, tint: 0f, keep: "1.0 - COLOR.a"));
         var car = new MeshKit();
         car.Box(new Vector3(-2.2f, 0.28f, -0.9f), new Vector3(2.2f, 1.06f, 0.9f), Colors.White);
         car.Box(new Vector3(-1.3f, 1.06f, -0.78f), new Vector3(0.9f, 1.6f, 0.78f), Colors.White);
@@ -36,7 +36,7 @@ public partial class VehicleRenderer : Node3D
 
         var bus = new MeshKit();
         bus.Box(new Vector3(-5.5f, 0.4f, -1.25f), new Vector3(5.5f, 3.1f, 1.25f), Colors.White);
-        var busMesh = bus.ToMesh(Shaders.Make(Shaders.Bus));
+        var busMesh = bus.ToMesh(Shaders.Make(Shaders.Clay(Shaders.Bus, tone: 0.8f, tint: 0f, keep: "1.0 - COLOR.a")));
         AddBeam(busMesh, 5.5f);
         _buses = NewMulti(busMesh);
     }
@@ -59,6 +59,9 @@ public partial class VehicleRenderer : Node3D
         AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
         return mm;
     }
+
+    /// <summary>The kind of vehicle a domain map is about: it keeps its colour while the rest of the city goes pale.</summary>
+    public byte Highlight = 255;
 
     public void Draw(List<VehicleView> views)
     {
@@ -84,7 +87,8 @@ public partial class VehicleRenderer : Node3D
             var col = v.Kind == SimWorld.KindGarbage ? new Color(0.3f, 0.6f, 0.25f) : truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
             if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
             if (bus) col = Palette.BusLine3D(v.Tag);
-            buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = 1;
+            if (v.Kind == Domains.KindPolice) col = new Color(0.12f, 0.25f, 0.8f);
+            buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = v.Kind == Highlight ? 0 : 1;
         }
         Commit(_cars, _carBuf, nc);
         Commit(_trucks, _truckBuf, nt);

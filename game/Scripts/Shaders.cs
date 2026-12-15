@@ -1,4 +1,6 @@
+using System;
 using Godot;
+using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
@@ -321,7 +323,7 @@ public static class Shaders
 
     public static ShaderMaterial RoofMaterial()
     {
-        var m = Make(Roof);
+        var m = Make(Clay(Roof, origin: true));
         m.SetShaderParameter("tex_c", Tex("roof_c"));
         m.SetShaderParameter("tex_n", Tex("roof_n"));
         return m;
@@ -374,7 +376,7 @@ public static class Shaders
 
     public static ShaderMaterial BuildingMaterial()
     {
-        var m = Make(Building);
+        var m = Make(Clay(Building, origin: true));
         foreach (var t in new[] { "plaster", "bricks", "concrete", "steel" })
         {
             m.SetShaderParameter(t + "_c", Tex(t + "_c"));
@@ -383,9 +385,9 @@ public static class Shaders
         return m;
     }
 
-    public static ShaderMaterial TexturedMaterial(string texture, float scale, float mixAmount, float normalStrength, bool keepBright = false)
+    public static ShaderMaterial TexturedMaterial(string texture, float scale, float mixAmount, float normalStrength, bool keepBright = false, float clayTone = 0.94f)
     {
-        var m = Make(Textured(scale, mixAmount, normalStrength, keepBright));
+        var m = Make(Clay(Textured(scale, mixAmount, normalStrength, keepBright), tone: clayTone));
         m.SetShaderParameter("tex_c", Tex(texture + "_c"));
         m.SetShaderParameter("tex_n", Tex(texture + "_n"));
         return m;
@@ -536,11 +538,78 @@ public static class Shaders
 
     public static ShaderMaterial Make(string code) => new() { Shader = new Shader { Code = code } };
 
-    public static StandardMaterial3D VertexColor(float roughness = 0.9f, bool unshaded = false, bool transparent = false) => new()
+    /// <summary>
+    /// Adds the "domain map" look to a lit spatial shader: as the global <c>clay</c> goes to 1 the surface turns pale and takes
+    /// the colour the global <c>domain_map</c> (one texel per city cell) holds for its place. <paramref name="origin"/>: sample at
+    /// the instance's origin, so a whole building part gets one colour; <paramref name="tone"/>: how light the pale surface is;
+    /// <paramref name="tint"/>: how strongly the map colours it; <paramref name="keep"/>: GLSL for how much of the normal colour stays.
+    /// </summary>
+    public static string Clay(string code, bool origin = false, float tone = 1f, float tint = 1f, string keep = "clay_keep")
     {
-        VertexColorUseAsAlbedo = true,
-        Roughness = roughness,
-        ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
-        Transparency = transparent ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled,
-    };
+        var decl = """
+
+            global uniform float clay;
+            global uniform sampler2D domain_map : source_color, filter_linear, repeat_disable;
+            uniform float clay_keep = 0.0;
+            varying vec3 clay_at;
+
+            """;
+        var head = code.IndexOf("render_mode", StringComparison.Ordinal);
+        if (head < 0) head = code.IndexOf("shader_type", StringComparison.Ordinal);
+        var semi = code.IndexOf(';', head) + 1;
+        code = code[..semi] + decl + code[semi..];
+
+        var at = origin ? "clay_at = MODEL_MATRIX[3].xyz;" : "clay_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;";
+        var v = System.Text.RegularExpressions.Regex.Match(code, @"void vertex\(\)\s*\{");
+        if (v.Success) code = code[..(v.Index + v.Length)] + " " + at + code[(v.Index + v.Length)..];
+        else code = code.Replace("void fragment()", "void vertex() { " + at + " }\n void fragment()");
+
+        var end = code.LastIndexOf('}');
+        var f = System.Globalization.CultureInfo.InvariantCulture;
+        var body = $$"""
+                {
+                    vec4 dm = texture(domain_map, clay_at.xz / {{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}});
+                    float cl = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+                    vec3 pale = vec3(0.90, 0.915, 0.93) * {{tone.ToString("0.0##", f)}} * mix(0.86, 1.0, clamp(cl * 2.0, 0.0, 1.0));
+                    vec3 shown = mix(pale, dm.rgb, dm.a * {{tint.ToString("0.0##", f)}});
+                    float stay = clamp({{keep}}, 0.0, 1.0);
+                    float k = clay * (1.0 - stay);
+                    ALBEDO = mix(ALBEDO, shown, k);
+                    // a little of its own light, so sides in shade stay readable as colour
+                    EMISSION = EMISSION * (1.0 - k) + shown * (0.13 * k);
+                    ROUGHNESS = mix(ROUGHNESS, 0.92, k);
+                    METALLIC = METALLIC * (1.0 - k);
+                }
+
+            """;
+        return code[..end] + body + code[end..];
+    }
+
+    private static readonly string Plain = Clay("""
+        shader_type spatial;
+        render_mode diffuse_burley;
+        uniform float rough = 0.9;
+        void fragment() {
+            ALBEDO = COLOR.rgb;
+            ROUGHNESS = rough;
+        }
+        """);
+
+    /// <summary>Vertex colours as they are. The lit opaque kind joins the domain-map look; the others are overlays and stay.</summary>
+    public static Material VertexColor(float roughness = 0.9f, bool unshaded = false, bool transparent = false)
+    {
+        if (!unshaded && !transparent)
+        {
+            var m = Make(Plain);
+            m.SetShaderParameter("rough", roughness);
+            return m;
+        }
+        return new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Roughness = roughness,
+            ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
+            Transparency = transparent ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled,
+        };
+    }
 }

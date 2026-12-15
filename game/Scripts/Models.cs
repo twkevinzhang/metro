@@ -37,6 +37,9 @@ public static class Models
             case BuildingKind.PoliceStation: PoliceStation(); break;
             case BuildingKind.FireStation: FireStation(); break;
             case BuildingKind.Clinic: Clinic(); break;
+            case BuildingKind.Playground: Playground(); break;
+            case BuildingKind.AmusementPark: AmusementPark(); break;
+            case BuildingKind.SportsPark: SportsPark(); break;
             default:
                 var half = Specs.Size(kind) * Grid.CellMeters / 2f - 1;
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));
@@ -2558,5 +2561,991 @@ public static class Models
         StreetLamp(17f, -17.6f, 90, 6f, true);
         GlobeLamp(-15f, 10.6f);
         GlobeLamp(-20.6f, 17.6f);
+    }
+
+    // ---------------------------------------------------------------- fairground and playground kit
+
+    private static readonly uint[] Candy = { 0xe8455a, 0xf2b61e, 0x2f8fd0, 0x3fae6a, 0xf08a3c, 0x9a6fd6, 0x22b3a6, 0xf07aa8 };
+
+    /// <summary>Ground-glow tint for a coloured lamp.</summary>
+    private static Color GlowTint(uint hex, float f = 0.6f) =>
+        new((((hex >> 16) & 255) / 255f * 0.75f + 0.25f) * f, (((hex >> 8) & 255) / 255f * 0.75f + 0.25f) * f, ((hex & 255) / 255f * 0.75f + 0.25f) * f);
+
+    /// <summary>Repaint a round shape added since <paramref name="from"/> in wedges about the vertical through c (tent and canopy stripes).</summary>
+    private static void Wedges(int from, Vector3 c, int sides, Color[] cols, float phase = 0)
+    {
+        for (var i = from; i + 2 < _k.V.Count; i += 3)
+        {
+            var m = (_k.V[i] + _k.V[i + 1] + _k.V[i + 2]) / 3 - c;
+            var s = Mathf.PosMod(Mathf.FloorToInt((Mathf.Atan2(m.Z, m.X) - phase) / Mathf.Tau * sides), sides);
+            _k.C[i] = _k.C[i + 1] = _k.C[i + 2] = cols[s % cols.Length];
+        }
+    }
+
+    private static void Bulb(Vector3 p, Color c, float s = 0.2f) => _k.Box(p - new Vector3(s, s, s), p + new Vector3(s, s, s), c);
+
+    /// <summary>A sagging wire of coloured bulbs between two points.</summary>
+    private static void StringLights(Vector3 a, Vector3 b, int n, float sag, int first = 0)
+    {
+        Vector3 P(float t) => a.Lerp(b, t) - Up * (sag * 4 * t * (1 - t));
+        const int segs = 4;
+        for (var i = 0; i < segs; i++) _k.Beam(P(i / (float)segs), P((i + 1) / (float)segs), 0.05f, 0.05f, Tyre);
+        for (var i = 0; i < n; i++) Bulb(P((i + 0.5f) / n) - Up * 0.18f, C(Candy[(first + i) % Candy.Length], Lamp), 0.17f);
+    }
+
+    /// <summary>A sagging line of little pennants between two points.</summary>
+    private static void Bunting(Vector3 a, Vector3 b, int n, float sag, float drop = 0.85f)
+    {
+        Vector3 P(float t) => a.Lerp(b, t) - Up * (sag * 4 * t * (1 - t));
+        var side = (b - a).Cross(Up).Normalized();
+        for (var i = 0; i < n; i++)
+        {
+            Vector3 p = P(i / (float)n), q = P((i + 1) / (float)n), tip = (p + q) / 2 - Up * drop;
+            var c = C(Candy[i % Candy.Length], Gloss);
+            _k.Tri(p, q, tip, side, c);
+            _k.Tri(p, q, tip, -side, c);
+        }
+        for (var i = 0; i < 4; i++) _k.Beam(P(i / 4f), P((i + 1) / 4f), 0.05f, 0.05f, White);
+    }
+
+    /// <summary>Fairground lamp: a coloured glowing globe on a white post.</summary>
+    private static void FunLamp(float x, float z, uint paint, float h = 4.2f)
+    {
+        _k.Tube(V(x, 0, z), V(x, h, z), 0.11f, 5, White, 0.08f, false);
+        _k.Tube(V(x, 0, z), V(x, 0.55f, z), 0.22f, 5, C(paint, Gloss));
+        _k.Sphere(V(x, h + 0.36f, z), 0.46f, 6, 4, C(paint, Lamp));
+        _g.Fan(V(x, 0.14f, z), 6.5f, 10, GlowTint(paint), Colors.Black);
+    }
+
+    /// <summary>Low fence of coloured pickets along an axis-aligned line.</summary>
+    private static void Pickets(float ax, float az, float bx, float bz, uint[] cols, float h = 0.95f)
+    {
+        Vector3 a = V(ax, 0, az), b = V(bx, 0, bz);
+        var len = (b - a).Length();
+        var n = Mathf.Max(1, Mathf.RoundToInt(len / 0.62f));
+        var d = (b - a) / len;
+        var alongX = Mathf.Abs(d.X) > Mathf.Abs(d.Z);
+        float wx = alongX ? 0.2f : 0.05f, wz = alongX ? 0.05f : 0.2f;
+        for (var i = 0; i < n; i++)
+        {
+            var p = a + d * ((i + 0.5f) * len / n);
+            Box(p.X - wx, 0.1f, p.Z - wz, p.X + wx, h, p.Z + wz, C(cols[i % cols.Length], Gloss));
+        }
+        _k.Beam(a + Up * (h * 0.78f), b + Up * (h * 0.78f), 0.07f, 0.09f, White);
+        _k.Beam(a + Up * (h * 0.34f), b + Up * (h * 0.34f), 0.07f, 0.09f, White);
+    }
+
+    private static void SpringRider(float x, float z, float yaw, uint paint)
+    {
+        var m = _k.Mark();
+        var c = C(paint, Gloss);
+        _k.Lathe(V(0, 0, 0), new[] { (0.16f, 0f), (0.24f, 0.12f), (0.14f, 0.24f), (0.24f, 0.36f), (0.14f, 0.5f) }, 6, DarkSteel);
+        _k.Sphere(V(0, 0.78f, 0), 0.36f, 7, 4, c, 0.9f, 1.9f, 0.9f);
+        _k.Sphere(V(0.66f, 1.08f, 0), 0.26f, 6, 4, c);
+        _k.Tube(V(0.32f, 1.16f, -0.36f), V(0.32f, 1.16f, 0.36f), 0.045f, 4, Yellow);
+        Box(-0.3f, 1.06f, -0.2f, 0.12f, 1.14f, 0.2f, C(0x2b2f36, Gloss), bottom: true);
+        _k.Place(m, V(x, 0, z), yaw);
+    }
+
+    private static void Pergola(float x, float z, float yaw)
+    {
+        var m = _k.Mark();
+        var w = C(0xf4f1e8);
+        foreach (var (px, pz) in new[] { (-2f, -1.3f), (2f, -1.3f), (-2f, 1.3f), (2f, 1.3f) }) Box(px - 0.11f, 0, pz - 0.11f, px + 0.11f, 2.6f, pz + 0.11f, w);
+        _k.Beam(V(-2.5f, 2.68f, -1.3f), V(2.5f, 2.68f, -1.3f), 0.14f, 0.2f, w);
+        _k.Beam(V(-2.5f, 2.68f, 1.3f), V(2.5f, 2.68f, 1.3f), 0.14f, 0.2f, w);
+        for (var i = 0; i < 9; i++)
+            _k.Beam(V(-2.2f + i * 0.55f, 2.86f, -1.8f), V(-2.2f + i * 0.55f, 2.86f, 1.8f), 0.12f, 0.14f, C(i % 2 == 0 ? 0xf2b61eu : 0x2f8fd0u, Gloss));
+        _k.Place(m, V(x, 0, z), yaw);
+    }
+
+    /// <summary>One tower of the climbing frame: four posts, a deck, an optional roof.</summary>
+    private static void PlayTower(float x, float z, float deck, float top, uint roof, Color post)
+    {
+        foreach (var (px, pz) in new[] { (-0.95f, -0.95f), (0.95f, -0.95f), (-0.95f, 0.95f), (0.95f, 0.95f) })
+            _k.Tube(V(x + px, 0, z + pz), V(x + px, top, z + pz), 0.1f, 5, post, caps: false);
+        Box(x - 1.05f, deck - 0.14f, z - 1.05f, x + 1.05f, deck, z + 1.05f, C(0xf0c23a, Gloss), bottom: true);
+        if (roof == 0) return;
+        _k.HipRoof(x - 1.45f, z - 1.45f, x + 1.45f, z + 1.45f, top, 1.3f, C(roof, Gloss));
+        Rect(x - 1.45f, z - 1.45f, x + 1.45f, z + 1.45f, top + 0.01f, Mul(C(roof, Gloss), 0.6f));
+    }
+
+    private static void SlideChute(Vector3 a, Vector3 b, uint bed, uint side, float w = 0.9f)
+    {
+        _k.Beam(a, b, w, 0.1f, C(bed, Gloss));
+        var s = (b - a).Cross(Up).Normalized() * (w / 2 + 0.04f);
+        _k.Beam(a + s + Up * 0.18f, b + s + Up * 0.18f, 0.08f, 0.36f, C(side, Gloss));
+        _k.Beam(a - s + Up * 0.18f, b - s + Up * 0.18f, 0.08f, 0.36f, C(side, Gloss));
+    }
+
+    /// <summary>Climbing frame: three towers at different heights, a bridge, two chutes, a tube slide, a net and a pole.</summary>
+    private static void PlayFort(float x, float z, float yaw)
+    {
+        var m = _k.Mark();
+        var post = C(0x2f6fb8, Gloss);
+        var red = C(0xd94a3a, Gloss);
+        PlayTower(-2.4f, -0.4f, 1.8f, 3.7f, 0xd94a3a, post);
+        PlayTower(1.8f, -0.6f, 2.7f, 4.7f, 0x22a8a0, C(0xe9762b, Gloss));
+        PlayTower(-2.4f, 3.0f, 1.1f, 2.1f, 0, C(0x3fae6a, Gloss));
+        // bridge between the roofed towers
+        Vector3 b0 = V(-1.35f, 1.75f, -0.45f), b1 = V(0.75f, 2.63f, -0.55f);
+        _k.Beam(b0, b1, 1.2f, 0.12f, Wood);
+        Rail(b0 + V(0, 0, 0.6f), b1 + V(0, 0, 0.6f), red, 0.85f);
+        Rail(b0 - V(0, 0, 0.6f), b1 - V(0, 0, 0.6f), red, 0.85f);
+        // link up from the low tower, ramp to it, its chute
+        Vector3 l0 = V(-2.4f, 1.05f, 1.95f), l1 = V(-2.4f, 1.73f, 0.65f);
+        _k.Beam(l0, l1, 1.0f, 0.1f, Wood);
+        Rail(l0 + V(0.5f, 0, 0), l1 + V(0.5f, 0, 0), post, 0.8f);
+        Rail(l0 - V(0.5f, 0, 0), l1 - V(0.5f, 0, 0), post, 0.8f);
+        _k.Beam(V(-1.35f, 1.02f, 3.0f), V(-0.1f, 0.02f, 3.0f), 0.9f, 0.08f, C(0x3fae6a, Gloss));
+        for (var i = 0; i < 4; i++) Box(-1.2f + i * 0.3f, 0.92f - i * 0.24f, 2.6f, -1.12f + i * 0.3f, 1.0f - i * 0.24f, 3.4f, Yellow);
+        Rail(V(-3.35f, 1.1f, 2.05f), V(-3.35f, 1.1f, 3.95f), C(0x3fae6a, Gloss), 0.8f);
+        SlideChute(V(-2.4f, 1.05f, 4.05f), V(-2.4f, 0.2f, 6.0f), 0x2f8fd0, 0xf2b61e);
+        // long chute from the red tower
+        SlideChute(V(-3.45f, 1.75f, -0.4f), V(-6.5f, 0.25f, -0.4f), 0xf0c23a, 0xd94a3a);
+        Box(-7.1f, 0.14f, -0.85f, -6.5f, 0.3f, 0.05f, C(0xf0c23a, Gloss));
+        Box(-3.35f, 1.8f, -1.45f, -1.45f, 2.75f, -1.37f, C(0x2f8fd0, Gloss), bottom: true);
+        // tube slide curling down from the tall tower
+        var tube = C(0x3fae6a, Gloss);
+        var pts = new[] { V(2.85f, 2.95f, -0.6f), V(4.3f, 2.35f, -0.6f), V(5.3f, 1.55f, 0.2f), V(5.7f, 0.9f, 1.5f), V(5.6f, 0.62f, 2.7f) };
+        for (var i = 0; i + 1 < pts.Length; i++)
+        {
+            _k.Tube(pts[i], pts[i + 1], 0.52f, 8, i % 2 == 0 ? tube : C(0xf2b61e, Gloss));
+            if (i > 0) _k.Sphere(pts[i], 0.54f, 8, 4, tube);
+        }
+        Box(1.75f, 2.7f, -1.65f, 2.85f, 3.9f, -1.57f, C(0xf08a3c, Gloss), bottom: true);
+        Box(2.77f, 2.7f, 0.1f, 2.85f, 3.9f, 0.45f, C(0xf08a3c, Gloss), bottom: true);
+        // climbing net behind, sliding pole in front
+        foreach (var sx in new[] { 1.0f, 1.75f })
+            _k.Tube(V(sx, 2.65f, -1.65f), V(sx, 0, -3.3f), 0.06f, 4, red, caps: false);
+        _k.Tube(V(0.85f, 2.65f, -1.65f), V(0.85f, 0, -3.3f), 0.07f, 4, red, caps: false);
+        _k.Tube(V(2.6f, 2.65f, -1.65f), V(2.6f, 0, -3.3f), 0.07f, 4, red, caps: false);
+        for (var i = 1; i < 7; i++)
+        {
+            var f = i / 7f;
+            _k.Tube(V(0.85f, 2.65f * (1 - f), -1.65f - 1.65f * f), V(2.6f, 2.65f * (1 - f), -1.65f - 1.65f * f), 0.05f, 4, Yellow, caps: false);
+        }
+        _k.Tube(V(1.8f, 0, 1.3f), V(1.8f, 4.3f, 1.3f), 0.07f, 5, C(0xc9ced2, Metal));
+        _k.Beam(V(1.8f, 4.2f, 0.35f), V(1.8f, 4.2f, 1.35f), 0.07f, 0.07f, C(0xc9ced2, Metal));
+        _k.Place(m, V(x, 0, z), yaw);
+    }
+
+    // ---------------------------------------------------------------- 14. playground (24 m)
+
+    private static void Playground()
+    {
+        Lot(11.6f, Lawn, C(0xa9a294, Concrete));
+        Rect(-10.2f, -10.2f, 10.2f, 10.2f, 0.06f, C(0xd9694a, Asphalt));
+        _k.Disc(V(-1.2f, 0.075f, -3.7f), 6.3f, 24, C(0x4f9fd0, Asphalt), 1.25f, 0.82f);
+        _k.Disc(V(7.4f, 0.075f, -1.0f), 2.3f, 16, C(0xf0c23a, Asphalt));
+        _k.Disc(V(1.2f, 0.075f, 5.9f), 2.9f, 18, C(0x58b368, Asphalt), 1.15f, 0.85f);
+        _k.Disc(V(-7.6f, 0.09f, -8.0f), 2.1f, 14, C(0xf0c23a, Asphalt));
+        Rect(-1.3f, 8.3f, 1.3f, 11.5f, 0.08f, Paver);
+        for (var i = 0; i < 6; i++) Rect(-3.9f + (i % 2) * 0.8f, 3.2f + i * 0.8f, -3.1f + (i % 2) * 0.8f, 4.0f + i * 0.8f, 0.085f, C(Candy[i], Asphalt));
+
+        PlayFort(-0.6f, -4.3f, 0);
+        SwingSet(7.2f, -7.9f, 0);
+        ClimbDome(-7.6f, -8.0f, 1.6f);
+        Carousel(7.4f, -1.0f);
+        SeeSaw(-8.0f, 0.6f, 80);
+        SpringRider(0.0f, 5.0f, 200, 0xe8455a);
+        SpringRider(2.4f, 5.4f, -30, 0x2f8fd0);
+        SpringRider(1.1f, 7.1f, 80, 0xf2b61e);
+
+        // sand pit with a timber rim, a mound, a bucket and a spade
+        _k.Lathe(V(6.3f, 0, 5.4f), new[] { (2.95f, 0f), (2.95f, 0.36f), (2.55f, 0.36f), (2.55f, 0.2f) }, 16, Wood);
+        _k.Disc(V(6.3f, 0.22f, 5.4f), 2.55f, 16, Sand);
+        _k.Lathe(V(5.6f, 0.2f, 4.7f), new[] { (0.8f, 0f), (0.45f, 0.3f), (0f, 0.42f) }, 8, Sand);
+        _k.Lathe(V(7.2f, 0.22f, 6.1f), new[] { (0.16f, 0f), (0.24f, 0.32f) }, 6, C(0xe8455a, Gloss), capTop: true);
+        _k.Lathe(V(6.9f, 0.22f, 4.4f), new[] { (0.2f, 0f), (0.16f, 0.28f) }, 6, C(0x2f8fd0, Gloss), capTop: true);
+        _k.Beam(V(7.6f, 0.26f, 5.2f), V(8.1f, 0.5f, 4.9f), 0.12f, 0.05f, Yellow);
+
+        // pergola with a picnic table, benches, bin
+        Pergola(-6.6f, 6.3f, 0);
+        PicnicTable(-6.6f, 6.3f, 0);
+        _k.Lathe(V(-8.7f, 0, 7.7f), new[] { (0.5f, 0f), (0.7f, 1.2f), (0.9f, 2.6f), (0.5f, 3.3f), (0f, 3.5f) }, 7, C(0x4c9645, Leaf));
+        Bench(-3.6f, 9.6f, 180, 0x2f8fd0);
+        Bench(4.4f, 9.6f, 180, 0xe8455a);
+        Bench(9.6f, 1.6f, -90, 0x3fae6a);
+        Bench(-9.6f, -4.4f, 90, 0xf2b61e);
+        Box(2.3f, 0, 9.3f, 2.8f, 0.9f, 9.8f, C(0x3a7a5a, Gloss));
+
+        // picket fence in mixed colours, rainbow arch over the gate
+        uint[] pk = { 0xe8455a, 0xf2b61e, 0x3fae6a, 0x2f8fd0, 0xf6f3ea };
+        const float f = 10.75f;
+        Pickets(-f, -f, f, -f, pk);
+        Pickets(-f, -f, -f, f, pk);
+        Pickets(f, -f, f, f, pk);
+        Pickets(-f, f, -2.2f, f, pk);
+        Pickets(2.2f, f, f, f, pk);
+        foreach (var gx in new[] { -1.8f, 1.8f })
+        {
+            Box(gx - 0.4f, 0, f - 0.3f, gx + 0.4f, 1.25f, f + 0.3f, C(0xf6f3ea));
+            _g.Fan(V(gx, 0.14f, f), 3.5f, 10, new Color(0.5f, 0.4f, 0.24f), Colors.Black);
+        }
+        uint[] bow = { 0x2f8fd0, 0xf2b61e, 0xe8455a };
+        for (var k = 0; k < 3; k++)
+            for (var i = 0; i < 9; i++)
+            {
+                var rr = 1.5f + k * 0.26f;
+                Vector3 A(int j) => V(Mathf.Cos(Mathf.Pi * j / 9) * rr, 1.25f + Mathf.Sin(Mathf.Pi * j / 9) * rr, f);
+                _k.Tube(A(i), A(i + 1), 0.13f, 5, C(bow[k], k == 1 ? Lamp : Gloss), caps: false);
+            }
+
+        Tree(9.2f, 9.1f, 0.62f, 0);
+        Tree(-9.2f, 9.6f, 0.6f, 3);
+        Tree(9.4f, -3.9f, 0.6f, 0);
+        Tree(-9.5f, -1.6f, 0.55f, 4);
+        Tree(9.6f, 6.6f, 0.5f, 4);
+        Tree(3.4f, -9.6f, 0.5f, 4);
+        Tree(-4.2f, -9.7f, 0.5f, 4);
+        GlobeLamp(-2.4f, 9.4f, 3.2f);
+        GlobeLamp(9.7f, -9.7f, 3.2f);
+        GlobeLamp(-9.7f, 3.4f, 3.2f);
+        GlobeLamp(3.9f, 1.6f, 3.2f);
+    }
+
+    // ---------------------------------------------------------------- 16. sports park (48 m)
+
+    /// <summary>Football goal; the mouth looks along dir (+1 = +X).</summary>
+    private static void Goal(float x, float z, float dir)
+    {
+        var w = C(0xf4f4f0, Gloss);
+        var net = C(0xdfe5e8);
+        var bx = x - dir * 1.1f;
+        foreach (var s in new[] { -1.7f, 1.7f })
+        {
+            _k.Tube(V(x, 0, z + s), V(x, 1.5f, z + s), 0.07f, 5, w);
+            _k.Beam(V(x, 1.5f, z + s), V(bx, 0.06f, z + s), 0.05f, 0.05f, w);
+        }
+        _k.Tube(V(x, 1.5f, z - 1.75f), V(x, 1.5f, z + 1.75f), 0.07f, 5, w);
+        for (var i = 1; i <= 4; i++)
+        {
+            var fr = i / 4f;
+            _k.Beam(V(Mathf.Lerp(x, bx, fr), Mathf.Lerp(1.5f, 0.06f, fr), z - 1.7f), V(Mathf.Lerp(x, bx, fr), Mathf.Lerp(1.5f, 0.06f, fr), z + 1.7f), 0.035f, 0.035f, net);
+        }
+        for (var i = 1; i < 5; i++) _k.Beam(V(x, 1.5f, z - 1.7f + i * 0.68f), V(bx, 0.06f, z - 1.7f + i * 0.68f), 0.03f, 0.03f, net);
+    }
+
+    /// <summary>Tennis court, long side along X: surround, court, lines, net.</summary>
+    private static void TennisCourt(float x0, float z0, float x1, float z1)
+    {
+        Rect(x0, z0, x1, z1, 0.08f, C(0x3f8f5a, Asphalt));
+        float a0 = x0 + 2.0f, a1 = x1 - 2.0f, b0 = z0 + 1.5f, b1 = z1 - 1.5f, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+        Rect(a0, b0, a1, b1, 0.1f, C(0x3f7fc4, Asphalt));
+        const float y = 0.12f, t = 0.1f;
+        Rect(a0, b0, a1, b0 + t, y, Line); Rect(a0, b1 - t, a1, b1, y, Line);
+        Rect(a0, b0, a0 + t, b1, y, Line); Rect(a1 - t, b0, a1, b1, y, Line);
+        Rect(a0, b0 + 0.8f, a1, b0 + 0.8f + t, y, Line); Rect(a0, b1 - 0.8f - t, a1, b1 - 0.8f, y, Line);
+        var sv = (a1 - a0) * 0.27f;
+        Rect(xm - sv, b0 + 0.8f, xm - sv + t, b1 - 0.8f, y, Line); Rect(xm + sv - t, b0 + 0.8f, xm + sv, b1 - 0.8f, y, Line);
+        Rect(xm - sv, zm - t / 2, xm + sv, zm + t / 2, y, Line);
+        Box(xm - 0.03f, 0.12f, b0 - 0.4f, xm + 0.03f, 0.92f, b1 + 0.4f, C(0x59626a));
+        Box(xm - 0.05f, 0.92f, b0 - 0.4f, xm + 0.05f, 1.02f, b1 + 0.4f, C(0xf4f4f0, Gloss));
+        _k.Tube(V(xm, 0, b0 - 0.45f), V(xm, 1.1f, b0 - 0.45f), 0.07f, 5, DarkSteel);
+        _k.Tube(V(xm, 0, b1 + 0.45f), V(xm, 1.1f, b1 + 0.45f), 0.07f, 5, DarkSteel);
+    }
+
+    private static float YawTo(float x, float z, float tx, float tz) => Mathf.RadToDeg(Mathf.Atan2(-(tz - z), tx - x));
+
+    private static void SportsPark()
+    {
+        Lot(23.6f, Lawn, Conc);
+        const float cx = -3.5f, cz = -5.5f, L = 8f, Ri = 7f, Ro = 10f;
+        void Oval(float r0, float r1, float y, Color c)
+        {
+            Rect(cx - L, cz - r1, cx + L, cz - r0, y, c);
+            Rect(cx - L, cz + r0, cx + L, cz + r1, y, c);
+            _k.Arc(V(cx + L, y, cz), r0, r1, -Mathf.Pi / 2, Mathf.Pi / 2, 14, c);
+            _k.Arc(V(cx - L, y, cz), r0, r1, Mathf.Pi / 2, Mathf.Pi * 1.5f, 14, c);
+        }
+
+        // --- running track round a striped pitch
+        Color turf = C(0x5fa648, Grass), turf2 = C(0x79bb58, Grass);
+        Oval(Ro, Ro + 0.55f, 0.065f, Paver);
+        Oval(0, Ri, 0.07f, turf);
+        Oval(Ri, Ro, 0.08f, C(0xc8553d, Asphalt));
+        for (var k = 0; k <= 4; k++) Oval(Ri + k * 0.75f - 0.045f, Ri + k * 0.75f + 0.045f, 0.1f, Line);
+        Rect(cx + 2f, cz + Ri, cx + 2.16f, cz + Ro, 0.1f, Line);
+        for (var i = 0; i < 10; i += 2) Rect(cx - 10 + i * 2, cz - 6, cx - 8 + i * 2, cz + 6, 0.085f, turf2);
+        const float ly = 0.1f, lt = 0.13f;
+        Rect(cx - 10, cz - 6, cx + 10, cz - 6 + lt, ly, Line); Rect(cx - 10, cz + 6 - lt, cx + 10, cz + 6, ly, Line);
+        Rect(cx - 10, cz - 6, cx - 10 + lt, cz + 6, ly, Line); Rect(cx + 10 - lt, cz - 6, cx + 10, cz + 6, ly, Line);
+        Rect(cx - lt / 2, cz - 6, cx + lt / 2, cz + 6, ly, Line);
+        _k.Arc(V(cx, ly, cz), 1.8f, 1.8f + lt, 0, Mathf.Tau, 20, Line);
+        _k.Disc(V(cx, ly, cz), 0.2f, 8, Line);
+        foreach (var s in new[] { -1f, 1f })
+        {
+            var gx = cx + s * 10;
+            Rect(gx - s * 3f, cz - 3.5f, gx - s * (3f - lt), cz + 3.5f, ly, Line);
+            Rect(gx, cz - 3.5f, gx - s * 3f, cz - 3.5f + lt, ly, Line);
+            Rect(gx, cz + 3.5f - lt, gx - s * 3f, cz + 3.5f, ly, Line);
+            Rect(gx - s * 1.2f, cz - 1.9f, gx - s * (1.2f - lt), cz + 1.9f, ly, Line);
+            Rect(gx, cz - 1.9f, gx - s * 1.2f, cz - 1.9f + lt, ly, Line);
+            Rect(gx, cz + 1.9f - lt, gx - s * 1.2f, cz + 1.9f, ly, Line);
+            _k.Arc(V(gx - s * 3f, ly, cz), 1.2f, 1.2f + lt, s > 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2, s > 0 ? Mathf.Pi * 1.5f : Mathf.Pi / 2, 8, Line);
+            Goal(gx, cz, -s);
+            foreach (var fz in new[] { -6f, 6f })
+            {
+                _k.Tube(V(gx, 0, cz + fz), V(gx, 1.3f, cz + fz), 0.035f, 4, White, caps: false);
+                Box(gx - s * 0.4f, 1.0f, cz + fz - 0.02f, gx, 1.3f, cz + fz + 0.02f, C(0xf2b61e, Gloss), bottom: true);
+            }
+        }
+        // high-jump mat in one D, sand pit in the other
+        Box(cx + 12.6f, 0.07f, cz - 1.6f, cx + 14.2f, 0.62f, cz + 1.6f, C(0x2f6fb8, Gloss));
+        Box(cx + 12.6f, 0.62f, cz - 1.6f, cx + 14.2f, 0.7f, cz + 1.6f, C(0xe8455a, Gloss));
+        foreach (var s in new[] { -1.9f, 1.9f }) _k.Tube(V(cx + 12.35f, 0, cz + s), V(cx + 12.35f, 1.9f, cz + s), 0.05f, 4, White);
+        _k.Beam(V(cx + 12.35f, 1.6f, cz - 1.9f), V(cx + 12.35f, 1.6f, cz + 1.9f), 0.05f, 0.05f, Yellow);
+        Rect(cx - 14.4f, cz - 2.6f, cx - 12.8f, cz + 2.6f, 0.09f, Line);
+        Rect(cx - 14.3f, cz - 2.5f, cx - 12.9f, cz + 2.5f, 0.1f, Sand);
+
+        // --- covered grandstand along the back straight
+        const float gx0 = -14.5f, gx1 = 7.5f, zf = -16.4f, zbk = zf - 4.8f;
+        var standC = C(0xd9d5ca, Concrete);
+        var blue = C(0x2f6fb8, Gloss);
+        for (var i = 0; i < 6; i++)
+        {
+            float y = 1.1f + i * 0.5f, zb = zf - (i + 1) * 0.8f, za = zf - i * 0.8f;
+            Box(gx0, 0, zb, gx1, y, za, standC);
+            for (var s = 0; s < 4; s++)
+            {
+                float sx0 = gx0 + 0.5f + s * 5.4f, sx1 = sx0 + 4.5f;
+                var seat = C((i + s) % 3 == 0 ? 0xf2b61eu : s % 2 == 0 ? 0x2f6fb8u : 0x4a9be0u, Gloss);
+                Box(sx0, y, zb + 0.12f, sx1, y + 0.2f, zb + 0.56f, seat);
+                Box(sx0, y + 0.2f, zb + 0.12f, sx1, y + 0.56f, zb + 0.22f, seat);
+            }
+        }
+        for (var i = 0; i < 8; i++)
+            Pane4(V(gx0 + i * 2.75f, 0.12f, zf + 0.03f), Vector3.Right, Vector3.Back, 2.75f, 0.98f, C(i % 2 == 0 ? 0xf4f4f0u : Candy[(i / 2 + 2) % Candy.Length], Gloss));
+        Rail(V(gx0, 1.1f, zf - 0.05f), V(gx1, 1.1f, zf - 0.05f), White, 0.8f);
+        var clad = C(0xe6e9ea, Metal);
+        Box(gx0 - 0.3f, 0, zbk - 0.35f, gx1 + 0.3f, 6.5f, zbk, clad);
+        Box(gx0 - 0.32f, 4.9f, zbk - 0.37f, gx1 + 0.32f, 5.7f, zbk + 0.02f, blue);
+        Wins(gx0, zbk - 0.35f, gx1, zbk, 1.4f, 1.3f, 1.3f, 2.9f, 2, White, 0.5f);
+        Box(gx0 - 0.3f, 0, zbk, gx0, 4.4f, zf, C(0x8fc4d6, Curtain));
+        Box(gx1, 0, zbk, gx1 + 0.3f, 4.4f, zf, C(0x8fc4d6, Curtain));
+        var xm = (gx0 + gx1) / 2;
+        Vector3 rf0 = V(xm, 6.6f, zbk - 0.7f), rf1 = V(xm, 8.0f, zf + 1.7f);
+        _k.Beam(rf0, rf1, gx1 - gx0 + 1.8f, 0.2f, C(0xf2f4f5, Metal));
+        Box(gx0 - 0.95f, 7.82f, zf + 1.55f, gx1 + 0.95f, 8.22f, zf + 1.8f, blue, bottom: true);
+        for (var k = 0; k < 5; k++)
+        {
+            var x = gx0 + 0.6f + k * (gx1 - gx0 - 1.2f) / 4;
+            _k.Tube(V(x, 0, zbk - 0.6f), V(x, 6.5f, zbk - 0.6f), 0.16f, 6, blue, caps: false);
+            _k.Beam(V(x, 6.35f, zbk - 0.6f), V(x, 7.7f, zf + 1.5f), 0.2f, 0.34f, blue);
+            _k.Beam(V(x, 4.6f, zbk), V(x, 6.95f, zbk + 2.6f), 0.12f, 0.12f, blue);
+        }
+        for (var k = 0; k < 6; k++)
+        {
+            var x = gx0 + 2f + k * (gx1 - gx0 - 4f) / 5;
+            Box(x - 0.8f, 7.52f, zf + 0.9f, x + 0.8f, 7.66f, zf + 1.35f, LampCool, bottom: true);
+            if (k % 2 == 0) _g.Fan(V(x + 2f, 0.14f, zf + 3.4f), 6.5f, 12, new Color(0.4f, 0.46f, 0.55f), Colors.Black);
+        }
+
+        // --- floodlight masts and the light they throw on the pitch
+        foreach (var (fx, fz) in new[] { (-21.7f, -17.6f), (13.9f, -16.2f), (-21.8f, 5.2f), (14.3f, 5.2f) })
+            Floodlight(fx, fz, YawTo(fx, fz, cx, cz), 16f);
+        _g.Fan(V(cx, 0.14f, cz), 11f, 20, new Color(0.42f, 0.47f, 0.52f), Colors.Black, 1.6f, 0.9f);
+
+        // --- scoreboard: a blank lit panel on two legs
+        var sb = _k.Mark();
+        foreach (var sx in new[] { -2.2f, 2.2f }) _k.Tube(V(sx, 0, 0), V(sx, 4.2f, 0), 0.17f, 6, Steel);
+        Box(-3.3f, 4.0f, -0.3f, 3.3f, 7.3f, 0.3f, C(0x23272e, Metal), bottom: true);
+        Box(-3.45f, 7.3f, -0.4f, 3.45f, 7.5f, 0.4f, blue);
+        Pane4(V(-3.05f, 4.25f, 0.31f), Vector3.Right, Vector3.Back, 6.1f, 2.8f, C(0x123038, Sign));
+        Pane4(V(-2.7f, 5.0f, 0.33f), Vector3.Right, Vector3.Back, 1.7f, 1.7f, C(0xf2b61e, Sign));
+        Pane4(V(1.0f, 5.0f, 0.33f), Vector3.Right, Vector3.Back, 1.7f, 1.7f, C(0xf2b61e, Sign));
+        Pane4(V(-0.5f, 5.5f, 0.33f), Vector3.Right, Vector3.Back, 1.0f, 0.7f, C(0xe8455a, Sign));
+        Pane4(V(-2.7f, 4.45f, 0.33f), Vector3.Right, Vector3.Back, 5.4f, 0.28f, C(0x6fd0e0, Sign));
+        _k.Place(sb, V(11.6f, 0, -20.2f), -22);
+
+        // --- clubhouse: brick changing rooms under a glazed lounge with a balcony over the track
+        const float hx0 = 16.3f, hx1 = 22.4f, hz0 = -20.6f, hz1 = -7.6f;
+        var cream = C(0xf1ede2);
+        Box(hx0, 0, hz0, hx1, 3.3f, hz1, C(0xc9744f, Brick));
+        Box(hx0 - 0.1f, 0, hz0 - 0.1f, hx1 + 0.1f, 0.5f, hz1 + 0.1f, C(0x8f8b80, Concrete));
+        Box(hx0 - 0.15f, 3.3f, hz0 - 0.15f, hx1 + 0.15f, 3.55f, hz1 + 0.15f, White);
+        Box(hx0, 3.55f, hz0, hx1, 6.3f, hz1, cream);
+        _k.Vault(hx0 - 0.5f, hz0 - 0.5f, hx1 + 0.5f, hz1 + 0.5f, 6.3f, 1.5f, 8, C(0x2a7fb8, Roof), alongZ: true, ends: cream);
+        Wins(hx0, hz0, hx1, hz1, 1.2f, 1.1f, 1.3f, 2.4f, 2 | 4, White, 0.5f);
+        Wins(hx0, hz0, hx1, hz1, 4.2f, 1.2f, 1.3f, 2.4f, 2 | 4, White, 0.6f);
+        Door(V(hx0, 0.1f, -18.6f), Vector3.Back, Vector3.Left, 1.2f, 2.3f, C(0x2f6fb8));
+        Door(V(hx0, 0.1f, -13.6f), Vector3.Back, Vector3.Left, 1.2f, 2.3f, C(0xd94a3a));
+        Door(V(18.4f, 0.1f, hz1), Vector3.Right, Vector3.Back, 1.9f, 2.4f, C(0x2a9d8f));
+        Pane4(V(hx0 - 0.06f, 3.95f, hz0 + 0.8f), Vector3.Back, Vector3.Left, hz1 - hz0 - 1.6f, 1.9f, C(0x8fc4d6, Curtain));
+        Pane4(V(hx0 + 0.7f, 3.95f, hz1 + 0.06f), Vector3.Right, Vector3.Back, hx1 - hx0 - 1.4f, 1.9f, C(0x8fc4d6, Curtain));
+        Box(hx0 - 1.4f, 3.3f, hz0 + 0.5f, hx0, 3.5f, hz1 - 0.5f, Conc, bottom: true);
+        Rail(V(hx0 - 1.35f, 3.5f, hz0 + 0.5f), V(hx0 - 1.35f, 3.5f, hz1 - 0.5f), White, 1.0f);
+        foreach (var pz in new[] { hz0 + 0.7f, (hz0 + hz1) / 2, hz1 - 0.7f }) _k.Tube(V(hx0 - 1.25f, 0, pz), V(hx0 - 1.25f, 3.3f, pz), 0.1f, 5, White, caps: false);
+        AcUnit(20.8f, hz0 - 1.2f, 0);
+        Rect(15.3f, hz1, 23.3f, 5.6f, 0.06f, Paver);
+        Rect(17.2f, 5.6f, 21.2f, 23.3f, 0.06f, Paver);
+        Flagpole(16.2f, -5.4f, 0x22b3a6, 8f);
+        Flagpole(16.2f, -3.0f, 0xf2b61e, 8f);
+        BikeRack(22.2f, -5.6f, 5, false);
+        FlowerBed(19.4f, 0.4f, 1.3f, Blooms);
+        Bench(16.4f, 3.2f, 90, 0x2f6fb8);
+        Bench(22.3f, 2.4f, -90, 0x2f6fb8);
+        _g.Fan(V(19.3f, 0.14f, hz1 + 2.5f), 5f, 12, new Color(0.6f, 0.46f, 0.26f), Colors.Black);
+
+        // --- courts in front: tennis, basketball; a lawn with trees beside them
+        TennisCourt(-22.3f, 6.7f, -8.3f, 15.8f);
+        var bc = _k.Mark();
+        BallCourt(-4.55f, -6.1f, 4.55f, 6.1f, 0x3f8f5a, 0xc9583c);
+        _k.Place(bc, V(-0.9f, 0, 11.25f), 90);
+        var net = C(0x3f6f5a, Metal);
+        Fence(-7.65f, 6.8f, -7.65f, 15.7f, net, 2.8f, false);
+        Fence(5.6f, 6.8f, 5.6f, 15.7f, net, 2.8f, false);
+        Bench(9.4f, 11.2f, -90);
+        Bench(12.6f, 7.4f, 0);
+        FlowerBed(12.4f, 11.6f, 1.2f, new uint[] { 0xf2c230, 0xfafafa, 0xe9762b });
+
+        // --- car park strip on the street, hedge behind it
+        Rect(-22.9f, 17.5f, 14.7f, 23.3f, 0.07f, Asph);
+        Box(-22.9f, 0, 17.2f, 14.7f, 0.2f, 17.5f, Conc);
+        ParkingRow(-21.7f, 17.7f, 13, 1, 0.62f);
+        Hedge(-22.6f, 16.6f, 14.6f, 16.6f, 1.0f, 0.8f);
+
+        // --- edges: railings, gate pillars, hedges, trees, lamps
+        var rail = C(0x2f4a3a, Metal);
+        Fence(-23.3f, -23.3f, 23.3f, -23.3f, rail, 1.8f);
+        Fence(-23.3f, -23.3f, -23.3f, 17.2f, rail, 1.8f);
+        Fence(23.3f, -23.3f, 23.3f, 23.3f, rail, 1.8f);
+        Fence(14.9f, 23.3f, 17.2f, 23.3f, rail, 1.8f);
+        Fence(21.2f, 23.3f, 23.3f, 23.3f, rail, 1.8f);
+        foreach (var gx in new[] { 17.2f, 21.2f })
+        {
+            Box(gx - 0.4f, 0, 22.9f, gx + 0.4f, 2.8f, 23.7f, C(0xc9744f, Brick));
+            Box(gx - 0.5f, 2.8f, 22.8f, gx + 0.5f, 3.0f, 23.8f, White);
+            _k.Sphere(V(gx, 3.35f, 23.3f), 0.34f, 8, 5, LampWarm);
+            _g.Fan(V(gx, 0.14f, 23.3f), 4.5f, 12, new Color(0.6f, 0.46f, 0.26f), Colors.Black);
+        }
+        Hedge(15.4f, 22.3f, 16.6f, 22.3f, 1.0f, 0.8f);
+        Hedge(-22.5f, -22.5f, -15.5f, -22.5f, 1.1f, 0.9f);
+        Hedge(8.6f, -22.6f, 15.6f, -22.6f, 1.1f, 0.9f);
+        foreach (var (tx, tz, ty) in new[] { (-19.6f, -20.4f, 1), (-17f, -21f, 0), (8.6f, 8.6f, 0), (13.6f, 14.2f, 0), (8.8f, 14.4f, 3), (15.2f, 9.4f, 4), (22.3f, 8.4f, 0), (22.3f, 14.4f, 3), (22.4f, 20.4f, 0),
+                     (22.2f, -22f, 1), (18f, -22.2f, 4), (-22f, -9f, 4), (-22.2f, -1.5f, 4), (7.2f, 6.6f, 4) })
+            Tree(tx, tz, R(0.75f, 0.95f), ty);
+        GlobeLamp(16.6f, 7.2f);
+        GlobeLamp(21.8f, 16.4f);
+        GlobeLamp(10.6f, 15.2f);
+        StreetLamp(-10f, 17.0f, -90, 6f, true);
+        StreetLamp(4f, 17.0f, -90, 6f, true);
+        StreetLamp(-7.65f, 6.4f, -90, 5.5f, true);
+        StreetLamp(5.6f, 16.0f, 90, 5.5f, true);
+    }
+
+    // ---------------------------------------------------------------- 15. amusement park (72 m)
+
+    private static void FerrisWheel(float x, float z)
+    {
+        const float Rw = 15.2f, H = 18.3f, half = 1.2f;
+        const int n = 18;
+        var white = C(0xf2f0ea, Gloss);
+        var red = C(0xe23b4a, Gloss);
+        Vector3 P(float a, float r, float dz) => V(x + Mathf.Cos(a) * r, H + Mathf.Sin(a) * r, z + dz);
+        foreach (var s in new[] { -half, half })
+        {
+            for (var i = 0; i < n * 2; i++)
+            {
+                float a0 = Mathf.Tau * i / (n * 2), a1 = Mathf.Tau * (i + 1) / (n * 2);
+                _k.Tube(P(a0, Rw, s), P(a1, Rw, s), 0.17f, 4, white, caps: false);
+                if (i % 2 == 0) _k.Tube(P(a0, Rw * 0.6f, s), P(a0 + Mathf.Tau / n, Rw * 0.6f, s), 0.12f, 4, C(0xff9ec0, Lamp), caps: false);
+                Bulb(P(a0, Rw + 0.1f, s * 1.3f), C(Candy[i % 4 * 2 % Candy.Length], Lamp), 0.24f);
+            }
+            for (var i = 0; i < n; i++)
+            {
+                var a = Mathf.Tau * i / n;
+                _k.Tube(P(a, 1.0f, s), P(a, Rw, s), 0.1f, 4, i % 2 == 0 ? red : white, caps: false);
+                _k.Tube(P(a, Rw * 0.6f, s), P(a + Mathf.Tau / n, Rw, s), 0.06f, 4, white, caps: false);
+            }
+            var sg = Mathf.Sign(s);
+            _k.Tube(V(x, H, z + s - 0.15f), V(x, H, z + s + 0.15f), 1.5f, 12, red);
+            _k.Tube(V(x, H, z + s + sg * 0.15f), V(x, H, z + s + sg * 0.3f), 0.8f, 10, C(0xffd66a, Lamp));
+            // A-frame on this side
+            var top = V(x, H, z + sg * (half + 0.9f));
+            foreach (var fx in new[] { -7.6f, 7.6f })
+            {
+                var foot = V(x + fx, 0, z + sg * (half + 2.7f));
+                _k.Tube(foot, top, 0.42f, 6, white, 0.3f);
+                Box(foot.X - 0.8f, 0, foot.Z - 0.8f, foot.X + 0.8f, 0.5f, foot.Z + 0.8f, Conc);
+            }
+            _k.Beam(V(x - 4.2f, H * 0.45f, z + sg * (half + 1.9f)), V(x + 4.2f, H * 0.45f, z + sg * (half + 1.9f)), 0.24f, 0.24f, white);
+        }
+        _k.Tube(V(x, H, z - half - 1.1f), V(x, H, z + half + 1.1f), 0.5f, 8, Steel);
+        for (var i = 0; i < n; i++)
+        {
+            var a = Mathf.Tau * i / n + 0.0001f;
+            var p = P(a, Rw, 0);
+            _k.Tube(P(a, Rw, -half), P(a, Rw, half), 0.08f, 4, Steel, caps: false);
+            var hex = Candy[i % Candy.Length];
+            var paint = C(hex, Gloss);
+            _k.Beam(p, p - Up * 0.8f, 0.1f, 0.1f, DarkSteel);
+            Box(p.X - 0.85f, p.Y - 2.45f, p.Z - 0.72f, p.X + 0.85f, p.Y - 1.65f, p.Z + 0.72f, paint, bottom: true);
+            Box(p.X - 0.78f, p.Y - 1.65f, p.Z - 0.66f, p.X + 0.78f, p.Y - 1.0f, p.Z + 0.66f, new Color(1, R(0, 1), 0, Alpha(Glass)));
+            _k.HipRoof(p.X - 0.95f, p.Z - 0.82f, p.X + 0.95f, p.Z + 0.82f, p.Y - 1.0f, 0.42f, paint);
+        }
+        // boarding deck, steps, rails and the operator's hut
+        var deck = C(0x6f7f8c, Metal);
+        Box(x - 5.6f, 0, z - 2.3f, x + 5.6f, 0.6f, z + 2.6f, deck);
+        Box(x - 5.7f, 0.42f, z - 2.4f, x + 5.7f, 0.62f, z + 2.7f, Yellow);
+        Rect(x - 5.5f, z - 2.2f, x + 5.5f, z + 2.5f, 0.63f, deck);
+        Steps(x - 2f, x + 2f, z + 2.6f, 0.6f, 3, 0.4f, Conc);
+        Rail(V(x - 5.5f, 0.6f, z + 2.5f), V(x - 2.1f, 0.6f, z + 2.5f), red, 1.0f);
+        Rail(V(x + 2.1f, 0.6f, z + 2.5f), V(x + 5.5f, 0.6f, z + 2.5f), red, 1.0f);
+        Box(x + 3.6f, 0.6f, z + 0.9f, x + 5.3f, 2.9f, z + 2.3f, C(0x2f8fd0));
+        Box(x + 3.6f, 1.6f, z + 2.3f, x + 5.3f, 2.5f, z + 2.34f, new Color(1, 0.3f, 0, Alpha(Glass)));
+        _k.HipRoof(x + 3.3f, z + 0.6f, x + 5.6f, z + 2.6f, 2.9f, 0.8f, C(0xf2b61e, Roof));
+        _g.Fan(V(x, 0.14f, z + 3f), 12f, 18, new Color(0.6f, 0.4f, 0.42f), Colors.Black, 1.7f, 0.8f);
+    }
+
+    /// <summary>Figure-eight coaster on trestles: lift hill, drop, a hump, a station and a train.</summary>
+    private static void Coaster(float cx, float cz)
+    {
+        const int N = 120;
+        const float A = 10.5f, B = 15.5f;
+        (float t, float h)[] keys = { (0f, 2.3f), (0.04f, 2.3f), (0.40f, 17.5f), (0.50f, 17.5f), (0.70f, 3.2f), (0.76f, 3.2f), (0.86f, 9f), (0.965f, 2.3f), (1f, 2.3f) };
+        float Hgt(float t)
+        {
+            t -= Mathf.Floor(t);
+            for (var k = 0; k + 1 < keys.Length; k++)
+                if (t <= keys[k + 1].t)
+                {
+                    var f = (t - keys[k].t) / (keys[k + 1].t - keys[k].t);
+                    return Mathf.Lerp(keys[k].h, keys[k + 1].h, f * f * (3 - 2 * f));
+                }
+            return keys[0].h;
+        }
+        Vector3 P(int i)
+        {
+            var t = Mathf.PosMod(i, N) / (float)N;
+            var a = Mathf.Tau * t;
+            return V(cx + A * Mathf.Sin(2 * a), Hgt(t), cz + B * Mathf.Cos(a));
+        }
+        Vector3 T(int i) => (P(i + 1) - P(i - 1)).Normalized();
+        Vector3 S(int i) { var t = T(i); return new Vector3(t.Z, 0, -t.X).Normalized(); }
+        Color rail = C(0xe23b4a, Gloss), spine = C(0xf2b61e, Gloss), steel = C(0xf2f0ea, Gloss);
+        for (var i = 0; i < N; i++)
+        {
+            Vector3 p = P(i), q = P(i + 1), s0 = S(i) * 0.55f, s1 = S(i + 1) * 0.55f;
+            _k.Tube(p + s0, q + s1, 0.1f, 4, rail, caps: false);
+            _k.Tube(p - s0, q - s1, 0.1f, 4, rail, caps: false);
+            _k.Tube(p - Up * 0.4f, q - Up * 0.4f, 0.2f, 4, spine, caps: false);
+            if (i % 3 == 0) _k.Beam(p + s0 - Up * 0.14f, p - s0 - Up * 0.14f, 0.12f, 0.12f, spine);
+        }
+        // trestles: two splayed legs with ladder bracing, tied to the next one
+        const int step = 6;
+        Vector3 Leg(int i, float sgn, float f)
+        {
+            Vector3 p = P(i), s = S(i);
+            var h = p.Y - 0.5f;
+            var top = p + s * (sgn * 0.45f) - Up * 0.5f;
+            var foot = V(p.X, 0, p.Z) + s * (sgn * (0.75f + 0.085f * h));
+            return foot.Lerp(top, f);
+        }
+        bool Blocked(int i)
+        {
+            var p = P(i);
+            for (var j = 0; j < N; j++)
+            {
+                var dj = Mathf.Abs(Mathf.PosMod(i - j, N));
+                if (dj < 10 || dj > N - 10) continue;
+                var q = P(j);
+                if (q.Y < p.Y - 1.5f && new Vector2(q.X - p.X, q.Z - p.Z).Length() < 2.6f + 0.085f * p.Y) return true;
+            }
+            return false;
+        }
+        for (var i = 0; i < N; i += step)
+        {
+            var h = P(i).Y - 0.5f;
+            if (h < 1f || Blocked(i)) continue;
+            Bulb(P(i) + S(i) * 0.95f + Up * 0.1f, C(Candy[i / step % Candy.Length], Lamp), 0.2f);
+            Bulb(P(i) - S(i) * 0.95f + Up * 0.1f, C(Candy[i / step % Candy.Length], Lamp), 0.2f);
+            _k.Tube(Leg(i, 1, 0), Leg(i, 1, 1), 0.14f, 4, steel, caps: false);
+            _k.Tube(Leg(i, -1, 0), Leg(i, -1, 1), 0.14f, 4, steel, caps: false);
+            var levels = Mathf.Max(1, Mathf.RoundToInt(h / 3.4f));
+            for (var l = 1; l <= levels; l++)
+            {
+                float f0 = (l - 1) / (float)levels, f1 = l / (float)levels;
+                _k.Tube(Leg(i, 1, f1), Leg(i, -1, f1), 0.08f, 4, steel, caps: false);
+                if (levels > 1) _k.Tube(Leg(i, l % 2 == 0 ? 1 : -1, f0), Leg(i, l % 2 == 0 ? -1 : 1, f1), 0.06f, 4, steel, caps: false);
+            }
+            var j = i + step;
+            var h2 = P(j).Y - 0.5f;
+            if (h > 5f && h2 > 5f && !Blocked(j))
+                foreach (var sgn in new[] { -1f, 1f })
+                {
+                    _k.Tube(Leg(i, sgn, 0.5f), Leg(j, sgn, 1f), 0.06f, 4, steel, caps: false);
+                    _k.Tube(Leg(i, sgn, 0.5f), Leg(j, sgn, 0.5f), 0.06f, 4, steel, caps: false);
+                }
+        }
+        // train cresting the hump
+        uint[] liv = { 0x2f8fd0, 0x2f8fd0, 0x2f8fd0, 0x2f8fd0 };
+        for (var c = 0; c < 4; c++)
+        {
+            var i = Mathf.RoundToInt(0.875f * N) - c * 3;
+            Vector3 p = P(i), t = T(i), w = t.Cross(Up).Normalized(), u = w.Cross(t);
+            var m = _k.Mark();
+            Box(-1.0f, 0.12f, -0.68f, 1.0f, 0.78f, 0.68f, C(liv[c], Gloss), bottom: true);
+            Box(-1.02f, 0.4f, -0.7f, 1.02f, 0.55f, 0.7f, C(0xf2b61e, Gloss));
+            Box(-0.95f, 0.78f, -0.55f, -0.7f, 1.35f, 0.55f, C(0x2b2f36, Gloss));
+            Box(0.0f, 0.78f, -0.55f, 0.25f, 1.35f, 0.55f, C(0x2b2f36, Gloss));
+            if (c == 0)
+            {
+                Box(1.0f, 0.12f, -0.5f, 1.55f, 0.6f, 0.5f, C(0xe23b4a, Gloss), bottom: true);
+                Box(1.55f, 0.3f, -0.3f, 1.6f, 0.5f, 0.3f, LampWarm);
+            }
+            _k.Transform(m, new Transform3D(new Basis(t, u, w), p));
+        }
+        // station: platform, striped roof, steps, queue rails
+        var sz = cz + B;
+        var plat = C(0xcfc8b8, Concrete);
+        Box(cx - 6f, 0, sz + 0.85f, cx + 6f, 1.8f, sz + 3.6f, plat);
+        Box(cx - 6.05f, 1.62f, sz + 0.8f, cx + 6.05f, 1.82f, sz + 1.1f, Yellow);
+        Steps(cx - 5.6f, cx - 3.2f, sz + 3.6f, 1.8f, 5, 0.42f, plat);
+        Steps(cx + 3.2f, cx + 5.6f, sz + 3.6f, 1.8f, 5, 0.42f, plat);
+        Rail(V(cx - 3.1f, 1.8f, sz + 3.5f), V(cx + 3.1f, 1.8f, sz + 3.5f), rail, 1.0f);
+        foreach (var px in new[] { -5.8f, 0f, 5.8f })
+        {
+            _k.Tube(V(cx + px, 1.8f, sz + 3.4f), V(cx + px, 5.6f, sz + 3.4f), 0.13f, 5, steel, caps: false);
+            _k.Tube(V(cx + px, 0, sz - 2.4f), V(cx + px, 5.6f, sz - 2.4f), 0.13f, 5, steel, caps: false);
+        }
+        for (var i = 0; i < 8; i++)
+            _k.Vault(cx - 6.6f + i * 1.65f, sz - 2.9f, cx - 6.6f + (i + 1) * 1.65f, sz + 3.9f, 5.6f, 1.7f, 8, C(i % 2 == 0 ? 0xe23b4au : 0xf6ecd6u, Roof), ends: C(0xf6ecd6));
+        Box(cx + 3.4f, 1.8f, sz + 1.6f, cx + 5.4f, 3.9f, sz + 3.2f, C(0x2f8fd0));
+        Box(cx + 3.38f, 2.7f, sz + 1.8f, cx + 3.4f, 3.5f, sz + 3.0f, new Color(1, 0.3f, 0, Alpha(Glass)));
+        for (var i = 0; i < 5; i++) Bulb(V(cx - 5.2f + i * 2.6f, 5.45f, sz + 3.7f), C(Candy[i], Lamp), 0.2f);
+        _g.Fan(V(cx, 0.14f, sz + 4.5f), 9f, 14, new Color(0.62f, 0.45f, 0.3f), Colors.Black, 1.4f, 0.7f);
+    }
+
+    /// <summary>Carousel: turning deck, mirrored drum, horses on poles, striped conical roof with rim lights.</summary>
+    private static void MerryGoRound(float x, float z)
+    {
+        var at = V(x, 0, z);
+        Color red = C(0xd8323c, Gloss), cream = C(0xf6ecd6, Gloss), gold = C(0xf2b61e, Gloss);
+        _k.Lathe(at, new[] { (5.9f, 0f), (5.9f, 0.3f), (5.5f, 0.3f), (5.5f, 0.6f) }, 20, C(0x2f8fd0, Gloss));
+        var dm = _k.Mark();
+        _k.Disc(V(x, 0.6f, z), 5.5f, 20, cream);
+        Wedges(dm, at, 20, new[] { cream, C(0xf4b8c4, Gloss) });
+        var cm = _k.Mark();
+        _k.Lathe(at, new[] { (1.7f, 0.6f), (1.7f, 4.4f) }, 10, cream);
+        Wedges(cm, at, 10, new[] { C(0x9fe0f0, Lamp), gold });
+        _k.Lathe(at, new[] { (1.9f, 3.9f), (2.1f, 4.4f) }, 10, gold);
+        var rf = _k.Mark();
+        _k.Lathe(at, new[] { (6.1f, 4.3f), (6.1f, 4.9f), (3.0f, 6.5f), (0.7f, 7.9f), (0f, 8.9f) }, 20, red);
+        Wedges(rf, at, 20, new[] { red, cream });
+        _k.Lathe(at, new[] { (6.1f, 4.3f), (1.7f, 4.5f) }, 20, C(0xf4b8c4), inside: true);
+        _k.Sphere(V(x, 9.1f, z), 0.38f, 6, 4, C(0xffd66a, Lamp));
+        for (var i = 0; i < 20; i++)
+        {
+            var a = Mathf.Tau * (i + 0.5f) / 20;
+            Bulb(V(x + Mathf.Cos(a) * 6.15f, 4.6f, z + Mathf.Sin(a) * 6.15f), C(i % 2 == 0 ? 0xffd66au : 0xff8fb4u, Lamp), 0.2f);
+        }
+        for (var i = 0; i < 12; i++)
+        {
+            var outer = i % 2 == 0;
+            float a = Mathf.Tau * i / 12, r = outer ? 4.5f : 3.0f, bob = (i * 7 % 5) * 0.16f;
+            var p = V(x + Mathf.Cos(a) * r, 0, z + Mathf.Sin(a) * r);
+            _k.Tube(p + Up * 0.6f, p + Up * 4.45f, 0.05f, 4, gold, caps: false);
+            var m = _k.Mark();
+            var coat = C(new[] { 0xfafafau, 0x8a5a3au, 0x2b2f36u, 0xe9c9a0u }[i % 4], Gloss);
+            Box(-0.6f, 1.25f + bob, -0.2f, 0.6f, 1.7f + bob, 0.2f, coat, bottom: true);
+            _k.Beam(V(0.5f, 1.6f + bob, 0), V(0.85f, 2.2f + bob, 0), 0.26f, 0.3f, coat);
+            Box(0.72f, 2.1f + bob, -0.14f, 1.15f, 2.36f + bob, 0.14f, coat, bottom: true);
+            Box(-0.25f, 1.7f + bob, -0.22f, 0.2f, 1.8f + bob, 0.22f, C(Candy[i % Candy.Length], Gloss));
+            foreach (var lx in new[] { -0.45f, 0.45f }) Box(lx - 0.07f, 0.75f + bob, -0.12f, lx + 0.07f, 1.25f + bob, 0.12f, coat, bottom: true);
+            _k.Place(m, p, -Mathf.RadToDeg(a) - 90);
+        }
+        _g.Fan(V(x, 0.14f, z), 11f, 18, new Color(0.62f, 0.44f, 0.3f), Colors.Black);
+    }
+
+    /// <summary>Striped big top: round wall, sweeping roof, valance, porch toward +X, guy ropes, pennant.</summary>
+    private static void BigTop(float x, float z, float r)
+    {
+        var at = V(x, 0, z);
+        Color red = C(0xd8323c), cream = C(0xf6ecd6), gold = C(0xf2b61e, Gloss);
+        _k.Disc(V(x, 0.07f, z), r + 2.6f, 24, C(0xd8c48e, Dirt));
+        var m = _k.Mark();
+        _k.Lathe(at, new[] { (r, 0f), (r, 3.5f) }, 24, red);
+        Wedges(m, at, 24, new[] { red, cream });
+        m = _k.Mark();
+        _k.Lathe(at, new[] { (r + 0.7f, 3.25f), (r * 0.56f, 6.3f), (r * 0.2f, 10.2f), (0.3f, 12.6f) }, 24, red);
+        Wedges(m, at, 24, new[] { cream, red });
+        _k.Lathe(at, new[] { (r + 0.72f, 2.75f), (r + 0.72f, 3.3f) }, 24, gold);
+        _k.Sphere(V(x, 12.7f, z), 0.42f, 6, 4, gold);
+        _k.Tube(V(x, 12.7f, z), V(x, 15.2f, z), 0.06f, 4, White, caps: false);
+        foreach (var n in new[] { Vector3.Back, Vector3.Forward })
+            _k.Tri(V(x, 15.2f, z), V(x, 14.3f, z), V(x + 1.9f, 14.75f, z), n, C(0x2f8fd0, Gloss));
+        for (var i = 0; i < 12; i++)
+        {
+            var a = Mathf.Tau * (i + 0.5f) / 12;
+            Vector3 d = V(Mathf.Cos(a), 0, Mathf.Sin(a));
+            if (i != 0 && i != 11) _k.Beam(at + d * (r + 0.7f) + Up * 3.2f, at + d * (r + 2.5f), 0.05f, 0.05f, C(0xe9e2cf));
+            Bulb(at + d * (r + 0.8f) + Up * 2.6f, C(i % 2 == 0 ? 0xffd66au : 0x9fe0f0u, Lamp), 0.2f);
+        }
+        // porch
+        Box(x + r - 0.4f, 0, z - 1.7f, x + r + 0.12f, 3.0f, z + 1.7f, C(0x35161c));
+        foreach (var pz in new[] { -2.1f, 2.1f }) _k.Tube(V(x + r + 3f, 0, z + pz), V(x + r + 3f, 3.2f, z + pz), 0.1f, 5, gold);
+        _k.Gable(x + r - 0.6f, z - 2.4f, x + r + 3.3f, z + 2.4f, 3.2f, 1.3f, C(0x2f8fd0), ends: cream);
+        _g.Fan(V(x + r + 3f, 0.14f, z), 6f, 12, new Color(0.62f, 0.46f, 0.3f), Colors.Black);
+        _g.Fan(V(x, 0.14f, z), r + 5f, 18, new Color(0.4f, 0.26f, 0.2f), Colors.Black);
+    }
+
+    /// <summary>Chair-swing ride: banded mast, striped canopy, chairs flung out on chains.</summary>
+    private static void SwingRide(float x, float z)
+    {
+        var at = V(x, 0, z);
+        Color teal = C(0x22b3a6, Gloss), cream = C(0xf6ecd6, Gloss), gold = C(0xf2b61e, Gloss);
+        _k.Lathe(at, new[] { (5.4f, 0f), (5.4f, 0.3f), (5.0f, 0.3f), (5.0f, 0.45f) }, 18, C(0x9a6fd6, Gloss), capTop: true);
+        _k.Lathe(at, new[] { (1.3f, 0.45f), (0.85f, 1.4f), (0.7f, 3.2f), (0.7f, 5.2f), (1.1f, 6.5f) }, 10, cream, new[] { C(0xe8455a, Gloss), cream, teal, gold });
+        var m = _k.Mark();
+        _k.Lathe(at, new[] { (4.7f, 6.5f), (4.7f, 7.1f), (2.2f, 8.3f), (0.5f, 9.5f), (0f, 10.3f) }, 16, teal);
+        Wedges(m, at, 16, new[] { teal, cream });
+        _k.Lathe(at, new[] { (4.7f, 6.5f), (1.1f, 6.55f) }, 16, C(0xf4b8c4), inside: true);
+        _k.Sphere(V(x, 10.5f, z), 0.35f, 6, 4, C(0xffd66a, Lamp));
+        for (var i = 0; i < 12; i++)
+        {
+            var a = Mathf.Tau * i / 12;
+            Vector3 d = V(Mathf.Cos(a), 0, Mathf.Sin(a));
+            Vector3 top = at + d * 4.4f + Up * 6.55f, seat = at + d * 6.4f + Up * (3.0f + (i % 3) * 0.25f);
+            _k.Beam(top, seat, 0.05f, 0.05f, Steel);
+            Bulb(seat, C(Candy[i % Candy.Length], Gloss), 0.3f);
+            Bulb(at + d * 4.75f + Up * 6.8f, C(i % 2 == 0 ? 0xffd66au : 0x9fe0f0u, Lamp), 0.19f);
+        }
+        _g.Fan(V(x, 0.14f, z), 9.5f, 16, new Color(0.45f, 0.5f, 0.42f), Colors.Black);
+    }
+
+    /// <summary>Drop tower: banded column with light strips, a ring of seats part-way up, a lit crown.</summary>
+    private static void DropTower(float x, float z)
+    {
+        var at = V(x, 0, z);
+        Color blue = C(0x2f6fd0, Gloss), white = C(0xf2f0ea, Gloss), orange = C(0xf08a3c, Gloss);
+        _k.Lathe(at, new[] { (3.7f, 0f), (3.7f, 0.5f) }, 8, C(0x6f7f8c, Metal), capTop: true, facet: true);
+        const float h = 24f;
+        var p = new (float, float)[9];
+        var bands = new Color[8];
+        for (var i = 0; i <= 8; i++) { p[i] = (1.0f, 0.5f + (h - 0.5f) * i / 8); if (i < 8) bands[i] = i % 2 == 0 ? blue : white; }
+        _k.Lathe(at, p, 6, blue, bands, facet: true);
+        for (var i = 0; i < 3; i++)
+        {
+            var a = Mathf.Tau * (i + 0.25f) / 3;
+            Vector3 d = V(Mathf.Cos(a) * 1.02f, 0, Mathf.Sin(a) * 1.02f);
+            _k.Tube(at + d + Up * 1f, at + d + Up * (h - 0.5f), 0.12f, 4, C(i == 0 ? 0xff8fb4u : i == 1 ? 0xffd66au : 0x9fe0f0u, Lamp), caps: false);
+        }
+        const float gy = 14.5f;
+        _k.Lathe(at, new[] { (1.25f, gy), (2.7f, gy), (2.7f, gy + 0.5f), (1.25f, gy + 0.5f) }, 12, orange);
+        for (var i = 0; i < 12; i++)
+        {
+            var a = Mathf.Tau * i / 12;
+            _k.OBox(V(x + Mathf.Cos(a) * 2.75f, gy - 0.5f, z + Mathf.Sin(a) * 2.75f), V(0.34f, 1.7f, 0.62f), -Mathf.RadToDeg(a), C(Candy[i % Candy.Length], Gloss));
+        }
+        _k.Lathe(at, new[] { (1.3f, h), (2.0f, h + 0.6f), (2.0f, h + 1.2f), (0.6f, h + 2.1f), (0f, h + 2.3f) }, 8, C(0xe23b4a, Gloss));
+        _k.Lathe(at, new[] { (2.04f, h + 0.7f), (2.04f, h + 1.1f) }, 8, C(0xffd66a, Lamp));
+        _k.Sphere(V(x, h + 2.6f, z), 0.4f, 6, 4, RedLight);
+        _g.Fan(V(x, 0.55f, z), 8f, 14, new Color(0.4f, 0.44f, 0.58f), Colors.Black);
+    }
+
+    /// <summary>Food stall with a striped awning; the counter faces +Z before the turn.</summary>
+    private static void Stall(float x, float z, float yaw, uint body, uint stripe)
+    {
+        var m = _k.Mark();
+        Color c1 = C(body), c2 = C(stripe, Gloss), cream = C(0xf6ecd6, Gloss);
+        Box(-1.7f, 0, -1.2f, 1.7f, 1.05f, 1.2f, c1);
+        Box(-1.85f, 1.05f, 0.75f, 1.85f, 1.17f, 1.4f, cream, bottom: true);
+        Box(-1.7f, 1.05f, -1.2f, 1.7f, 2.9f, -1.05f, Mul(c1, 0.8f));
+        foreach (var px in new[] { -1.62f, 1.62f }) Box(px - 0.07f, 1.05f, 1.05f, px + 0.07f, 2.5f, 1.19f, cream);
+        for (var i = 0; i < 6; i++)
+        {
+            float x0 = -2.1f + i * 0.7f, x1 = x0 + 0.7f;
+            var col = i % 2 == 0 ? c2 : cream;
+            Vector3 a = V(x0, 3.15f, -1.45f), b = V(x1, 3.15f, -1.45f), c = V(x1, 2.5f, 2.0f), d = V(x0, 2.5f, 2.0f);
+            _k.QuadAuto(a, b, c, d, Up, col);
+            _k.QuadAuto(a, b, c, d, -Up, Mul(col, 0.7f));
+            Box(x0, 2.2f, 1.97f, x1, 2.5f, 2.03f, col, bottom: true);
+        }
+        Box(-1.3f, 3.2f, -1.5f, 1.3f, 4.0f, -1.3f, c2, bottom: true);
+        Pane4(V(-1.1f, 3.35f, -1.29f), Vector3.Right, Vector3.Back, 2.2f, 0.5f, C(0xffe9a8, Sign));
+        Bulb(V(-1f, 2.3f, 1.5f), LampWarm, 0.14f);
+        Bulb(V(1f, 2.3f, 1.5f), LampWarm, 0.14f);
+        _k.Lathe(V(-1.0f, 1.17f, 1.05f), new[] { (0.2f, 0f), (0.2f, 0.45f), (0.05f, 0.6f) }, 6, C(0xe8455a, Gloss));
+        _k.Lathe(V(0.2f, 1.17f, 1.05f), new[] { (0.16f, 0f), (0.26f, 0.4f) }, 6, C(0xf2b61e, Gloss), capTop: true);
+        Box(0.8f, 1.17f, 0.85f, 1.4f, 1.6f, 1.3f, new Color(1, 0.2f, 0, Alpha(Glass)), bottom: true);
+        _k.Place(m, V(x, 0, z), yaw);
+        var g = _g.Mark();
+        _g.Fan(V(0, 0.14f, 2.4f), 4.5f, 10, new Color(0.62f, 0.46f, 0.28f), Colors.Black);
+        _g.Place(g, V(x, 0, z), yaw);
+    }
+
+    private static void TicketBooth(float x, float z, uint paint)
+    {
+        Box(x - 1.3f, 0, z - 1.3f, x + 1.3f, 2.8f, z + 1.3f, C(paint));
+        Box(x - 1.4f, 0, z - 1.4f, x + 1.4f, 0.9f, z + 1.4f, C(0xf6ecd6));
+        Pane4(V(x - 0.9f, 1.2f, z + 1.31f), Vector3.Right, Vector3.Back, 1.8f, 1.1f, new Color(1, 0.3f, 0, Alpha(Glass)));
+        Box(x - 1.1f, 1.05f, z + 1.3f, x + 1.1f, 1.15f, z + 1.7f, White, bottom: true);
+        var m = _k.Mark();
+        _k.Lathe(V(x, 0, z), new[] { (2.3f, 2.8f), (0.4f, 4.3f), (0f, 4.9f) }, 8, C(0xd8323c), phase: Mathf.Pi / 8);
+        Wedges(m, V(x, 0, z), 8, new[] { C(0xd8323c), C(0xf6ecd6) }, Mathf.Pi / 8);
+        _k.Sphere(V(x, 5.0f, z), 0.25f, 6, 4, C(0xffd66a, Lamp));
+    }
+
+    /// <summary>Entrance on the +Z edge: two towers, an arch with lights, turnstiles, ticket booths, bunting.</summary>
+    private static void FunGate(float z)
+    {
+        Color cream = C(0xf6ecd6), blue = C(0x2f8fd0), red = C(0xd8323c);
+        foreach (var s in new[] { -1f, 1f })
+        {
+            var tx = s * 5.4f;
+            Box(tx - 1.1f, 0, z - 1.1f, tx + 1.1f, 7.2f, z + 1.1f, cream);
+            Box(tx - 1.2f, 0, z - 1.2f, tx + 1.2f, 1.0f, z + 1.2f, blue);
+            Box(tx - 1.16f, 5.2f, z - 1.16f, tx + 1.16f, 5.8f, z + 1.16f, red);
+            Box(tx - 1.3f, 7.2f, z - 1.3f, tx + 1.3f, 7.5f, z + 1.3f, C(0xf2b61e, Gloss));
+            Pane4(V(tx - 0.45f, 2.4f, z + 1.11f), Vector3.Right, Vector3.Back, 0.9f, 1.8f, new Color(1, 0.2f, 0, Alpha(Glass)));
+            Pane4(V(tx + 0.45f, 2.4f, z - 1.11f), Vector3.Left, Vector3.Forward, 0.9f, 1.8f, new Color(1, 0.2f, 0, Alpha(Glass)));
+            var m = _k.Mark();
+            _k.Lathe(V(tx, 0, z), new[] { (1.9f, 7.5f), (0.5f, 9.6f), (0f, 10.8f) }, 8, red, phase: Mathf.Pi / 8);
+            Wedges(m, V(tx, 0, z), 8, new[] { blue, cream }, Mathf.Pi / 8);
+            _k.Tube(V(tx, 10.7f, z), V(tx, 12.6f, z), 0.05f, 4, White, caps: false);
+            foreach (var n in new[] { Vector3.Back, Vector3.Forward })
+                _k.Tri(V(tx, 12.6f, z), V(tx, 11.8f, z), V(tx + 1.5f, 12.2f, z), n, C(0xf2b61e, Gloss));
+            TicketBooth(s * 9.6f, z, s < 0 ? 0x22b3a6u : 0xf08a3cu);
+            Bunting(V(tx + s * 1.1f, 6.6f, z), V(s * 9.6f, 5.0f, z), 6, 0.5f);
+            Bunting(V(s * 9.6f, 5.0f, z), V(s * 15.5f, 2.3f, z), 7, 0.4f);
+            _g.Fan(V(s * 9.6f, 0.14f, z + 2.6f), 5f, 12, new Color(0.62f, 0.46f, 0.28f), Colors.Black);
+        }
+        // arch with a lit rim and a blank sun medallion
+        for (var i = 0; i < 12; i++)
+        {
+            Vector3 A(int j) { var a = Mathf.Pi * j / 12; return V(-Mathf.Cos(a) * 4.3f, 5.3f + Mathf.Sin(a) * 2.6f, z); }
+            _k.Beam(A(i), A(i + 1), 1.0f, 0.9f, i % 2 == 0 ? blue : C(0xf2b61e));
+            Bulb(A(i) * 0.5f + A(i + 1) * 0.5f + V(0, 0, 0.62f) + Up * 0.1f, C(Candy[i % Candy.Length], Lamp), 0.2f);
+            Bulb(A(i) * 0.5f + A(i + 1) * 0.5f + V(0, 0, -0.62f) + Up * 0.1f, C(Candy[i % Candy.Length], Lamp), 0.2f);
+        }
+        _k.Tube(V(0, 8.6f, z - 0.35f), V(0, 8.6f, z + 0.35f), 1.25f, 12, C(0xffd66a, Lamp));
+        _k.Tube(V(0, 8.6f, z - 0.3f), V(0, 8.6f, z + 0.3f), 1.5f, 12, red);
+        foreach (var tx in new[] { -2.2f, 0f, 2.2f })
+        {
+            Box(tx - 0.18f, 0, z - 0.6f, tx + 0.18f, 1.05f, z + 0.6f, C(0x9aa0a6, Metal));
+            Box(tx - 0.2f, 1.05f, z - 0.62f, tx + 0.2f, 1.15f, z + 0.62f, red);
+        }
+        _g.Fan(V(0, 0.14f, z), 9f, 16, new Color(0.62f, 0.5f, 0.32f), Colors.Black, 1.3f, 0.9f);
+    }
+
+    private static void PedalBoat(float x, float z, float yaw, uint paint)
+    {
+        var m = _k.Mark();
+        _k.Lathe(V(0, 0, 0), new[] { (0.5f, 0f), (0.72f, 0.4f), (0.6f, 0.4f) }, 8, C(paint, Gloss), sx: 1.9f, capBottom: false);
+        Box(-0.8f, 0.3f, -0.45f, 0.5f, 0.42f, 0.45f, White);
+        Box(-0.75f, 0.42f, -0.4f, -0.55f, 0.85f, 0.4f, C(paint, Gloss));
+        _k.Place(m, V(x, 0.1f, z), yaw);
+    }
+
+    private static void AmusementPark()
+    {
+        const float e = 35.3f;
+        var paving = C(0xe2d4b6, Concrete);
+        Lot(35.6f, paving, Conc);
+
+        // --- lawns round the big rides, the plaza and its avenue
+        Rect(-e, -e, 9.2f, -29.2f, 0.055f, Lawn);
+        Rect(-e, -29.2f, -31.6f, 29.6f, 0.055f, Lawn);
+        Rect(9.2f, -e, e, -4.4f, 0.055f, Lawn);
+        Rect(22.6f, 4.6f, e, 20.2f, 0.055f, Lawn);
+        Rect(-e, 29.6f, -11.2f, e, 0.055f, Lawn);
+        Rect(11.2f, 29.6f, 17.2f, e, 0.055f, Lawn);
+        var pc = V(-0.5f, 0, -10.6f);
+        float PondR(float a) => 4.6f + 0.7f * Mathf.Sin(2 * a + 0.4f) + 0.45f * Mathf.Sin(3 * a + 1.1f);
+        _k.Blob(pc + Up * 0.055f, a => PondR(a) * 1.15f + 2.6f, 28, Lawn);
+        var terra = C(0xd98f6c, Concrete);
+        Rect(-2.6f, 11f, 2.6f, 33f, 0.07f, terra);
+        _k.Disc(V(0, 0.07f, 5f), 7.6f, 28, terra);
+        for (var i = 0; i < 8; i++)
+            _k.Arc(V(0, 0.08f, 5f), 3.6f, 6.4f, Mathf.Tau * i / 8, Mathf.Tau * (i + 1) / 8, 4, C(i % 2 == 0 ? 0xf2d08au : 0x8fc9d8u, Concrete));
+        _k.Arc(V(0, 0.085f, 5f), 6.4f, 6.8f, 0, Mathf.Tau, 28, C(0xf6ecd6, Concrete));
+        Fountain(0, 5f, 2.7f);
+        _g.Fan(V(0, 0.14f, 5f), 8f, 16, new Color(0.35f, 0.5f, 0.6f), Colors.Black);
+
+        // --- pond with pedal boats and lily pads
+        _k.Blob(pc + Up * 0.08f, a => PondR(a) + 0.6f, 28, Sand);
+        _k.Blob(pc + Up * 0.11f, PondR, 28, C(0x3f93b8, Water));
+        _k.Blob(pc + Up * 0.12f, a => PondR(a) * 0.55f, 20, C(0x3a8aad, Water));
+        PedalBoat(pc.X + 1.6f, pc.Z + 0.8f, 30, 0xf2b61e);
+        PedalBoat(pc.X - 1.8f, pc.Z - 1.2f, 140, 0xe8455a);
+        for (var i = 0; i < 6; i++)
+        {
+            float a = R(0, 6.28f), d = R(0.65f, 0.9f) * PondR(a);
+            _k.Disc(pc + V(Mathf.Cos(a) * d, 0.14f, Mathf.Sin(a) * d), R(0.3f, 0.45f), 7, C(0x4f9a4a, Leaf));
+        }
+
+        // --- the rides
+        FerrisWheel(-16f, -23.5f);
+        Coaster(22.5f, -17.5f);
+        _k.Disc(V(-21f, 0.065f, -1f), 7.4f, 24, terra);
+        MerryGoRound(-21f, -1f);
+        BigTop(-21.5f, 19.6f, 8f);
+        _k.Disc(V(14.5f, 0.065f, 12.5f), 7.2f, 24, C(0xf2d08a, Concrete));
+        SwingRide(14.5f, 12.5f);
+        Rect(22.6f, 9.8f, 31.2f, 12.4f, 0.07f, paving);
+        DropTower(28.5f, 11f);
+
+        // --- entrance, stalls along the avenue
+        FunGate(33.4f);
+        Stall(-8.6f, 13.4f, 90, 0x2f8fd0, 0xe8455a);
+        Stall(-8.6f, 26.2f, 90, 0xf08a3c, 0x22b3a6);
+        Stall(8.6f, 25.4f, -90, 0x3fae6a, 0xf2b61e);
+        Stall(6.2f, -21.4f, 0, 0xe8455a, 0x2f8fd0);
+        Stall(-10.6f, 7.0f, 130, 0x9a6fd6, 0xf2b61e);
+
+        // --- lamp posts with strings of bulbs over the avenue; coloured lamps on the paths
+        float[] lz = { 13.6f, 19.2f, 24.8f, 30.2f };
+        for (var i = 0; i < lz.Length; i++)
+            foreach (var s in new[] { -1f, 1f })
+            {
+                FunLamp(s * 3.7f, lz[i], Candy[(i * 2 + (s > 0 ? 1 : 0)) % Candy.Length], 5.2f);
+                if (i + 1 < lz.Length) StringLights(V(s * 3.7f, 5.2f, lz[i]), V(-s * 3.7f, 5.2f, lz[i + 1]), 7, 0.9f, i * 3);
+            }
+        var k = 0;
+        foreach (var (lx, lzz) in new[] { (-7.4f, 0.6f), (7.4f, 0.6f), (-13.4f, 10f), (-13.4f, -9.6f), (-7.6f, -17.4f), (-25f, -17.6f), (8.6f, -5.4f), (13.6f, 3.4f), (31.4f, 3.2f), 
+                     (21.6f, 19.4f), (-30f, 8.4f), (-28.6f, -8f), (7.6f, 18.4f), (-9.4f, 30.6f) })
+            FunLamp(lx, lzz, Candy[k++ % Candy.Length]);
+        StringLights(V(-7.4f, 4.2f, 0.6f), V(-13.4f, 4.2f, -9.6f), 8, 0.8f);
+        StringLights(V(7.4f, 4.2f, 0.6f), V(13.6f, 4.2f, 3.4f), 6, 0.6f, 3);
+        StringLights(V(-7.6f, 4.2f, -17.4f), V(-13.4f, 4.2f, -9.6f), 7, 0.7f, 5);
+
+        // --- car park corner
+        Rect(18f, 21.6f, e, e, 0.07f, Asph);
+        ParkingRow(18.8f, 22.2f, 6, 1, 0.7f);
+        for (var i = 0; i < 3; i++) Rect(24.2f + i * 3.4f, 31.3f, 26.2f + i * 3.4f, 31.5f, 0.09f, Yellow);
+        StreetLamp(18.6f, 28.4f, 0, 6f);
+
+        // --- benches, flower beds, hedges, trees
+        Bench(-5.6f, 10.2f, 150, 0x2f8fd0);
+        Bench(5.6f, 10.2f, -150, 0xe8455a);
+        Bench(-7.6f, 3.6f, 80, 0xf2b61e);
+        Bench(5.2f, -4.6f, 200, 0x3fae6a);
+        Bench(-12.4f, -16.6f, 0, 0xe8455a);
+        Bench(4.6f, 30.6f, -90, 0x22b3a6);
+        FlowerBed(-5.4f, 30.4f, 1.1f, Blooms, 1, 1.4f);
+        Tree(5.4f, 15.4f, 0.6f, 4);
+        Tree(14.2f, 32.6f, 0.7f, 4);
+        FlowerBed(-22f, 32.4f, 1.1f, Blooms, 1.6f, 1);
+        FlowerBed(29f, 17f, 1.1f, Blooms, 1.5f, 1);
+        Hedge(22.8f, 20.6f, 34.6f, 20.6f, 1.0f, 0.8f);
+        Hedge(-34.4f, 30f, -11.6f, 30f, 0.9f, 0.8f);
+        foreach (var (tx, tz, ty) in new[] { (-32.6f, -32.4f, 0), (-26f, -33f, 1), (-19f, -33.2f, 1), (-12f, -33f, 3), (-5f, -32.8f, 1), (2.4f, -32.4f, 0),
+                     (-33.4f, -24f, 1), (-33.4f, -12f, 0), (-33.6f, 4.6f, 3), (-33.2f, 27f, 1), (-30f, 32.6f, 0), (-14.6f, 32.6f, 3),
+                     (22.5f, -27.5f, 1), (20f, -24.6f, 1), (24.6f, -24.2f, 4), (22.5f, -9.6f, 4), (20.6f, -11.6f, 4), (33.4f, -32.8f, 0), (11.6f, -33f, 2),
+                     (33.2f, 6.4f, 0), (33.4f, 15f, 3), (24.6f, 6.4f, 4), (12.4f, 32.4f, 0), (6.6f, -8.4f, 3), (-6.4f, -15.4f, 0), (4.6f, -15.6f, 4), (-7f, -6.4f, 4) })
+            Tree(tx, tz, R(0.8f, 1.05f), ty);
+
+        // --- railings round the park, open at the gate and the car park
+        var rail = C(0x1f6f78, Metal);
+        Fence(-e, -e, e, -e, rail, 2f);
+        Fence(-e, -e, -e, e, rail, 2f);
+        Fence(e, -e, e, e, rail, 2f);
+        Fence(-e, e, -11f, e, rail, 2f);
+        Fence(11f, e, 17.8f, e, rail, 2f);
+        Fence(17.8f, 21.4f, 17.8f, 28.6f, rail, 2f);
+        Fence(17.8f, 31.4f, 17.8f, e, rail, 2f);
+        Fence(17.8f, 21.4f, 22.4f, 21.4f, rail, 2f);
     }
 }
