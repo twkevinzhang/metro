@@ -149,7 +149,7 @@ public partial class Main : Node3D
         }
         else w = SimWorld.CreateNew(Seed());
         Host.Replace(w);
-        ClearSelection();
+        LeaveCity();
         Rig.Target = demo ? new Vector3(48 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(30 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = demo ? 900 : 520;
         SetSpeed(GameSpeed.Normal);
@@ -179,13 +179,21 @@ public partial class Main : Node3D
         {
             using var f = File.OpenRead(SavePath);
             Host.Replace(SaveGame.Load(f));
-            ClearSelection();
+            LeaveCity();
             SetSpeed(GameSpeed.Normal);
         }
         catch (Exception e)
         {
             GD.PushError($"load failed: {e.Message}");
         }
+    }
+
+    /// <summary>Another city took the place of the last one: nothing selected, asked or half drawn there applies here.</summary>
+    private void LeaveCity()
+    {
+        ClearSelection();
+        _hud.DropQuestions();
+        Tools.SetTool(Tool.Inspect);
     }
 
     private void ClearSelection()
@@ -198,7 +206,18 @@ public partial class Main : Node3D
     public void DeleteLine(int id, bool metro = false)
     {
         if (id < 0) return;
-        Host.Enqueue(metro ? new DeleteMetroLine(id) : new DeleteBusLine(id));
+        if (metro)
+        {
+            long worth = 0;
+            Host.ReadLocked(w => worth = w.MetroLineWorth(id));
+            Ask("ask.metroLine", string.Format(L10n.T("ask.metroLine.d"), worth.ToString("#,0")), () =>
+            {
+                Host.Enqueue(new DeleteMetroLine(id));
+                ClearSelection();
+            });
+            return;
+        }
+        Host.Enqueue(new DeleteBusLine(id));
         ClearSelection();
     }
 
@@ -1045,6 +1064,47 @@ public partial class Main : Node3D
         await Wait(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p8-bend.png"));
         Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday} schools={w.Buildings.Count(b => b is { Kind: BuildingKind.ElementarySchool })} parks={w.Buildings.Count(b => b is { Kind: BuildingKind.SmallPark })} parkLift={w.ParkBonusAt(new Int2(42, 78)):0.00}"));
+        // metro money: what must not happen by accident
+        var rail = -1;
+        int Trains() { var n = 0; Host.ReadLocked(w => n = w.Metro.Line(rail)?.Trains ?? -1); return n; }
+        Host.ReadLocked(w => (rail, w.Budget.Money) = (w.Metro.Lines[0].Id, 1_000_000));
+        ClearSelection();
+        _selectedMetro = rail;
+        await Wait(0.5);
+        await Button(_hud.LineSliderPoint(0.6f), MouseButton.Left);
+        var asked = Asking;
+        await Button(_hud.LineSliderPoint(0.02f), MouseButton.Left);
+        var trainsBehindQuestion = Trains();
+        _hud.AnswerPay(false);
+        await Wait(0.3);
+        await Button(_hud.LineSliderPoint(0.5f), MouseButton.WheelDown);
+        var trainsAfterWheel = Trains();
+        _hud.AnswerPay(false);
+        await Button(_hud.LineDeletePoint(), MouseButton.Left);
+        await Wait(0.3);
+        GD.Print($"PLAYTEST-PAY asked={asked} behind={trainsBehindQuestion} wheel={trainsAfterWheel} kept={Trains() > 0} deleteAsked={Asking}");
+        if (Asking) _hud.Answer(false);
+        ClearSelection();
+        Host.ReadLocked(w => (w.Budget.Money, w.Budget.LastIncome) = (10_000, 100_000));
+        Rig.Target = new Vector3(38 * 24, 0, 92 * 24);
+        Tools.SetTool(Tool.Station);
+        await Mouse(new Int2(38, 94), false);
+        await Wait(0.3);
+        var bondAffordable = Tools.PreviewAffordable;
+        await Click(new Int2(38, 94));
+        var opened = Asking;
+        NewCity(false);
+        await Wait(0.5);
+        var afterNewCity = Asking;
+        _hud.AnswerPay(false);
+        Rig.Target = new Vector3(38 * 24, 0, 92 * 24);
+        Tools.SetTool(Tool.Station);
+        await Wait(0.3);
+        await Click(new Int2(38, 94));
+        var openedAgain = Asking;
+        Host.ReadLocked(w => w.Budget.Bankrupt = true);
+        await Wait(0.5);
+        GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
         GetTree().Quit();
     }
 

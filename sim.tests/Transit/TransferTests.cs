@@ -141,6 +141,28 @@ public class TransferTests
         Assert.True(drove, "the passenger vanished");
     }
 
+    [Theory]
+    [InlineData("bus")]
+    [InlineData("platform")]
+    [InlineData("train")]
+    public void LineDeletedUnderway_PassengerDrivesOn(string where)
+    {
+        var w = EmptyTown();
+        Send(w, false);
+        bool There() => where switch { "bus" => w.BusTripsInProgress == 1, "platform" => w.Metro.WaitingTotal == 1, _ => w.MaxTrainLoad == 1 };
+        for (var i = 0; i < Day / 8 && !There(); i++) w.Step();
+        Assert.True(There());
+        w.DeleteMetroLine(w.Metro.Lines[0].Id);
+        var drove = false;
+        for (var i = 0; i < Day / 8; i++)
+        {
+            w.Step();
+            drove |= w.BusTripsInProgress == 0 && w.MetroTripsInProgress == 0 && Cars(w) > 0;
+        }
+        Assert.Equal((0, 0), (w.BusTripsInProgress, w.MetroTripsInProgress));
+        Assert.True(drove, "the passenger vanished");
+    }
+
     [Fact]
     public void StopGoneBeforeTheTrainGetsThere_PassengerDrivesOn()
     {

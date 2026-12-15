@@ -434,6 +434,7 @@ public sealed partial class SimWorld
         var token = People.Token(r);
         if (from < 0 || to < 0)
         {
+            People.Drives[r] = false; // nobody drove: nothing to remember
             OnArrive(token, true, 0);
             return;
         }

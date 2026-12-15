@@ -501,8 +501,10 @@ public partial class ToolController : Node3D
         }
         PreviewCost = cost;
         long money = 0;
-        _main.Host.ReadLocked(w => money = w.Budget.Money);
-        PreviewAffordable = cost <= money;
+        var bond = false;
+        // metro works can go on a bond, so a lack of cash alone does not rule them out
+        _main.Host.ReadLocked(w => (money, bond) = (w.Budget.Money, Tool is Tool.Station or Tool.MetroLine && w.Budget.CanIssueBond(cost)));
+        PreviewAffordable = cost <= money || bond;
         if (!PreviewAffordable || blocked) col = new Color(1f, 0.2f, 0.2f, 0.55f);
         var ghostTint = !PreviewAffordable || blocked ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.55f, 0.85f, 1f);
         _modelMat.SetShaderParameter("tint", ghostTint);

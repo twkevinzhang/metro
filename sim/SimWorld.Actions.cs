@@ -311,7 +311,11 @@ public sealed partial class SimWorld
             else if (p.Job[r] == b.Id)
             {
                 if (p.Home[r] == Residents.Outside) RemoveResident(r);
-                else p.Job[r] = Residents.None;
+                else
+                {
+                    p.Job[r] = Residents.None;
+                    p.LastDrive[r] = 0;
+                }
             }
         }
         b.Occupants = 0;

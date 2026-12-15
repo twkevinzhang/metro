@@ -111,6 +111,13 @@ public partial class Hud
         if (yes) done?.Invoke(_payByBond.ButtonPressed);
     }
 
+    /// <summary>Takes any question off the screen unanswered: the city it was about is gone.</summary>
+    public void DropQuestions()
+    {
+        AnswerPay(false);
+        if (_ask.Visible) Answer(false);
+    }
+
     /// <summary>Money moves while the question is open, so what can be afforded is worked out afresh every frame.</summary>
     private (bool cash, bool bond) RefreshPay()
     {

@@ -92,6 +92,33 @@ public class MetroTests
     }
 
     [Fact]
+    public void LosingTheJob_ForgetsTheDriveToIt()
+    {
+        var w = SimWorld.CreateNew(7);
+        w.Budget.Money = 5_000_000;
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(27, y), new(70, y), 2);
+        w.PlaceUtility(new(45, y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(47, y + 1), BuildingKind.WaterPump);
+        w.PaintZone(new(35, y - 1), new(39, y - 1), ZoneType.Residential);
+        w.PaintIndustry(new(57, y - 1), new(61, y - 1), IndustryKind.Manufacturing);
+        for (var i = 0; i < 72000 * 3 + 3000 * 6; i++) w.Step(); // noon
+        var p = w.People;
+        var drivers = Enumerable.Range(0, p.Capacity).Where(r => p.Alive[r] && p.Home[r] >= 0 && p.State[r] == ResidentState.Work && p.LastDrive[r] > 0).ToList();
+        Assert.NotEmpty(drivers);
+        w.Bulldoze(new(57, y - 1), new(61, y - 1));
+        Assert.All(drivers.Where(r => p.Alive[r]), r => Assert.Equal(0f, p.LastDrive[r]));
+        // there is no workplace to drive home from; that is not a bad drive
+        for (var i = 0; i < 3000 * 11; i++)
+        {
+            w.Step();
+            foreach (var r in drivers) if (p.Alive[r] && p.Job[r] == Residents.Outside) p.Job[r] = Residents.None; // nobody out of town hires them
+        }
+        Assert.Contains(drivers, r => p.Alive[r]);
+        Assert.All(drivers.Where(r => p.Alive[r]), r => Assert.NotEqual(Specs.CommuteFailMinutes, p.LastDrive[r]));
+    }
+
+    [Fact]
     public void BulldozeStation_RemovesLines()
     {
         var w = SimWorld.CreateEmpty(1);

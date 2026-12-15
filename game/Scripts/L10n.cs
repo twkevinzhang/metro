@@ -154,6 +154,8 @@ public static class L10n
         ["ask.no"] = ("取消", "Cancel"),
         ["ask.bulldoze"] = ("要拆掉嗎？", "Tear this down?"),
         ["ask.bulldoze.d"] = ("當初花了 ${0}，拆掉不會退錢", "It cost ${0} to build and nothing comes back"),
+        ["ask.metroLine"] = ("要拆掉這條捷運嗎？", "Remove this metro line?"),
+        ["ask.metroLine.d"] = ("隧道與列車值 ${0}，不會退錢；沒還完的公債照還", "Tunnels and trains worth ${0}, and nothing comes back; bonds still have to be repaid"),
         ["ask.quality"] = ("開啟高耗能畫質？", "Turn on heavy graphics?"),
         ["ask.quality.d"] = ("陰影、光暈與景深更細，但比較吃顯示卡，遊戲可能變慢、筆電會發熱", "Finer shadows, glow and depth of field, but harder on the graphics card: the game may slow down and a laptop will run hot"),
         ["ask.keep"] = ("保留這個畫質？", "Keep these graphics?"),

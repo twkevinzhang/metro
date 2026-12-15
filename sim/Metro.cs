@@ -180,6 +180,10 @@ public sealed class MetroNetwork
         TunnelCells = _tunnels.Values.Sum(t => t.cells);
     }
 
+    /// <summary>What it would cost to build the line again: its trains and the tunnels only it uses.</summary>
+    public long Worth(MetroLine line) =>
+        (long)line.Trains * TrainCost + _tunnels.Values.Where(t => t.lines.Count == 1 && t.lines[0] == line).Sum(t => (long)t.cells * LineCostPerCell);
+
     /// <summary>What the line costs per day; tunnels and stations that several lines use are split evenly between them.</summary>
     public long DailyCost(MetroLine line)
     {

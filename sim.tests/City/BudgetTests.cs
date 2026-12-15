@@ -62,10 +62,15 @@ public class BudgetTests
     public void Bond_CappedAtFifteenTimesYesterdaysIncome()
     {
         var b = new Budget { LastIncome = 10_000 }; // room 150,000
-        Assert.True(b.CanIssueBond(130_000));
-        Assert.False(b.CanIssueBond(131_000));
-        Assert.True(b.IssueBond(100_000));
-        Assert.False(b.CanIssueBond(40_000));
+        // the cap is on what was borrowed, without the interest, so it compares with a price
+        Assert.True(b.CanIssueBond(150_000));
+        Assert.False(b.CanIssueBond(150_001));
+        Assert.True(b.IssueBond(90_000));
+        Assert.Equal(60_000, b.BondRoom);
+        Assert.True(b.CanIssueBond(60_000));
+        Assert.False(b.CanIssueBond(60_001));
+        for (var i = 0; i < 10; i++) b.Settle(10_000, 0);
+        Assert.Equal(90_000, b.BondRoom); // a third of it paid back
     }
 
     [Fact]

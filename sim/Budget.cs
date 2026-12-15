@@ -26,13 +26,15 @@ public sealed class Budget
     public readonly List<Bond> Bonds = [];
     public long BondOutstanding => Bonds.Sum(b => b.Daily * b.DaysLeft);
     public long BondDaily => Bonds.Sum(b => b.Daily);
-    /// <summary>How much more the city may owe in bonds, interest included.</summary>
-    public long BondRoom => Math.Max(0, LastIncome * Specs.BondCapIncomeMultiple - BondOutstanding);
+    /// <summary>The part of <see cref="BondOutstanding"/> that was borrowed, without the interest.</summary>
+    public long BondPrincipal => (long)Math.Round(BondOutstanding / (1 + Specs.BondInterest));
+    /// <summary>The dearest thing the city could still pay for with a bond.</summary>
+    public long BondRoom => Math.Max(0, LastIncome * Specs.BondCapIncomeMultiple - BondPrincipal);
 
     /// <summary>What a bond for this amount costs per day.</summary>
     public static long BondPayment(long amount) => (long)Math.Ceiling(Math.Round(amount * (1 + Specs.BondInterest) / Specs.BondDays, 4));
 
-    public bool CanIssueBond(long amount) => amount > 0 && BondPayment(amount) * Specs.BondDays <= BondRoom;
+    public bool CanIssueBond(long amount) => amount > 0 && amount <= BondRoom;
 
     /// <summary>Takes on a bond for this amount. The money goes straight into what is being built, so cash is untouched.</summary>
     public bool IssueBond(long amount)

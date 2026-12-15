@@ -1044,6 +1044,7 @@ public partial class Hud : CanvasLayer
                 ((ColorRect)_loanPips.GetChild(i)).Color = i < d.Loans ? new Color(1f, 0.75f, 0.3f) : new Color(1, 1, 1, 0.15f);
         }
 
+        if (d.Bankrupt && !_bankrupt.Visible) DropQuestions();
         _bankrupt.Visible = d.Bankrupt;
 
         _card.Visible = _leader.Visible = d.Selected is not null;
@@ -1064,6 +1065,9 @@ public partial class Hud : CanvasLayer
             }
             _syncingSliders = true;
             _lineBuses.MaxValue = line.Metro ? MetroNetwork.MaxTrains : BusNetwork.MaxBuses;
+            // trains cost money and none comes back: no stray wheel ticks, and no moving the number that is being asked about
+            _lineBuses.Scrollable = !line.Metro;
+            _lineBuses.Editable = !_pay.Visible;
             _syncingSliders = false;
             _lineSwatch.Color = line.Metro ? Palette.MetroLine(line.Color) : Palette.BusLine(line.Color);
             _lineBroken.Visible = line.Broken;
@@ -1097,6 +1101,7 @@ public partial class Hud : CanvasLayer
         {
             _line.Visible = false;
             _lineId = -1;
+            _draggingTrains = false;
         }
 
         var tools = _main.Tools;

@@ -115,6 +115,9 @@ public sealed partial class SimWorld
         TouchMetro();
     }
 
+    /// <summary>What is lost when the line is deleted. 0 when there is no such line.</summary>
+    public long MetroLineWorth(int lineId) => Metro.Line(lineId) is { } line ? Metro.Worth(line) : 0;
+
     public void DeleteMetroLine(int lineId)
     {
         if (Metro.Line(lineId) is not { } line) return;

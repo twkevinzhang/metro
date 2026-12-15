@@ -371,6 +371,18 @@ public class MetroLineTests
     }
 
     [Fact]
+    public void MetroLineWorth_IsItsTrainsAndTheTunnelsNoOtherLineUses()
+    {
+        var w = World(A, B, C);
+        w.CreateMetroLine([A, B, C], false);
+        var line = w.Metro.Lines[0];
+        Assert.Equal(20 * MetroNetwork.LineCostPerCell + 2 * MetroNetwork.TrainCost, w.MetroLineWorth(line.Id));
+        w.CreateMetroLine([A, B], false);
+        Assert.Equal(10 * MetroNetwork.LineCostPerCell + 2 * MetroNetwork.TrainCost, w.MetroLineWorth(line.Id));
+        Assert.Equal(0, w.MetroLineWorth(99));
+    }
+
+    [Fact]
     public void CanPlaceStation_SaysNoWhereBuildingWouldFail()
     {
         var w = World(A, B, C);
