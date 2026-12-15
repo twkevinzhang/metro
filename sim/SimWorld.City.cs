@@ -366,6 +366,8 @@ public sealed partial class SimWorld
             StartTrip(r, CellOf(p.Job[r], r), CellOf(p.Home[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
+        SafetyMinute(minute);
+        LeisureMinute(minute, now);
         ThroughTraffic(minute, now);
         BusMinute(minute);
         var shop = _shopBucket[minute];
@@ -411,6 +413,16 @@ public sealed partial class SimWorld
         if (token <= BusOwnerBase)
         {
             OnBusArrive(BusOwnerBase - token, failed);
+            return;
+        }
+        if (token <= VisitorOwnerBase)
+        {
+            OnVisitorArrive(VisitorOwnerBase - token, failed);
+            return;
+        }
+        if (token <= PoliceOwnerBase)
+        {
+            OnPatrolArrive(PoliceOwnerBase - token, failed);
             return;
         }
         if (token <= GarbageOwnerBase)
@@ -469,8 +481,9 @@ public sealed partial class SimWorld
 
     private void DailyStep()
     {
-        long income = 0, expense = 0;
+        long income = 0, expense = 0, tickets = 0;
         var p = People;
+        SafetyDaily();
         RecomputeCivic();
         var jobTax = 1 + Specs.EducationJobTax * Education;
 
@@ -481,6 +494,12 @@ public sealed partial class SimWorld
             if (b.Kind != BuildingKind.Zoned)
             {
                 expense += Specs.UtilityUpkeep(b.Kind);
+                if (Specs.IsPark(b.Kind))
+                {
+                    if (b.Kind == BuildingKind.AmusementPark) tickets += (long)b.VisitorsToday * Specs.AmusementTicket;
+                    b.VisitorsYesterday = b.VisitorsToday;
+                    b.VisitorsToday = 0;
+                }
                 continue;
             }
             if (b.Abandoned)
@@ -546,6 +565,8 @@ public sealed partial class SimWorld
         Metro.RidersYesterday = Metro.RidersToday;
         Metro.RidersToday = 0;
         BusDaily(ref income, ref expense);
+        income += tickets;
+        Budget.LastTickets = tickets;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }

@@ -23,11 +23,11 @@ public sealed partial class SimWorld
     /// <summary>Whether the city is big enough to miss its police, fire brigade and clinics.</summary>
     public bool NeedsServices => Population >= Specs.ServicesFromPopulation;
 
-    /// <summary>Land value a building loses to missing police, fire cover and (homes only) health care.</summary>
+    /// <summary>Land value a building loses to crime, missing fire cover and (homes only) missing health care.</summary>
     public float ServiceGap(Building b)
     {
         if (!NeedsServices) return 0;
-        var gap = (1 - PoliceAt(b.Cell)) * Specs.NoPolicePenalty + (1 - FireAt(b.Cell)) * Specs.NoFirePenalty;
+        var gap = b.Crime * Specs.CrimeLandValue + (1 - FireAt(b.Cell)) * Specs.NoFirePenalty;
         if (b.Zone == ZoneType.Residential) gap += (1 - ClinicAt(b.Cell)) * Specs.NoClinicPenalty;
         return gap;
     }
@@ -58,14 +58,17 @@ public sealed partial class SimWorld
         Array.Clear(_policeNear);
         Array.Clear(_fireNear);
         Array.Clear(_clinicNear);
+        _parks.Clear();
         int seatsE = 0, seatsH = 0, seatsU = 0, police = 0, fire = 0, clinic = 0;
         foreach (var b in Buildings)
         {
             if (b is null) continue;
             switch (b.Kind)
             {
-                case BuildingKind.SmallPark: Spread(b, Specs.SmallParkRadius, Specs.SmallParkBonus); break;
-                case BuildingKind.LargePark: Spread(b, Specs.LargeParkRadius, Specs.LargeParkBonus); break;
+                case var k when Specs.IsPark(k):
+                    Spread(b, Specs.ParkRadius(k), Specs.ParkBonus(k));
+                    _parks.Add(b.Id);
+                    break;
                 case BuildingKind.ElementarySchool when b.AccessCell >= 0:
                     seatsE += Specs.ElementarySeats;
                     Mark(b, Specs.ElementaryRadius, _elementaryNear);
@@ -110,6 +113,7 @@ public sealed partial class SimWorld
             people += b.Occupants;
         }
         Education = people > 0 ? (float)(sum / people) : 0;
+        RecomputeCrime();
     }
 
     private void Spread(Building park, int radius, float bonus)
@@ -127,6 +131,15 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (v > _parkBonus[i]) _parkBonus[i] = v;
         }
+    }
+
+    /// <summary>Whether a cell lies within <paramref name="radius"/> of a lot, the way <see cref="Mark"/> counts it.</summary>
+    private static bool InReach(Building lot, Int2 c, int radius)
+    {
+        var mid = lot.Size / 2f - 0.5f;
+        float dx = c.X - lot.Cell.X - mid, dy = c.Y - lot.Cell.Y - mid;
+        return dx >= -radius - mid && dy >= -radius - mid && dx <= radius + mid && dy <= radius + mid
+            && dx * dx + dy * dy <= (radius + 1) * (radius + 1);
     }
 
     private static void Mark(Building school, int radius, bool[] near)

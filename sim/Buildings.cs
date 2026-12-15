@@ -5,6 +5,7 @@ public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industr
 public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
     PoliceStation = 11, FireStation = 12, Clinic = 13,
+    Playground = 14, AmusementPark = 15, SportsPark = 16,
 }
 
 public sealed class Building
@@ -42,6 +43,12 @@ public sealed class Building
     public float Education;
     /// <summary>Homes: average commute of the last full day, in game minutes (0 = nobody commuted).</summary>
     public float CommuteYesterday;
+    /// <summary>Parks: people who came today so far, and over the last full day.</summary>
+    public int VisitorsToday, VisitorsYesterday;
+    /// <summary>Zoned buildings: how crime-ridden the place is, 0..1 (see <see cref="SimWorld.CrimeAt"/>).</summary>
+    public float Crime;
+    /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>
+    public float CrimeHeat;
 
     public int Capacity => Specs.Capacity(Zone, Level);
     public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * (Zone == ZoneType.Industrial ? 2 : 1) : 0;
@@ -89,6 +96,47 @@ public static class Specs
     public const int SmallParkCost = 1_500, SmallParkUpkeep = 15, SmallParkRadius = 3;
     public const int LargeParkCost = 6_000, LargeParkUpkeep = 50, LargeParkRadius = 6;
     public const float SmallParkBonus = 0.08f, LargeParkBonus = 0.14f;
+    public const int PlaygroundCost = 2_500, PlaygroundUpkeep = 30, PlaygroundRadius = 4;
+    public const int SportsParkCost = 9_000, SportsParkUpkeep = 90, SportsParkRadius = 7;
+    public const int AmusementParkCost = 30_000, AmusementParkUpkeep = 450, AmusementParkRadius = 10;
+    public const float PlaygroundBonus = 0.10f, SportsParkBonus = 0.10f, AmusementParkBonus = 0.12f;
+    /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
+    public const int AmusementTicket = 6;
+    /// <summary>Minutes between visitor cars setting out for a park, 10:00 to 20:00 (0 = people only walk there).</summary>
+    public static int VisitorCarMinutes(BuildingKind k) => k switch { BuildingKind.AmusementPark => 5, BuildingKind.SportsPark => 10, _ => 0 };
+    /// <summary>Residents in reach who walk to the park on a day, per thousand.</summary>
+    public static int WalkInPermille(BuildingKind k) => k switch
+    {
+        BuildingKind.Playground => 60,
+        BuildingKind.SmallPark or BuildingKind.LargePark => 40,
+        BuildingKind.SportsPark => 30,
+        BuildingKind.AmusementPark => 20,
+        _ => 0,
+    };
+    /// <summary>Game minutes a visitor who came by car stays before driving home.</summary>
+    public const int VisitMinutes = 60;
+
+    public static bool IsPark(BuildingKind k) => k is BuildingKind.SmallPark or BuildingKind.LargePark or BuildingKind.Playground
+        or BuildingKind.SportsPark or BuildingKind.AmusementPark;
+    /// <summary>How many cells around its lot a park lifts land value and draws visitors from (0 = not a park).</summary>
+    public static int ParkRadius(BuildingKind k) => k switch
+    {
+        BuildingKind.SmallPark => SmallParkRadius,
+        BuildingKind.LargePark => LargeParkRadius,
+        BuildingKind.Playground => PlaygroundRadius,
+        BuildingKind.SportsPark => SportsParkRadius,
+        BuildingKind.AmusementPark => AmusementParkRadius,
+        _ => 0,
+    };
+    public static float ParkBonus(BuildingKind k) => k switch
+    {
+        BuildingKind.SmallPark => SmallParkBonus,
+        BuildingKind.LargePark => LargeParkBonus,
+        BuildingKind.Playground => PlaygroundBonus,
+        BuildingKind.SportsPark => SportsParkBonus,
+        BuildingKind.AmusementPark => AmusementParkBonus,
+        _ => 0,
+    };
     /// <summary>Share of residents who are of each school age.</summary>
     public const float ElementaryShare = 0.10f, HighSchoolShare = 0.07f, UniversityShare = 0.05f;
     /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
@@ -103,15 +151,32 @@ public static class Specs
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = 14;
     /// <summary>Land value lost where a service is missing altogether (clinics matter to homes only).</summary>
-    public const float NoPolicePenalty = 0.06f, NoFirePenalty = 0.05f, NoClinicPenalty = 0.06f;
+    public const float NoFirePenalty = 0.05f, NoClinicPenalty = 0.06f;
+    /// <summary>Land value lost at a building with <see cref="Building.Crime"/> 1.</summary>
+    public const float CrimeLandValue = 0.10f;
+    /// <summary>Patrol cars each open police station keeps on the road.</summary>
+    public const int PatrolCars = 3;
+    /// <summary>What <see cref="Building.Crime"/> is made of: a floor, then what poor land, joblessness, missing schools and derelict neighbours add.</summary>
+    public const float CrimeBase = 0.25f, CrimeFromLowValue = 0.35f, CrimeFromUnemployment = 2f, CrimeFromUnemploymentMax = 0.2f,
+        CrimeFromNoSchool = 0.15f, CrimeFromBlight = 0.15f;
+    /// <summary>What full police cover and a street patrolled all day take off it.</summary>
+    public const float CrimePoliceRelief = 0.45f, CrimePatrolRelief = 0.25f;
+    /// <summary>Crimes a building with crime 1 suffers per game minute; below <see cref="CrimeQuiet"/> nothing happens.</summary>
+    public const float CrimeEventRate = 0.0012f, CrimeQuiet = 0.1f;
+    /// <summary>A crime nobody stops is over after this many game minutes; a patrol within <see cref="PatrolSight"/> cells ends it.</summary>
+    public const int CrimeMinutes = 40, PatrolSight = 2;
+    /// <summary>Change in a building's <see cref="Building.CrimeHeat"/> per crime that got away (up) or was caught (down), and what is left of it a day later.</summary>
+    public const float CrimeHeatStep = 0.03f, CrimeHeatKeep = 0.7f, CrimeHeatMax = 0.3f, CrimeHeatMin = -0.15f;
+    /// <summary>Game minutes until a street forgets a patrol passed.</summary>
+    public const int PatrolFadeMinutes = 180;
     /// <summary>Villages get by without these services.</summary>
     public const int ServicesFromPopulation = 2_000;
 
     /// <summary>Side of the square lot, in cells.</summary>
     public static int Size(BuildingKind k) => k switch
     {
-        BuildingKind.University => 3,
-        BuildingKind.MetroStation or BuildingKind.SmallPark or BuildingKind.Zoned => 1,
+        BuildingKind.University or BuildingKind.AmusementPark => 3,
+        BuildingKind.MetroStation or BuildingKind.SmallPark or BuildingKind.Playground or BuildingKind.Zoned => 1,
         _ => 2,
     };
 
@@ -122,6 +187,9 @@ public static class Specs
         BuildingKind.University => UniversityCost,
         BuildingKind.SmallPark => SmallParkCost,
         BuildingKind.LargePark => LargeParkCost,
+        BuildingKind.Playground => PlaygroundCost,
+        BuildingKind.SportsPark => SportsParkCost,
+        BuildingKind.AmusementPark => AmusementParkCost,
         BuildingKind.PoliceStation => PoliceCost,
         BuildingKind.FireStation => FireStationCost,
         BuildingKind.Clinic => ClinicCost,
@@ -138,6 +206,9 @@ public static class Specs
         BuildingKind.University => UniversityUpkeep,
         BuildingKind.SmallPark => SmallParkUpkeep,
         BuildingKind.LargePark => LargeParkUpkeep,
+        BuildingKind.Playground => PlaygroundUpkeep,
+        BuildingKind.SportsPark => SportsParkUpkeep,
+        BuildingKind.AmusementPark => AmusementParkUpkeep,
         BuildingKind.PoliceStation => PoliceUpkeep,
         BuildingKind.FireStation => FireStationUpkeep,
         BuildingKind.Clinic => ClinicUpkeep,

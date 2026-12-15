@@ -4,7 +4,8 @@ public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
     public const int CityStepTicks = 300;
-    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3, KindBus = 4;
+    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3, KindBus = 4, KindPolice = 5;
+    public const byte KindVisitor = 6;
 
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
@@ -132,6 +133,8 @@ public sealed partial class SimWorld
         }
         w.Buses.Touch();
         w.UpdateDemand();
+        // crime needs the head count, which only now is known
+        w.RecomputeCivic();
         return w;
     }
 
@@ -141,6 +144,7 @@ public sealed partial class SimWorld
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         DeliverMetroRiders();
         StepBuses();
+        if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
         if (Clock.Tick % CityStepTicks == 0) CityStep();

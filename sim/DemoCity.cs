@@ -54,6 +54,9 @@ public static class DemoCity
             w.PlaceUtility(new(x0 + 6, y0 + 16), BuildingKind.SmallPark);
             w.PlaceUtility(new(x0 + 9, y0 + 29), BuildingKind.SmallPark);
             w.PlaceUtility(new(x0 + 21, y0 + 9), BuildingKind.SmallPark);
+            w.PlaceUtility(new(x0 + 14, y0 + 19), BuildingKind.Playground);
+            w.PlaceUtility(new(x0 + 13, y0 + 26), BuildingKind.SportsPark);
+            w.PlaceUtility(new(x0 + 1, y0 + 26), BuildingKind.AmusementPark);
             w.PlaceUtility(new(x0 + 13, y0 + 13), BuildingKind.PoliceStation);
             w.PlaceUtility(new(x0 + 8, y0 + 23), BuildingKind.FireStation);
             w.PlaceUtility(new(x0 + 16, y0 + 8), BuildingKind.Clinic);

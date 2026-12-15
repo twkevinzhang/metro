@@ -434,6 +434,18 @@ public sealed class Traffic
         _pending.RemoveAll(p => match(p.owner));
     }
 
+    /// <summary>Owner and current cell of every vehicle of one kind that is on a road.</summary>
+    public void Locate(byte kind, List<(int owner, int cell)> output)
+    {
+        output.Clear();
+        for (var v = 0; v < _cap; v++)
+        {
+            if (!_alive[v] || _kind[v] != kind) continue;
+            var link = _link[v];
+            output.Add((_owner[v], _pos[v] > RoadNetwork.LinkLength / 2 ? RoadNetwork.LinkTo(link) : RoadNetwork.LinkFrom(link)));
+        }
+    }
+
     public void Snapshot(List<VehicleView> output)
     {
         output.Clear();

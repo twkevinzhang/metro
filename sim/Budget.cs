@@ -9,6 +9,8 @@ public sealed class Budget
     public bool Bankrupt;
     public readonly List<long> DailyHistory = [];
     public long LastIncome, LastExpense;
+    /// <summary>Amusement park tickets sold over the last full day (part of <see cref="LastIncome"/>).</summary>
+    public long LastTickets;
 
     public int Tax(ZoneType z) => z switch
     {

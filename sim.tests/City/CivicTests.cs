@@ -100,7 +100,8 @@ public class CivicTests
         var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }).ToList();
         var served = homes.First(b => w.PoliceAt(b!.Cell) > 0 && w.FireAt(b.Cell) > 0 && w.ClinicAt(b.Cell) > 0)!;
         var unserved = homes.First(b => w.PoliceAt(b!.Cell) == 0 && w.FireAt(b.Cell) == 0 && w.ClinicAt(b.Cell) == 0)!;
-        Assert.Equal(Specs.NoPolicePenalty + Specs.NoFirePenalty + Specs.NoClinicPenalty, w.ServiceGap(unserved), 3);
+        Assert.True(unserved.Crime > 0);
+        Assert.Equal(Specs.CrimeLandValue * unserved.Crime + Specs.NoFirePenalty + Specs.NoClinicPenalty, w.ServiceGap(unserved), 3);
         Assert.True(w.ServiceGap(served) < w.ServiceGap(unserved));
 
         var village = Street();
