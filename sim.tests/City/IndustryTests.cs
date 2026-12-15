@@ -83,4 +83,72 @@ public class IndustryTests
         w.PaintZone(new(30, y - 1), new(30, y - 1), ZoneType.Residential);
         Assert.Equal(IndustryKind.None, w.Industry[Grid.Index(30, y - 1)]);
     }
+
+    private static IndustryBlock Block(SimWorld w, int x, IndustryKind k)
+    {
+        w.Budget.Money = 1_000_000;
+        w.PaintIndustry(new(x, 70), new(x, 70), k);
+        return w.IndustryBlockAt(Grid.Index(x, 70));
+    }
+
+    [Fact]
+    public void Logistics_BlockedFarFromHighway()
+    {
+        var w = SimWorld.CreateNew(3);
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 20, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.Highway, Block(w, SimWorld.HighwayX + 21, IndustryKind.Logistics));
+    }
+
+    [Fact]
+    public void NoHighway_LogisticsBlocked_NoCrash()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        Assert.Equal(int.MaxValue, w.HighwayDistance(Grid.Index(80, 70)));
+        Assert.Equal(IndustryBlock.Highway, Block(w, 80, IndustryKind.Logistics));
+    }
+
+    [Fact]
+    public void Electronics_And_Headquarters_NeedEducation()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        Assert.Equal(IndustryBlock.Education, Block(w, 80, IndustryKind.Electronics));
+        Assert.Equal(IndustryBlock.Education, Block(w, 81, IndustryKind.Headquarters));
+        Assert.Equal(IndustryBlock.None, Block(w, 82, IndustryKind.Manufacturing));
+        Assert.Equal(IndustryBlock.NotIndustry, w.IndustryBlockAt(Grid.Index(90, 70)));
+    }
+
+    [Fact]
+    public void Headquarters_OnBareLand_BlockedByLandValue()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        Assert.Equal(0.5f, w.LandValueAt(Grid.Index(80, 70)), 3);
+        w.Education = 0.8f;
+        Assert.Equal(IndustryBlock.LandValue, Block(w, 80, IndustryKind.Headquarters));
+        w.Education = 0.74f;
+        Assert.Equal(IndustryBlock.Education, w.IndustryBlockAt(Grid.Index(80, 70)));
+    }
+
+    [Fact]
+    public void BlockedLand_StaysEmpty_OpenLandFills()
+    {
+        var blocked = IndustryTown(IndustryKind.Electronics);
+        Ticks(blocked, SimWorld.CityStepTicks * 60);
+        Assert.DoesNotContain(blocked.Buildings, b => b is { Zone: ZoneType.Industrial });
+        var open = IndustryTown(IndustryKind.Manufacturing);
+        Ticks(open, SimWorld.CityStepTicks * 60);
+        Assert.Contains(open.Buildings, b => b is { Industry: IndustryKind.Manufacturing });
+    }
+
+    [Fact]
+    public void HeadquartersStaff_LeaveBetween830And900()
+    {
+        var w = IndustryTown(IndustryKind.Headquarters);
+        Ticks(w, SimWorld.CityStepTicks * 40); // homes first: the offices want valuable neighbours
+        w.Education = 0.8f;
+        Ticks(w, SimWorld.CityStepTicks * 60);
+        var staff = Enumerable.Range(0, w.People.Capacity)
+            .Where(r => w.People.Alive[r] && w.People.Job[r] >= 0 && w.Buildings[w.People.Job[r]]!.Industry == IndustryKind.Headquarters).ToList();
+        Assert.NotEmpty(staff);
+        Assert.All(staff, r => Assert.InRange(w.People.WorkMinute[r], 510, 540));
+    }
 }

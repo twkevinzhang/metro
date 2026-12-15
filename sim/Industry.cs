@@ -3,8 +3,21 @@ namespace OpenCity.Sim;
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
 public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, Electronics = 3, Headquarters = 4 }
 
+/// <summary>Why no firm will move onto a prepared cell.</summary>
+public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue }
+
 public static class IndustrySpecs
 {
+    /// <summary>Logistics wants the highway within this many cells.</summary>
+    public const int LogisticsHighwayCells = 20;
+    /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
+    public const float ElectronicsEducation = 0.4f, HeadquartersEducation = 0.75f, HeadquartersLandValue = 0.6f;
+    /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
+    public const int LandValueRadius = 6;
+    public const float BareLandValue = 0.5f;
+    /// <summary>Headquarters staff all set out within this half hour (minutes of the day).</summary>
+    public const int HeadquartersWorkFrom = 510, HeadquartersWorkTo = 540;
+
     /// <summary>Size of arrays indexed by <see cref="IndustryKind"/>.</summary>
     public const int Kinds = 5;
     public static readonly IndustryKind[] All = [IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters];

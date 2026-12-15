@@ -37,7 +37,7 @@ public sealed partial class SimWorld
     public float HighSchoolCover { get; private set; }
     public float UniversityCover { get; private set; }
     /// <summary>Resident-weighted average education of all homes, 0..1.</summary>
-    public float Education { get; private set; }
+    public float Education { get; internal set; }
 
     public float ParkBonusAt(Int2 c) => Grid.InBounds(c) ? _parkBonus[Grid.Index(c)] : 0;
     public bool ElementaryNear(Int2 c) => Grid.InBounds(c) && _elementaryNear[Grid.Index(c)];

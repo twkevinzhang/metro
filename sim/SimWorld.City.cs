@@ -20,6 +20,7 @@ public sealed partial class SimWorld
 
     internal void AfterRoadsChanged()
     {
+        _highwayDistance = null;
         Traffic.OnRoadsChanged();
         ComputeComponents();
         foreach (var b in Buildings)
@@ -218,6 +219,7 @@ public sealed partial class SimWorld
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road] || _powerSpare <= 0 || _waterSpare <= 0) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
+            if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             _powerSpare -= load;
             _waterSpare -= load;
@@ -269,6 +271,7 @@ public sealed partial class SimWorld
         if (job >= 0) Buildings[job]!.Occupants++;
         _departWork[People.WorkMinute[r]].Add(r);
         _departHome[People.HomeMinute[r]].Add(r);
+        if (job >= 0) KeepOfficeHours(r, job);
         return r;
     }
 
@@ -308,6 +311,7 @@ public sealed partial class SimWorld
             {
                 p.Job[r] = best;
                 Buildings[best]!.Occupants++;
+                KeepOfficeHours(r, best);
                 p.UnemployedDays[r] = 0;
             }
             else if (_vacant.Count == 0 && comp == outsideComp && outsideJobsLeft > 0 && Rng.NextDouble() < 0.25)
@@ -337,7 +341,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
-            if (Rng.NextDouble() > 0.15 * b.Level) continue;
+            if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level) continue;
             var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
                 ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
                 : Gate(b.Id);

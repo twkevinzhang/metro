@@ -121,11 +121,13 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is not { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial, Abandoned: false }) continue;
+            var dirt = IndustrySpecs.Pollution(b.Industry) / 4f;
+            if (dirt <= 0) continue;
             for (var dy = -3; dy <= 3; dy++)
             for (var dx = -3; dx <= 3; dx++)
             {
                 var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
-                if (Grid.InBounds(c)) _industryNear[Grid.Index(c)] += 1 / 4f;
+                if (Grid.InBounds(c)) _industryNear[Grid.Index(c)] += dirt;
             }
         }
         double sum = 0;
