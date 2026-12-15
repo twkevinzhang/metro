@@ -3,7 +3,11 @@ namespace OpenCity.Sim;
 public sealed class Budget
 {
     public long Money = Specs.StartMoney;
-    public int TaxR = 9, TaxC = 9, TaxI = 9;
+    public int TaxR = 9, TaxC = 9;
+    /// <summary>Tax rate of each kind of industry, by <see cref="IndustryKind"/>.</summary>
+    public readonly int[] IndustryTax = [9, 9, 9, 9, 9];
+    /// <summary>The factories' rate, for callers that know one industrial tax only.</summary>
+    public int TaxI => IndustryTax[(int)IndustryKind.Manufacturing];
     public int Loans;
     public int NegativeDays;
     public bool Bankrupt;
@@ -20,6 +24,13 @@ public sealed class Budget
         _ => 0,
     };
 
+    public int Tax(IndustryKind k) => IndustryTax[(int)k];
+
+    public void SetIndustryTax(IndustryKind k, int percent)
+    {
+        if (k != IndustryKind.None) IndustryTax[(int)k] = Math.Clamp(percent, 0, 20);
+    }
+
     public void SetTax(ZoneType z, int percent)
     {
         percent = Math.Clamp(percent, 0, 20);
@@ -27,7 +38,7 @@ public sealed class Budget
         {
             case ZoneType.Residential: TaxR = percent; break;
             case ZoneType.Commercial: TaxC = percent; break;
-            case ZoneType.Industrial: TaxI = percent; break;
+            case ZoneType.Industrial: Array.Fill(IndustryTax, percent); break;
         }
     }
 

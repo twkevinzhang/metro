@@ -541,7 +541,9 @@ public sealed partial class SimWorld
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
                 bad = b.Occupants > 0 && b.Attendance < 0.3f;
-                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
+                income += b.Industry != IndustryKind.None
+                    ? (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) * jobTax)
+                    : (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);

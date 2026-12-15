@@ -55,4 +55,22 @@ public class BudgetTests
         for (var i = 0; i < SimWorld.CityStepTicks; i++) w.Step();
         Assert.True(w.DemandR < r0);
     }
+
+    [Fact]
+    public void SetIndustryTax_IsPerKind_AndClamped()
+    {
+        var b = new Budget();
+        b.SetIndustryTax(IndustryKind.Electronics, 4);
+        b.SetIndustryTax(IndustryKind.Headquarters, 99);
+        Assert.Equal(4, b.Tax(IndustryKind.Electronics));
+        Assert.Equal(20, b.Tax(IndustryKind.Headquarters));
+        Assert.Equal(9, b.Tax(IndustryKind.Manufacturing));
+    }
+
+    [Fact]
+    public void SetTaxIndustrial_SetsAllKinds()
+    {
+        var b = new Budget(); b.SetTax(ZoneType.Industrial, 12);
+        foreach (var k in IndustrySpecs.All) Assert.Equal(12, b.Tax(k));
+    }
 }

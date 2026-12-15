@@ -50,4 +50,14 @@ public class SaveGameTests
         var r = SimWorld.Restore(SaveGame.Capture(w));
         Assert.Equal(IndustryKind.Headquarters, r.Industry[Grid.Index(41, 40)]);
     }
+
+    [Fact]
+    public void IndustryTaxes_RoundTrip_AndOldSaveCopiesTaxI()
+    {
+        var w = SimWorld.CreateNew(3);
+        w.Budget.SetIndustryTax(IndustryKind.Logistics, 5);
+        Assert.Equal(5, SimWorld.Restore(SaveGame.Capture(w)).Budget.Tax(IndustryKind.Logistics));
+        var d = SaveGame.Capture(w); d.IndustryTaxes = null; d.Taxes = [9, 9, 13];
+        Assert.Equal(13, SimWorld.Restore(d).Budget.Tax(IndustryKind.Headquarters));
+    }
 }

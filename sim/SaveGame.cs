@@ -19,6 +19,8 @@ public static class SaveGame
         public List<BuildingData> Buildings { get; set; } = [];
         public long Money { get; set; }
         public int[] Taxes { get; set; } = [];
+        /// <summary>Rate per kind of industry, by <see cref="IndustryKind"/>; null in older saves, where Taxes[2] applies to all.</summary>
+        public int[]? IndustryTaxes { get; set; }
         public int Loans { get; set; }
         public int NegativeDays { get; set; }
         public bool Bankrupt { get; set; }
@@ -108,6 +110,7 @@ public static class SaveGame
             Zones = w.Zones.Select(z => (byte)z).ToArray(),
             Money = w.Budget.Money,
             Taxes = [w.Budget.TaxR, w.Budget.TaxC, w.Budget.TaxI],
+            IndustryTaxes = [.. w.Budget.IndustryTax],
             Loans = w.Budget.Loans,
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,

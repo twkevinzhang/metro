@@ -103,7 +103,10 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         var bg = w.Budget;
         bg.Money = d.Money;
-        (bg.TaxR, bg.TaxC, bg.TaxI) = (d.Taxes[0], d.Taxes[1], d.Taxes[2]);
+        (bg.TaxR, bg.TaxC) = (d.Taxes[0], d.Taxes[1]);
+        bg.SetTax(ZoneType.Industrial, d.Taxes[2]);
+        if (d.IndustryTaxes is { Length: IndustrySpecs.Kinds } it)
+            foreach (var k in IndustrySpecs.All) bg.SetIndustryTax(k, it[(int)k]);
         bg.Loans = d.Loans;
         bg.NegativeDays = d.NegativeDays;
         bg.Bankrupt = d.Bankrupt;

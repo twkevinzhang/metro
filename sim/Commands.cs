@@ -42,6 +42,11 @@ public sealed record SetTax(ZoneType Zone, int Percent) : ISimCommand
     public void Apply(SimWorld w) => w.Budget.SetTax(Zone, Percent);
 }
 
+public sealed record SetIndustryTax(IndustryKind Kind, int Percent) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Budget.SetIndustryTax(Kind, Percent);
+}
+
 public sealed record TakeLoan : ISimCommand
 {
     public void Apply(SimWorld w) => w.TakeLoan();
