@@ -67,6 +67,9 @@ public class CivicTests
         var w = DemoCity.Create(3);
         w.Prebuild(600);
         w.Budget.Money = 1_000_000;
+        // start from a town with no schools at all
+        foreach (var b in w.Buildings.ToArray())
+            if (b is { Kind: BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University }) w.Bulldoze(b.Cell, b.Cell);
         w.RecomputeCivic();
         Assert.Equal(0, w.Education);
 
@@ -84,6 +87,24 @@ public class CivicTests
         Assert.True(w.PlaceUtility(FreeLot(w, 3), BuildingKind.University));
         Assert.True(w.Education > before);
         Assert.All(homes, b => Assert.True(b!.Education >= w.UniversityCover * Specs.UniversityWeight - 0.001f));
+    }
+
+    [Fact]
+    public void Services_CoverTheirSurroundings_AndOnlyTownsMissThem()
+    {
+        var w = DemoCity.Create(3);
+        w.Prebuild(600);
+        w.RecomputeCivic();
+        Assert.True(w.NeedsServices);
+        Assert.InRange(w.PoliceCover, 0.2f, 1f);
+        var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }).ToList();
+        var served = homes.First(b => w.PoliceAt(b!.Cell) > 0 && w.FireAt(b.Cell) > 0 && w.ClinicAt(b.Cell) > 0)!;
+        var unserved = homes.First(b => w.PoliceAt(b!.Cell) == 0 && w.FireAt(b.Cell) == 0 && w.ClinicAt(b.Cell) == 0)!;
+        Assert.Equal(Specs.NoPolicePenalty + Specs.NoFirePenalty + Specs.NoClinicPenalty, w.ServiceGap(unserved), 3);
+        Assert.True(w.ServiceGap(served) < w.ServiceGap(unserved));
+
+        var village = Street();
+        Assert.False(village.NeedsServices);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industr
 
 public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
+    PoliceStation = 11, FireStation = 12, Clinic = 13,
 }
 
 public sealed class Building
@@ -96,6 +97,16 @@ public static class Specs
     /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
     public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
 
+    public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = 8_000;
+    public const int FireStationCost = 12_000, FireStationUpkeep = 200, FireStationServes = 10_000;
+    public const int ClinicCost = 15_000, ClinicUpkeep = 260, ClinicServes = 6_000;
+    /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
+    public const int ServiceRadius = 14;
+    /// <summary>Land value lost where a service is missing altogether (clinics matter to homes only).</summary>
+    public const float NoPolicePenalty = 0.06f, NoFirePenalty = 0.05f, NoClinicPenalty = 0.06f;
+    /// <summary>Villages get by without these services.</summary>
+    public const int ServicesFromPopulation = 2_000;
+
     /// <summary>Side of the square lot, in cells.</summary>
     public static int Size(BuildingKind k) => k switch
     {
@@ -111,6 +122,9 @@ public static class Specs
         BuildingKind.University => UniversityCost,
         BuildingKind.SmallPark => SmallParkCost,
         BuildingKind.LargePark => LargeParkCost,
+        BuildingKind.PoliceStation => PoliceCost,
+        BuildingKind.FireStation => FireStationCost,
+        BuildingKind.Clinic => ClinicCost,
         BuildingKind.PowerPlant => PowerPlantCost,
         BuildingKind.MetroStation => MetroNetwork.StationCost,
         BuildingKind.SewagePlant => SewagePlantCost,
@@ -124,6 +138,9 @@ public static class Specs
         BuildingKind.University => UniversityUpkeep,
         BuildingKind.SmallPark => SmallParkUpkeep,
         BuildingKind.LargePark => LargeParkUpkeep,
+        BuildingKind.PoliceStation => PoliceUpkeep,
+        BuildingKind.FireStation => FireStationUpkeep,
+        BuildingKind.Clinic => ClinicUpkeep,
         BuildingKind.PowerPlant => PowerPlantUpkeep,
         BuildingKind.MetroStation => MetroNetwork.StationUpkeep,
         BuildingKind.SewagePlant => SewagePlantUpkeep,

@@ -1,11 +1,36 @@
 namespace OpenCity.Sim;
 
-/// <summary>Schools (education) and parks (land value).</summary>
+/// <summary>Schools (education), parks (land value) and the police, fire and health services.</summary>
 public sealed partial class SimWorld
 {
     private readonly float[] _parkBonus = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
+    private readonly bool[] _policeNear = new bool[Grid.CellCount];
+    private readonly bool[] _fireNear = new bool[Grid.CellCount];
+    private readonly bool[] _clinicNear = new bool[Grid.CellCount];
+
+    /// <summary>How far the stations' staff stretches over the whole population, 0..1.</summary>
+    public float PoliceCover { get; private set; }
+    public float FireCover { get; private set; }
+    public float ClinicCover { get; private set; }
+
+    /// <summary>Service reaching a cell, 0 (none) .. 1 (in reach of a station that is not overstretched).</summary>
+    public float PoliceAt(Int2 c) => Grid.InBounds(c) && _policeNear[Grid.Index(c)] ? PoliceCover : 0;
+    public float FireAt(Int2 c) => Grid.InBounds(c) && _fireNear[Grid.Index(c)] ? FireCover : 0;
+    public float ClinicAt(Int2 c) => Grid.InBounds(c) && _clinicNear[Grid.Index(c)] ? ClinicCover : 0;
+
+    /// <summary>Whether the city is big enough to miss its police, fire brigade and clinics.</summary>
+    public bool NeedsServices => Population >= Specs.ServicesFromPopulation;
+
+    /// <summary>Land value a building loses to missing police, fire cover and (homes only) health care.</summary>
+    public float ServiceGap(Building b)
+    {
+        if (!NeedsServices) return 0;
+        var gap = (1 - PoliceAt(b.Cell)) * Specs.NoPolicePenalty + (1 - FireAt(b.Cell)) * Specs.NoFirePenalty;
+        if (b.Zone == ZoneType.Residential) gap += (1 - ClinicAt(b.Cell)) * Specs.NoClinicPenalty;
+        return gap;
+    }
 
     /// <summary>Seats against pupils for each stage, 0..1.</summary>
     public float ElementaryCover { get; private set; }
@@ -30,7 +55,10 @@ public sealed partial class SimWorld
         Array.Clear(_parkBonus);
         Array.Clear(_elementaryNear);
         Array.Clear(_highNear);
-        int seatsE = 0, seatsH = 0, seatsU = 0;
+        Array.Clear(_policeNear);
+        Array.Clear(_fireNear);
+        Array.Clear(_clinicNear);
+        int seatsE = 0, seatsH = 0, seatsU = 0, police = 0, fire = 0, clinic = 0;
         foreach (var b in Buildings)
         {
             if (b is null) continue;
@@ -47,12 +75,27 @@ public sealed partial class SimWorld
                     Mark(b, Specs.HighSchoolRadius, _highNear);
                     break;
                 case BuildingKind.University when b.AccessCell >= 0: seatsU += Specs.UniversitySeats; break;
+                case BuildingKind.PoliceStation when b.AccessCell >= 0:
+                    police += Specs.PoliceServes;
+                    Mark(b, Specs.ServiceRadius, _policeNear);
+                    break;
+                case BuildingKind.FireStation when b.AccessCell >= 0:
+                    fire += Specs.FireStationServes;
+                    Mark(b, Specs.ServiceRadius, _fireNear);
+                    break;
+                case BuildingKind.Clinic when b.AccessCell >= 0:
+                    clinic += Specs.ClinicServes;
+                    Mark(b, Specs.ServiceRadius, _clinicNear);
+                    break;
             }
         }
         var pop = Math.Max(1, People.AliveCount);
         ElementaryCover = Math.Min(1f, seatsE / (pop * Specs.ElementaryShare));
         HighSchoolCover = Math.Min(1f, seatsH / (pop * Specs.HighSchoolShare));
         UniversityCover = Math.Min(1f, seatsU / (pop * Specs.UniversityShare));
+        PoliceCover = Math.Min(1f, police / (float)pop);
+        FireCover = Math.Min(1f, fire / (float)pop);
+        ClinicCover = Math.Min(1f, clinic / (float)pop);
 
         double sum = 0;
         var people = 0;

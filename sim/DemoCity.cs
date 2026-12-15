@@ -45,6 +45,21 @@ public static class DemoCity
         }
         if (size >= 40)
         {
+            // schools and parks for the west half only: the east is left for the player to serve
+            w.PlaceUtility(new(x0 + 6, y0 + 6), BuildingKind.ElementarySchool);
+            w.PlaceUtility(new(x0 + 11, y0 + 21), BuildingKind.ElementarySchool);
+            w.PlaceUtility(new(x0 + 16, y0 + 11), BuildingKind.HighSchool);
+            w.PlaceUtility(new(x0 + 11, y0 + 16), BuildingKind.University);
+            w.PlaceUtility(new(x0 + 16, y0 + 21), BuildingKind.LargePark);
+            w.PlaceUtility(new(x0 + 6, y0 + 16), BuildingKind.SmallPark);
+            w.PlaceUtility(new(x0 + 9, y0 + 29), BuildingKind.SmallPark);
+            w.PlaceUtility(new(x0 + 21, y0 + 9), BuildingKind.SmallPark);
+            w.PlaceUtility(new(x0 + 13, y0 + 13), BuildingKind.PoliceStation);
+            w.PlaceUtility(new(x0 + 8, y0 + 23), BuildingKind.FireStation);
+            w.PlaceUtility(new(x0 + 16, y0 + 8), BuildingKind.Clinic);
+        }
+        if (size >= 40)
+        {
             // two bus lines along the main avenues, sharing one stop, with bus lanes on the six-lane roads
             int mid = size / 2, xm = x0 + mid, ym = y0 + mid;
             Int2[] eastWest = [new(x0 + 2, ym), new(x0 + 12, ym), new(xm + 2, ym), new(xm + 12, ym), new(x0 + size - 3, ym)];

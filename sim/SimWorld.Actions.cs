@@ -162,6 +162,14 @@ public sealed partial class SimWorld
         CityVersion++;
     }
 
+    /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
+    public bool CanBuildOn(Int2 c)
+    {
+        if (!Grid.InBounds(c) || Roads.IsRoad(c) || Water[Grid.Index(c)]) return false;
+        var id = BuildingAt[Grid.Index(c)];
+        return id < 0 || Buildings[id]!.Kind == BuildingKind.Zoned;
+    }
+
     public bool PlaceUtility(Int2 cell, BuildingKind kind)
     {
         if (kind == BuildingKind.Zoned) return false;

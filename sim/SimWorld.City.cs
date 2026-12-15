@@ -57,15 +57,18 @@ public sealed partial class SimWorld
 
     public int ComponentOf(int roadCell) => roadCell < 0 ? -1 : _component[roadCell];
 
-    internal int FindAccess(Building b)
+    internal int FindAccess(Building b) => AccessFor(b.Cell, b.Size);
+
+    /// <summary>The road cell a square lot would open onto, or -1.</summary>
+    public int AccessFor(Int2 cell, int size)
     {
-        for (var dy = -1; dy <= b.Size; dy++)
-        for (var dx = -1; dx <= b.Size; dx++)
+        for (var dy = -1; dy <= size; dy++)
+        for (var dx = -1; dx <= size; dx++)
         {
-            var inside = dx >= 0 && dy >= 0 && dx < b.Size && dy < b.Size;
-            var corner = (dx == -1 || dx == b.Size) && (dy == -1 || dy == b.Size);
+            var inside = dx >= 0 && dy >= 0 && dx < size && dy < size;
+            var corner = (dx == -1 || dx == size) && (dy == -1 || dy == size);
             if (inside || corner) continue;
-            var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
+            var c = new Int2(cell.X + dx, cell.Y + dy);
             if (Roads.IsRoad(c) && !Roads.Highway[Grid.Index(c)]) return Grid.Index(c);
         }
         return -1;
@@ -491,7 +494,7 @@ public sealed partial class SimWorld
                 if (b.CommuteCountToday > 0)
                 {
                     var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) + ViewBonus(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
+                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) - ServiceGap(b) + ViewBonus(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
                     b.LandValue = b.LandValue * 0.5f + target * 0.5f;
                     b.CommuteYesterday = avg;
                     bad = avg > 75;
@@ -507,7 +510,7 @@ public sealed partial class SimWorld
             {
                 b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
                 var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
-                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) + view, 0.1f, 1f) * 0.5f;
+                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
                 bad = b.Occupants > 0 && b.Attendance < 0.3f;
                 income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
             }
