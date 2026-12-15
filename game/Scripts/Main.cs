@@ -484,7 +484,24 @@ public partial class Main : Node3D
         ClearSelection();
         Tools.SetTool(Tool.Bulldoze);
         await Shot("5-bulldoze-night", At(shop.X, shop.Y), 230, 42, 15, shop);
+        // the questions: tearing down a plant, and heavy graphics with their five-second second thought
+        await Shot("8-ask-bulldoze", At(plant.X + 1, plant.Y + 1), 260, 42, 200, plant, true);
+        _hud.Answer(false);
         Tools.SetTool(Tool.Inspect);
+        var quality = Settings.Quality;
+        Settings.SetQuality(1);
+        _hud.ShowSettings();
+        _hud.PickQuality(3);
+        await Shot("8-ask-quality", At(shop.X, shop.Y), 230, 42, 15);
+        _hud.Answer(true);
+        await Wait(1.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "8-ask-keep.png"));
+        await Wait(5);
+        var plantStill = false;
+        Host.ReadLocked(w => plantStill = w.BuildingOn(plant) is not null);
+        GD.Print($"uxcheck quality-after-timeout={Settings.Quality} plantStill={plantStill}");
+        Settings.SetQuality(quality);
+        _hud.HideSettings();
 
         // the domain maps: every view of every domain over the west half, at night on purpose (a map must still read as day)
         ClearSelection();
@@ -850,6 +867,10 @@ public partial class Main : Node3D
     private void SetOverlay(bool on) => Domains.Set(on ? Domain.Roads : Domain.None, 1);
 
     private Rect2? _spot;
+
+    public bool Asking => _hud.Asking;
+
+    public void Ask(string titleKey, string detail, Action yes) => _hud.Ask(titleKey, detail, yes);
 
     private void ApplyDomain()
     {

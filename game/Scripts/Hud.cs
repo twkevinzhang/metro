@@ -59,6 +59,7 @@ public partial class Hud : CanvasLayer
         BuildToolbar(root);
         BuildBudget(root);
         BuildDomain(root);
+        BuildAsk(root);
         BuildSettings(root);
         BuildInspector(root);
         BuildLine(root);
@@ -685,9 +686,94 @@ public partial class Hud : CanvasLayer
             b.Toggled += on => b.Modulate = new Color(1, 1, 1, on ? 1 : 0.35f);
             b.ButtonPressed = Settings.Quality == i;
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
-            b.Pressed += () => Settings.SetQuality(level);
+            b.Pressed += () => PickQuality(level);
+            _qualityButtons[i] = b;
             q.AddChild(b);
         }
+    }
+
+    private readonly Button[] _qualityButtons = new Button[4];
+
+    /// <summary>
+    /// Heavy graphics are asked about twice: before switching, and again once the player has seen how the game runs with them.
+    /// Without that second yes within five seconds the old setting comes back.
+    /// </summary>
+    internal void PickQuality(int level)
+    {
+        var before = Settings.Quality;
+        void Sync() => _qualityButtons[Settings.Quality].ButtonPressed = true;
+        if (level < 2 || level <= before)
+        {
+            Settings.SetQuality(level);
+            return;
+        }
+        Sync();
+        Ask("ask.quality", "", () =>
+        {
+            Settings.SetQuality(level);
+            Sync();
+            Ask("ask.keep", "", () => { }, () => { Settings.SetQuality(before); Sync(); }, 5);
+        });
+    }
+
+    private PanelContainer _ask = null!;
+    private Label _askTitle = null!, _askDetail = null!, _askLeft = null!;
+    private Action? _askYes, _askNo;
+    private double _askTime;
+
+    private void BuildAsk(Control root)
+    {
+        _ask = NewPanel(root, 0.96f);
+        _ask.Visible = false;
+        var col = new VBoxContainer { CustomMinimumSize = new Vector2(300, 0) };
+        col.AddThemeConstantOverride("separation", 12);
+        _ask.AddChild(col);
+        _askTitle = NewLabel(col, 18);
+        _askTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _askDetail = NewLabel(col, 15, new Color(0.8f, 0.85f, 0.92f));
+        _askDetail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        row.AddThemeConstantOverride("separation", 10);
+        col.AddChild(row);
+        _askLeft = NewLabel(row, 16, new Color(1f, 0.8f, 0.4f));
+        _askLeft.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        Button Choice(string key, Color bg)
+        {
+            var b = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 36) };
+            b.AddThemeFontSizeOverride("font_size", 16);
+            var box = new StyleBoxFlat { BgColor = bg, CornerRadiusTopLeft = 8, CornerRadiusTopRight = 8, CornerRadiusBottomLeft = 8, CornerRadiusBottomRight = 8 };
+            var over = (StyleBoxFlat)box.Duplicate();
+            over.BgColor = bg.Lightened(0.15f);
+            b.AddThemeStyleboxOverride("normal", box);
+            b.AddThemeStyleboxOverride("hover", over);
+            b.AddThemeStyleboxOverride("pressed", over);
+            Localized(() => b.Text = L10n.T(key));
+            row.AddChild(b);
+            return b;
+        }
+        Choice("ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => Answer(false);
+        Choice("ask.yes", new Color(0.25f, 0.5f, 0.95f)).Pressed += () => Answer(true);
+    }
+
+    /// <summary>Asks the player to confirm. With <paramref name="seconds"/> the question answers itself "no" when time runs out.</summary>
+    public void Ask(string titleKey, string detail, Action yes, Action? no = null, double seconds = 0)
+    {
+        if (_ask.Visible) Answer(false);
+        _askTitle.Text = L10n.T(titleKey);
+        _askDetail.Text = detail != "" ? detail : L10n.T(titleKey + ".d");
+        (_askYes, _askNo, _askTime) = (yes, no, seconds);
+        _askLeft.Text = "";
+        _ask.Visible = true;
+    }
+
+    public bool Asking => _ask.Visible;
+
+    internal void Answer(bool yes)
+    {
+        _ask.Visible = false;
+        var (y, n) = (_askYes, _askNo);
+        _askYes = _askNo = null;
+        (yes ? y : n)?.Invoke();
     }
 
     private void BuildInspector(Control root)
@@ -828,6 +914,12 @@ public partial class Hud : CanvasLayer
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();
+        if (_ask.Visible && _askTime > 0)
+        {
+            _askTime -= delta;
+            _askLeft.Text = Mathf.CeilToInt(Math.Max(_askTime, 0)).ToString();
+            if (_askTime <= 0) Answer(false);
+        }
 
         foreach (var e in d.Events)
             if (e == SimEvent.NotEnoughMoney) _flash = 1;
@@ -896,7 +988,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card, _domain, _mapMenu }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _budget, _settings, _line, _bankrupt, _start, _card, _domain, _mapMenu, _ask }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -930,6 +1022,7 @@ public partial class Hud : CanvasLayer
         }
         _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
+        _ask.Position = (vp - _ask.Size) / 2;
         _start.Position = (vp - _start.Size) / 2;
     }
 

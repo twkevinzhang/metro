@@ -63,6 +63,8 @@ public partial class ToolController : Node3D
     public long PreviewCost { get; private set; }
     public bool PreviewAffordable { get; private set; } = true;
 
+    /// <summary>Placed buildings that cost at least this much are not bulldozed without asking.</summary>
+    public const int DearFrom = 5_000;
     private Main _main = null!;
     /// <summary>World rectangle (x, z) the bulldozer is about to clear, shown as a glow on everything in it.</summary>
     public Rect2? Spot { get; private set; }
@@ -111,6 +113,8 @@ public partial class ToolController : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // a question on screen wants its answer first
+        if (_main.Asking) return;
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool == Tool.BusLine:
@@ -231,6 +235,34 @@ public partial class ToolController : Node3D
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
         };
+        if (cmd is Bulldoze)
+        {
+            // tearing down something dear is asked about first
+            var worth = 0;
+            var names = new List<string>();
+            _main.Host.ReadLocked(w =>
+            {
+                var seen = new HashSet<int>();
+                for (var y = Math.Min(a.Y, h.Y); y <= Math.Max(a.Y, h.Y); y++)
+                for (var x = Math.Min(a.X, h.X); x <= Math.Max(a.X, h.X); x++)
+                    if (w.BuildingOn(new Int2(x, y)) is { } b && b.Kind != BuildingKind.Zoned && seen.Add(b.Id) && Specs.UtilityCost(b.Kind) >= DearFrom)
+                    {
+                        worth += Specs.UtilityCost(b.Kind);
+                        names.Add(L10n.T(b.Kind.ToString()));
+                    }
+            });
+            if (worth > 0)
+            {
+                var tool = Tool;
+                var list = names.Count > 3 ? string.Join("、", names.GetRange(0, 3)) + "…" : string.Join("、", names);
+                _main.Ask("ask.bulldoze", $"{list}\n{string.Format(L10n.T("ask.bulldoze.d"), worth.ToString("#,0"))}", () =>
+                {
+                    _main.Host.Enqueue(cmd);
+                    Committed?.Invoke(tool);
+                });
+                cmd = null;
+            }
+        }
         if (cmd is not null)
         {
             _main.Host.Enqueue(cmd);
