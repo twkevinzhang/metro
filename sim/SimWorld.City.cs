@@ -65,7 +65,7 @@ public sealed partial class SimWorld
             var corner = (dx == -1 || dx == b.Size) && (dy == -1 || dy == b.Size);
             if (inside || corner) continue;
             var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
-            if (Roads.IsRoad(c)) return Grid.Index(c);
+            if (Roads.IsRoad(c) && !Roads.Highway[Grid.Index(c)]) return Grid.Index(c);
         }
         return -1;
     }
@@ -75,7 +75,7 @@ public sealed partial class SimWorld
         for (var d = 0; d < 4; d++)
         {
             var n = Grid.Neighbor(cell, d);
-            if (n >= 0 && Roads.Lanes[n] > 0) return n;
+            if (n >= 0 && Roads.Lanes[n] > 0 && !Roads.Highway[n]) return n;
         }
         return -1;
     }
@@ -208,7 +208,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < Grid.CellCount; i++)
         {
             var z = Zones[i];
-            if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0) continue;
+            if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
             var demand = Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
@@ -231,7 +231,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities || !b.Sewered || b.TrashPile) continue;
-            if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f) continue;
+            if (b.Occupants < b.Capacity * 0.9f || Demand(b.Zone) < 0.25f || LowDensity[Grid.Index(b.Cell)]) continue;
             if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
             var extra = b.Zone == ZoneType.Industrial ? 2 : 1;
             if (_powerSpare < extra || _waterSpare < extra || _sewerSpare < extra) continue;
@@ -335,13 +335,13 @@ public sealed partial class SimWorld
             if (Rng.NextDouble() > 0.15 * b.Level) continue;
             var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
                 ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
-                : OutsideCell;
+                : Gate(b.Id);
             if (dest < 0) continue;
             Traffic.Spawn(b.AccessCell, dest, -1, KindTruck, Clock.PhysicsSeconds);
         }
     }
 
-    private int CellOf(int place) => place == Residents.Outside ? OutsideCell : place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
+    private int CellOf(int place, int who) => place == Residents.Outside ? Gate(who) : place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
 
     private void OnMinute(int minute)
     {
@@ -353,15 +353,16 @@ public sealed partial class SimWorld
         {
             if (!p.Alive[r] || p.WorkMinute[r] != minute || p.State[r] != ResidentState.Home || p.Job[r] == Residents.None) continue;
             p.State[r] = ResidentState.ToWork;
-            StartTrip(r, CellOf(p.Home[r]), CellOf(p.Job[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+            StartTrip(r, CellOf(p.Home[r], r), CellOf(p.Job[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         foreach (var r in _departHome[minute])
         {
             if (!p.Alive[r] || p.HomeMinute[r] != minute || p.State[r] != ResidentState.Work) continue;
             p.State[r] = ResidentState.ToHome;
-            StartTrip(r, CellOf(p.Job[r]), CellOf(p.Home[r]), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
+            StartTrip(r, CellOf(p.Job[r], r), CellOf(p.Home[r], r), p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
+        ThroughTraffic(minute, now);
         BusMinute(minute);
         var shop = _shopBucket[minute];
         foreach (var r in shop)
@@ -371,12 +372,12 @@ public sealed partial class SimWorld
             {
                 p.ShopAt[r] = _commercial[Rng.Next(_commercial.Count)];
                 p.State[r] = ResidentState.ToShop;
-                StartTrip(r, CellOf(p.Home[r]), CellOf(p.ShopAt[r]), KindCar, now);
+                StartTrip(r, CellOf(p.Home[r], r), CellOf(p.ShopAt[r], r), KindCar, now);
             }
             else if (p.State[r] == ResidentState.Shop)
             {
                 p.State[r] = ResidentState.FromShop;
-                StartTrip(r, CellOf(p.ShopAt[r]), CellOf(p.Home[r]), KindCar, now);
+                StartTrip(r, CellOf(p.ShopAt[r], r), CellOf(p.Home[r], r), KindCar, now);
             }
         }
         shop.Clear();
@@ -487,19 +488,20 @@ public sealed partial class SimWorld
                 if (b.CommuteCountToday > 0)
                 {
                     var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b), 0.1f, 1f);
+                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) + ViewBonus(b), 0.1f, 1f);
                     b.LandValue = b.LandValue * 0.5f + target * 0.5f;
                     bad = avg > 75;
                 }
                 else bad = false;
-                income += (long)(b.Occupants * 0.25 * Budget.TaxR);
+                income += (long)(b.Occupants * 0.25 * Budget.TaxR * DensityTax(b));
             }
             else
             {
                 b.Attendance = b.Occupants > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.Occupants) : 1f;
-                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b), 0.1f, 1f) * 0.5f;
+                var view = b.Zone == ZoneType.Commercial ? ViewBonus(b) : 0;
+                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) + view, 0.1f, 1f) * 0.5f;
                 bad = b.Occupants > 0 && b.Attendance < 0.3f;
-                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone));
+                income += (long)(b.Occupants * b.Attendance * 0.35 * Budget.Tax(b.Zone) * DensityTax(b));
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
@@ -511,8 +513,8 @@ public sealed partial class SimWorld
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Roads.Lanes[c] > 0 && c != OutsideCell)
-                expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2);
+            if (Roads.Lanes[c] > 0 && !IsGate(c) && !Roads.Highway[c])
+                expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         for (var r = 0; r < p.Capacity; r++)
         {
@@ -528,6 +530,7 @@ public sealed partial class SimWorld
 
         foreach (var d in Buildings)
             if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;
+        ThroughToday = 0;
         income += (long)Metro.RidersToday * MetroNetwork.Fare;
         Metro.RidersYesterday = Metro.RidersToday;
         Metro.RidersToday = 0;
@@ -535,6 +538,11 @@ public sealed partial class SimWorld
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }
+
+    private float ViewBonus(Building b) => _waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0;
+
+    /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
+    private float DensityTax(Building b) => LowDensity[Grid.Index(b.Cell)] && b.Level == 1 ? LowDensityTaxFactor : 1f;
 
     private void Abandon(Building b)
     {

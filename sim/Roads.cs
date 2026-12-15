@@ -13,6 +13,11 @@ public sealed class RoadNetwork
     /// <summary>Outermost lane reserved for buses (only takes effect with two or more lanes in a direction).</summary>
     public readonly bool[] BusLane = new bool[Grid.CellCount];
 
+    /// <summary>Part of the highway to the outside world: fast, free to keep, and not the city's to change.</summary>
+    public readonly bool[] Highway = new bool[Grid.CellCount];
+
+    public const float HighwaySpeed = 25f;
+
     public RoadNetwork() => Array.Fill(OneWay, (sbyte)-1);
 
     public bool BusLaneActive(int link)
@@ -69,7 +74,9 @@ public sealed class RoadNetwork
     /// <summary>Speed limit in m/s by road class.</summary>
     public float SpeedLimit(int link)
     {
-        var l = LinkLanes(link >> 2, LinkTo(link));
+        var to = LinkTo(link);
+        if (Highway[link >> 2] && Highway[to]) return HighwaySpeed;
+        var l = LinkLanes(link >> 2, to);
         return l >= 6 ? 17f : l >= 4 ? 14f : 11f;
     }
 
@@ -83,10 +90,25 @@ public sealed class RoadNetwork
 
     public bool IsIntersection(int cell) => Lanes[cell] > 0 && NeighborCount(cell) >= 3;
 
+    /// <summary>A corner: exactly two road neighbours at right angles. Drawn and driven as a quarter-circle.</summary>
+    public bool IsBend(int cell, out int dirA, out int dirB)
+    {
+        dirA = dirB = -1;
+        if (cell < 0 || Lanes[cell] == 0) return false;
+        var n = 0;
+        for (var d = 0; d < 4; d++)
+        {
+            if (!IsRoad(Grid.Neighbor(cell, d))) continue;
+            if (n == 0) dirA = d; else dirB = d;
+            n++;
+        }
+        return n == 2 && ((dirA ^ dirB) & 1) == 1;
+    }
+
     internal void Set(int cell, byte lanes)
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
-        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; }
+        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; }
         Lanes[cell] = lanes;
         Version++;
     }

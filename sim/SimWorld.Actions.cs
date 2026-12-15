@@ -13,14 +13,17 @@ public sealed partial class SimWorld
 
     public static long RoadCost(byte lanes) => Specs.RoadCostPer2Lanes * (lanes / 2);
 
+    /// <summary>A road cell over the river is a bridge and costs several times as much.</summary>
+    public long RoadCost(int cell, byte lanes) => RoadCost(lanes) * (Water[cell] ? BridgeCostFactor : 1);
+
     public long QuoteRoad(Int2 a, Int2 b, byte lanes)
     {
         long cost = 0;
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == lanes) continue;
-            cost += RoadCost(lanes);
+            if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
+            cost += RoadCost(i, lanes);
             if (BuildingAt[i] >= 0) cost += Specs.BulldozeCost;
         }
         return cost;
@@ -36,7 +39,10 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var id = BuildingAt[Grid.Index(c)];
-            if (id >= 0 && Buildings[id]!.Kind != BuildingKind.Zoned)
+            // a street may cross the highway but not run alongside it: every cell would become a junction
+            var alongHighway = a.X == b.X && a.Y != b.Y && !Roads.Highway[Grid.Index(c)]
+                && (HighwayAt(c + Dirs.Offsets[0]) || HighwayAt(c + Dirs.Offsets[2]));
+            if (id >= 0 && Buildings[id]!.Kind != BuildingKind.Zoned || alongHighway)
             {
                 Emit(SimEvent.Invalid);
                 return false;
@@ -50,15 +56,18 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == lanes) continue;
+            if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
             Zones[i] = ZoneType.None;
+            LowDensity[i] = false;
             Roads.Set(i, lanes);
         }
         AfterRoadsChanged();
         Emit(SimEvent.Built);
         return true;
     }
+
+    private bool HighwayAt(Int2 c) => Grid.InBounds(c) && Roads.Highway[Grid.Index(c)];
 
     public bool Bulldoze(Int2 a, Int2 b)
     {
@@ -67,7 +76,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0) cost += Specs.BulldozeCost;
+            if (Roads.Lanes[i] > 0 && !Roads.Highway[i]) cost += Specs.BulldozeCost;
             if (BuildingAt[i] >= 0 && ids.Add(BuildingAt[i])) cost += Specs.BulldozeCost;
         }
         if (!Budget.TrySpend(cost))
@@ -81,7 +90,8 @@ public sealed partial class SimWorld
         {
             var i = Grid.Index(c);
             Zones[i] = ZoneType.None;
-            if (Roads.Lanes[i] > 0 && i != OutsideCell)
+            LowDensity[i] = false;
+            if (Roads.Lanes[i] > 0 && !IsGate(i) && !Roads.Highway[i])
             {
                 Roads.Set(i, 0);
                 roadsChanged = true;
@@ -97,6 +107,7 @@ public sealed partial class SimWorld
     {
         if (!Roads.IsRoad(cell)) return false;
         var i = Grid.Index(cell);
+        if (Roads.Highway[i]) return false;
         var horizontal = Roads.IsRoad(cell + Dirs.Offsets[0]) || Roads.IsRoad(cell + Dirs.Offsets[2]);
         var vertical = Roads.IsRoad(cell + Dirs.Offsets[1]) || Roads.IsRoad(cell + Dirs.Offsets[3]);
         if (Roads.IsIntersection(i)) return false;
@@ -131,12 +142,13 @@ public sealed partial class SimWorld
         }
     }
 
-    public void PaintZone(Int2 a, Int2 b, ZoneType zone)
+    /// <summary>Low density keeps buildings small; buildings already taller stay until they are replaced.</summary>
+    public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0) continue;
+            if (Roads.Lanes[i] > 0 || Water[i]) continue;
             var id = BuildingAt[i];
             if (id >= 0)
             {
@@ -145,6 +157,7 @@ public sealed partial class SimWorld
                 if (bld.Zone != zone) Demolish(id);
             }
             Zones[i] = zone;
+            LowDensity[i] = low && zone != ZoneType.None;
         }
         CityVersion++;
     }
@@ -155,7 +168,7 @@ public sealed partial class SimWorld
         var cells = new[] { cell, cell + new Int2(1, 0), cell + new Int2(0, 1), cell + new Int2(1, 1) };
         foreach (var c in cells)
         {
-            if (!Grid.InBounds(c) || Roads.IsRoad(c))
+            if (!Grid.InBounds(c) || Roads.IsRoad(c) || Water[Grid.Index(c)])
             {
                 Emit(SimEvent.Invalid);
                 return false;
@@ -177,6 +190,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
             Zones[i] = ZoneType.None;
+            LowDensity[i] = false;
         }
         var b = NewBuilding(cell, kind, ZoneType.None, 2);
         foreach (var c in cells) BuildingAt[Grid.Index(c)] = b.Id;

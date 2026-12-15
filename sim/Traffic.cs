@@ -7,6 +7,8 @@ public struct VehicleView
     public byte Kind;
     public int Seed;
     public float Speed;
+    /// <summary>Direction of travel in radians (0 = +X, π/2 = +Z); follows the curve through a bend.</summary>
+    public float Heading;
     /// <summary>Owner id from the traffic model; for buses the world replaces it with the line colour.</summary>
     public int Tag;
 }
@@ -449,10 +451,8 @@ public sealed class Traffic
                 var lateral = oneWay ? (l - (lanes - 1) / 2f) * 3.5f : 1.75f + l * 3.5f;
                 foreach (var v in q)
                 {
-                    var p = Math.Min(_pos[v], RoadNetwork.LinkLength);
-                    var x = (from.X + 0.5f) * Grid.CellMeters + off.X * p - off.Y * lateral;
-                    var z = (from.Y + 0.5f) * Grid.CellMeters + off.Y * p + off.X * lateral;
-                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Kind = _kind[v], Seed = _seed[v], Speed = _speed[v], Tag = _owner[v] });
+                    Place(link, Math.Min(_pos[v], RoadNetwork.LinkLength), lateral, out var x, out var z, out var heading);
+                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = _kind[v], Seed = _seed[v], Speed = _speed[v], Tag = _owner[v] });
                 }
             }
         }
@@ -468,12 +468,59 @@ public sealed class Traffic
         var oneWay = _roads.OneWay[RoadNetwork.LinkFrom(link)] == d || _roads.OneWay[Math.Max(0, RoadNetwork.LinkTo(link))] == d;
         var l = lanes - 1;
         var lateral = oneWay ? (l - (lanes - 1) / 2f) * 3.5f : 1.75f + l * 3.5f;
-        return new VehicleView
+        Place(link, pos, lateral, out var x, out var z, out var heading);
+        return new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = kind, Seed = seed, Speed = 0, Tag = tag };
+    }
+
+    /// <summary>
+    /// World position of a point on a link, <paramref name="lateral"/> metres right of the centre line.
+    /// Links run cell centre to cell centre; where either end is a bend, that half follows a quarter-circle
+    /// around the cell's inner corner instead of turning on the spot.
+    /// </summary>
+    private void Place(int link, float pos, float lateral, out float x, out float z, out float heading)
+    {
+        const float half = RoadNetwork.LinkLength / 2;
+        int fromCell = RoadNetwork.LinkFrom(link), d = RoadNetwork.LinkDir(link);
+        var from = Grid.FromIndex(fromCell);
+        var off = Dirs.Offsets[d];
+        float cx = (from.X + 0.5f) * Grid.CellMeters, cz = (from.Y + 0.5f) * Grid.CellMeters;
+
+        // (bend cell centre, direction driven into it, direction driven out of it, progress 0..1 through the bend)
+        int inDir = -1, outDir = -1;
+        float bx = 0, bz = 0, t = 0;
+        if (pos > half && _roads.IsBend(RoadNetwork.LinkTo(link), out var a, out var b) && (a == ((d + 2) & 3) || b == ((d + 2) & 3)))
         {
-            X = (from.X + 0.5f) * Grid.CellMeters + off.X * pos - off.Y * lateral,
-            Z = (from.Y + 0.5f) * Grid.CellMeters + off.Y * pos + off.X * lateral,
-            Dir = (byte)d, Kind = kind, Seed = seed, Speed = 0, Tag = tag,
-        };
+            inDir = d;
+            outDir = a == ((d + 2) & 3) ? b : a;
+            bx = cx + off.X * RoadNetwork.LinkLength;
+            bz = cz + off.Y * RoadNetwork.LinkLength;
+            t = (pos - half) / half * 0.5f;
+        }
+        else if (pos <= half && _roads.IsBend(fromCell, out a, out b) && (a == d || b == d))
+        {
+            outDir = d;
+            inDir = ((a == d ? b : a) + 2) & 3;
+            bx = cx;
+            bz = cz;
+            t = 0.5f + pos / half * 0.5f;
+        }
+        if (inDir < 0)
+        {
+            x = cx + off.X * pos - off.Y * lateral;
+            z = cz + off.Y * pos + off.X * lateral;
+            heading = d * MathF.PI / 2;
+            return;
+        }
+        Int2 i = Dirs.Offsets[inDir], o = Dirs.Offsets[outDir];
+        var right = outDir == ((inDir + 1) & 3);
+        var radius = half + (right ? -lateral : lateral);
+        var theta = t * MathF.PI / 2;
+        float sin = MathF.Sin(theta), cos = MathF.Cos(theta);
+        // centre of the arc: the cell corner between the side driven in through and the side driven out through
+        float kx = bx + (o.X - i.X) * half, kz = bz + (o.Y - i.Y) * half;
+        x = kx + (-o.X * cos + i.X * sin) * radius;
+        z = kz + (-o.Y * cos + i.Y * sin) * radius;
+        heading = MathF.Atan2(o.Y * sin + i.Y * cos, o.X * sin + i.X * cos);
     }
 
     /// <summary>Origin and destination cells of every vehicle currently on links leaving or entering a cell.</summary>

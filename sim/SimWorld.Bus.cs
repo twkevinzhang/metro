@@ -53,7 +53,7 @@ public sealed partial class SimWorld
             RemoveBusStop(i);
             return true;
         }
-        if (Roads.IsIntersection(i) || i == OutsideCell)
+        if (Roads.IsIntersection(i) || IsGate(i) || Roads.Highway[i])
         {
             Emit(SimEvent.Invalid);
             return false;
@@ -140,7 +140,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on) cost += BusNetwork.LaneCostPerCell;
+            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on && !Roads.Highway[i]) cost += BusNetwork.LaneCostPerCell;
         }
         if (!Budget.TrySpend(cost))
         {
@@ -151,7 +151,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on) continue;
+            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on || Roads.Highway[i]) continue;
             Roads.BusLane[i] = on;
             changed = true;
         }
@@ -457,6 +457,8 @@ public sealed partial class SimWorld
             q.RemoveRange(keep, q.Count - keep);
         }
         line.PeakLoadToday = Math.Max(line.PeakLoadToday, bus.Riders.Count / (float)BusNetwork.Capacity);
+        line.LoadSumToday += bus.Riders.Count / (float)BusNetwork.Capacity;
+        line.LoadCountToday++;
         bus.Dwelling = true;
         var ready = now + (failed ? BusNetwork.RetrySeconds : BusNetwork.DwellSeconds + BusNetwork.BoardSeconds * moved);
         // buses bunch up on their own (the first one does all the boarding); hold a bus that has caught up with the one ahead
@@ -498,6 +500,9 @@ public sealed partial class SimWorld
             l.RidersToday = 0;
             l.PeakLoadYesterday = l.PeakLoadToday;
             l.PeakLoadToday = 0;
+            l.AvgLoadYesterday = l.AvgLoadToday;
+            l.LoadSumToday = 0;
+            l.LoadCountToday = 0;
         }
         Buses.Touch();
     }

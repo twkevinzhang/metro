@@ -22,9 +22,9 @@ public sealed record ToggleOneWay(Int2 Cell) : ISimCommand
     public void Apply(SimWorld w) => w.ToggleOneWay(Cell);
 }
 
-public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone) : ISimCommand
+public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone, bool Low = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.PaintZone(A, B, Zone);
+    public void Apply(SimWorld w) => w.PaintZone(A, B, Zone, Low);
 }
 
 public sealed record PlaceUtility(Int2 Cell, BuildingKind Kind) : ISimCommand

@@ -4,7 +4,7 @@ public sealed partial class SimWorld
 {
     public bool PlaceStation(Int2 cell)
     {
-        if (!Grid.InBounds(cell) || Roads.IsRoad(cell))
+        if (!Grid.InBounds(cell) || Roads.IsRoad(cell) || Water[Grid.Index(cell)])
         {
             Emit(SimEvent.Invalid);
             return false;

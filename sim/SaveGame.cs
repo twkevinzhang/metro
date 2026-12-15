@@ -29,6 +29,11 @@ public static class SaveGame
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
         public List<int>? BusLanes { get; set; }
+        /// <summary>Terrain, highway and density are null in saves made before they existed (flat land, one gate, all high density).</summary>
+        public byte[]? Water { get; set; }
+        public byte[]? LowDensity { get; set; }
+        public List<int>? Highway { get; set; }
+        public int? OutsideCell2 { get; set; }
     }
 
     public sealed class BusLineData
@@ -98,6 +103,10 @@ public static class SaveGame
             BusStops = [.. w.Buses.Stops.Keys],
             BusLines = w.Buses.Lines.Select(l => new BusLineData { Stops = [.. l.Stops], Loop = l.Loop, Buses = l.Buses, Color = l.Color }).ToList(),
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
+            Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
+            LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
+            Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
+            OutsideCell2 = w.OutsideCell2,
         };
         foreach (var b in w.Buildings)
         {

@@ -50,13 +50,12 @@ public sealed partial class SimWorld
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
 
-    /// <summary>New city: a free 4-lane highway enters from the west edge.</summary>
+    /// <summary>New city: a river in the east, the highway along the west edge and a street leading in from it.</summary>
     public static SimWorld CreateNew(int seed)
     {
         var w = new SimWorld(seed);
-        var y = Grid.Size / 2;
-        for (var x = 0; x < 28; x++) w.Roads.Set(Grid.Index(x, y), 4);
-        w.OutsideCell = Grid.Index(0, y);
+        w.GenerateRiver(seed);
+        w.BuildHighway();
         w.AfterRoadsChanged();
         return w;
     }
@@ -67,12 +66,18 @@ public sealed partial class SimWorld
         w.Clock.Tick = d.Tick;
         w._lastDay = w.Clock.Day;
         w.OutsideCell = d.OutsideCell;
+        w.OutsideCell2 = d.OutsideCell2 ?? -1;
         for (var i = 0; i < Grid.CellCount; i++)
         {
             if (d.Lanes[i] > 0) w.Roads.Set(i, d.Lanes[i]);
             w.Roads.OneWay[i] = d.OneWay[i];
             w.Zones[i] = (ZoneType)d.Zones[i];
+            w.Water[i] = d.Water is { Length: Grid.CellCount } && d.Water[i] != 0;
+            w.LowDensity[i] = d.LowDensity is { Length: Grid.CellCount } && d.LowDensity[i] != 0 && d.Zones[i] != 0;
         }
+        w.AfterWaterChanged();
+        foreach (var cell in d.Highway ?? [])
+            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);

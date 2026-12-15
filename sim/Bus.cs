@@ -13,6 +13,11 @@ public sealed class BusLine
     public int RidersToday, RidersYesterday;
     /// <summary>Fullest any bus of the line got (0..1), today so far and over yesterday.</summary>
     public float PeakLoadToday, PeakLoadYesterday;
+    /// <summary>How full the buses are on average as they leave a stop (0..1).</summary>
+    public float AvgLoadToday => LoadCountToday > 0 ? LoadSumToday / LoadCountToday : 0;
+    public float AvgLoadYesterday;
+    internal float LoadSumToday;
+    internal int LoadCountToday;
     /// <summary>When a bus last left each route position; the next one holds back to keep the line evenly spaced.</summary>
     internal double[] LastDeparture = [];
 

@@ -29,7 +29,9 @@ public static class DemoCity
                 _ => ZoneType.Industrial,
             };
             if (bi >= size / 5 - 2 && bj >= size / 5 - 2) zone = ZoneType.Industrial;
-            w.PaintZone(new(x0 + bx + 1, y0 + by + 1), new(x0 + bx + 4, y0 + by + 4), zone);
+            // houses on the edge of town, towers in the middle
+            var edge = bi == 0 || bj == 0 || bi == size / 5 - 1 || bj == size / 5 - 1;
+            w.PaintZone(new(x0 + bx + 1, y0 + by + 1), new(x0 + bx + 4, y0 + by + 4), zone, low: edge && zone == ZoneType.Residential);
         }
         for (var k = 0; k < size; k += 10)
         {
@@ -53,6 +55,25 @@ public static class DemoCity
             foreach (var l in w.Buses.Lines) w.SetLineBuses(l.Id, 6);
             w.PaintBusLane(new(x0, ym), new(x0 + size, ym), true);
             w.PaintBusLane(new(xm, y0), new(xm, y0 + size), true);
+        }
+        if (size >= 40 && w.HasWater)
+        {
+            // the main avenue carries on east over the river to a small waterfront district
+            int ym = y0 + size / 2, xe = x0 + size, far = xe;
+            for (var x = xe; x < Grid.Size - 8; x++)
+                if (w.Water[Grid.Index(x, ym)]) far = x;
+            if (far > xe)
+            {
+                w.PlaceRoad(new(xe, ym), new(far + 8, ym), 4);
+                w.PlaceRoad(new(far + 8, ym - 6), new(far + 8, ym + 6), 2);
+                w.PlaceRoad(new(far + 3, ym - 6), new(far + 8, ym - 6), 2);
+                w.PlaceRoad(new(far + 3, ym + 6), new(far + 8, ym + 6), 2);
+                w.PaintZone(new(far + 2, ym - 5), new(far + 7, ym - 1), ZoneType.Residential, low: true);
+                w.PaintZone(new(far + 2, ym + 1), new(far + 7, ym + 5), ZoneType.Commercial, low: true);
+                w.PlaceUtility(new(far + 9, ym + 1), BuildingKind.PowerPlant);
+                w.PlaceUtility(new(far + 9, ym + 3), BuildingKind.WaterPump);
+                w.PlaceUtility(new(far + 9, ym - 3), BuildingKind.SewagePlant);
+            }
         }
         w.Budget.Money = 150_000;
         w.Budget.DailyHistory.Clear();
