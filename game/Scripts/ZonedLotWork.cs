@@ -8,7 +8,8 @@ internal sealed partial class ZonedLot
 {
     // ---------- commercial 1: shops ----------
 
-    private Color Shops()
+    /// <summary>Low density by level: 1 a small shop, 2 a shop with a floor above, 3 a small mall. Level 0: any of them, on high-density land.</summary>
+    private Color Shops(int level)
     {
         var wall = Palette.House(H(11));
         var mat = WallMat(13);
@@ -17,12 +18,17 @@ internal sealed partial class ZonedLot
         var accent2 = Palette.Accent(H(16));
         var roof = Palette.Roof(H(18));
 
-        switch (N(17, 5))
+        switch (level switch { 1 => 3 + N(17, 2), 2 => 1, 3 => 2 * N(17, 2), _ => N(17, 5) })
         {
             case 0:   // strip mall behind its car park
             {
                 var h = Mix(1, 4.4f, 5.2f);
                 B(0, 0, -7f, 22, h, 8, wall, StShop, mat);
+                if (level == 3)
+                {
+                    B(0, h, -7.4f, 22, 3.6f, 7.2f, wall, StRibbon, mat);
+                    h += 3.6f;
+                }
                 B(0, h - 0.2f, -3.3f, 22.4f, 1.3f, 0.6f, accent, StPlain, MPaint);
                 Glow(true, Mix(2, -5, 5), h + 1.1f, -3.3f, 6.5f, 2.3f, 0.9f, accent2, 0.55f);
                 D(0, 3.1f, -1.9f, 22, 0.25f, 2.2f, trim, StPlain, MPaint);
@@ -38,7 +44,7 @@ internal sealed partial class ZonedLot
             }
             case 1:   // corner store with flats above and a striped awning
             {
-                var up = Mix(1, 3.4f, 6.6f);
+                var up = level == 2 ? 3.4f : Mix(1, 3.4f, 6.6f);
                 var x0 = Chance(2, 0.5f) ? -3.5f : 3.5f;
                 B(x0, 0, 2.4f, 13.4f, 3.9f, 15, trim, StShop, MConcrete);
                 B(x0, 3.9f, 2.2f, 13, up, 14.6f, wall, StHouse, MBrick);

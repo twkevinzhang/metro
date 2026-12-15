@@ -275,11 +275,15 @@ public partial class BuildingRenderer : Node3D
         }
     }
 
+    /// <summary>The tint over land nothing stands on yet; maps that colour the land themselves do without it.</summary>
+    public bool ShowZones = true;
+
     public void Invalidate() => _version = -1;
 
     /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {
+        _mZones.VisibleInstanceCount = ShowZones ? -1 : 0;
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
         _far.Clear(); _pads.Clear(); _zones.Clear();
@@ -309,7 +313,7 @@ public partial class BuildingRenderer : Node3D
                 var curb = lot.Lerp(Center(road), 0.42f);
                 ChunkOf(b.Cell).Trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
             }
-            var pad = _lot.Build(b, w.LowDensity[Grid.Index(b.Cell)], _far, ChunkOf(b.Cell).Parts);
+            var pad = _lot.Build(b, _far, ChunkOf(b.Cell).Parts);
             _pads.Add(new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad });
         }
 
@@ -330,7 +334,7 @@ public partial class BuildingRenderer : Node3D
     {
         PartSet far = new(), near = new();
         var b = new Building { Zone = ZoneType.Industrial, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
-        var pad = new ZonedLot().Build(b, false, far, near);
+        var pad = new ZonedLot().Build(b, far, near);
         var node = new Node3D();
         void Put(Mesh mesh, List<Inst> list, bool custom)
         {

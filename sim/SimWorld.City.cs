@@ -231,6 +231,7 @@ public sealed partial class SimWorld
             var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
             BuildingAt[i] = b.Id;
             if (z == ZoneType.Industrial) b.Industry = Industry[i];
+            else b.Low = LowDensity[i];
             b.AccessCell = road;
             b.Powered = b.Watered = true;
             if (_sewerReach[road] && _sewerSpare >= load)
@@ -242,17 +243,34 @@ public sealed partial class SimWorld
 
         foreach (var b in Buildings)
         {
-            if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned || b.Level >= 3 || !b.HasUtilities || !b.Sewered || b.TrashPile) continue;
-            if (b.Occupants < b.Capacity * 0.9f || (b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f || LowDensity[Grid.Index(b.Cell)]) continue;
-            if (b.LandValue < 0.45f + 0.15f * b.Level || Rng.NextDouble() > 0.03) continue;
+            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > 0.03) continue;
             var extra = b.LoadPerLevel;
-            if (_powerSpare < extra || _waterSpare < extra || _sewerSpare < extra) continue;
             _powerSpare -= extra;
             _waterSpare -= extra;
             _sewerSpare -= extra;
             b.Level++;
             CityVersion++;
         }
+    }
+
+    /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
+    public bool CanGrow(Building b) =>
+        b is { Kind: BuildingKind.Zoned, Abandoned: false, Level: < 3 } && (b.Industry != IndustryKind.None || b.Low == LowDensity[Grid.Index(b.Cell)]);
+
+    /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>
+    public UpgradeNeed UpgradeNeeds(Building b)
+    {
+        if (!CanGrow(b)) return UpgradeNeed.None;
+        var need = UpgradeNeed.None;
+        var extra = b.LoadPerLevel;
+        if (b.Occupants < b.Capacity * 0.9f) need |= UpgradeNeed.Full;
+        if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
+        if (b.LandValue < 0.45f + 0.15f * b.Level) need |= UpgradeNeed.LandValue;
+        if (!b.Powered || _powerSpare < extra) need |= UpgradeNeed.Power;
+        if (!b.Watered || _waterSpare < extra) need |= UpgradeNeed.Water;
+        if (!b.Sewered || _sewerSpare < extra) need |= UpgradeNeed.Sewage;
+        if (b.TrashPile) need |= UpgradeNeed.Trash;
+        return need;
     }
 
     private void MoveIn()
@@ -659,7 +677,7 @@ public sealed partial class SimWorld
     private float ViewBonus(Building b) => (_waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0) + _parkBonus[Grid.Index(b.Cell)] + _stationBonus[Grid.Index(b.Cell)];
 
     /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
-    private float DensityTax(Building b) => LowDensity[Grid.Index(b.Cell)] && b.Level == 1 ? LowDensityTaxFactor : 1f;
+    private float DensityTax(Building b) => b.Low ? LowDensityTaxFactor : 1f;
 
     private void Abandon(Building b)
     {

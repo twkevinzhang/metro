@@ -106,24 +106,6 @@ public class TerrainTests
     }
 
     [Fact]
-    public void LowDensity_StaysSmall_WhileHighDensityGrowsTall()
-    {
-        var w = DemoCity.Create(3);
-        w.Prebuild(600);
-        Run(w, Day * 3);
-        int lowMax = 0, highMax = 0, low = 0;
-        foreach (var b in w.Buildings)
-        {
-            if (b is not { Kind: BuildingKind.Zoned }) continue;
-            if (w.LowDensity[Grid.Index(b.Cell)]) { lowMax = Math.Max(lowMax, b.Level); low++; }
-            else highMax = Math.Max(highMax, b.Level);
-        }
-        Assert.True(low > 20, $"low-density buildings={low}");
-        Assert.Equal(1, lowMax);
-        Assert.True(highMax >= 2, $"tallest high-density level={highMax}");
-    }
-
-    [Fact]
     public void Save_RoundTripsTerrainHighwayAndDensity()
     {
         var w = DemoCity.Create(3);

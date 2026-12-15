@@ -9,18 +9,22 @@ internal sealed partial class ZonedLot
 
     // ---------- level 1: houses ----------
 
-    private Color Houses(bool ld)
+    /// <summary>
+    /// Low density by level: 1 a bungalow, 2 a two-storey house, 3 a villa or a row of townhouses.
+    /// Level 0: whatever stands on high-density land before flats replace it.
+    /// </summary>
+    private Color Houses(int level)
     {
+        var ld = level > 0;
         var wall = Palette.House(H(11));
         var roof = Palette.Roof(H(12));
         var mat = WallMat(13);
         var trim = Chance(14, 0.75f) ? White : Dark;
         var door = Palette.Accent(H(15));
         var g = Chance(16, 0.5f) ? 1f : -1f;      // which side the drive is on
-        var kind = ld ? N(17, 5) : N(17, 7);
+        var kind = level switch { 1 => 2 * N(17, 2), 2 => 1 + 3 * N(17, 2), 3 => 3 + 2 * N(17, 2), _ => N(17, 7) };
         float driveX = 99;
         if (!ld && kind >= 5) kind = 3;           // rows are common where land is dear
-        if (ld && kind == 3) kind = 5;
 
         switch (kind)
         {

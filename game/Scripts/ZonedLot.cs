@@ -51,7 +51,7 @@ internal sealed partial class ZonedLot
     private bool Chance(int k, float p) => R(k) < p;
 
     /// <summary>Adds one building with its lot; returns the colour of the lot's ground.</summary>
-    public Color Build(Building b, bool lowDensity, PartSet far, PartSet near)
+    public Color Build(Building b, PartSet far, PartSet near)
     {
         _far = far;
         _near = near;
@@ -68,10 +68,12 @@ internal sealed partial class ZonedLot
         _basis = new Basis(Vector3.Up, yaw);
         return (b.Zone, (int)b.Level) switch
         {
-            (ZoneType.Residential, 1) => Houses(lowDensity),
+            (ZoneType.Residential, _) when b.Low => Houses(b.Level),
+            (ZoneType.Residential, 1) => Houses(0),
             (ZoneType.Residential, 2) => Flats(),
             (ZoneType.Residential, _) => ResTower(),
-            (ZoneType.Commercial, 1) => Shops(),
+            (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
+            (ZoneType.Commercial, 1) => Shops(0),
             (ZoneType.Commercial, 2) => Offices(),
             (ZoneType.Commercial, _) => OfficeTower(),
             _ => IndustryLot(b.Industry, b.Level),

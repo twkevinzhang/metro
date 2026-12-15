@@ -144,7 +144,7 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Low density keeps buildings small; buildings already taller stay until they are replaced.</summary>
+    /// <summary>The land takes the new density at once, and so do buildings still at level 1; grown ones keep theirs and stop growing.</summary>
     public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
         foreach (var c in Rect(a, b))
@@ -157,6 +157,7 @@ public sealed partial class SimWorld
                 var bld = Buildings[id]!;
                 if (bld.Kind != BuildingKind.Zoned) continue;
                 if (bld.Zone != zone) Demolish(id);
+                else if (zone != ZoneType.Industrial && bld.Level == 1) bld.Low = low;
             }
             Zones[i] = zone;
             LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);

@@ -41,6 +41,7 @@ public static class Icons
         ["broken"] = $"<path {S} d='M4 7h16v13H4zM12 7l-2 4 3 3-2 6M2 7l2-3h16l2 3'/>",
         ["save"] = $"<path {S} d='M5 3h11l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7'/>",
         ["load"] = $"<path {S} d='M3 7h6l2 2h10v11H3zM12 18v-6M9 14l3-3 3 3'/>",
+        ["levelUp"] = $"<path {S} d='M5 12l7-7 7 7M5 19l7-7 7 7'/>",
         ["arrowUp"] = "<path fill='#fff' d='M12 4l8 10H4z'/>",
         ["arrowDown"] = "<path fill='#fff' d='M12 20l8-10H4z'/>",
         ["job"] = $"<rect {S} x='3' y='7' width='18' height='13' rx='2'/><path {S} d='M9 7V4h6v3M3 12h18'/>",

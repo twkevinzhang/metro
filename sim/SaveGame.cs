@@ -105,6 +105,9 @@ public static class SaveGame
         public float FreightMean { get; set; }
         public float FreightActual { get; set; }
         public int FreightTrips { get; set; }
+        /// <summary>Null in saves made before buildings knew their density: what stands on low-density land and is still small was built that way.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? Low { get; set; }
     }
 
     public sealed class ResidentData
@@ -176,6 +179,7 @@ public static class SaveGame
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
+                Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
             });
         }
         for (var r = 0; r < p.Capacity; r++)

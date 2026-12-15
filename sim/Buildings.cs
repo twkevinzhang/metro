@@ -8,6 +8,10 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
     Playground = 14, AmusementPark = 15, SportsPark = 16,
 }
 
+/// <summary>What a building still lacks to grow a level.</summary>
+[Flags]
+public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64 }
+
 public sealed class Building
 {
     public int Id;
@@ -67,7 +71,10 @@ public sealed class Building
     /// <summary>Homes: how healthy life is here, 0..1 (see <see cref="SimWorld.HealthAt"/>).</summary>
     public float Health = 1f;
 
-    public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level);
+    /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
+    public bool Low;
+
+    public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>
     public int LoadPerLevel => Industry != IndustryKind.None ? IndustrySpecs.LoadPerLevel(Industry) : Zone == ZoneType.Industrial ? 2 : 1;
     public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * LoadPerLevel : 0;
@@ -107,8 +114,10 @@ public static class Specs
     public const float NoSewerPenalty = 0.15f;
     public const float TrashPenalty = 0.2f;
 
-    public static int Capacity(ZoneType z, int level) => z switch
+    public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
+        ZoneType.Residential when low => level switch { 1 => 8, 2 => 14, _ => 24 },
+        ZoneType.Commercial when low => level switch { 1 => 4, 2 => 8, _ => 14 },
         ZoneType.Residential => level switch { 1 => 8, 2 => 40, _ => 160 },
         ZoneType.Commercial => level switch { 1 => 4, 2 => 20, _ => 80 },
         ZoneType.Industrial => level switch { 1 => 10, 2 => 40, _ => 120 },

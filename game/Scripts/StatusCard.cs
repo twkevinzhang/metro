@@ -21,6 +21,14 @@ public partial class StatusCard : PanelContainer
     private ProgressBar _occBar = null!, _bar = null!;
     private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
     private readonly Chip[] _chips = new Chip[11];
+    /// <summary>What is missing for the next level, one red badge each.</summary>
+    private static readonly (UpgradeNeed need, string icon)[] Missing =
+    [
+        (UpgradeNeed.Full, "people"), (UpgradeNeed.Demand, "arrowUp"), (UpgradeNeed.LandValue, "coin"), (UpgradeNeed.Power, "power"),
+        (UpgradeNeed.Water, "water"), (UpgradeNeed.Sewage, "sewage"), (UpgradeNeed.Trash, "garbage"),
+    ];
+    private readonly Control[] _missing = new Control[Missing.Length];
+    private Control _growRow = null!;
 
     private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park }
 
@@ -79,6 +87,17 @@ public partial class StatusCard : PanelContainer
         {
             _chips[i] = new Chip(icons[i], tints[i]);
             rows[i < (int)Need.Clinic + 1 ? 0 : 1].AddChild(_chips[i]);
+        }
+
+        var grow = Row(5);
+        _growRow = grow;
+        Hud.NewIcon(grow, "levelUp", 20, new Color(1, 1, 1, 0.55f));
+        for (var i = 0; i < _missing.Length; i++)
+        {
+            var dot = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
+            dot.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Palette.Bad, CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12, ContentMarginLeft = 4, ContentMarginRight = 4, ContentMarginTop = 4, ContentMarginBottom = 4 });
+            grow.AddChild(_missing[i] = dot);
+            Hud.NewIcon(dot, Missing[i].icon, 15, Colors.White);
         }
 
         var row = Row();
@@ -189,6 +208,7 @@ public partial class StatusCard : PanelContainer
         Hint(_exitRow, "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
+        Hint(_growRow, "card.grow");
         _name.Visible = firm;
         if (firm) _name.Text = L10n.T(IndustryPanel.KeyOf(s.Industry));
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
@@ -203,6 +223,12 @@ public partial class StatusCard : PanelContainer
         _exitRow.Visible = firm && s.Exit != ExitReason.None;
         if (_exitRow.Visible) _exit.Text = L10n.T("exit." + s.Exit);
         _upkeepRow.Visible = !zoned;
+        _growRow.Visible = zoned && !s.Abandoned && s.Needs != UpgradeNeed.None;
+        for (var i = 0; i < _missing.Length; i++)
+        {
+            _missing[i].Visible = (s.Needs & Missing[i].need) != 0;
+            _missing[i].TooltipText = L10n.T("grow." + Missing[i].need);
+        }
         _barRow.Visible = false;
         if (zoned)
         {
