@@ -81,7 +81,8 @@ public partial class DayNight : Node3D
         vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 or 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
     }
 
-    public void Apply(double hourOfDay, float cameraDistance)
+    /// <param name="pale">How far the city is into its domain-map look: near-white surfaces need much less light to keep their shape.</param>
+    public void Apply(double hourOfDay, float cameraDistance, float pale = 0)
     {
         var elev = (float)DayCycle.SunElevationDegrees(hourOfDay);
         Night = DayCycle.NightFactor(hourOfDay);
@@ -91,7 +92,7 @@ public partial class DayNight : Node3D
         _sun.RotationDegrees = new Vector3(-Mathf.Max(elev, 2), azimuth, 0);
         var dusk = Mathf.Clamp(1 - Mathf.Abs(elev) / 18f, 0, 1);
         var day = Mathf.Clamp(elev / 12f, 0, 1);
-        _sun.LightEnergy = day * 1.8f;
+        _sun.LightEnergy = day * Mathf.Lerp(1.8f, 1.05f, pale);
         _sun.LightColor = new Color(1, 0.95f, 0.86f).Lerp(new Color(1f, 0.55f, 0.3f), dusk * 0.85f);
         _sun.Visible = elev > -2;
         _sun.DirectionalShadowMaxDistance = Mathf.Clamp(cameraDistance * 3.2f, 250, 2600);
@@ -115,6 +116,6 @@ public partial class DayNight : Node3D
         _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night);
         _env.AmbientLightSkyContribution = 1f;
         _env.FogLightColor = hor.Darkened(0.25f);
-        _env.TonemapExposure = Mathf.Lerp(0.85f, 1.25f, Night);
+        _env.TonemapExposure = Mathf.Lerp(0.85f, 1.25f, Night) * Mathf.Lerp(1f, 0.86f, pale);
     }
 }

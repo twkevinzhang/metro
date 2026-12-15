@@ -32,6 +32,7 @@ public partial class Hud : CanvasLayer
     private Button? _tray;
     /// <summary>The red cross on the domain panel.</summary>
     private Button? _leaveMap;
+    private ZoneTable? _zoneTable;
     private readonly Dictionary<(Tool, bool low), Button> _cards = new();
     private Button _maps = null!;
     private PanelContainer _mapMenu = null!, _domain = null!;
@@ -559,6 +560,8 @@ public partial class Hud : CanvasLayer
         _domainBody.AddChild(stats);
 
         var view = maps.Active!;
+        _zoneTable = null;
+        if (view.Key is "zones.use" or "zones.level") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key == "zones.level"));
         if (view.Ramp != 0)
         {
             var legend = new VBoxContainer();
@@ -582,6 +585,7 @@ public partial class Hud : CanvasLayer
         var maps = _main.Domains;
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
+        _zoneTable?.Refresh();
         if (maps.Industry[1].Market is not null) _industry?.Show(maps.Industry);
         var stats = _domainFigures;
         if (stats is null || !IsInstanceValid(stats)) return;

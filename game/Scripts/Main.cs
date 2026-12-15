@@ -107,6 +107,8 @@ public partial class Main : Node3D
         var gallery = Array.Find(args, a => a.StartsWith("--models="));
         if (gallery is not null) _ = Gallery(gallery["--models=".Length..]);
         if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
+        var maps = Array.Find(args, a => a.StartsWith("--maps="));
+        if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -315,7 +317,7 @@ public partial class Main : Node3D
         _vehicles.Draw(_views);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
-        _dayNight.Apply(Domains.ClayOn ? 12 : hour, Rig.Distance);
+        _dayNight.Apply(Domains.ClayOn ? 12 : hour, Rig.Distance, Domains.Pale);
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
@@ -1191,6 +1193,7 @@ public partial class Main : Node3D
         var view = Domains.Active;
         var d0 = Domains.Current;
         _underground.Mode = view?.Pipes ?? 0;
+        _buildings.ShowZones = view is not { Crisp: true };
         _bus.Keep(d0 == Domain.Bus);
         _vehicles.Highlight = view?.Highlight ?? 255;
         var d = Domains.Current;

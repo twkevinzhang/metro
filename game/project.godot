@@ -49,3 +49,7 @@ domain_map={
 "type": "sampler2D",
 "value": ""
 }
+domain_lines={
+"type": "sampler2D",
+"value": ""
+}

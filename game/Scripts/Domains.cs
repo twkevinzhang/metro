@@ -13,7 +13,7 @@ public enum Domain { None, Roads, Zones, Industry, Power, Water, Sewage, Garbage
 /// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour;
 /// <paramref name="Highlight"/>: the vehicle kind that keeps its colour.
 /// </summary>
-public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false);
+public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false, bool Crisp = false);
 
 /// <summary>
 /// The domain maps: paints one colour per city cell into the texture every pale surface reads, and keeps the figures,
@@ -24,8 +24,8 @@ public partial class Domains : Node3D
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
-        [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1), new("zones.level", Ramp: 2)],
-        [Domain.Industry] = [new("industry.kind"), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
+        [Domain.Zones] = [new("zones.use", Crisp: true), new("zones.level", Crisp: true), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1)],
+        [Domain.Industry] = [new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.reach", Ramp: 1)],
         [Domain.Water] = [new("water.reach", Ramp: 1, Pipes: 1)],
         [Domain.Sewage] = [new("sewage.reach", Ramp: 1, Pipes: 2)],
@@ -116,6 +116,23 @@ public partial class Domains : Node3D
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
+    /// <summary>Cells per land use, in the order of <see cref="Palette.Use"/>.</summary>
+    public readonly int[] UseCells = new int[8];
+    /// <summary>Buildings per class (dense and low homes, dense and low shops, industry) and level.</summary>
+    public readonly int[,] LevelCounts = new int[5, 3];
+    private int _focus = -1;
+    /// <summary>The row of the panel's table under the mouse: only its class stays lit; -1 for all.</summary>
+    public int Focus
+    {
+        get => _focus;
+        set { if (_focus != value) { _focus = value; _dirty = true; } }
+    }
+    /// <summary>How far the city is into the pale look, 0..1.</summary>
+    public float Pale => _clay;
+
+    private readonly byte[] _lines = new byte[Grid.CellCount * 2];
+    private Image _linesImg = null!;
+    private ImageTexture _linesTex = null!;
     private readonly byte[] _buf = new byte[Grid.CellCount * 4];
     private readonly float[] _walk = new float[Grid.CellCount];
     private Image _img = null!;
@@ -139,6 +156,9 @@ public partial class Domains : Node3D
         _img = Image.CreateEmpty(Grid.Size, Grid.Size, false, Image.Format.Rgba8);
         _tex = ImageTexture.CreateFromImage(_img);
         RenderingServer.GlobalShaderParameterSet("domain_map", _tex.GetRid());
+        _linesImg = Image.CreateEmpty(Grid.Size, Grid.Size, false, Image.Format.Rg8);
+        _linesTex = ImageTexture.CreateFromImage(_linesImg);
+        RenderingServer.GlobalShaderParameterSet("domain_lines", _linesTex.GetRid());
         RenderingServer.GlobalShaderParameterSet("clay", 0f);
         _marks = NewMarks("crime", new Color(0.86f, 0.2f, 0.2f));
         _cars = NewMarks("police", new Color(0.2f, 0.4f, 0.9f));
@@ -215,6 +235,7 @@ public partial class Domains : Node3D
     {
         if (d == Current && (d == Domain.None || view == ViewIndex)) return;
         Current = d;
+        _focus = -1;
         ViewIndex = d == Domain.None ? 0 : Mathf.Clamp(view, 0, Views[d].Length - 1);
         _dirty = true;
         _sinceStats = 1;
@@ -287,7 +308,12 @@ public partial class Domains : Node3D
         _tagsUsed = 0;
         _markAt.Clear();
         _barAt.Clear();
+        Array.Clear(_lines);
+        if (view.Crisp)
+            for (var i = 1; i < _lines.Length; i += 2) _lines[i] = 255;
         Paint(w, view.Key);
+        _linesImg.SetData(Grid.Size, Grid.Size, false, Image.Format.Rg8, _lines);
+        _linesTex.Update(_linesImg);
         PlaceBars();
         _img.SetData(Grid.Size, Grid.Size, false, Image.Format.Rgba8, _buf);
         _tex.Update(_img);
@@ -410,20 +436,29 @@ public partial class Domains : Node3D
                 case "zones.fill":
                     if (zoned) Put(i, Grade(b!.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0), 1);
                     break;
-                case "zones.level":
-                    if (zoned)
-                    {
-                        var zc = b!.Zone == ZoneType.Residential ? Palette.ZoneR : b.Zone == ZoneType.Commercial ? Palette.ZoneC : Palette.Industry(b.Industry);
-                        Put(i, zc.Lightened(0.55f).Lerp(zc.Darkened(0.35f), (b.Level - 1) / 2f), 1);
-                    }
+                case "zones.use" or "industry.kind" when w.Zones[i] != ZoneType.None:
+                {
+                    // a building that kept its density after the land was repainted shows its own
+                    var low = zoned && w.Zones[i] != ZoneType.Industrial ? b!.Low : w.LowDensity[i];
+                    var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
+                    var a = Focus >= 0 ? (row == Focus ? 1 : 0.12f) : key == "industry.kind" && row < 4 ? 0.3f : 1;
+                    Put(i, Palette.Use(row), a);
+                    if (low && row < 4) _lines[i * 2] = 255;
                     break;
+                }
+                case "zones.level" when w.Zones[i] != ZoneType.None:
+                {
+                    var low = zoned && w.Zones[i] != ZoneType.Industrial ? b!.Low : w.LowDensity[i];
+                    var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
+                    var a = Focus >= 0 && Math.Min(row, 4) != Focus ? 0.12f : 1;
+                    Put(i, zoned ? Palette.Level(b!.Level) : Palette.Use(row), zoned ? a : 0.22f * a);
+                    if (low && row < 4) _lines[i * 2] = 255;
+                    break;
+                }
                 case "power.reach":
                     if (zoned) Put(i, b!.Powered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.PowerPlant }) Put(i, strong, 1);
                     else if (w.Roads.Lanes[i] > 0 && w.PowerReaches(i)) Put(i, tint, 0.75f);
-                    break;
-                case "industry.kind":
-                    if (w.Industry[i] != IndustryKind.None) Put(i, Palette.Industry(w.Industry[i]), b is not null ? 1 : 0.5f);
                     break;
                 case "industry.open":
                     if (w.Industry[i] != IndustryKind.None)
@@ -595,6 +630,12 @@ public partial class Domains : Node3D
                 Add("oneway", "stat.through", w.ThroughToday.ToString("#,0"));
                 break;
             case Domain.Zones:
+                Array.Clear(UseCells);
+                Array.Clear(LevelCounts);
+                for (var i = 0; i < Grid.CellCount; i++)
+                    if (w.Zones[i] != ZoneType.None) UseCells[Palette.UseRow(w.Zones[i], w.LowDensity[i], w.Industry[i])]++;
+                foreach (var b in w.Buildings)
+                    if (b is { Kind: BuildingKind.Zoned, Abandoned: false }) LevelCounts[Math.Min(4, Palette.UseRow(b.Zone, b.Low, b.Industry)), b.Level - 1]++;
                 Add("zoneR", "stat.demandR", Pct(w.DemandR));
                 Add("zoneC", "stat.demandC", Pct(w.DemandC));
                 Add("zoneI", "stat.demandI", Pct(w.DemandI));

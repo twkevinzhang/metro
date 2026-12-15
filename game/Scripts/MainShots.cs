@@ -1,0 +1,78 @@
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>Development only: pictures of the zoning maps in both languages, far and near, at every quality.</summary>
+public partial class Main
+{
+    private async Task MapShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        var (tongue, quality) = (Settings.Language, Settings.Quality);
+        await Wait(1);
+        var y = Grid.Size / 2;
+        Int2 home = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 5_000_000;
+            for (var i = 0; i < 72000 * 2; i++) w.Step();
+            // one of everything, next to each other, whatever the town has grown
+            foreach (var z in new[] { ZoneType.Residential, ZoneType.Commercial })
+            foreach (var low in new[] { false, true })
+            {
+                var some = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && b.Zone == z && b.Low == low).Take(60).ToList();
+                for (var k = 0; k < some.Count; k++) some[k]!.Level = (byte)(1 + k % 3);
+                if (low && z == ZoneType.Residential && some.Count > 0) home = some[0]!.Cell;
+            }
+        });
+        _buildings.Invalidate();
+        SetSpeed(GameSpeed.Paused);
+        async Task Look(string name, Int2 at, float dist, float pitch)
+        {
+            Rig.Target = new Vector3(at.X * 24, 0, at.Y * 24);
+            Rig.Distance = dist;
+            Rig.Pitch = Mathf.DegToRad(pitch);
+            Rig.Yaw = 0;
+            await Wait(1.5);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"maps {name} focus={Domains.Focus}");
+        }
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            Tools.Browse(Domain.Zones);
+            await Look($"use-{tag}", new(44, y - 4), 900, 52);
+            Domains.SetView(OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.level"));
+            await Look($"level-{tag}", new(44, y - 4), 900, 52);
+            Domains.Focus = 1;
+            await Look($"level-focus-{tag}", new(44, y - 4), 900, 52);
+            Domains.Focus = -1;
+            Tools.Browse(Domain.Industry);
+            await Look($"industry-{tag}", new(44, y - 4), 900, 52);
+        }
+        Settings.SetLanguage(0);
+        // what each sort of building lacks for its next level
+        Tools.SetTool(Tool.Inspect);
+        Host.ReadLocked(w => _selected = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && w.UpgradeNeeds(b) != UpgradeNeed.None)!.Cell);
+        await Look("card-grow", home, 420, 45);
+        GD.Print($"maps needs={_data.Selected?.Needs}");
+        for (var q = 0; q < 4; q++)
+        {
+            Settings.SetQuality(q);
+            Tools.Browse(Domain.Zones);
+            await Look($"q{q}-use-near", home, 260, 40);
+        }
+        Settings.SetQuality(quality);
+        Tools.SetTool(Tool.Inspect);
+        await Look("plain-near", home, 200, 35);
+        Settings.SetLanguage(tongue);
+        GetTree().Quit();
+    }
+}

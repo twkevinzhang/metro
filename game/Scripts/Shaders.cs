@@ -553,6 +553,8 @@ public static class Shaders
             global uniform vec4 spot_tint;
             varying vec3 spot_at;
             global uniform sampler2D domain_map : source_color, filter_linear, repeat_disable;
+            // red: striped cell; green: no blending between neighbouring cells
+            global uniform sampler2D domain_lines : filter_nearest, repeat_disable;
             uniform float clay_keep = 0.0;
             varying vec3 clay_at;
 
@@ -572,8 +574,11 @@ public static class Shaders
         var body = $$"""
                 {
                     vec4 dm = texture(domain_map, clay_at.xz / {{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}});
+                    vec2 lines = texture(domain_lines, clay_at.xz / {{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}}).rg;
+                    if (lines.g > 0.5) dm = texelFetch(domain_map, clamp(ivec2(clay_at.xz / {{Grid.CellMeters.ToString("0.0", f)}}), ivec2(0), ivec2({{Grid.Size - 1}})), 0);
+                    dm.a *= 1.0 - 0.72 * lines.r * step(0.6, fract((spot_at.x + spot_at.z + spot_at.y) / 8.0));
                     float cl = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
-                    vec3 pale = vec3(0.90, 0.915, 0.93) * {{tone.ToString("0.0##", f)}} * mix(0.86, 1.0, clamp(cl * 2.0, 0.0, 1.0));
+                    vec3 pale = vec3(0.60, 0.625, 0.655) * {{tone.ToString("0.0##", f)}} * mix(0.62, 1.0, clamp(cl * 2.2, 0.0, 1.0));
                     vec3 shown = mix(pale, dm.rgb, dm.a * {{tint.ToString("0.0##", f)}});
                     float stay = clamp({{keep}}, 0.0, 1.0);
                     float k = clay * (1.0 - stay);
