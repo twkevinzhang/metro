@@ -76,9 +76,9 @@ public partial class Main : Node3D
         Domains = Add(new Domains());
         _hud = Add(new Hud());
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
-        Tools.ToolChanged += t =>
+        Tools.ToolChanged += _ =>
         {
-            var d = OpenCity.Game.Domains.Of(t);
+            var d = Tools.Browsing;
             Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : 0);
         };
         Domains.Changed += ApplyDomain;
@@ -1064,6 +1064,32 @@ public partial class Main : Node3D
         await Wait(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p8-bend.png"));
         Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday} schools={w.Buildings.Count(b => b is { Kind: BuildingKind.ElementarySchool })} parks={w.Buildings.Count(b => b is { Kind: BuildingKind.SmallPark })} parkLift={w.ParkBonusAt(new Int2(42, 78)):0.00}"));
+        // look first, choose later
+        Tools.SetTool(Tool.Inspect);
+        string State() => $"{(_hud.TrayOpen ? "tray" : "-")}/{Tools.Tool}/{Domains.Current}/{(_hud.CardPicked ? "card" : "-")}";
+        await Button(_hud.ToolPoint(Tool.School1), MouseButton.Left);
+        await Wait(0.3);
+        var browse = State();
+        Int2 shown = default;
+        Host.ReadLocked(w => shown = w.Buildings.First(b => b is { Kind: BuildingKind.PowerPlant })!.Cell);
+        Rig.Target = new Vector3(shown.X * 24, 0, shown.Y * 24);
+        await Wait(0.3);
+        await Click(shown);
+        await Wait(0.3);
+        var looked = _selected is not null;
+        await Button(_hud.CardPoint(Tool.School2), MouseButton.Left);
+        var chosen = State();
+        await Button(GetViewport().GetVisibleRect().GetCenter(), MouseButton.Right);
+        var putDown = State();
+        await Button(GetViewport().GetVisibleRect().GetCenter(), MouseButton.Right);
+        var closed = State();
+        await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
+        await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
+        var twice = State();
+        await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
+        LeaveCity();
+        GD.Print($"PLAYTEST-BROWSE open={browse} looked={looked} chosen={chosen} putDown={putDown} closed={closed} twice={twice} left={State()}");
+
         // metro money: what must not happen by accident
         var rail = -1;
         int Trains() { var n = 0; Host.ReadLocked(w => n = w.Metro.Line(rail)?.Trains ?? -1); return n; }

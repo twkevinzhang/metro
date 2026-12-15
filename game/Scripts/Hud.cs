@@ -28,6 +28,8 @@ public partial class Hud : CanvasLayer
     private HudData.BuildingInfo? _selected;
     private Leader _leader = null!;
     private readonly List<(Button button, PanelContainer panel)> _flyouts = new();
+    /// <summary>The toolbar button whose tray is open.</summary>
+    private Button? _tray;
     private readonly Dictionary<(Tool, bool low), Button> _cards = new();
     private Button _maps = null!;
     private PanelContainer _mapMenu = null!, _domain = null!;
@@ -313,7 +315,6 @@ public partial class Hud : CanvasLayer
             frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
             var cards = new ButtonGroup();
-            Button? first = null;
             foreach (var item in items)
             {
                 var card = NewCard(frow, item, tint);
@@ -323,22 +324,19 @@ public partial class Hud : CanvasLayer
                     if (item.Low is { } low && _main.Tools.LowDensity != low) _main.Tools.SetLowDensity(low);
                     _main.Tools.SetTool(item.Tool);
                 };
-                first ??= card;
                 _toolButtons[item.Tool] = g;
                 _cards[(item.Tool, item.Low ?? false)] = card;
             }
             g.Pressed += () =>
             {
-                var open = !fly.Visible;
-                foreach (var (_, other) in _flyouts) other.Visible = false;
-                // the button stands for whichever of its choices was picked last
-                if (_toolButtons.GetValueOrDefault(_main.Tools.Tool) != g)
+                // look around first: the choices and the map open, nothing is picked yet; a second press closes them
+                if (fly.Visible)
                 {
-                    var last = cards.GetPressedButton() as Button ?? first!;
-                    last.ButtonPressed = true;
-                    last.EmitSignal(BaseButton.SignalName.Pressed);
+                    _main.Tools.SetTool(Tool.Inspect);
+                    return;
                 }
-                fly.Visible = open;
+                _tray = g;
+                _main.Tools.Browse(Domains.Of(items[0].Tool));
             };
             _flyouts.Add((g, fly));
         }
@@ -448,24 +446,34 @@ public partial class Hud : CanvasLayer
     /// <summary>Centre of a tool's toolbar button (development checks).</summary>
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
+    /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
+    internal bool TrayOpen => _flyouts.Exists(f => f.panel.Visible);
+    internal bool CardPicked => _flyouts.Exists(f => f.panel.Visible) && System.Linq.Enumerable.Any(_cards.Values, c => c.IsVisibleInTree() && c.ButtonPressed);
+    internal Vector2 CardPoint(Tool t) => _cards[(t, false)].GetGlobalRect().GetCenter();
+
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
     internal void PressTool(Tool t, bool low = false)
     {
-        _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
-        if (_cards.TryGetValue((t, low), out var card) && (_main.Tools.Tool != t || _main.Tools.LowDensity != low))
+        if (!_cards.TryGetValue((t, low), out var card))
         {
-            card.ButtonPressed = true;
-            card.EmitSignal(BaseButton.SignalName.Pressed);
+            _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+            return;
         }
+        if (!card.IsVisibleInTree()) _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+        card.ButtonPressed = true;
+        card.EmitSignal(BaseButton.SignalName.Pressed);
     }
 
     public void OnToolChanged(Tool t)
     {
         if (!_toolButtons.TryGetValue(t, out var b)) return;
+        if (t == Tool.Inspect && _main.Tools.Browsing != Domain.None && _tray is not null) b = _tray;
+        _tray = b;
         b.ButtonPressed = true;
+        foreach (var other in _cards.Values) other.ButtonPressed = false;
         if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
-            if (button != b) panel.Visible = false;
+            panel.Visible = button == b;
     }
 
     /// <summary>The panel of the domain map in hand: what it is, its figures, the ways of looking at it, what the colours mean.</summary>

@@ -106,9 +106,22 @@ public partial class ToolController : Node3D
         AddChild(_reach);
     }
 
-    public void SetTool(Tool t)
+    /// <summary>The field whose tray of choices is open, whether or not one of them is in hand.</summary>
+    public Domain Browsing { get; private set; }
+
+    /// <summary>Takes a tool in hand and opens its field; <see cref="Tool.Inspect"/> closes whatever is open.</summary>
+    public void SetTool(Tool t) => Take(t, Domains.Of(t));
+
+    /// <summary>Opens a field to look around in, with nothing in hand.</summary>
+    public void Browse(Domain d) => Take(Tool.Inspect, d);
+
+    /// <summary>One step back: from a tool to looking around its field, from there to the plain city.</summary>
+    public void PutDown() => Take(Tool.Inspect, Tool == Tool.Inspect ? Domain.None : Browsing);
+
+    private void Take(Tool t, Domain d)
     {
         Tool = t;
+        Browsing = d;
         ClearLine();
         _dragStart = null;
         _lastPreviewEnd = null;
@@ -137,7 +150,7 @@ public partial class ToolController : Node3D
                 if (_main.Rig.RotatedThisDrag) break;
                 if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) FinishLine(false);
-                else SetTool(Tool.Inspect);
+                else PutDown();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Enter or Key.KpEnter } when _lineStops.Count > 0:
                 FinishLine(false);
@@ -145,7 +158,7 @@ public partial class ToolController : Node3D
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
                 if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) ClearLine();
-                else SetTool(Tool.Inspect);
+                else PutDown();
                 break;
         }
     }
