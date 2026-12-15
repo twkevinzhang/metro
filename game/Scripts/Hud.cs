@@ -30,6 +30,8 @@ public partial class Hud : CanvasLayer
     private readonly List<(Button button, PanelContainer panel)> _flyouts = new();
     /// <summary>The toolbar button whose tray is open.</summary>
     private Button? _tray;
+    /// <summary>The red cross on the domain panel.</summary>
+    private Button? _leaveMap;
     private readonly Dictionary<(Tool, bool low), Button> _cards = new();
     private Button _maps = null!;
     private PanelContainer _mapMenu = null!, _domain = null!;
@@ -299,7 +301,11 @@ public partial class Hud : CanvasLayer
         {
             var b = NewButton(row, icon, tint, 28, toggle: true);
             b.ButtonGroup = group;
-            b.Pressed += () => _main.Tools.SetTool(t);
+            b.Pressed += () =>
+            {
+                if (t == Tool.Inspect) _main.Tools.PutAway();
+                else _main.Tools.SetTool(t);
+            };
             _toolButtons[t] = b;
             Tip(b, t.ToString());
         }
@@ -329,10 +335,10 @@ public partial class Hud : CanvasLayer
             }
             g.Pressed += () =>
             {
-                // look around first: the choices and the map open, nothing is picked yet; a second press closes them
+                // look around first: the choices and the map open, nothing is picked yet; a second press closes the choices
                 if (fly.Visible)
                 {
-                    _main.Tools.SetTool(Tool.Inspect);
+                    _main.Tools.PutAway();
                     return;
                 }
                 _tray = g;
@@ -446,6 +452,8 @@ public partial class Hud : CanvasLayer
     /// <summary>Centre of a tool's toolbar button (development checks).</summary>
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
+    internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
+
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
     internal bool TrayOpen => _flyouts.Exists(f => f.panel.Visible);
     internal bool CardPicked => _flyouts.Exists(f => f.panel.Visible) && System.Linq.Enumerable.Any(_cards.Values, c => c.IsVisibleInTree() && c.ButtonPressed);
@@ -467,13 +475,13 @@ public partial class Hud : CanvasLayer
     public void OnToolChanged(Tool t)
     {
         if (!_toolButtons.TryGetValue(t, out var b)) return;
-        if (t == Tool.Inspect && _main.Tools.Browsing != Domain.None && _tray is not null) b = _tray;
+        if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
         b.ButtonPressed = true;
         foreach (var other in _cards.Values) other.ButtonPressed = false;
         if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
-            panel.Visible = button == b;
+            panel.Visible = _main.Tools.Choosing && button == b;
     }
 
     /// <summary>The panel of the domain map in hand: what it is, its figures, the ways of looking at it, what the colours mean.</summary>
@@ -507,6 +515,7 @@ public partial class Hud : CanvasLayer
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _main.Tools.SetTool(Tool.Inspect);
+        _leaveMap = close;
 
         var views = Domains.Views[maps.Current];
         if (views.Length > 1)

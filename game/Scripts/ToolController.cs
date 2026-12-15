@@ -106,22 +106,40 @@ public partial class ToolController : Node3D
         AddChild(_reach);
     }
 
-    /// <summary>The field whose tray of choices is open, whether or not one of them is in hand.</summary>
+    /// <summary>The domain map that goes with what is in hand or being looked at.</summary>
     public Domain Browsing { get; private set; }
 
-    /// <summary>Takes a tool in hand and opens its field; <see cref="Tool.Inspect"/> closes whatever is open.</summary>
-    public void SetTool(Tool t) => Take(t, Domains.Of(t));
+    /// <summary>The tray of choices is open, whether or not one of them is in hand.</summary>
+    public bool Choosing { get; private set; }
 
-    /// <summary>Opens a field to look around in, with nothing in hand.</summary>
-    public void Browse(Domain d) => Take(Tool.Inspect, d);
+    /// <summary>
+    /// Takes a tool in hand and opens its map; a tool without one works on whatever map is open.
+    /// <see cref="Tool.Inspect"/> closes everything.
+    /// </summary>
+    public void SetTool(Tool t)
+    {
+        var d = Domains.Of(t);
+        Take(t, t != Tool.Inspect && d == Domain.None ? _main.Domains.Current : d, d != Domain.None);
+    }
 
-    /// <summary>One step back: from a tool to looking around its field, from there to the plain city.</summary>
-    public void PutDown() => Take(Tool.Inspect, Tool == Tool.Inspect ? Domain.None : Browsing);
+    /// <summary>Opens a tray and its map to look around in, with nothing in hand.</summary>
+    public void Browse(Domain d) => Take(Tool.Inspect, d, true);
 
-    private void Take(Tool t, Domain d)
+    /// <summary>Closes the tray and puts the tool down, but stays on the map.</summary>
+    public void PutAway() => Take(Tool.Inspect, _main.Domains.Current, false);
+
+    /// <summary>One step back: from a tool to looking around its map, from there to the plain city.</summary>
+    public void PutDown()
+    {
+        if (Tool == Tool.Inspect) SetTool(Tool.Inspect);
+        else Take(Tool.Inspect, _main.Domains.Current, Choosing);
+    }
+
+    private void Take(Tool t, Domain d, bool choosing)
     {
         Tool = t;
         Browsing = d;
+        Choosing = choosing;
         ClearLine();
         _dragStart = null;
         _lastPreviewEnd = null;

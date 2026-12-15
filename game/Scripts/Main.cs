@@ -1088,6 +1088,33 @@ public partial class Main : Node3D
         var twice = State();
         await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
         LeaveCity();
+        // the mouse button puts the tray away and stays on the map, however often; the cross, Escape and right click leave it
+        async Task<string> MapOnly()
+        {
+            await Button(_hud.ToolPoint(Tool.School1), MouseButton.Left);
+            await Wait(0.3);
+            await Button(_hud.CardPoint(Tool.School2), MouseButton.Left);
+            await Button(_hud.ToolPoint(Tool.Inspect), MouseButton.Left);
+            var once = State();
+            await Button(_hud.ToolPoint(Tool.Inspect), MouseButton.Left);
+            await Wait(0.3);
+            return once + " " + State();
+        }
+        var mapOnly = await MapOnly();
+        await Button(_hud.LeaveMapPoint, MouseButton.Left);
+        var cross = State();
+        await MapOnly();
+        await Button(GetViewport().GetVisibleRect().GetCenter(), MouseButton.Right);
+        var right = State();
+        await MapOnly();
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+        await Wait(0.2);
+        var escape = State();
+        await MapOnly();
+        await Button(_hud.ToolPoint(Tool.Bulldoze), MouseButton.Left);
+        var bulldoze = State();
+        LeaveCity();
+        GD.Print($"PLAYTEST-BROWSE2 mapOnly={mapOnly} cross={cross} right={right} escape={escape} bulldoze={bulldoze}");
         GD.Print($"PLAYTEST-BROWSE open={browse} looked={looked} chosen={chosen} putDown={putDown} closed={closed} twice={twice} left={State()}");
 
         // metro money: what must not happen by accident
