@@ -25,7 +25,9 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 
 With the inspect tool, clicking a road shows where the cars on it are coming from (green) and going to (orange). Clicking a building shows its details.
 
-Buses use the three orange tools at the right of the toolbar. Bus stop: click a road cell to place a stop, click it again to remove it. Bus line: click stops in order; click the first stop again to close a loop, or right-click (or Enter) to finish as a back-and-forth line; Esc discards it. Bus lane: drag along a road to reserve the kerb lane for buses (needs at least two lanes each way); drag starting on a bus lane to remove it. With the inspect tool, click a stop or a route to open its line panel: number of buses, riders per day, peak load, minutes between buses, daily cost. Click again to step to the next line sharing that road.
+Domain maps: picking a tool opens the map of its field (roads, zones, power, water, sewage, waste, education, parks, crime, fire, health, metro, buses). The city turns pale and only what matters to that field keeps colour; the panel on the left lists the field's figures and the views to switch between (for crime: crime rate, station coverage, patrol footprint, crimes in progress with the patrol cars). The layers button at the top right opens any map without picking a tool. Congestion and the underground view live here now: Roads → Congestion, Water or Sewage → Underground pipes.
+
+Buses use the orange bus menu of the toolbar. Bus stop: click a road cell to place a stop, click it again to remove it. Bus line: click stops in order; click the first stop again to close a loop, or right-click (or Enter) to finish as a back-and-forth line; Esc discards it. Bus lane: drag along a road to reserve the kerb lane for buses (needs at least two lanes each way); drag starting on a bus lane to remove it. With the inspect tool, click a stop or a route to open its line panel: number of buses, riders per day, peak load, minutes between buses, daily cost. Click again to step to the next line sharing that road.
 
 A new map has a river in the east and a highway along the west edge. Roads may cross the river (bridges cost five times as much); nothing else can be built on water. The highway is fixed: connect streets to it, but it cannot be removed or built alongside. The dim button after the three zone tools switches zoning to low density (small buildings only, more tax per head); press it again for high density.
 
@@ -35,7 +37,7 @@ Schools and parks: elementary school, high school and university raise the educa
 
 White speech bubbles over buildings name what is wrong there (no power, no water, no sewage, rubbish, long commutes, nobody turning up, no police, fire cover or clinic, no school nearby, abandoned). Click a building for its card: three bars for its size, `$` to `$$$` for land value, how full it is, and a badge per need that turns red when unmet.
 
-In the top-right bar, the layered icon switches to the underground view (water pipes, sewer pipes, breaks). The ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
+In the top-right bar, the layered icon opens the list of domain maps. The ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
 
 ## Development
 
