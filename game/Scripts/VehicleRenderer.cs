@@ -77,7 +77,7 @@ public partial class VehicleRenderer : Node3D
             var bus = v.Kind == SimWorld.KindBus;
             var buf = bus ? _busBuf : truck ? _truckBuf : _carBuf;
             var o = (bus ? ib++ : truck ? it++ : ic++) * 16;
-            var (s, c) = v.Dir switch { 0 => (0f, 1f), 1 => (-1f, 0f), 2 => (0f, -1f), _ => (1f, 0f) };
+            float s = -Mathf.Sin(v.Heading), c = Mathf.Cos(v.Heading);
             buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
             buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
             buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;

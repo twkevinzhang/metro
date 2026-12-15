@@ -25,7 +25,7 @@ public sealed class HudData
     public sealed class LineInfo
     {
         public int Id, Color, Buses, Riders, Waiting, Upkeep;
-        public float PeakLoad, HeadwayMinutes;
+        public float PeakLoad, AvgLoad, HeadwayMinutes;
         public bool Broken;
     }
 
@@ -77,6 +77,7 @@ public sealed class HudData
                 Id = line.Id, Color = line.Color, Buses = line.Buses, Waiting = waiting, Broken = line.Broken,
                 Riders = Math.Max(line.RidersToday, line.RidersYesterday),
                 PeakLoad = Math.Max(line.PeakLoadToday, line.PeakLoadYesterday),
+                AvgLoad = line.AvgLoadToday > 0 ? line.AvgLoadToday : line.AvgLoadYesterday,
                 HeadwayMinutes = w.BusHeadwayMinutes(line), Upkeep = line.Buses * BusNetwork.BusUpkeep,
             };
         }

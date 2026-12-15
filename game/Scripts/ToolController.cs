@@ -13,6 +13,19 @@ public partial class ToolController : Node3D
     public Tool Tool { get; private set; } = Tool.Inspect;
     public event Action<Tool>? ToolChanged;
     public event Action<Int2>? Inspected;
+    /// <summary>A gesture was turned into a command (for feedback sounds).</summary>
+    public event Action<Tool>? Committed;
+
+    /// <summary>Zone tools paint low density (small buildings only) while this is on.</summary>
+    public bool LowDensity { get; private set; }
+    public event Action<bool>? DensityChanged;
+
+    public void SetLowDensity(bool low)
+    {
+        LowDensity = low;
+        _lastPreviewEnd = null;
+        DensityChanged?.Invoke(low);
+    }
 
     public Int2? Hover { get; private set; }
     public long PreviewCost { get; private set; }
@@ -114,7 +127,11 @@ public partial class ToolController : Node3D
 
     private void FinishLine(bool loop)
     {
-        if (_lineStops.Count >= 2) _main.Host.Enqueue(new CreateBusLine(_lineStops.ToArray(), loop));
+        if (_lineStops.Count >= 2)
+        {
+            _main.Host.Enqueue(new CreateBusLine(_lineStops.ToArray(), loop));
+            Committed?.Invoke(Tool.BusLine);
+        }
         ClearLine();
     }
 
@@ -124,6 +141,22 @@ public partial class ToolController : Node3D
     private static Int2 RoadEnd(Int2 a, Int2 b) =>
         Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y) ? new Int2(b.X, a.Y) : new Int2(a.X, b.Y);
 
+    /// <summary>
+    /// A road drag: one straight run, or, when dragged well off both axes, two runs joined by a bend
+    /// (the longer one first). The second run starts one cell past the corner so no cell is quoted twice.
+    /// </summary>
+    private static void RoadLegs(Int2 a, Int2 h, List<(Int2 a, Int2 b)> legs)
+    {
+        legs.Clear();
+        var corner = RoadEnd(a, h);
+        legs.Add((a, corner));
+        int dx = h.X - corner.X, dy = h.Y - corner.Y;
+        if (Math.Min(Math.Abs(h.X - a.X), Math.Abs(h.Y - a.Y)) < 2) return;
+        legs.Add((corner + new Int2(Math.Sign(dx), Math.Sign(dy)), h));
+    }
+
+    private readonly List<(Int2 a, Int2 b)> _legs = new();
+
     private static byte Lanes(Tool t) => t switch { Tool.Road2 => 2, Tool.Road4 => 4, _ => 6 };
 
     private void Commit()
@@ -131,13 +164,19 @@ public partial class ToolController : Node3D
         if (Hover is not { } h) return;
         var a = _dragStart ?? h;
         _dragStart = null;
+        if (Tool is Tool.Road2 or Tool.Road4 or Tool.Road6)
+        {
+            RoadLegs(a, h, _legs);
+            foreach (var (la, lb) in _legs) _main.Host.Enqueue(new PlaceRoad(la, lb, Lanes(Tool)));
+            _lastPreviewEnd = null;
+            return;
+        }
         ISimCommand? cmd = Tool switch
         {
-            Tool.Road2 or Tool.Road4 or Tool.Road6 => new PlaceRoad(a, RoadEnd(a, h), Lanes(Tool)),
             Tool.Bulldoze => new Bulldoze(a, h),
-            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential),
-            Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial),
-            Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial),
+            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
+            Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
+            Tool.ZoneI => new PaintZone(a, h, ZoneType.Industrial, LowDensity),
             Tool.Power => new PlaceUtility(h, BuildingKind.PowerPlant),
             Tool.Water => new PlaceUtility(h, BuildingKind.WaterPump),
             Tool.Sewage => new PlaceUtility(h, BuildingKind.SewagePlant),
@@ -149,7 +188,11 @@ public partial class ToolController : Node3D
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
         };
-        if (cmd is not null) _main.Host.Enqueue(cmd);
+        if (cmd is not null)
+        {
+            _main.Host.Enqueue(cmd);
+            Committed?.Invoke(Tool);
+        }
         if (Tool == Tool.Inspect) Inspected?.Invoke(h);
         _lastPreviewEnd = null;
     }
@@ -192,11 +235,14 @@ public partial class ToolController : Node3D
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
             {
-                var b = RoadEnd(a, h);
-                Rect(a, b, cells);
+                RoadLegs(a, h, _legs);
+                foreach (var (la, lb) in _legs) Rect(la, lb, cells);
                 col = new Color(0.55f, 0.8f, 1f, 0.45f);
                 var lanes = Lanes(Tool);
-                _main.Host.ReadLocked(w => cost = w.QuoteRoad(a, b, lanes));
+                _main.Host.ReadLocked(w =>
+                {
+                    foreach (var (la, lb) in _legs) cost += w.QuoteRoad(la, lb, lanes);
+                });
                 break;
             }
             case Tool.Bulldoze:
@@ -207,7 +253,9 @@ public partial class ToolController : Node3D
             case Tool.ZoneR or Tool.ZoneC or Tool.ZoneI:
                 Rect(a, h, cells);
                 col = Tool == Tool.ZoneR ? Palette.ZoneR : Tool == Tool.ZoneC ? Palette.ZoneC : Palette.ZoneI;
-                col.A = 0.45f;
+                if (LowDensity) col = col.Lerp(Colors.White, 0.45f);
+                col.A = LowDensity ? 0.3f : 0.45f;
+                height = LowDensity ? 0.3f : 0.9f;
                 break;
             case Tool.Power or Tool.Water or Tool.Sewage or Tool.Dump:
                 Rect(h, h + new Int2(1, 1), cells);

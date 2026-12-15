@@ -52,6 +52,8 @@ public static class Icons
         ["garbage"] = $"<path {S} d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/>",
         ["underground"] = $"<path {S} d='M2 8l10-5 10 5-10 5z'/><path {S} stroke-dasharray='2 2' d='M2 13l10 5 10-5'/><path {S} d='M12 13v8M9 18l3 3 3-3'/>",
         ["cross"] = $"<circle cx='12' cy='12' r='10' fill='#e0483e'/><path {S} stroke-width='3' d='M8 8l8 8M16 8l-8 8'/>",
+        ["density"] = $"<path {S} d='M3 21h18M5 21v-6l4-3 4 3v6'/><path {S} stroke-dasharray='2 2.4' d='M13 21V5h7v16M16 9h1M16 13h1M16 17h1'/>",
+        ["sound"] = $"<path {S} d='M4 9.5h3.5L12 6v12l-4.5-3.5H4z'/><path {S} d='M15.5 9.5c1.3 1.4 1.3 3.6 0 5M18 7c2.7 2.8 2.7 7.2 0 10'/>",
         ["bus"] = $"<rect {S} x='4' y='3' width='16' height='15' rx='3'/><path {S} d='M4 11h16M7 18v3M17 18v3'/><circle cx='8' cy='14.5' r='1.2' fill='#fff'/><circle cx='16' cy='14.5' r='1.2' fill='#fff'/>",
         ["busStop"] = $"<path {S} d='M7 22V3'/><rect {S} x='7' y='3' width='12' height='9' rx='2'/><path {S} d='M10 9.5h6M10.5 6.5h5'/><path {S} d='M4 22h6'/>",
         ["busLine"] = $"<path {S} d='M5 18C5 8 12 16 12 8s7-2 7 8'/><circle cx='5' cy='18' r='2.6' fill='#fff'/><circle cx='12' cy='8' r='2.6' fill='#fff'/><circle cx='19' cy='16' r='2.6' fill='#fff'/>",

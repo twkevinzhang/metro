@@ -213,6 +213,24 @@ public static class Shaders
         }
         """;
 
+    public static readonly string Water = """
+        shader_type spatial;
+        varying vec3 wpos;
+        void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+        void fragment() {
+            vec2 p = wpos.xz;
+            // a few wave trains at unrelated angles, so no grid shows through
+            float a = sin(dot(p, vec2(0.21, 0.13)) + TIME * 0.6) + sin(dot(p, vec2(-0.09, 0.27)) - TIME * 0.45);
+            float b = sin(dot(p, vec2(0.47, -0.38)) + TIME * 1.1) + sin(dot(p, vec2(0.33, 0.58)) - TIME * 0.9);
+            ALBEDO = mix(vec3(0.07, 0.24, 0.33), vec3(0.12, 0.33, 0.41), 0.5 + 0.2 * a + 0.08 * b);
+            ROUGHNESS = 0.22;
+            METALLIC = 0.0;
+            SPECULAR = 0.6;
+            vec3 n = normalize(vec3(a * 0.025 + b * 0.02, 1.0, b * 0.025 - a * 0.02));
+            NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+        }
+        """;
+
     public static readonly string Ground = """
         shader_type spatial;
         render_mode diffuse_burley;

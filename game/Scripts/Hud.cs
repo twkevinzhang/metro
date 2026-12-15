@@ -39,6 +39,7 @@ public partial class Hud : CanvasLayer
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
     private HSlider _lineBuses = null!;
+    private Button _density = null!;
     private Button _lineDelete = null!;
     private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!, _busRiders = null!;
     private TextureRect _busRidersIcon = null!;
@@ -228,6 +229,14 @@ public partial class Hud : CanvasLayer
         Add(Tool.ZoneR, "zoneR", Palette.ZoneR);
         Add(Tool.ZoneC, "zoneC", Palette.ZoneC);
         Add(Tool.ZoneI, "zoneI", Palette.ZoneI);
+        // zone density: lit = low (houses and small shops only), dim = high
+        _density = NewButton(row, "density", new Color(0.85f, 0.95f, 0.8f), 28, toggle: true);
+        _density.Toggled += on =>
+        {
+            _density.Modulate = new Color(1, 1, 1, on ? 1 : 0.4f);
+            if (_main.Tools.LowDensity != on) _main.Tools.SetLowDensity(on);
+        };
+        _density.Modulate = new Color(1, 1, 1, 0.4f);
         row.AddChild(new VSeparator());
         Add(Tool.Power, "power", Palette.Power);
         Add(Tool.Water, "water", Palette.Water);
@@ -324,6 +333,21 @@ public partial class Hud : CanvasLayer
         {
             Settings.SetPan((float)val);
             v.Text = $"{Settings.PanSensitivity:0.00}×";
+        };
+
+        var snd = new HBoxContainer();
+        snd.AddThemeConstantOverride("separation", 10);
+        col.AddChild(snd);
+        NewIcon(snd, "sound", 22);
+        var vs = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.Volume, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        snd.AddChild(vs);
+        var vv = NewLabel(snd, 18);
+        vv.CustomMinimumSize = new Vector2(52, 0);
+        vv.Text = $"{Settings.Volume * 100:0}";
+        vs.ValueChanged += val =>
+        {
+            Settings.SetVolume((float)val);
+            vv.Text = $"{Settings.Volume * 100:0}";
         };
 
         var q = new HBoxContainer();
@@ -575,9 +599,9 @@ public partial class Hud : CanvasLayer
             _syncingSliders = false;
             _lineBusCount.Text = line.Buses.ToString();
             _lineRiders.Text = Fmt(line.Riders);
-            _lineLoad.Value = line.PeakLoad;
+            _lineLoad.Value = line.AvgLoad;
             ((StyleBoxFlat)_lineLoad.GetThemeStylebox("fill")).BgColor = line.PeakLoad > 0.95f ? Palette.Bad : line.PeakLoad > 0.75f ? Palette.Power : Palette.Good;
-            _lineLoadPct.Text = $"{line.PeakLoad * 100:0}%";
+            _lineLoadPct.Text = $"{line.AvgLoad * 100:0}%";
             _lineHeadway.Text = line.HeadwayMinutes < 10 ? $"{line.HeadwayMinutes:0.0}" : $"{line.HeadwayMinutes:0}";
             _lineUpkeep.Text = "-" + Fmt(line.Upkeep);
         }

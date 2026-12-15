@@ -23,6 +23,10 @@ public partial class Main : Node3D
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
     private BusRenderer _bus = null!;
+    private TerrainRenderer _terrain = null!;
+    private AudioDirector _audio = null!;
+    private long _lastMoney;
+    private int _lastDay = -1;
     private Hud _hud = null!;
 
     private readonly List<VehicleView> _views = new();
@@ -52,11 +56,24 @@ public partial class Main : Node3D
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
         _bus = Add(new BusRenderer());
+        _terrain = Add(new TerrainRenderer());
+        _audio = Add(new AudioDirector());
+        _audio.SetVolume(Settings.Volume);
+        Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
         _hud = Add(new Hud());
         Tools.ToolChanged += _hud.OnToolChanged;
         Tools.ToolChanged += _ => ClearSelection();
         Tools.Inspected += OnInspect;
+        Tools.ToolChanged += _ => _audio.Play(Sfx.Click);
+        Tools.DensityChanged += _ => _audio.Play(Sfx.Click);
+        Tools.Committed += t => _audio.Play(t switch
+        {
+            Tool.Bulldoze => Sfx.Bulldoze,
+            Tool.ZoneR or Tool.ZoneC or Tool.ZoneI => Sfx.Zone,
+            Tool.BusLine or Tool.MetroLine => Sfx.Transit,
+            _ => Sfx.Click,
+        });
 
         Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
@@ -78,7 +95,13 @@ public partial class Main : Node3D
 
     private static int Seed() => (int)(Time.GetUnixTimeFromSystem() % int.MaxValue);
 
-    public override void _ExitTree() => Host.Stop();
+    private void OnSettingsChanged() => _audio.SetVolume(Settings.Volume);
+
+    public override void _ExitTree()
+    {
+        Settings.Changed -= OnSettingsChanged;
+        Host.Stop();
+    }
 
     public override void _Notification(int what)
     {
@@ -211,6 +234,7 @@ public partial class Main : Node3D
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double tLock = 0, tSync = 0;
+        float nearWater = 0, built = 0;
         Host.ReadLocked(w =>
         {
             tLock = sw.Elapsed.TotalMilliseconds;
@@ -226,6 +250,8 @@ public partial class Main : Node3D
             _buildings.Sync(w);
             _metro.Sync(w);
             _underground.Sync(w);
+            _terrain.Sync(w);
+            (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Tools.Tool is Tool.BusStop or Tool.BusLine or Tool.BusLane || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
@@ -247,12 +273,60 @@ public partial class Main : Node3D
         var tVeh = sw.Elapsed.TotalMilliseconds;
         _dayNight.Apply(hour, Rig.Distance);
         _hud.Refresh(_data, delta);
+        Sounds((float)delta, nearWater, built);
         if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
         if (refreshFlows)
         {
             if (_selectedRoad >= 0) _flowLines.Show(_selectedRoad, _flows);
             else _flowLines.Clear();
         }
+    }
+
+    /// <summary>What lies around the point the camera looks at: closeness to the river and how built-up it is (both 0..1).</summary>
+    private (float water, float built) Surroundings(SimWorld w)
+    {
+        const int reach = 7;
+        var at = new Int2((int)(Rig.Target.X / Grid.CellMeters), (int)(Rig.Target.Z / Grid.CellMeters));
+        var nearest = float.MaxValue;
+        var buildings = 0;
+        for (var dy = -reach; dy <= reach; dy++)
+        for (var dx = -reach; dx <= reach; dx++)
+        {
+            var c = new Int2(at.X + dx, at.Y + dy);
+            if (!Grid.InBounds(c)) continue;
+            var i = Grid.Index(c);
+            if (w.Water[i]) nearest = Math.Min(nearest, Mathf.Sqrt(dx * dx + dy * dy));
+            if (w.BuildingAt[i] >= 0) buildings++;
+        }
+        return (Mathf.Clamp(1 - nearest / reach, 0, 1), Mathf.Clamp(buildings / 90f, 0, 1));
+    }
+
+    private void Sounds(float delta, float nearWater, float built)
+    {
+        foreach (var e in _data.Events)
+            _audio.Play(e switch
+            {
+                SimEvent.Built => Sfx.Build,
+                SimEvent.NotEnoughMoney => Sfx.NoMoney,
+                SimEvent.Bankrupt => Sfx.Bankrupt,
+                SimEvent.LoanTaken => Sfx.Loan,
+                _ => Sfx.Invalid,
+            });
+        // a new day that left the city richer than the last one
+        if (_data.Day != _lastDay)
+        {
+            if (_lastDay >= 0 && _data.Day == _lastDay + 1 && _data.Money > _lastMoney) _audio.Play(Sfx.Cash);
+            _lastDay = _data.Day;
+            _lastMoney = _data.Money;
+        }
+        var busy = 0;
+        foreach (var v in _views)
+        {
+            float dx = v.X - Rig.Target.X, dz = v.Z - Rig.Target.Z;
+            if (dx * dx + dz * dz < 350 * 350) busy++;
+        }
+        var height = Mathf.Clamp((Rig.Distance - 80) / 900f, 0, 1);
+        _audio.UpdateAmbience(delta, _dayNight.Night, Mathf.Clamp(busy / 90f, 0, 1), built, height, nearWater, Host.Speed == GameSpeed.Paused);
     }
 
     // ---------- screenshot autopilot (for development checks) ----------
@@ -310,6 +384,30 @@ public partial class Main : Node3D
         Rig.Yaw = 0;
         await Wait(2.5);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "07-bus-stop.png"));
+        // the river, the bridge and the waterfront district
+        var bridgeX = 86;
+        Host.ReadLocked(w =>
+        {
+            for (var x = 70; x < Grid.Size; x++)
+                if (w.Water[Grid.Index(x, 80)]) { bridgeX = x + 2; break; }
+        });
+        Rig.Target = new Vector3(bridgeX * 24, 0, 80 * 24);
+        Rig.Distance = 420;
+        Rig.Pitch = Mathf.DegToRad(42);
+        Rig.Yaw = Mathf.DegToRad(-30);
+        await Wait(4);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "08-river.png"));
+        Rig.Distance = 110;
+        Rig.Pitch = Mathf.DegToRad(30);
+        await Wait(2.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "09-bridge.png"));
+        // the highway where the street into town meets it
+        Rig.Target = new Vector3(SimWorld.HighwayX * 24 + 60, 0, 80 * 24);
+        Rig.Distance = 230;
+        Rig.Pitch = Mathf.DegToRad(40);
+        Rig.Yaw = Mathf.DegToRad(35);
+        await Wait(2.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "10-highway.png"));
         GetTree().Quit();
     }
 
@@ -382,6 +480,11 @@ public partial class Main : Node3D
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p0-drawing-line.png"));
         await Click(busStops[0]); // back on the first stop: closes the loop
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
+        // one diagonal drag: two runs joined by bends, with low-density homes along it
+        await Drag(Tool.Road2, new Int2(35, 87), new Int2(41, 90));
+        Tools.SetLowDensity(true);
+        await Drag(Tool.ZoneR, new Int2(36, 88), new Int2(40, 89));
+        Tools.SetLowDensity(false);
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
@@ -455,6 +558,13 @@ public partial class Main : Node3D
         Rig.Yaw = Mathf.DegToRad(-25);
         await Wait(4);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p7-bus-stop.png"));
+        Rig.Target = new Vector3(38.5f * 24, 0, 88.5f * 24);
+        Rig.Distance = 150;
+        Rig.Pitch = Mathf.DegToRad(52);
+        Rig.Yaw = Mathf.DegToRad(20);
+        await Wait(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p8-bend.png"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday}"));
         GetTree().Quit();
     }
 
@@ -482,6 +592,7 @@ public partial class Main : Node3D
         _scenery.Visible = !on;
         _vehicles.Visible = !on;
         _bus.Visible = !on;
+        _terrain.Visible = !on;
         _roads.SetUnderground(on);
     }
 
