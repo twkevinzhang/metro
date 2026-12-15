@@ -367,6 +367,7 @@ public sealed partial class SimWorld
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
         SafetyMinute(minute);
+        EmergencyMinute(minute);
         LeisureMinute(minute, now);
         ThroughTraffic(minute, now);
         BusMinute(minute);
@@ -418,6 +419,11 @@ public sealed partial class SimWorld
         if (token <= VisitorOwnerBase)
         {
             OnVisitorArrive(VisitorOwnerBase - token, failed);
+            return;
+        }
+        if (token <= FireOwnerBase)
+        {
+            OnResponderArrive(token, failed);
             return;
         }
         if (token <= PoliceOwnerBase)
@@ -484,6 +490,7 @@ public sealed partial class SimWorld
         long income = 0, expense = 0, tickets = 0;
         var p = People;
         SafetyDaily();
+        EmergencyDaily();
         RecomputeCivic();
         var jobTax = 1 + Specs.EducationJobTax * Education;
 

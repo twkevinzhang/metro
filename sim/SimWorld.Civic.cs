@@ -23,12 +23,12 @@ public sealed partial class SimWorld
     /// <summary>Whether the city is big enough to miss its police, fire brigade and clinics.</summary>
     public bool NeedsServices => Population >= Specs.ServicesFromPopulation;
 
-    /// <summary>Land value a building loses to crime, missing fire cover and (homes only) missing health care.</summary>
+    /// <summary>Land value a building loses to crime, fire risk and (homes only) poor health.</summary>
     public float ServiceGap(Building b)
     {
         if (!NeedsServices) return 0;
-        var gap = b.Crime * Specs.CrimeLandValue + (1 - FireAt(b.Cell)) * Specs.NoFirePenalty;
-        if (b.Zone == ZoneType.Residential) gap += (1 - ClinicAt(b.Cell)) * Specs.NoClinicPenalty;
+        var gap = b.Crime * Specs.CrimeLandValue + b.FireRisk * Specs.FireLandValue;
+        if (b.Zone == ZoneType.Residential) gap += (1 - b.Health) * Specs.HealthLandValue;
         return gap;
     }
 
@@ -114,6 +114,7 @@ public sealed partial class SimWorld
         }
         Education = people > 0 ? (float)(sum / people) : 0;
         RecomputeCrime();
+        RecomputeEmergency();
     }
 
     private void Spread(Building park, int radius, float bonus)

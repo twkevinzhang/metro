@@ -49,6 +49,10 @@ public sealed class Building
     public float Crime;
     /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>
     public float CrimeHeat;
+    /// <summary>Zoned buildings: how likely a fire is here, 0..1 (see <see cref="SimWorld.FireRiskAt"/>).</summary>
+    public float FireRisk;
+    /// <summary>Homes: how healthy life is here, 0..1 (see <see cref="SimWorld.HealthAt"/>).</summary>
+    public float Health = 1f;
 
     public int Capacity => Specs.Capacity(Zone, Level);
     public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * (Zone == ZoneType.Industrial ? 2 : 1) : 0;
@@ -150,8 +154,26 @@ public static class Specs
     public const int ClinicCost = 15_000, ClinicUpkeep = 260, ClinicServes = 6_000;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = 14;
-    /// <summary>Land value lost where a service is missing altogether (clinics matter to homes only).</summary>
-    public const float NoFirePenalty = 0.05f, NoClinicPenalty = 0.06f;
+    /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1, and at a home with <see cref="Building.Health"/> 0.</summary>
+    public const float FireLandValue = 0.13f, HealthLandValue = 0.15f;
+    /// <summary>Engines each open fire station keeps, ambulances each open clinic keeps; they wait there until sent out.</summary>
+    public const int FireEngines = 2, Ambulances = 2;
+    /// <summary>What <see cref="Building.FireRisk"/> is made of: a floor, then what each level above the first, the zone and derelict neighbours add.</summary>
+    public const float FireRiskBase = 0.35f, FireRiskPerLevel = 0.05f, FireRiskIndustry = 0.2f, FireRiskCommerce = 0.05f, FireRiskFromBlight = 0.15f;
+    /// <summary>What a fire station in reach with full cover takes off it.</summary>
+    public const float FireStationRelief = 0.4f;
+    /// <summary>Fires a building with fire risk 1 suffers per game minute.</summary>
+    public const float FireEventRate = 0.00002f;
+    /// <summary>An engine puts a fire out this many game minutes after arriving; a fire no engine reaches in <see cref="FireBurnMinutes"/> takes the building.</summary>
+    public const int FireFightMinutes = 20, FireBurnMinutes = 120;
+    /// <summary>What <see cref="Building.Health"/> is made of: a floor, a clinic in reach with full cover and parks (up to a cap) on top.</summary>
+    public const float HealthBase = 0.6f, HealthFromClinic = 0.3f, HealthFromParkMax = 0.1f;
+    /// <summary>What trash on the curb, no water, no sewer and industry within 3 cells (four plants or more) take off it.</summary>
+    public const float HealthFromTrash = 0.2f, HealthNoWater = 0.1f, HealthNoSewer = 0.1f, HealthFromIndustry = 0.15f;
+    /// <summary>Emergency calls a home with health 0 makes per game minute.</summary>
+    public const float CallRate = 0.00014f;
+    /// <summary>An ambulance stays this many game minutes with a patient; a call nobody reaches in <see cref="CallWaitMinutes"/> is missed.</summary>
+    public const int TreatMinutes = 10, CallWaitMinutes = 90;
     /// <summary>Land value lost at a building with <see cref="Building.Crime"/> 1.</summary>
     public const float CrimeLandValue = 0.10f;
     /// <summary>Patrol cars each open police station keeps on the road.</summary>

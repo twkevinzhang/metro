@@ -248,6 +248,7 @@ public sealed partial class SimWorld
         if (b.Kind == BuildingKind.MetroStation && Metro.Lines.RemoveAll(l => l.a == id || l.b == id) >= 0) Metro.Touch();
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
+        if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
         CityVersion++;
         if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
         if (IsCivic(b.Kind)) RecomputeCivic();
