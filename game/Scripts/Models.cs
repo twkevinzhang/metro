@@ -329,16 +329,16 @@ public static class Models
     {
         var c = C(paint == 0 ? CarPaints[_r.Next(CarPaints.Length)] : paint, Gloss);
         var m = _k.Mark();
-        Box(-2.1f, 0.32f, -0.9f, 2.1f, 0.98f, 0.9f, c, bottom: true);
-        Box(-1.25f, 0.98f, -0.8f, 0.85f, 1.5f, 0.8f, C(0x1c242d, Gloss));
-        Box(-1.15f, 1.5f, -0.78f, 0.75f, 1.56f, 0.78f, c);
-        foreach (var wx in new[] { -1.3f, 1.3f })
+        VehicleModels.AddTo(_k, (paint != 0 ? 2 : (int)Mathf.Abs(x * 3 + z * 7) % 3) switch { 0 => VehicleModels.Hatch, 1 => VehicleModels.Suv, _ => (System.Action)VehicleModels.Sedan }, part => part switch
         {
-            Box(wx - 0.36f, 0, -0.95f, wx + 0.36f, 0.66f, -0.7f, Tyre);
-            Box(wx - 0.36f, 0, 0.7f, wx + 0.36f, 0.66f, 0.95f, Tyre);
-        }
-        Box(2.1f, 0.6f, -0.8f, 2.13f, 0.8f, -0.4f, LampWarm);
-        Box(2.1f, 0.6f, 0.4f, 2.13f, 0.8f, 0.8f, LampWarm);
+            VehicleModels.Mat.Paint => c,
+            VehicleModels.Mat.Glass => C(0x1c242d, Gloss),
+            VehicleModels.Mat.Rim or VehicleModels.Mat.Silver => Steel,
+            VehicleModels.Mat.HeadLight => LampWarm,
+            VehicleModels.Mat.TailLight => C(0x8c1c14, Gloss),
+            VehicleModels.Mat.Plate => White,
+            _ => Tyre,
+        });
         _k.Place(m, V(x, 0, z), yaw);
     }
 
@@ -1025,8 +1025,8 @@ public static class Models
     {
         Car(x, z, yaw, paint);
         var m = _k.Mark();
-        Box(-2.12f, 0.55f, -0.92f, 2.12f, 0.78f, 0.92f, C(band, Gloss));
-        Box(-0.35f, 1.56f, -0.6f, 0.05f, 1.72f, 0.6f, bar, bottom: true);
+        Box(-1.0f, 0.5f, -0.925f, 0.9f, 0.78f, 0.925f, C(band, Gloss));
+        Box(-0.5f, 1.46f, -0.56f, -0.2f, 1.6f, 0.56f, bar, bottom: true);
         _k.Place(m, V(x, 0, z), yaw);
     }
 

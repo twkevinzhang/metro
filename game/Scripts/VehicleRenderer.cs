@@ -1,44 +1,61 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Draws every simulated vehicle via MultiMesh buffers (cars and trucks).</summary>
+/// <summary>Draws every simulated vehicle via MultiMesh buffers: one per model, and one more for its plain twin seen from afar.</summary>
 public partial class VehicleRenderer : Node3D
 {
     private static readonly Color[] CarColors =
     {
-        new(0.92f, 0.92f, 0.9f), new(0.75f, 0.77f, 0.8f), new(0.12f, 0.12f, 0.14f), new(0.72f, 0.12f, 0.1f),
-        new(0.15f, 0.3f, 0.62f), new(0.2f, 0.52f, 0.55f), new(0.9f, 0.72f, 0.2f), new(0.45f, 0.47f, 0.5f),
-        new(0.95f, 0.95f, 0.95f), new(0.55f, 0.1f, 0.25f),
+        new(0.9f, 0.9f, 0.88f), new(0.62f, 0.65f, 0.69f), new(0.07f, 0.075f, 0.09f), new(0.66f, 0.06f, 0.05f),
+        new(0.06f, 0.17f, 0.45f), new(0.08f, 0.36f, 0.38f), new(0.86f, 0.58f, 0.09f), new(0.26f, 0.28f, 0.31f),
+        new(0.93f, 0.93f, 0.92f), new(0.36f, 0.05f, 0.13f),
+    };
+    private static readonly Color[] TruckColors =
+    {
+        new(0.78f, 0.22f, 0.05f), new(0.06f, 0.2f, 0.5f), new(0.07f, 0.36f, 0.24f), new(0.6f, 0.07f, 0.06f), new(0.82f, 0.55f, 0.08f), new(0.32f, 0.36f, 0.4f),
     };
 
-    private MultiMesh _cars = null!, _trucks = null!, _buses = null!;
-    private float[] _carBuf = [], _truckBuf = [], _busBuf = [];
+    /// <summary>Beyond this distance from the camera the bolts and handles are smaller than a pixel.</summary>
+    private const float Near = 230;
+
+    private sealed class Fleet
+    {
+        public required MultiMesh Mesh;
+        public float[] Buf = [];
+        public int Count;
+    }
+
+    private enum Model { Sedan, Hatch, Suv, Police, Ambulance, Box, Container, Tanker, Garbage, Fire, Bus }
+
+    private readonly Fleet[] _fleets = new Fleet[Enum.GetValues<Model>().Length * 2];
 
     public override void _Ready()
     {
-        var mat = Shaders.Make(Shaders.Clay(Shaders.Car, tone: 0.8f, tint: 0f, keep: "1.0 - COLOR.a"));
-        var car = new MeshKit();
-        car.Box(new Vector3(-2.2f, 0.28f, -0.9f), new Vector3(2.2f, 1.06f, 0.9f), Colors.White);
-        car.Box(new Vector3(-1.3f, 1.06f, -0.78f), new Vector3(0.9f, 1.6f, 0.78f), Colors.White);
-        var carMesh = car.ToMesh(mat);
-        AddBeam(carMesh, 2.2f);
-        _cars = NewMulti(carMesh);
-
-        var truck = new MeshKit();
-        truck.Box(new Vector3(1.4f, 0.35f, -1.15f), new Vector3(3.2f, 2.6f, 1.15f), Colors.White); // cab
-        truck.Box(new Vector3(-4.2f, 0.45f, -1.25f), new Vector3(1.2f, 3.4f, 1.25f), new Color(0.95f, 0.95f, 0.92f));
-        var truckMesh = truck.ToMesh(mat);
-        AddBeam(truckMesh, 3.2f);
-        _trucks = NewMulti(truckMesh);
-
-        var bus = new MeshKit();
-        bus.Box(new Vector3(-5.5f, 0.4f, -1.25f), new Vector3(5.5f, 3.1f, 1.25f), Colors.White);
-        var busMesh = bus.ToMesh(Shaders.Make(Shaders.Clay(Shaders.Bus, tone: 0.8f, tint: 0f, keep: "1.0 - COLOR.a")));
-        AddBeam(busMesh, 5.5f);
-        _buses = NewMulti(busMesh);
+        var paint = Shaders.Make(Shaders.Clay(Shaders.Vehicle, tone: 0.8f, tint: 0f, keep: "1.0 - COLOR.a"));
+        void Add(Model m, Action build, float front)
+        {
+            for (var far = 0; far < 2; far++)
+            {
+                var mesh = VehicleModels.Build(build, far == 1, paint);
+                AddBeam(mesh, front);
+                _fleets[(int)m * 2 + far] = new Fleet { Mesh = NewMulti(mesh) };
+            }
+        }
+        Add(Model.Sedan, VehicleModels.Sedan, 2.2f);
+        Add(Model.Hatch, VehicleModels.Hatch, 2.2f);
+        Add(Model.Suv, VehicleModels.Suv, 2.2f);
+        Add(Model.Police, VehicleModels.Police, 2.2f);
+        Add(Model.Ambulance, VehicleModels.Ambulance, 2.7f);
+        Add(Model.Box, VehicleModels.BoxTruck, 3.3f);
+        Add(Model.Container, VehicleModels.ContainerTruck, 3.3f);
+        Add(Model.Tanker, VehicleModels.Tanker, 3.3f);
+        Add(Model.Garbage, VehicleModels.GarbageTruck, 3.3f);
+        Add(Model.Fire, VehicleModels.FireEngine, 3.3f);
+        Add(Model.Bus, VehicleModels.Bus, 5.5f);
     }
 
     /// <summary>Headlight beam on the road ahead, drawn as an extra surface so it shares the car's instance transform.</summary>
@@ -63,58 +80,47 @@ public partial class VehicleRenderer : Node3D
     /// <summary>The kind of vehicle a domain map is about: it keeps its colour while the rest of the city goes pale.</summary>
     public byte Highlight = 255;
 
+    /// <summary>What a vehicle looks like follows from its kind and seed, so it stays the same all the way.</summary>
+    private static (Model model, Color color) Looks(in VehicleView v)
+    {
+        var pick = (uint)v.Seed * 2654435761u >> 8;
+        switch (v.Kind)
+        {
+            case SimWorld.KindBus: return (Model.Bus, Palette.BusLine3D(v.Tag));
+            case SimWorld.KindGarbage: return (Model.Garbage, new Color(0.1f, 0.42f, 0.14f));
+            case SimWorld.KindFireEngine: return (Model.Fire, new Color(0.72f, 0.04f, 0.03f));
+            case SimWorld.KindPolice: return (Model.Police, new Color(0.04f, 0.1f, 0.38f));
+            case SimWorld.KindAmbulance: return (Model.Ambulance, new Color(0.94f, 0.95f, 0.95f));
+            case SimWorld.KindTruck:
+                return ((pick % 7) switch { < 3 => Model.Box, < 6 => Model.Container, _ => Model.Tanker }, TruckColors[pick / 7 % TruckColors.Length]);
+            default:
+                return ((pick % 9) switch { < 4 => Model.Sedan, < 7 => Model.Hatch, _ => Model.Suv }, CarColors[pick / 9 % CarColors.Length]);
+        }
+    }
+
     public void Draw(List<VehicleView> views)
     {
-        int nc = 0, nt = 0, nb = 0;
-        foreach (var v in views)
-            if (v.Kind == SimWorld.KindBus) nb++;
-            else if (v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage or Domains.KindFireEngine) nt++;
-            else nc++;
-        Ensure(_cars, ref _carBuf, nc);
-        Ensure(_trucks, ref _truckBuf, nt);
-        Ensure(_buses, ref _busBuf, nb);
-        int ic = 0, it = 0, ib = 0;
+        var eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
+        foreach (var f in _fleets) f.Count = 0;
         foreach (var v in views)
         {
-            var truck = v.Kind is SimWorld.KindTruck or SimWorld.KindGarbage or Domains.KindFireEngine;
-            var bus = v.Kind == SimWorld.KindBus;
-            var buf = bus ? _busBuf : truck ? _truckBuf : _carBuf;
-            var o = (bus ? ib++ : truck ? it++ : ic++) * 16;
+            var (model, col) = Looks(v);
+            float dx = v.X - eye.X, dz = v.Z - eye.Z;
+            var fleet = _fleets[(int)model * 2 + (dx * dx + dz * dz + eye.Y * eye.Y > Near * Near ? 1 : 0)];
+            var o = fleet.Count++ * 16;
+            if (fleet.Buf.Length < o + 16) Array.Resize(ref fleet.Buf, Math.Max(64 * 16, fleet.Buf.Length * 2));
+            var buf = fleet.Buf;
             float s = -Mathf.Sin(v.Heading), c = Mathf.Cos(v.Heading);
             buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
             buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
             buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
-            var col = v.Kind == SimWorld.KindGarbage ? new Color(0.3f, 0.6f, 0.25f) : truck ? TruckColor(v.Seed) : CarColors[(v.Seed * 7919 & 0x7fffffff) % CarColors.Length];
-            if (v.Kind == SimWorld.KindCommuter) col = col.Lerp(new Color(0.85f, 0.85f, 0.88f), 0.3f);
-            if (bus) col = Palette.BusLine3D(v.Tag);
-            if (v.Kind == Domains.KindPolice) col = new Color(0.12f, 0.25f, 0.8f);
-            if (v.Kind == Domains.KindFireEngine) col = new Color(0.85f, 0.1f, 0.08f);
-            if (v.Kind == Domains.KindAmbulance) col = new Color(0.96f, 0.97f, 0.98f);
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = v.Kind == Highlight ? 0 : 1;
         }
-        Commit(_cars, _carBuf, nc);
-        Commit(_trucks, _truckBuf, nt);
-        Commit(_buses, _busBuf, nb);
-    }
-
-    private static Color TruckColor(int seed) => (seed % 3) switch
-    {
-        0 => new Color(0.85f, 0.35f, 0.12f),
-        1 => new Color(0.2f, 0.4f, 0.7f),
-        _ => new Color(0.95f, 0.95f, 0.95f),
-    };
-
-    private static void Ensure(MultiMesh mm, ref float[] buf, int n)
-    {
-        if (mm.InstanceCount >= n && buf.Length == mm.InstanceCount * 16) return;
-        var cap = Mathf.Max(256, Mathf.NearestPo2(n));
-        mm.InstanceCount = cap;
-        buf = new float[cap * 16];
-    }
-
-    private static void Commit(MultiMesh mm, float[] buf, int n)
-    {
-        mm.VisibleInstanceCount = n;
-        if (n > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), buf);
+        foreach (var f in _fleets)
+        {
+            if (f.Mesh.InstanceCount * 16 != f.Buf.Length) f.Mesh.InstanceCount = f.Buf.Length / 16;
+            f.Mesh.VisibleInstanceCount = f.Count;
+            if (f.Count > 0) RenderingServer.MultimeshSetBuffer(f.Mesh.GetRid(), f.Buf);
+        }
     }
 }

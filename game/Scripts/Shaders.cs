@@ -393,39 +393,33 @@ public static class Shaders
         return m;
     }
 
-    public static readonly string Car = """
+    /// <summary>Vehicles: UV.x names the material of a part (VehicleModels.Mat, same order), COLOR the paint times the part's own shade.</summary>
+    public static readonly string Vehicle = """
         shader_type spatial;
         global uniform float night;
-        varying vec3 lpos;
-        void vertex() { lpos = VERTEX; }
+        varying flat int part;
+        const vec3 LOOK[17] = vec3[](
+            vec3(1.0), vec3(0.018, 0.028, 0.038), vec3(0.012), vec3(0.42, 0.44, 0.46), vec3(0.02, 0.022, 0.025),
+            vec3(0.80, 0.81, 0.80), vec3(0.45, 0.48, 0.50), vec3(0.85, 0.87, 0.85), vec3(0.45, 0.015, 0.01), vec3(0.9, 0.35, 0.03),
+            vec3(0.02, 0.10, 0.75), vec3(0.75, 0.02, 0.02), vec3(0.02), vec3(0.018, 0.028, 0.038), vec3(0.0, 0.36, 0.14),
+            vec3(0.02, 0.06, 0.25), vec3(0.75, 0.75, 0.70));
+        void vertex() { part = int(UV.x + 0.5); }
         void fragment() {
-            ALBEDO = COLOR.rgb;
-            ROUGHNESS = 0.3;
-            METALLIC = 0.25;
-            if (lpos.y > 1.06) { ALBEDO = mix(ALBEDO, vec3(0.06, 0.08, 0.1), 0.8); ROUGHNESS = 0.08; }
-            float band = step(0.55, lpos.y) * step(lpos.y, 0.95) * step(0.45, abs(lpos.z));
-            float front = step(2.05, lpos.x) * band;
-            float rear = step(lpos.x, -2.05) * band;
-            EMISSION = front * vec3(1.0, 0.95, 0.8) * (0.15 + night * 6.0) + rear * vec3(1.0, 0.08, 0.04) * (0.1 + night * 3.0);
-        }
-        """;
-
-    public static readonly string Bus = """
-        shader_type spatial;
-        global uniform float night;
-        varying vec3 lpos;
-        void vertex() { lpos = VERTEX; }
-        void fragment() {
-            ALBEDO = COLOR.rgb;
-            ROUGHNESS = 0.35;
-            METALLIC = 0.1;
-            // window band along the sides and across the windscreen, white roof
-            float side = step(1.2, abs(lpos.z)) * step(abs(lpos.x), 5.2);
-            float glass = step(1.55, lpos.y) * step(lpos.y, 2.65) * max(side * step(0.35, fract(lpos.x * 0.55)), step(5.45, lpos.x));
-            if (glass > 0.5) { ALBEDO = mix(vec3(0.07, 0.1, 0.13), vec3(1.0, 0.9, 0.65), night * 0.55); ROUGHNESS = 0.08; EMISSION = vec3(1.0, 0.88, 0.6) * night * 0.9; }
-            else if (lpos.y > 3.05) ALBEDO = vec3(0.93);
-            float band = step(0.5, lpos.y) * step(lpos.y, 1.0) * step(0.6, abs(lpos.z));
-            EMISSION += step(5.45, lpos.x) * band * vec3(1.0, 0.95, 0.8) * (0.15 + night * 6.0) + step(lpos.x, -5.45) * band * vec3(1.0, 0.08, 0.04) * (0.1 + night * 3.0);
+            ALBEDO = part == 0 ? COLOR.rgb : LOOK[part];
+            ROUGHNESS = 0.6;
+            SPECULAR = 0.5;
+            if (part == 0) { ROUGHNESS = 0.28; METALLIC = 0.1; }
+            else if (part == 1 || part == 13) ROUGHNESS = 0.06;
+            else if (part == 2) ROUGHNESS = 0.95;
+            else if (part == 3 || part == 6) { ROUGHNESS = 0.35; METALLIC = 0.5; }
+            else if (part == 7) EMISSION = vec3(1.0, 0.95, 0.8) * (0.15 + night * 6.0);
+            else if (part == 8) EMISSION = vec3(1.0, 0.08, 0.04) * (0.1 + night * 3.0);
+            else if (part == 9) EMISSION = vec3(1.0, 0.45, 0.05) * (0.1 + night * 2.0);
+            // blue and red lamps flash in turn
+            else if (part == 10) EMISSION = vec3(0.1, 0.3, 1.0) * (0.4 + night * 2.0) * step(0.5, fract(TIME * 1.6));
+            else if (part == 11) EMISSION = vec3(1.0, 0.08, 0.05) * (0.4 + night * 2.0) * step(fract(TIME * 1.6), 0.5);
+            else if (part == 12) EMISSION = vec3(1.0, 0.55, 0.1) * (0.35 + night * 1.2);
+            if (part == 13) { ALBEDO = mix(ALBEDO, vec3(1.0, 0.85, 0.55), night * 0.5); EMISSION = vec3(1.0, 0.85, 0.55) * night * 0.8; }
         }
         """;
 

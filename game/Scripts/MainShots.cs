@@ -183,7 +183,17 @@ public partial class Main
         _buildings.Invalidate();
         // the fullest street for every kind of vehicle, from near by, and a jam by night
         var seen = new List<VehicleView>();
-        Host.ReadLocked(w => w.SnapshotVehicles(seen));
+        Host.ReadLocked(w =>
+        {
+            // a few fires bring the engines out; ambulances are called often enough
+            foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false }).Take(200).Where((_, i) => i % 40 == 0).ToList()) w.StartFire(b!.Cell);
+            for (var i = 0; i < 6000; i++)
+            {
+                w.Step();
+                w.SnapshotVehicles(seen);
+                if (seen.Any(v => v.Kind == SimWorld.KindFireEngine) && seen.Any(v => v.Kind == SimWorld.KindAmbulance)) break;
+            }
+        });
         Int2 Crowd(byte kind) => seen.Where(v => v.Kind == kind).Select(v => new Int2((int)(v.X / Grid.CellMeters), (int)(v.Z / Grid.CellMeters)))
             .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault(new Int2(30, y));
         foreach (var (kind, label) in new (byte, string)[] { (SimWorld.KindTruck, "truck"), (SimWorld.KindBus, "bus"), (SimWorld.KindCar, "car"), (SimWorld.KindPolice, "police"), (SimWorld.KindGarbage, "garbage"), (SimWorld.KindFireEngine, "fire"), (SimWorld.KindAmbulance, "ambulance") })
