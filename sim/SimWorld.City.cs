@@ -160,6 +160,7 @@ public sealed partial class SimWorld
     private void CityStep()
     {
         RecomputeUtilities();
+        KeepShopTimes();
         UpdateDemand();
         Grow();
         MoveIn();
@@ -441,6 +442,7 @@ public sealed partial class SimWorld
         SafetyMinute(minute);
         EmergencyMinute(minute);
         LeisureMinute(minute, now);
+        ShopTimesMinute(minute);
         ThroughTraffic(minute);
         BusMinute(minute);
         MetroMinute();
@@ -478,7 +480,6 @@ public sealed partial class SimWorld
             OnArrive(token, true, 0);
             return;
         }
-        // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
         var comingIn = place == Residents.Outside;
         var road = from >= 0 && to >= 0;
         var drive = road ? Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0) : float.PositiveInfinity;
@@ -486,18 +487,8 @@ public sealed partial class SimWorld
         // pick the car every morning and jam it again
         var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
         if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
-        var car = drive + MetroNetwork.ParkingSeconds;
-        var metro = MetroSeconds(start, end, out var m1, out var m2);
-        var bus = BusSeconds(start, end, out var s1, out var s2);
-        // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
-        var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
-        // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
-        var railLimit = Residents.CarFree(r) || !road ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
-        var both = TransitSeconds(start, end, out var plan);
-        if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, start, end, plan, now);
-        else if (bus < limit && bus <= metro) StartBusTrip(token, start, end, s1, s2, now);
-        else if (metro < railLimit) StartMetroTrip(token, start, end, m1, m2, now);
-        else
+        var trip = ChooseTrip(start, end, from, to, Residents.CarFree(r), drive, commute ? MetroNetwork.ParkingSeconds : CommerceSpecs.ShopParkingSeconds);
+        if (trip.Mode == ShopMode.Car)
         {
             People.Drives[r] = road;
             if (!road) OnArrive(token, true, 0);
@@ -505,8 +496,41 @@ public sealed partial class SimWorld
             else Traffic.Spawn(from, to, token, kind, now);
             return;
         }
+        if (trip.Plan is { } plan) StartTransitTrip(token, start, end, plan, now);
+        else if (trip.Mode == ShopMode.Bus) StartBusTrip(token, start, end, trip.A, trip.B, now);
+        else StartMetroTrip(token, start, end, trip.A, trip.B, now);
         People.Drives[r] = false;
         if (commute) People.LastDrive[r] *= DriveMemory;
+    }
+
+    /// <summary>A way to make a trip. A and B: the stops or stations to ride between; Plan: a bus and the metro together.</summary>
+    internal readonly record struct TripChoice(ShopMode Mode, float Seconds, int A = -1, int B = -1, TransitPlan? Plan = null);
+
+    /// <summary>The best of each kind of ride between two places, +inf where there is none.</summary>
+    private readonly record struct TransitOffer(float Metro, int M1, int M2, float Bus, int S1, int S2, float Both, TransitPlan Plan);
+
+    private TransitOffer FindTransit(int start, int end)
+    {
+        var metro = MetroSeconds(start, end, out var m1, out var m2);
+        var bus = BusSeconds(start, end, out var s1, out var s2);
+        var both = TransitSeconds(start, end, out var plan);
+        return new(metro, m1, m2, bus, s1, s2, both, plan);
+    }
+
+    /// <summary>Whichever is fastest door to door right now: car, metro, bus, or bus and metro together. An unreachable place is a car trip of endless length.</summary>
+    /// <param name="start">Where a ride would start; <paramref name="from"/> is where a car would, -1 for nowhere. Likewise the ends.</param>
+    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => Choose(FindTransit(start, end), from, to, carFree, drive, parking);
+
+    private static TripChoice Choose(in TransitOffer o, int from, int to, bool carFree, float drive, float parking)
+    {
+        var car = drive + parking;
+        // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
+        var limit = carFree ? car * 2 + 120 : car;
+        // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
+        var railLimit = carFree || from < 0 || to < 0 ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
+        if (o.Both < railLimit && o.Both < o.Bus && o.Both < o.Metro) return new(ShopMode.Metro, o.Both, Plan: o.Plan);
+        if (o.Bus < limit && o.Bus <= o.Metro) return new(ShopMode.Bus, o.Bus, o.S1, o.S2);
+        return o.Metro < railLimit ? new(ShopMode.Metro, o.Metro, o.M1, o.M2) : new(ShopMode.Car, car);
     }
 
     private void OnArrive(int token, bool failed, float travelPhysics)

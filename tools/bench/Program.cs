@@ -19,7 +19,7 @@ else w = Scenarios.Create(scenario, size);
 Console.WriteLine($"roads={w.Roads.RoadCellCount} money={w.Budget.Money}");
 var sw = new Stopwatch();
 var peak = 0;
-double worstSecondMs = 0;
+double worstSecondMs = 0, dayMs = 0;
 var metroWaitingPeak = 0;
 int crimeSamples = 0, crimesIn = 0, crimesOut = 0, crimesPeak = 0, visitorPeak = 0;
 for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
@@ -52,12 +52,13 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
             metroWaitingPeak = Math.Max(metroWaitingPeak, w.Metro.WaitingTotal);
         }
         worstSecondMs = Math.Max(worstSecondMs, sw.Elapsed.TotalMilliseconds);
+        dayMs += sw.Elapsed.TotalMilliseconds;
     }
     var bld = w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned });
     var aband = w.Buildings.Count(b => b is { Abandoned: true });
     var lv = w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).Select(b => b!.LandValue).DefaultIfEmpty(0).Average();
     Console.WriteLine($"day {w.Clock.Day}: trash={w.Buildings.Count(b => b is { TrashPile: true })} sewered={w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Sewered: true })} trucks={w.GarbageTrucksOut} bus={w.Buses.RidersYesterday}/{w.BusesOut} gaveup={w.BusRidersGaveUp} metro={w.Metro.RidersYesterday} pop={w.Population} jobs={w.Jobs} emp={w.Employed} unemp={w.Unemployed} ext={w.ExternalWorkers} bld={bld} aband={aband} L3={w.Buildings.Count(b => b is { Level: 3 })} " +
-                      $"peakCars={peak} money={w.Budget.Money} in={w.Budget.LastIncome} out={w.Budget.LastExpense} R/C/I={w.DemandR:F2}/{w.DemandC:F2}/{w.DemandI:F2} lv={lv:F2} pspare={w.PowerSpare} trees={w.Traffic.Paths.TreesBuilt} worst1x-sec={worstSecondMs:F0}ms");
+                      $"peakCars={peak} money={w.Budget.Money} in={w.Budget.LastIncome} out={w.Budget.LastExpense} R/C/I={w.DemandR:F2}/{w.DemandC:F2}/{w.DemandI:F2} lv={lv:F2} pspare={w.PowerSpare} trees={w.Traffic.Paths.TreesBuilt} worst1x-sec={worstSecondMs:F0}ms day-total={dayMs:F0}ms");
     var parks = string.Join(" ", w.Buildings.Where(b => b is not null && Specs.IsPark(b.Kind)).Select(b => $"{b!.Kind}={b.VisitorsYesterday}"));
     var patrolled = Enumerable.Range(0, Grid.CellCount).Count(i => w.Roads.Lanes[i] > 0 && w.PatrolAt(Grid.FromIndex(i)) > 0);
     Console.WriteLine($"       crime={w.CrimeRate:F2} crimes={w.CrimesYesterday} caught={w.CaughtYesterday} inProgress(avg in/out of police reach)={crimesIn / (float)crimeSamples:F1}/{crimesOut / (float)crimeSamples:F1} peak={crimesPeak} " +
@@ -80,7 +81,7 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
     peak = 0;
     Console.Out.Flush();
     metroWaitingPeak = 0;
-    worstSecondMs = 0;
+    worstSecondMs = dayMs = 0;
     crimeSamples = crimesIn = crimesOut = crimesPeak = visitorPeak = 0;
 }
 if (Option("save") is { } save)

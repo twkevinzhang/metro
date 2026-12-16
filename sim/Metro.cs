@@ -141,6 +141,8 @@ public sealed class MetroNetwork
 
     public readonly List<MetroLine> Lines = [];
     public int Version { get; private set; }
+    /// <summary>Bumps only when lines or stations change, not with the daily figures.</summary>
+    public int StopsVersion { get; private set; }
     /// <summary>Trips by metro (a transfer does not count twice); each pays one fare.</summary>
     public int RidersToday { get; internal set; }
     public int RidersYesterday { get; internal set; }
@@ -172,6 +174,7 @@ public sealed class MetroNetwork
     internal void Touch()
     {
         Version++;
+        StopsVersion++;
         _trees.Clear();
         _index.Clear();
         foreach (var l in Lines)

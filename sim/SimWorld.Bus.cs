@@ -117,7 +117,7 @@ public sealed partial class SimWorld
         var line = new BusLine { Id = _nextLineId++, Color = color, Stops = cells, Loop = loop };
         line.Rebuild();
         Buses.Lines.Add(line);
-        Buses.Touch();
+        Buses.LinesChanged();
         SpawnBuses(line, 0);
         Emit(SimEvent.Built);
         return true;
@@ -139,7 +139,7 @@ public sealed partial class SimWorld
                 b.Retire = true;
                 active--;
             }
-        Buses.Touch();
+        Buses.LinesChanged();
         return true;
     }
 
@@ -148,7 +148,7 @@ public sealed partial class SimWorld
         if (Buses.Line(lineId) is not { } line) return false;
         Buses.Lines.Remove(line);
         RetireBuses(lineId);
-        Buses.Touch();
+        Buses.LinesChanged();
         ReplanWaiters(lineId);
         return true;
     }
@@ -279,7 +279,7 @@ public sealed partial class SimWorld
             if (line.Stops.Count < 2) Buses.Lines.Remove(line);
             else line.Rebuild();
         }
-        Buses.Touch();
+        Buses.LinesChanged();
         foreach (var line in changed)
         {
             if (line.Stops.Count >= 2) SpawnBuses(line, 0);

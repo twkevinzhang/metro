@@ -91,6 +91,8 @@ public sealed class BusNetwork
     public readonly Dictionary<int, BusStop> Stops = [];
     public readonly List<BusLine> Lines = [];
     public int Version { get; private set; }
+    /// <summary>Bumps only when lines or stops change, not with traffic or the daily figures.</summary>
+    public int StopsVersion { get; private set; }
     public int RidersToday { get; internal set; }
     public int RidersYesterday { get; internal set; }
     public int TotalBuses => Lines.Sum(l => l.Buses);
@@ -106,6 +108,12 @@ public sealed class BusNetwork
         public float[] Dist = [];
         public (int line, int board, int alight)[] Next = [];
         public int Epoch;
+    }
+
+    internal void LinesChanged()
+    {
+        StopsVersion++;
+        Touch();
     }
 
     internal void Touch()
