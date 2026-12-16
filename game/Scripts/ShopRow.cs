@@ -107,7 +107,7 @@ public partial class ShopRow : VBoxContainer
             _stockText.Text = $"{s.Stock} / {s.StockCap}";
             var fill = s.StockCap > 0 ? s.Stock / (float)s.StockCap : 0;
             _stockBar.Value = fill;
-            var tone = Domains.Grade(Mathf.Clamp(fill * 2, 0, 1));
+            var tone = Domains.Grade(Mathf.Clamp(fill / CommerceSpecs.ReorderShare, 0, 1));
             ((StyleBoxFlat)_stockBar.GetThemeStylebox("fill")).BgColor = tone;
             _stockText.AddThemeColorOverride("font_color", s.Stock == 0 ? Palette.Bad.Lightened(0.3f) : Colors.White);
         }

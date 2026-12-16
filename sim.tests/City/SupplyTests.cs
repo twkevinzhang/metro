@@ -122,6 +122,20 @@ public class SupplyTests
         Assert.Empty(park.ServedMalls);
     }
 
+    [Fact] public void FailedDelivery_DoesNotCountAsServed()
+    {
+        var w = MallTown.Create(malls: [(110, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var m = w.At(110); m.Stock = 0;
+        Assert.True(w.RunUntil(() => m.OnTheWay > 0 && park.DeliveriesToday > 0 && park.ServedMalls.Count == 0, MallTown.Day));
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var table = (System.Collections.IDictionary)typeof(SimWorld).GetField("_deliveries", flags)!.GetValue(w)!;
+        var id = table.Keys.Cast<int>().First();
+        typeof(SimWorld).GetMethod("OnDeliveryArrive", flags)!.Invoke(w, [id, true, 0f]);   // the lorry timed out
+        Assert.Empty(park.ServedMalls);
+        Assert.Equal(0, m.ParkLoadsToday + m.OutsideLoadsToday);
+    }
+
     [Fact] public void ParkAtCapacity_RestGoesOutside()
     {
         var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);

@@ -262,7 +262,7 @@ public partial class Domains : Node3D
             };
             if (value > 0) _tall.Add((b, value, color));
             // a mall with nothing on the shelves has a sign beside its column
-            if (key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(top(b) + new Vector3(Mathf.Min(b.Size * 8f, 14f), 0, 0));
+            if (value > 0 && key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(top(b) + new Vector3(Mathf.Min(b.Size * 8f, 14f), 0, 0));
         }
         if (full == 0) foreach (var t in _tall) full = Math.Max(full, t.value);
         foreach (var (b, value, color) in _tall) Bar(top(b), Mathf.Min(b.Size * 8f, 14f), RoofBarTop * Mathf.Min(1, value / full), color);
