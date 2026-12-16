@@ -116,6 +116,7 @@ public sealed partial class SimWorld
         {
             NoteFreightDone(park, failed, travel);
             park.LastDeliveryRatio = ratio;
+            park.ServedMalls.Add(d.Mall);
         }
     }
 

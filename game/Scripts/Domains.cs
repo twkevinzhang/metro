@@ -172,9 +172,9 @@ public partial class Domains : Node3D
     private double _sinceRepaint, _sinceStats = 1;
 
     // columns on buildings and markers over events
-    private MultiMesh _marks = null!, _cars = null!, _stuck = null!, _bars = null!;
+    private MultiMesh _marks = null!, _cars = null!, _stuck = null!, _bars = null!, _unstocked = null!;
     private readonly List<(Transform3D at, Color color)> _barAt = new();
-    private readonly List<Vector3> _markAt = new(), _carAt = new(), _stuckAt = new();
+    private readonly List<Vector3> _unstockedAt = new(), _markAt = new(), _carAt = new(), _stuckAt = new();
 
     public override void _Ready()
     {
@@ -185,6 +185,7 @@ public partial class Domains : Node3D
         _marks = NewMarks("crime", new Color(0.86f, 0.2f, 0.2f));
         _cars = NewMarks("police", new Color(0.2f, 0.4f, 0.9f));
         _stuck = NewMarks("police", Bad);
+        _unstocked = NewMarks("box", Bad);
         var column = new MeshKit();
         column.Box(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f), Colors.White);
         _bars = new MultiMesh
@@ -260,6 +261,8 @@ public partial class Domains : Node3D
                 _ => (0f, default(Color)),
             };
             if (value > 0) _tall.Add((b, value, color));
+            // a mall with nothing on the shelves has a sign beside its column
+            if (key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(top(b) + new Vector3(Mathf.Min(b.Size * 8f, 14f), 0, 0));
         }
         if (full == 0) foreach (var t in _tall) full = Math.Max(full, t.value);
         foreach (var (b, value, color) in _tall) Bar(top(b), Mathf.Min(b.Size * 8f, 14f), RoofBarTop * Mathf.Min(1, value / full), color);
@@ -373,6 +376,7 @@ public partial class Domains : Node3D
         _version = w.CityVersion;
         _sinceRepaint = 0;
         _markAt.Clear();
+        _unstockedAt.Clear();
         _barAt.Clear();
         RenderingServer.GlobalShaderParameterSet("domain_crisp", view.Crisp ? 1f : 0f);
         Paint(w, view, top);
@@ -380,6 +384,7 @@ public partial class Domains : Node3D
         _img.SetData(Grid.Size, Grid.Size, false, Image.Format.Rgba8, _buf);
         _tex.Update(_img);
         Place(_marks, _markAt);
+        Place(_unstocked, _unstockedAt);
     }
 
     private void Clear()
@@ -387,6 +392,7 @@ public partial class Domains : Node3D
         _marks.InstanceCount = 0;
         _cars.InstanceCount = 0;
         _stuck.InstanceCount = 0;
+        _unstocked.InstanceCount = 0;
         _bars.InstanceCount = 0;
     }
 

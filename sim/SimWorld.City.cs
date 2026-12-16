@@ -723,6 +723,7 @@ public sealed partial class SimWorld
             else if (fullDay) ReviewMall(b);
             b.ArrivalsToday = 0;
             b.DeliveriesToday = 0;
+            b.ServedMalls.Clear();
             b.DueToday = 0;
             b.CommuteSumToday = 0;
             b.CommuteCountToday = 0;

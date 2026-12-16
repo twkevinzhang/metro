@@ -101,6 +101,27 @@ public class SupplyTests
         Assert.True(m.ParkLoadsYesterday() > m.OutsideLoadsYesterday());
     }
 
+    [Fact] public void LoadsAreCountedBySource()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var m = w.At(46); m.Stock = 0;
+        w.RunTo(3, 0);
+        Assert.Equal(0, m.RecentParkLoads.Sum() + m.ParkLoadsToday);
+        Assert.True(m.RecentOutsideLoads[0] > 0);
+    }
+
+    [Fact] public void ServedMalls_ListsMallsTheParkSuppliedToday_AndClearsAtMidnight()
+    {
+        var w = MallTown.Create(malls: [(110, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var m = w.At(110); m.Stock = 0;
+        var seen = false;
+        w.RunUntil(() => { seen |= park.ServedMalls.Contains(m.Id); return seen || w.Clock.Day >= 3; }, 4 * MallTown.Day);
+        Assert.True(seen);
+        w.RunUntil(() => park.ServedMalls.Count == 0, MallTown.Day);
+        Assert.Empty(park.ServedMalls);
+    }
+
     [Fact] public void ParkAtCapacity_RestGoesOutside()
     {
         var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);

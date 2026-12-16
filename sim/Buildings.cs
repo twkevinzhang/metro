@@ -62,6 +62,8 @@ public sealed class Building
     /// <summary>Logistics: restocking lorries sent to malls today, and how much longer than on empty streets the last one took.</summary>
     public int DeliveriesToday;
     public float LastDeliveryRatio = 1f;
+    /// <summary>Logistics: the malls it delivered to today (not saved).</summary>
+    public readonly HashSet<int> ServedMalls = [];
     /// <summary>Industry: what made the last full day a bad one, or None.</summary>
     public ExitReason Exit;
     /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>

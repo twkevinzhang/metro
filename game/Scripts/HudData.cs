@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenCity.Sim;
 
 namespace OpenCity.Game;
@@ -82,6 +83,13 @@ public sealed class HudData
         /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
+        /// <summary>Malls: shares on the shelves and the most they hold, the part of the last three days' lorries that came from outside the map (0..1; 0 with none), and yesterday's customers sent home empty-handed.</summary>
+        public int Stock, StockCap, EmptyYesterday;
+        public float OutsideShare;
+        /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
+        public bool HasLoads;
+        /// <summary>Logistics parks: lorries sent today, the most it can send in a day, and how many malls they went to.</summary>
+        public int Deliveries, DeliveryCap, ServedMalls;
     }
 
     private static float UseOf(SimWorld w, Building b)
@@ -200,6 +208,12 @@ public sealed class HudData
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell),
             };
+            if (b.Industry == IndustryKind.Logistics)
+            {
+                Selected.Deliveries = b.DeliveriesToday;
+                Selected.DeliveryCap = b.Level * IndustrySpecs.DeliveriesPerLevel;
+                Selected.ServedMalls = b.ServedMalls.Count;
+            }
             if (b.IsMall)
             {
                 var rate = SimWorld.CustomerRate(b);
@@ -207,6 +221,13 @@ public sealed class HudData
                 Selected.Customers = b.RecentCustomers.Length > 0 ? b.RecentCustomers[0] : -1;
                 Selected.CustomersNeeded = CommerceSpecs.CustomersNeeded(b.Level);
                 Selected.ArrivedBy = [.. b.ArrivedByYesterday];
+                Selected.Stock = b.Stock;
+                Selected.StockCap = CommerceSpecs.StockCap(b.Level);
+                Selected.EmptyYesterday = b.EmptyYesterday;
+                var outside = b.RecentOutsideLoads.Sum();
+                var loads = outside + b.RecentParkLoads.Sum();
+                Selected.HasLoads = loads > 0;
+                Selected.OutsideShare = loads > 0 ? outside / (float)loads : 0;
                 Selected.CustomerRate = rate;
                 if (rate < CommerceSpecs.WeakRate) Selected.DaysToShrink = b.Grace + Math.Max(1, CommerceSpecs.WeakDaysToShrink - b.WeakDays);
             }
