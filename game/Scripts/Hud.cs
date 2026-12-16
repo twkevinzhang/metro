@@ -478,6 +478,7 @@ public partial class Hud : CanvasLayer
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
     internal Vector2 MovePoint => _card.MovePoint;
+    internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
 
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>

@@ -147,6 +147,61 @@ public partial class Main
         GetTree().Quit();
     }
 
+    private async Task ShopShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(1);
+        await ShopCheck(dir);
+        GetTree().Quit();
+    }
+
+    /// <summary>The cards of a mall and of a home without a corner shop: their figures against the city's, and pictures in both languages.</summary>
+    private async Task ShopCheck(string dir)
+    {
+        var tongue = Settings.Language;
+        NewCity(true);
+        SetSpeed(GameSpeed.Paused);
+        Int2 mall = default, home = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 50_000_000;
+            for (var i = 0; i < 72000 * 5 + 36000; i++) w.Step();
+            mall = w.Buildings.Where(b => b is { IsMall: true, Abandoned: false }).MaxBy(b => b!.RecentCustomers.FirstOrDefault())!.Cell;
+            // a neighbourhood loses its shop
+            var shop = w.Buildings.First(b => b is { IsCornerShop: true, Abandoned: false } && w.ResidentsServed(b) > 0)!;
+            for (var y = shop.Cell.Y - 9; y <= shop.Cell.Y + 9; y++)
+            for (var x = shop.Cell.X - 9; x <= shop.Cell.X + 9; x++)
+                if (w.BuildingOn(new Int2(x, y)) is { IsCornerShop: true } near) w.Bulldoze(near.Cell, near.Cell);
+            for (var i = 0; i < 600; i++) w.Step();
+            home = w.Buildings.Where(b => b is { Zone: ZoneType.Residential, Abandoned: false } && !w.ShopNear(b.Cell)).MinBy(b => Math.Abs(b!.Cell.X - shop.Cell.X) + Math.Abs(b.Cell.Y - shop.Cell.Y))!.Cell;
+        });
+        _buildings.Invalidate();
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            foreach (var (name, at) in new[] { ("mall", mall), ("home", home) })
+            {
+                Tools.SetTool(Tool.Inspect);
+                Select(at);
+                (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (new Vector3(at.X * 24, 0, at.Y * 24), 330, Mathf.DegToRad(45), 0);
+                await Wait(1.5);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"shop-{name}-{tag}.png"));
+                if (language != 0) continue;
+                var s = _data.Selected!;
+                if (name == "home")
+                {
+                    GD.Print($"PLAYTEST-SHOP home noShop={!s.ShopNear} red={_hud.ShopBadgeIsRed}");
+                    continue;
+                }
+                var sum = ShopRow.Shares(s.ArrivedBy).Sum();
+                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
+            }
+        }
+        Settings.SetLanguage(tongue);
+        ClearSelection();
+    }
+
     /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>
     private static readonly string _only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--only="))?["--only=".Length..] ?? "";
 

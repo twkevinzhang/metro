@@ -115,6 +115,8 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var shops = Array.Find(args, a => a.StartsWith("--shops="));
+        if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -1298,6 +1300,7 @@ public partial class Main : Node3D
         Host.ReadLocked(w => w.Budget.Bankrupt = true);
         await Wait(0.5);
         GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
+        await ShopCheck(dir);
         GetTree().Quit();
     }
 
@@ -1337,7 +1340,7 @@ public partial class Main : Node3D
         var d = Domains.Current;
         var all = view is not { Clay: true };
         // a firm without power or water already has that bubble in the plain view, and the middle of a city block never has a street
-        _bubbles.Show(p => all && p is not (Bubbles.Problem.CutOff or Bubbles.Problem.Roadless) || !all && p switch
+        _bubbles.Show(p => all && p is not (Bubbles.Problem.CutOff or Bubbles.Problem.Roadless or Bubbles.Problem.Unvisited) || !all && p switch
         {
             Bubbles.Problem.Power => d == Domain.Power,
             Bubbles.Problem.Water => d == Domain.Water,
@@ -1349,7 +1352,8 @@ public partial class Main : Node3D
             Bubbles.Problem.Health => d == Domain.Health,
             Bubbles.Problem.School => d == Domain.Education,
             Bubbles.Problem.Abandoned => d is Domain.Zones or Domain.Industry,
-            Bubbles.Problem.Empty => d == Domain.Zones,
+            Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Zones,
+            Bubbles.Problem.Unvisited => view?.Key == "zones.use",
             Bubbles.Problem.Roadless => view?.Key is "zones.use" or "industry.kind",
             Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Zones or Domain.Industry,
             Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,

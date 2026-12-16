@@ -20,17 +20,18 @@ public partial class StatusCard : PanelContainer
     private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!, _name = null!, _freight = null!, _exit = null!;
     private ProgressBar _occBar = null!, _bar = null!;
     private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
-    private readonly Chip[] _chips = new Chip[11];
+    private readonly Chip[] _chips = new Chip[12];
     /// <summary>What is missing for the next level, one red badge each.</summary>
     private static readonly (UpgradeNeed need, string icon)[] Missing =
     [
-        (UpgradeNeed.Full, "people"), (UpgradeNeed.Demand, "arrowUp"), (UpgradeNeed.LandValue, "coin"), (UpgradeNeed.Power, "power"),
+        (UpgradeNeed.Full, "people"), (UpgradeNeed.Demand, "arrowUp"), (UpgradeNeed.Customers, "bag"), (UpgradeNeed.Homes, "zoneR"), (UpgradeNeed.Shop, "zoneC"), (UpgradeNeed.LandValue, "coin"), (UpgradeNeed.Power, "power"),
         (UpgradeNeed.Water, "water"), (UpgradeNeed.Sewage, "sewage"), (UpgradeNeed.Trash, "garbage"),
     ];
     private readonly Control[] _missing = new Control[Missing.Length];
     private Control _growRow = null!;
+    private ShopRow _shop = null!;
 
-    private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park }
+    private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park, Shop }
 
     public override void _Ready()
     {
@@ -80,9 +81,9 @@ public partial class StatusCard : PanelContainer
             r.AddThemeConstantOverride("separation", 6);
             chips.AddChild(r);
         }
-        var icons = new[] { "power", "water", "sewage", "garbage", "police", "fire", "clinic", "school1", "school2", "university", "parkS" };
+        var icons = new[] { "power", "water", "sewage", "garbage", "police", "fire", "clinic", "school1", "school2", "university", "parkS", "zoneC" };
         var safe = new Color(0.55f, 0.72f, 1f);
-        var tints = new[] { Palette.Power, Palette.Water, Palette.Sewage, Palette.Garbage, safe, new Color(1f, 0.55f, 0.3f), new Color(0.4f, 0.85f, 0.75f), Learn, Learn, Learn, Leaf };
+        var tints = new[] { Palette.Power, Palette.Water, Palette.Sewage, Palette.Garbage, safe, new Color(1f, 0.55f, 0.3f), new Color(0.4f, 0.85f, 0.75f), Learn, Learn, Learn, Leaf, Palette.ZoneC };
         for (var i = 0; i < _chips.Length; i++)
         {
             _chips[i] = new Chip(icons[i], tints[i]);
@@ -115,6 +116,8 @@ public partial class StatusCard : PanelContainer
         _barIcon = Hud.NewIcon(bar, "people", 20);
         _bar = Hud.NewBar(bar, 150);
         _barText = Hud.NewLabel(bar, 16);
+
+        col.AddChild(_shop = new ShopRow());
 
         var exit = Row();
         _exitRow = exit;
@@ -156,6 +159,7 @@ public partial class StatusCard : PanelContainer
     public event Action<Domain>? OpenMap;
     /// <summary>The player wants to carry the building shown somewhere else.</summary>
     public event Action<int>? Move;
+    internal bool ShopBadgeIsRed => _chips[(int)Need.Shop] is { Visible: true, IsBad: true };
     internal Vector2 MovePoint => _move.GetGlobalRect().GetCenter();
     private Button _map = null!, _move = null!;
     private Control _deeds = null!;
@@ -194,6 +198,9 @@ public partial class StatusCard : PanelContainer
             if (s.Fire <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.FireStation)));
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
+        if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
+        if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
+        if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
         if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return Say("fine", Calm);
         var missing = new System.Collections.Generic.List<string>();
@@ -269,7 +276,7 @@ public partial class StatusCard : PanelContainer
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
-        Hint(_exitRow, s.Vacant ? "card.block" : "card.exit");
+        Hint(_exitRow, s.Vacant ? "card.block" : s.Abandoned ? "card.closed" : "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
         Hint(_growRow, "card.grow");
@@ -287,7 +294,7 @@ public partial class StatusCard : PanelContainer
             _freight.AddThemeColorOverride("font_color", tone);
             _freightIcon.Texture = Icons.Texture("truck", 40, tone);
         }
-        _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : firm && s.Exit != ExitReason.None;
+        _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : (firm || s.Exit == ExitReason.Customers) && s.Exit != ExitReason.None;
         if (_exitRow.Visible) _exit.Text = L10n.T(s.Vacant ? "block." + s.Block : "exit." + s.Exit);
         _upkeepRow.Visible = !zoned;
         _growRow.Visible = zoned && !s.Abandoned && s.Needs != UpgradeNeed.None;
@@ -297,6 +304,7 @@ public partial class StatusCard : PanelContainer
             _missing[i].TooltipText = L10n.T("grow." + Missing[i].need);
         }
         _barRow.Visible = false;
+        _shop.Show(s);
         var advice = Advice(s);
         _hint.Visible = advice is not null;
         if (advice is var (say, tone2))
@@ -328,6 +336,7 @@ public partial class StatusCard : PanelContainer
             _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);
             _chips[(int)Need.University].Set(home, s.University > 0.5f ? Chip.State.Ok : s.University > 0 ? Chip.State.Part : Chip.State.Off);
             _chips[(int)Need.Park].Set(s.Zone != ZoneType.Industrial, s.Park > 0 ? Chip.State.Ok : Chip.State.Off);
+            _chips[(int)Need.Shop].Set(home, s.ShopNear ? Chip.State.Ok : s.Vacant ? Chip.State.Off : Chip.State.Bad);
 
             if (_row.Visible)
             {
@@ -408,6 +417,8 @@ public partial class StatusCard : PanelContainer
             CustomMinimumSize = new Vector2(30, 30);
             MouseFilter = MouseFilterEnum.Pass;
         }
+
+        public bool IsBad => _state == State.Bad;
 
         public void Set(State s) => Set(true, s);
 
