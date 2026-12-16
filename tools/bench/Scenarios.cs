@@ -30,11 +30,13 @@ internal static class Scenarios
         Int2[] stations = good
             ? [new(34, y - 4), new(44, y + 4), new(77, y + 4), new(84, y - 4)]
             : [new(40, 20), new(58, 20), new(88, 20), new(106, 20)];
-        w.Budget.Money = 60_000;
+        w.Budget.Money = 90_000;
         if (!good) w.PlaceRoad(stations[0] + new Int2(0, 1), stations[^1] + new Int2(0, 1), 2);
         foreach (var s in stations) Must(w.PlaceStation(s, bond: s != stations[0]), $"station {s}");
         Must(w.CreateMetroLine(stations, false, bond: true), "line");
         w.SetMetroTrains(w.Metro.Lines[^1].Id, 3, bond: true);
+        // what the bonds no longer cover comes out of the purse
+        if (w.Metro.Lines[^1].Trains < 3) w.SetMetroTrains(w.Metro.Lines[^1].Id, 3);
         Must(w.Metro.Lines[^1].Trains == 3, "third train");
         if (!good) return;
         // a ring through the parts of each district too far from a station to walk
@@ -137,17 +139,17 @@ internal static class Scenarios
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 50_000_000;
         var y = Grid.Size / 2;
-        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(90, y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, y), new(102, y), 4);
         foreach (var x0 in new[] { 28, 70 })
         {
             for (var k = -10; k <= 10; k += 5) if (k != 0) w.PlaceRoad(new(x0, y + k), new(x0 + 20, y + k), 2);
             for (var k = 0; k <= 20; k += 5) w.PlaceRoad(new(x0 + k, y - 10), new(x0 + k, y + 10), 2);
             for (var k = 0; k < 20; k += 10)
             {
-                w.PlaceUtility(new(x0 + k + 1, y + 1), BuildingKind.PowerPlant);
-                w.PlaceUtility(new(x0 + k + 3, y + 1), BuildingKind.WaterPump);
-                w.PlaceUtility(new(x0 + k + 1, y + 3), BuildingKind.SewagePlant);
-                w.PlaceUtility(new(x0 + k + 3, y + 3), BuildingKind.GarbageDump);
+                // what the homes need stands out beyond the factories, where it spoils nobody's land
+                var at = x0 == 70 ? x0 + k + 1 : 92 + k / 2;
+                foreach (var (dx, dy, kind) in new[] { (0, 1, BuildingKind.PowerPlant), (2, 1, BuildingKind.WaterPump), (0, x0 == 70 ? 3 : -2, BuildingKind.SewagePlant), (2, x0 == 70 ? 3 : -2, BuildingKind.GarbageDump) })
+                    if (!w.PlaceUtility(new(at + dx, y + dy), kind)) throw new InvalidOperationException($"no room for {kind}");
             }
             for (var by = -10; by < 10; by += 5)
             for (var bx = 0; bx < 20; bx += 5)

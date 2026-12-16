@@ -286,7 +286,7 @@ public sealed partial class SimWorld
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
         CityVersion++;
         if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
-        if (IsCivic(b.Kind)) RecomputeCivic();
+        if (IsCivic(b.Kind) || Specs.LandEffect(b.Kind).Radius > 0) RecomputeCivic();
     }
 
     private void EvictOccupants(Building b)

@@ -5,6 +5,8 @@ public sealed partial class SimWorld
 {
     private readonly float[] _parkBonus = new float[Grid.CellCount];
     private readonly float[] _stationBonus = new float[Grid.CellCount];
+    /// <summary>What parks, services and nuisances do to the land, metro stations aside.</summary>
+    private readonly float[] _placeLift = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
     private readonly bool[] _policeNear = new bool[Grid.CellCount];
@@ -44,6 +46,33 @@ public sealed partial class SimWorld
 
     /// <summary>Land value a cell gets from the metro stations around it.</summary>
     public float StationBonusAt(Int2 c) => Grid.InBounds(c) ? _stationBonus[Grid.Index(c)] : 0;
+
+    /// <summary>What everything around a cell adds to its land value, or takes off it: water in view, parks, services, plants and dumps, and metro stations.</summary>
+    public float LandLiftAt(Int2 c) => Grid.InBounds(c) ? LandLift(Grid.Index(c)) : 0;
+
+    private float LandLift(int cell) => (_waterView[cell] ? WaterViewBonus : 0) + _placeLift[cell] + _stationBonus[cell];
+
+    /// <summary>The surroundings changed: every standing building is worth more or less at once.</summary>
+    private void RevalueLand()
+    {
+        foreach (var b in Buildings)
+            if (b is { Kind: BuildingKind.Zoned }) Revalue(b);
+    }
+
+    private void Revalue(Building b) => b.LandValue = Math.Clamp(b.OwnValue + LandLift(Grid.Index(b.Cell)), 0.1f, 1f);
+
+    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road does not open.</summary>
+    private void RecomputePlaceLift()
+    {
+        Array.Clear(_placeLift);
+        foreach (var b in Buildings)
+        {
+            if (b is null || IsCivic(b.Kind) && !Specs.IsPark(b.Kind) && b.AccessCell < 0) continue;
+            if (Specs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Spread(b, radius, value, _placeLift);
+        }
+        for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i], -Specs.LandSpoilMax, Specs.LandLiftMax);
+    }
+
     public bool ElementaryNear(Int2 c) => Grid.InBounds(c) && _elementaryNear[Grid.Index(c)];
     public bool HighSchoolNear(Int2 c) => Grid.InBounds(c) && _highNear[Grid.Index(c)];
 
@@ -71,7 +100,7 @@ public sealed partial class SimWorld
             switch (b.Kind)
             {
                 case var k when Specs.IsPark(k):
-                    Spread(b, Specs.ParkRadius(k), Specs.ParkBonus(k));
+                    Spread(b, Specs.ParkRadius(k), Specs.ParkBonus(k), _parkBonus);
                     _parks.Add(b.Id);
                     break;
                 case BuildingKind.ElementarySchool when b.AccessCell >= 0:
@@ -97,6 +126,8 @@ public sealed partial class SimWorld
                     break;
             }
         }
+        RecomputePlaceLift();
+        RevalueLand();
         var pop = Math.Max(1, People.AliveCount);
         ElementaryCover = Math.Min(1f, seatsE / (pop * Specs.ElementaryShare));
         HighSchoolCover = Math.Min(1f, seatsH / (pop * Specs.HighSchoolShare));
@@ -122,7 +153,7 @@ public sealed partial class SimWorld
         RecomputeEmergency();
     }
 
-    private void Spread(Building park, int radius, float bonus)
+    private static void Spread(Building park, int radius, float bonus, float[] into)
     {
         var mid = park.Size / 2f - 0.5f;
         var reach = radius + park.Size / 2f;
@@ -133,9 +164,7 @@ public sealed partial class SimWorld
             if (!Grid.InBounds(c)) continue;
             var d = MathF.Sqrt((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid));
             if (d > reach) continue;
-            var v = bonus * (1 - 0.6f * d / reach);
-            var i = Grid.Index(c);
-            if (v > _parkBonus[i]) _parkBonus[i] = v;
+            into[Grid.Index(c)] += bonus * (1 - 0.6f * d / reach);
         }
     }
 

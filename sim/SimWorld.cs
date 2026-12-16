@@ -91,7 +91,7 @@ public sealed partial class SimWorld
             var b = new Building
             {
                 Id = bd.Id, Cell = new Int2(bd.X, bd.Y), Size = bd.Size, Kind = (BuildingKind)bd.Kind, Zone = (ZoneType)bd.Zone,
-                Level = bd.Level, LandValue = bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
+                Level = bd.Level, LandValue = bd.LandValue, OwnValue = bd.OwnValue ?? bd.LandValue, BadDays = bd.BadDays, Abandoned = bd.Abandoned, AbandonedDays = bd.AbandonedDays, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
                 Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit, CommuteYesterday = bd.CommuteYesterday,
                 ArrivalsToday = bd.Arrivals, DueToday = bd.Due, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,

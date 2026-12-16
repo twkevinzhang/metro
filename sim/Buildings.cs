@@ -24,6 +24,8 @@ public sealed class Building
     public byte Level = 1;
     public int Occupants;
     public float LandValue = 0.7f;
+    /// <summary>The part of <see cref="LandValue"/> the building earns itself by its commute and services; the rest comes from its surroundings.</summary>
+    public float OwnValue = 0.7f;
     public int BadDays;
     public int AbandonedDays;
     public bool Abandoned;
@@ -129,11 +131,11 @@ public static class Specs
     public const int UniversityCost = 40_000, UniversityUpkeep = 500, UniversitySeats = 2_500;
     public const int SmallParkCost = 1_500, SmallParkUpkeep = 15, SmallParkRadius = 3;
     public const int LargeParkCost = 6_000, LargeParkUpkeep = 50, LargeParkRadius = 6;
-    public const float SmallParkBonus = 0.08f, LargeParkBonus = 0.14f;
+    public const float SmallParkBonus = 0.14f, LargeParkBonus = 0.24f;
     public const int PlaygroundCost = 2_500, PlaygroundUpkeep = 30, PlaygroundRadius = 4;
     public const int SportsParkCost = 9_000, SportsParkUpkeep = 90, SportsParkRadius = 7;
     public const int AmusementParkCost = 30_000, AmusementParkUpkeep = 450, AmusementParkRadius = 10;
-    public const float PlaygroundBonus = 0.10f, SportsParkBonus = 0.10f, AmusementParkBonus = 0.12f;
+    public const float PlaygroundBonus = 0.16f, SportsParkBonus = 0.18f, AmusementParkBonus = 0.20f;
     /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
     public const int AmusementTicket = 6;
     /// <summary>Minutes between visitor cars setting out for a park, 10:00 to 20:00 (0 = people only walk there).</summary>
@@ -171,6 +173,23 @@ public static class Specs
         BuildingKind.AmusementPark => AmusementParkBonus,
         _ => 0,
     };
+    /// <summary>What a placed building does to the land value next to it, and how many cells around its lot feel it, fading with distance. Nothing for the rest.</summary>
+    public static (float Value, int Radius) LandEffect(BuildingKind k) => k switch
+    {
+        BuildingKind.ElementarySchool or BuildingKind.HighSchool => (0.12f, 8),
+        BuildingKind.University => (0.16f, 10),
+        BuildingKind.PoliceStation => (0.10f, 8),
+        BuildingKind.FireStation => (0.10f, 8),
+        BuildingKind.Clinic => (0.12f, 8),
+        BuildingKind.PowerPlant => (-0.10f, 4),
+        BuildingKind.SewagePlant => (-0.12f, 4),
+        BuildingKind.GarbageDump => (-0.15f, 5),
+        _ => (ParkBonus(k), ParkRadius(k)),
+    };
+    /// <summary>However many services and parks stand around a place, they lift it by this much at most: the best land still needs a short commute.</summary>
+    public const float LandLiftMax = 0.6f;
+    /// <summary>However many plants and dumps stand around a place, they spoil it by this much at most.</summary>
+    public const float LandSpoilMax = 0.25f;
     /// <summary>Share of residents who are of each school age.</summary>
     public const float ElementaryShare = 0.10f, HighSchoolShare = 0.07f, UniversityShare = 0.05f;
     /// <summary>How much each stage adds to a home's education (sums to 1).</summary>

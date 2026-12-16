@@ -143,7 +143,7 @@ public sealed partial class SimWorld
         return _highwayDistance[cell];
     }
 
-    /// <summary>What land is worth with or without a building on it: the neighbourhood's average, plus parks and metro stations.</summary>
+    /// <summary>What land is worth with or without a building on it: what the buildings around earn on average, plus what its own surroundings do for it.</summary>
     public float LandValueAt(int cell)
     {
         var c = Grid.FromIndex(cell);
@@ -156,10 +156,10 @@ public sealed partial class SimWorld
             var o = new Int2(c.X + dx, c.Y + dy);
             if (!Grid.InBounds(o) || BuildingAt[Grid.Index(o)] < 0) continue;
             if (Buildings[BuildingAt[Grid.Index(o)]] is not { Kind: BuildingKind.Zoned, Abandoned: false } b) continue;
-            sum += b.LandValue;
+            sum += b.OwnValue;
             n++;
         }
-        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + _parkBonus[cell] + _stationBonus[cell], 0f, 1f);
+        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f);
     }
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>

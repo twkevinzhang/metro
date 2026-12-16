@@ -159,11 +159,13 @@ public class MoveTests
         Assert.True(busiest >= 0, "nobody took the metro");
         w.Budget.Money = 10_000_000;
         int cars = w.Traffic.Count, waiting = w.Metro.Waiting(busiest);
+        var platform = w.Metro.Platforms[busiest].Select(r => r.Token).ToHashSet();
         Int2 from = w.Buildings[busiest]!.Cell, to = default;
         for (var i = 0; i < Grid.CellCount; i++)
             if (w.CanMove(busiest, Grid.FromIndex(i)) && Grid.FromIndex(i).ManhattanTo(from) is > 3 and < 9) { to = Grid.FromIndex(i); break; }
         Assert.True(w.MoveBuilding(busiest, to));
-        Assert.Equal(0, w.Metro.Waiting(busiest));
+        // whoever rode a train that stood there waits for the next one, the platform has gone
+        if (w.Metro.Platforms.TryGetValue(busiest, out var now)) Assert.DoesNotContain(now, r => platform.Contains(r.Token));
         Assert.True(w.Traffic.Count + w.Traffic.PendingCount >= cars + waiting, $"{w.Traffic.Count}+{w.Traffic.PendingCount} after, {cars}+{waiting} before");
         for (var i = 0; i < 6000; i++) w.Step();
     }

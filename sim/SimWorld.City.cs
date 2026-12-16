@@ -232,6 +232,7 @@ public sealed partial class SimWorld
             _powerSpare -= load;
             _waterSpare -= load;
             var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
+            Revalue(b);
             BuildingAt[i] = b.Id;
             if (z == ZoneType.Industrial) b.Industry = Industry[i];
             else b.Low = LowDensity[i];
@@ -628,8 +629,9 @@ public sealed partial class SimWorld
                 if (b.CommuteCountToday > 0)
                 {
                     var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) - ServiceGap(b) + ViewBonus(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
-                    b.LandValue = b.LandValue * 0.5f + target * 0.5f;
+                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) - ServiceGap(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
+                    b.OwnValue = b.OwnValue * 0.5f + target * 0.5f;
+                    Revalue(b);
                     b.CommuteYesterday = avg;
                     bad = avg > 75;
                 }
@@ -645,8 +647,8 @@ public sealed partial class SimWorld
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
-                var view = ViewBonus(b);
-                b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
+                b.OwnValue = b.OwnValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b), 0.1f, 1f) * 0.5f;
+                Revalue(b);
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
                 income += TaxOf(b);
@@ -695,8 +697,6 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Land value from what is nearby: the river, parks and metro stations.</summary>
-    private float ViewBonus(Building b) => (_waterView[Grid.Index(b.Cell)] ? WaterViewBonus : 0) + _parkBonus[Grid.Index(b.Cell)] + _stationBonus[Grid.Index(b.Cell)];
-
     /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
     private float DensityTax(Building b) => b.Low ? LowDensityTaxFactor : 1f;
 

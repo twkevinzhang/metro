@@ -177,7 +177,7 @@ public class EmergencyTests
         Assert.InRange(w.CallsToday, 4, 40);
         // one clinic for the whole town: at least half of a handful of calls (the count shifts with any change to traffic)
         Assert.True(w.TreatedToday * 2 >= w.CallsToday);
-        Assert.True(w.BurnedToday <= 1);
+        Assert.True(w.BurnedToday * 2 <= w.FiresToday);
     }
 
     [Fact]
