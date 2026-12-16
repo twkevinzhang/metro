@@ -381,4 +381,21 @@ public static class L10n
         ["card.use"] = ("使用率", "Load"),
         ["card.upkeep"] = ("每日維護費", "Upkeep a day"),
     };
+        // one line at the foot of the card: what its colours ask for
+        ["hint.abandoned"] = ("已經廢棄，幾天後會自己拆除", "Abandoned: it comes down by itself in a few days"),
+        ["hint.power"] = ("缺電：蓋發電廠，或接上有電的道路", "No power: build a plant or join a street that has it"),
+        ["hint.water"] = ("缺水：蓋淨水廠，或接上有水的道路", "No water: build waterworks or join a street that has it"),
+        ["hint.sewage"] = ("污水沒處理：蓋污水處理廠", "Sewage untreated: build a sewage works"),
+        ["hint.trash"] = ("垃圾沒人收：蓋垃圾場，或疏通道路", "Rubbish piling up: build a waste depot or free the roads"),
+        ["hint.commute"] = ("通勤太久：疏通道路，或蓋捷運、公車", "Commute too long: free the roads, or add metro or buses"),
+        ["hint.freight"] = ("貨車塞在路上：疏通往高速公路的路", "Lorries are stuck: free the way to the highway"),
+        ["hint.staff"] = ("人到不了：疏通道路，或加捷運、公車", "People cannot get here: free the roads, or add metro or buses"),
+        ["hint.service"] = ("附近沒有{0}：蓋一座", "No {0} nearby: build one"),
+        ["hint.empty"] = ("空位還很多：等人搬來，先別再劃新區", "Plenty of room left: wait before zoning more"),
+        ["hint.grow"] = ("要升級還缺：{0}", "To grow it still needs: {0}"),
+        ["hint.and"] = ("、", ", "),
+        ["hint.fine"] = ("一切正常", "All is well"),
+        ["hint.over"] = ("{0}不夠用了：再蓋一座", "{0}: over capacity, build another"),
+        ["hint.near"] = ("{0}快不夠用了：準備再蓋一座", "{0}: nearly full, plan another"),
+        ["hint.enough"] = ("{0}夠用，不必加蓋", "{0}: enough for now"),
 }

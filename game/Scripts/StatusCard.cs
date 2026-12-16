@@ -6,7 +6,7 @@ namespace OpenCity.Game;
 
 /// <summary>
 /// The card that floats next to the selected building: its name, how well-off it is ($ to $$$), how full,
-/// and a chip per need that turns red when unmet. Icons and numbers only.
+/// and a chip per need that turns red when unmet, and one line that says what the colours ask for.
 /// </summary>
 public partial class StatusCard : PanelContainer
 {
@@ -121,6 +121,10 @@ public partial class StatusCard : PanelContainer
         Hud.NewIcon(exit, "cross", 20);
         _exit = Hud.NewLabel(exit, 15, Palette.Bad.Lightened(0.3f));
 
+        _hint = Hud.NewLabel(col, 14);
+        _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _hint.CustomMinimumSize = new Vector2(210, 0);
+
         var up = Row();
         _upkeepRow = up;
         Hud.NewIcon(up, "coin", 18, Gold);
@@ -158,6 +162,45 @@ public partial class StatusCard : PanelContainer
     private int _id = -1;
     private Domain _domain;
     private int _mapLanguage = -1;
+
+    private Label _hint = null!;
+    private static readonly Color Urgent = Palette.Bad.Lightened(0.35f), Soon = new(1f, 0.86f, 0.4f), Calm = Palette.Good.Lightened(0.25f), Plain = new(0.78f, 0.82f, 0.88f);
+
+    /// <summary>The most pressing thing about the building, as one line to act on; null when the card says it already.</summary>
+    private static (string text, Color tone)? Advice(HudData.BuildingInfo s)
+    {
+        static (string, Color) Say(string key, Color tone, string about = "") => (string.Format(L10n.T("hint." + key), about), tone);
+        if (s.Kind != BuildingKind.Zoned)
+        {
+            if (s.Use < 0) return null;
+            var name = L10n.T(s.Kind.ToString());
+            return s.Use > 1 ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name) : Say("enough", Calm, name);
+        }
+        if (s.Abandoned) return Say("abandoned", Plain);
+        // the row above names the reason in words
+        if (s.Vacant ? s.Block != IndustryBlock.None : s.Exit != ExitReason.None) return null;
+        if (!s.Powered) return Say("power", Urgent);
+        if (!s.Watered) return Say("water", Urgent);
+        if (!s.Sewered) return Say("sewage", Urgent);
+        if (s.Vacant) return null;
+        if (s.TrashPile) return Say("trash", Urgent);
+        var home = s.Zone == ZoneType.Residential;
+        if (home && s.Commute > 60) return Say("commute", Urgent);
+        if (!home && s.Occupants > 0 && s.Attendance < 0.5f) return Say("staff", Urgent);
+        if (s.Industry != IndustryKind.None && IndustrySpecs.FreightRate(s.Industry) > 0 && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
+        if (s.NeedsServices)
+        {
+            if (s.Police <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.PoliceStation)));
+            if (s.Fire <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.FireStation)));
+            if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
+        }
+        if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
+        if (s.Needs == UpgradeNeed.None) return Say("fine", Calm);
+        var missing = new System.Collections.Generic.List<string>();
+        foreach (var (need, _) in Missing)
+            if ((s.Needs & need) != 0) missing.Add(L10n.T("grow." + need));
+        return Say("grow", Plain, string.Join(L10n.T("hint.and"), missing));
+    }
 
     private static void Fill(ProgressBar bar, float value, Color color)
     {
@@ -254,6 +297,13 @@ public partial class StatusCard : PanelContainer
             _missing[i].TooltipText = L10n.T("grow." + Missing[i].need);
         }
         _barRow.Visible = false;
+        var advice = Advice(s);
+        _hint.Visible = advice is not null;
+        if (advice is var (say, tone2))
+        {
+            _hint.Text = say;
+            _hint.AddThemeColorOverride("font_color", tone2);
+        }
         if (zoned)
         {
             _skyline.Set(s.Level);
