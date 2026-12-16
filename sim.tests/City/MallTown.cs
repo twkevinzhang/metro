@@ -58,5 +58,16 @@ internal static class MallTown
         while (w.Clock.Day < day || w.Clock.HourOfDay < hour) w.Step();
     }
 
+    /// <summary>Steps until the condition holds; false when it never does within the ticks.</summary>
+    public static bool RunUntil(this SimWorld w, Func<bool> done, int maxTicks)
+    {
+        for (var i = 0; i < maxTicks; i++)
+        {
+            if (done()) return true;
+            w.Step();
+        }
+        return done();
+    }
+
     public static IEnumerable<Building> Malls(this SimWorld w) => w.Buildings.Where(b => b is { IsMall: true, Abandoned: false })!;
 }

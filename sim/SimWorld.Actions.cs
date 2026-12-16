@@ -275,6 +275,7 @@ public sealed partial class SimWorld
         var b = Buildings[id];
         if (b is null) return;
         EvictOccupants(b);
+        if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) ForgetMall(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)

@@ -29,6 +29,8 @@ public class SupplyTests
     {
         var w = MallTown.Create(malls: [(46, 3)]);
         var m = w.At(46); m.Stock = 0;
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);   // no lorry can come
         w.RunTo(1, 20);
         Assert.Equal(0, m.CustomersToday);
         Assert.True(m.EmptyToday > 0);
@@ -55,5 +57,36 @@ public class SupplyTests
         Assert.True(m.Level < 3);
         // 降級當下補滿；之後被客人用掉一些，但不超過上限
         Assert.InRange(m.Stock, 0, CommerceSpecs.StockCap(m.Level));
+    }
+
+    [Fact] public void SmallTown_IsSuppliedFromOutside()
+    {
+        var w = MallTown.Create(malls: [(46, 3), (48, 2)]);
+        foreach (var m in w.Malls()) m.Stock = 0;
+        w.RunTo(6, 0);
+        Assert.All(w.Malls(), m => Assert.True(m.Stock > 0 && m.EmptyYesterday < m.RecentCustomers[0] / 10, $"stock {m.Stock} empty {m.EmptyYesterday} customers {m.RecentCustomers[0]}"));
+    }
+
+    [Fact] public void CutOff_NoTrucks_StockOnlyFalls()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var m = w.At(46); m.Stock = 30;
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);
+        w.RunTo(2, 0);
+        Assert.Equal(0, w.DeliveriesOut);
+        Assert.True(m.Stock < 30);
+    }
+
+    [Fact] public void DemolishedMall_GetsNoGoods_AndNewBuildingInheritsNothing()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var m = w.At(46); m.Stock = 0;
+        Assert.True(w.RunUntil(() => w.DeliveriesOut > 0, MallTown.Day));
+        w.Bulldoze(m.Cell, m.Cell);
+        var b = MallTown.Grow(w, m.Cell, ZoneType.Residential, 1);
+        b.Stock = 0;   // the fixture fills every new building; only what the old mall left behind is in question
+        w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day);
+        Assert.Equal((0, 0), (b.Stock, b.OnTheWay));
     }
 }

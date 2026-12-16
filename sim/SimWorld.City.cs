@@ -167,6 +167,7 @@ public sealed partial class SimWorld
         MoveIn();
         MatchJobs();
         SendFreight();
+        RestockMalls();
         CityVersion++;
     }
 
@@ -585,6 +586,11 @@ public sealed partial class SimWorld
             OnLorryArrive(FreightOwnerBase - token, failed, travelPhysics);
             return;
         }
+        if (token <= DeliveryOwnerBase)
+        {
+            OnDeliveryArrive(DeliveryOwnerBase - token, failed, travelPhysics);
+            return;
+        }
         if (token <= GarbageOwnerBase)
         {
             OnGarbageTruckArrive(GarbageOwnerBase - token, failed);
@@ -747,6 +753,7 @@ public sealed partial class SimWorld
 
     private void Abandon(Building b)
     {
+        if (b.IsMall) VoidDeliveries(b.Id);
         EvictOccupants(b);
         b.Abandoned = true;
         b.AbandonedDays = 0;
