@@ -105,6 +105,60 @@ public sealed partial class SimWorld
         return true;
     }
 
+    /// <summary>Lines that stop short at this station and can be drawn on from it.</summary>
+    public List<int> LinesEndingAt(Int2 cell) =>
+        BuildingOn(cell) is { Kind: BuildingKind.MetroStation } s
+            ? Metro.Lines.Where(l => !l.Loop && (l.Stations[0] == s.Id || l.Stations[^1] == s.Id)).Select(l => l.Id).ToList() : [];
+
+    /// <summary>
+    /// The stops of a line drawn on through these stations, the first being the end it goes on from; null when that is
+    /// not possible. It may not call twice at a station, except that reaching its other end closes the loop.
+    /// </summary>
+    private List<int>? Extended(MetroLine line, Int2[] way, out bool loop)
+    {
+        loop = false;
+        if (way.Length < 2 || !Array.TrueForAll(way, Grid.InBounds) || !LinesEndingAt(way[0]).Contains(line.Id)) return null;
+        var old = line.Stations.Select(StopCell).ToList();
+        if (old[^1] != way[0]) old.Reverse();
+        var cells = old.Concat(way.Skip(1)).ToArray();
+        loop = cells.Length > 3 && cells[0] == cells[^1];
+        if (cells.Skip(loop ? 1 : 0).Distinct().Count() != cells.Length - (loop ? 1 : 0) || MetroStations(cells, ref loop) is not { } ids) return null;
+        // keep the order the line had, so it goes on from either end
+        if (line.Stations[^1] != ids[old.Count - 1] && !loop) ids.Reverse();
+        return ids;
+    }
+
+    /// <summary>What drawing a line on would cost: the new tunnels and portal, no trains. Null when it cannot be done.</summary>
+    public MetroWorks? QuoteMetroExtension(int lineId, Int2[] way)
+    {
+        if (Metro.Line(lineId) is not { } line || Extended(line, way, out var loop) is not { } ids) return null;
+        var (cells, portals) = (NewTunnelCells(ids, loop), ids.Count(id => id < 0));
+        var daily = cells * MetroNetwork.TunnelUpkeepPerCell + portals * (long)MetroNetwork.StationUpkeep;
+        var idle = ids.Count(id => id >= 0 && !Metro.Served.Contains(id));
+        return new MetroWorks(portals * (long)MetroNetwork.PortalCost + cells * MetroNetwork.LineCostPerCell, daily,
+            (int)Math.Ceiling((daily + (long)idle * MetroNetwork.StationUpkeep) / (double)MetroNetwork.Fare));
+    }
+
+    /// <summary>Draws a line on from one of its ends; its colour and its trains stay, and only what is new is paid for.</summary>
+    public bool ExtendMetroLine(int lineId, Int2[] way, bool bond = false)
+    {
+        if (QuoteMetroExtension(lineId, way) is not { } works || Metro.Line(lineId) is not { } line || Extended(line, way, out var loop) is not { } ids)
+        {
+            Emit(SimEvent.Invalid);
+            return false;
+        }
+        if (!Pay(works.Cost, bond)) return false;
+        var stranded = ScrapTrains(line);
+        BuildPortals(ids);
+        (line.Stations, line.Loop) = (ids, loop);
+        line.Rebuild(Buildings);
+        SpawnTrains(line, 0);
+        TouchMetro();
+        ResettleRiders(stranded);
+        Emit(SimEvent.Built);
+        return true;
+    }
+
     /// <summary>Each train added is bought; taking trains away refunds nothing.</summary>
     public void SetMetroTrains(int lineId, int count, bool bond = false)
     {
@@ -173,12 +227,13 @@ public sealed partial class SimWorld
                 continue;
             }
             // standing: face the next station; moving: somewhere between the last one and this one
-            int a = t.Dwelling ? t.Pos : (t.Pos - 1 + len) % len, b = t.Dwelling ? (t.Pos + 1) % len : t.Pos;
+            var hop = line.Track[t.Dwelling ? t.Pos : (t.Pos - 1 + len) % len];
             var f = t.Dwelling ? 0f : (float)Math.Clamp((now - t.DepartedAt) / Math.Max(1e-3, t.ArrivesAt - t.DepartedAt), 0, 1);
+            var (at, way) = (hop.At(f), hop.Direction(f));
             into.Add(new MetroTrainView
             {
-                X = line.X[a] + (line.X[b] - line.X[a]) * f, Z = line.Z[a] + (line.Z[b] - line.Z[a]) * f,
-                Heading = MathF.Atan2(line.Z[b] - line.Z[a], line.X[b] - line.X[a]),
+                X = at.X, Z = at.Y,
+                Heading = MathF.Atan2(way.Y, way.X),
                 Line = line.Id, Color = line.Color, Riders = t.Riders.Count, AtStation = t.Dwelling,
             });
         }
@@ -189,6 +244,7 @@ public sealed partial class SimWorld
     {
         Metro.Touch();
         RecomputeStationBonus();
+        RevalueLand();
     }
 
     private void RecomputeStationBonus()

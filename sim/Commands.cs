@@ -72,6 +72,11 @@ public sealed record CreateMetroLine(Int2[] Stations, bool Loop, bool Bond = fal
     public void Apply(SimWorld w) => w.CreateMetroLine(Stations, Loop, Bond);
 }
 
+public sealed record ExtendMetroLine(int Line, Int2[] Way, bool Bond = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ExtendMetroLine(Line, Way, Bond);
+}
+
 public sealed record SetMetroTrains(int Line, int Trains, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.SetMetroTrains(Line, Trains, Bond);

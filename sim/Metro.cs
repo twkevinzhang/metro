@@ -1,5 +1,8 @@
 namespace OpenCity.Sim;
 
+/// <summary>What metro works cost at once and every day, and the riders a day whose fares would carry them.</summary>
+public sealed record MetroWorks(long Cost, long Daily, int BreakEven);
+
 /// <summary>A metro line: stations in the order the player clicked; trains run in straight tunnels between them.</summary>
 public sealed class MetroLine
 {
@@ -37,6 +40,8 @@ public sealed class MetroLine
     public float[] SegSeconds = [];
     /// <summary>World position of each route station's centre.</summary>
     internal float[] X = [], Z = [];
+    /// <summary>The track from Route[i] to Route[i+1].</summary>
+    public MetroHop[] Track = [];
     /// <summary>Physics seconds for one full round, dwells included.</summary>
     internal float CycleSeconds;
 
@@ -58,11 +63,12 @@ public sealed class MetroLine
             X[i] = (b.Cell.X + b.Size / 2f) * Grid.CellMeters;
             Z[i] = (b.Cell.Y + b.Size / 2f) * Grid.CellMeters;
         }
+        var hops = MetroTrack.Lay(Stations.Select(id => (buildings[id]!.Cell, buildings[id]!.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
+        Track = Loop ? hops : [.. hops, .. hops.Reverse().Select(h => h.Back())];
         CycleSeconds = 0;
         for (var i = 0; i < n; i++)
         {
-            var j = (i + 1) % n;
-            SegSeconds[i] = MathF.Max(1f, MathF.Sqrt((X[j] - X[i]) * (X[j] - X[i]) + (Z[j] - Z[i]) * (Z[j] - Z[i])) / MetroNetwork.TrainSpeed);
+            SegSeconds[i] = MathF.Max(1f, Track[i].Length / MetroNetwork.TrainSpeed);
             CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings[Route[i]] is { Kind: BuildingKind.MetroPortal } ? MetroNetwork.OffMapSeconds : 0);
         }
     }

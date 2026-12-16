@@ -281,8 +281,12 @@ public class MetroLineTests
             Assert.Equal(2, trains.Count);
             foreach (var t in trains)
             {
-                Assert.Equal(z, t.Z, 2);
-                Assert.InRange(t.X, x0 - 0.01f, x1 + 0.01f);
+                // the loop swings wide to come back
+                if (t.Line == w.Metro.Lines[0].Id)
+                {
+                    Assert.Equal(z, t.Z, 2);
+                    Assert.InRange(t.X, x0 - 0.01f, x1 + 0.01f);
+                }
                 standing |= t.AtStation;
                 moving |= !t.AtStation;
                 if (t.AtStation) continue;
@@ -292,7 +296,7 @@ public class MetroLineTests
                     east |= goingEast;
                     west |= !goingEast;
                 }
-                else loopWest |= !goingEast;
+                else loopWest |= MathF.Abs(t.Heading) > MathF.PI / 2;
             }
         }
         Assert.True(east && west && loopWest && standing && moving);
