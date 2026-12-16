@@ -112,6 +112,8 @@ public partial class Domains : Node3D
     /// <summary>Bumped whenever <see cref="Stats"/> is rewritten.</summary>
     public int StatsVersion { get; private set; }
 
+    /// <summary>Placed buildings on the land value map: brighter than any grade a home can have.</summary>
+    public static readonly Color Lifts = new(0.05f, 0.85f, 0.2f), Spoils = new(1f, 0.05f, 0.05f);
     public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f), Vacant = new(0.36f, 0.41f, 0.48f);
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
@@ -420,7 +422,14 @@ public partial class Domains : Node3D
                     break;
                 case "zones.value" or "parks.value":
                     if (zoned) Put(i, Grade((b!.LandValue - 0.2f) / 0.7f), 1);
-                    else if (b is not null && Specs.IsPark(b.Kind) && key == "parks.value") Put(i, strong, 1);
+                    else if (b is not null)
+                    {
+                        // what lifts the land around it, and what spoils it
+                        var does = b.Kind == BuildingKind.MetroStation ? w.StationBonusAt(b.Cell) : Specs.LandEffect(b.Kind).Value;
+                        if (does != 0) Put(i, does > 0 ? Lifts : Spoils, 1);
+                    }
+                    // how far that reaches over streets and empty land
+                    else if (w.LandLiftAt(cell) is not 0 and var lift) Put(i, lift > 0 ? Lifts : Spoils, 0.12f + 0.5f * Mathf.Min(1, Mathf.Abs(lift) / 0.4f));
                     break;
                 case "zones.fill":
                     if (zoned) Put(i, Grade(b!.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0), 1);
@@ -483,7 +492,7 @@ public partial class Domains : Node3D
                 {
                     var lift = w.ParkBonusAt(cell);
                     if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
-                    else if (lift > 0) Put(i, tint, 0.25f + 0.7f * Mathf.Clamp(lift / 0.14f, 0, 1));
+                    else if (lift > 0) Put(i, tint, 0.25f + 0.7f * Mathf.Clamp(lift / Specs.LargeParkBonus, 0, 1));
                     break;
                 }
                 case "parks.visitors":

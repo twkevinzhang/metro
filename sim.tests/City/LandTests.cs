@@ -85,6 +85,19 @@ public class LandTests
     public void LandValue_HasThreeClasses(float value, int tier) => Assert.Equal(tier, Specs.LandTier(value));
 
     [Fact]
+    public void EmptyLand_SaysWhatPipesAndWiresWouldReachIt()
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.Budget.Money = 1_000_000;
+        w.PlaceRoad(new(60, 80), new(90, 80), 2);
+        w.PlaceUtility(new(62, 81), BuildingKind.PowerPlant);
+        Assert.Equal((true, false, false), w.SuppliesAt(new Int2(80, 79)));
+        w.PlaceUtility(new(66, 81), BuildingKind.SewagePlant);
+        Assert.Equal((true, false, true), w.SuppliesAt(new Int2(80, 79)));
+        Assert.Equal((false, false, false), w.SuppliesAt(new Int2(80, 70)));
+    }
+
+    [Fact]
     public void LandValue_SetsTheTaxOfHomesShopsAndFirms()
     {
         var w = Town();

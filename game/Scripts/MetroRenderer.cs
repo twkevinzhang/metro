@@ -6,7 +6,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>
-/// Metro lines as coloured bands from station to station (lines sharing a tunnel run side by side),
+/// Metro lines as coloured bands bending gently from station to station (lines sharing a tunnel run side by side),
 /// the line being drawn, and every train where the simulation has it.
 /// </summary>
 public partial class MetroRenderer : Node3D
@@ -51,7 +51,7 @@ public partial class MetroRenderer : Node3D
     private static Vector3 Center(Building b) => new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0.6f, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
 
     /// <summary>Call under the sim lock every frame.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion, bool drawing)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? next, int extending, int pendingVersion, bool drawing)
     {
         if (_edges != drawing || _version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
         {
@@ -60,7 +60,7 @@ public partial class MetroRenderer : Node3D
             _pendingVersion = pendingVersion;
             _shownLine = SelectedLine;
             _edges = drawing;
-            Rebuild(w, pending);
+            Rebuild(w, pending, next, extending);
         }
 
         w.SnapshotTrains(_views);
@@ -73,7 +73,7 @@ public partial class MetroRenderer : Node3D
         }
     }
 
-    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending)
+    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int extending)
     {
         _hops.Clear();
         _shared.Clear();
@@ -84,22 +84,19 @@ public partial class MetroRenderer : Node3D
             var bold = line.Id == SelectedLine;
             var faded = SelectedLine >= 0 && !bold;
             var n = line.Stations.Count;
-            for (var i = 0; i < (line.Loop ? n : n - 1); i++)
+            // a line being drawn on is shown the way it would become
+            for (var i = 0; i < (line.Id == extending ? 0 : line.Loop ? n : n - 1); i++)
             {
                 int ia = line.Stations[i], ib = line.Stations[(i + 1) % n];
-                if (w.Buildings[ia] is not { } sa || w.Buildings[ib] is not { } sb) continue;
+                if (w.Buildings[ia] is null || w.Buildings[ib] is null) continue;
                 // lines through the same tunnel sit beside each other, always on the same side whichever way they run
                 var key = (Math.Min(ia, ib), Math.Max(ia, ib));
                 var lane = _shared.GetValueOrDefault(key);
                 _shared[key] = lane + 1;
-                var (pa, pb) = ia < ib ? (Center(sa), Center(sb)) : (Center(sb), Center(sa));
-                var side = (pb - pa).Cross(Vector3.Up).Normalized();
-                var shift = side * (((lane + 1) / 2) * 3.4f * (lane % 2 == 0 ? 1 : -1));
-                pa += shift;
-                pb += shift;
-                _hops.Add((pa, pb, line.Id));
-                Band(pa, pb, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f));
-                Band(pa + Vector3.Up * 0.05f, pb + Vector3.Up * 0.05f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
+                var hop = ia < ib ? line.Track[i] : line.Track[i].Back();
+                var shift = (lane + 1) / 2 * 3.4f * (lane % 2 == 0 ? 1 : -1);
+                Ribbon(hop, shift, 0.6f, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f), line.Id);
+                Ribbon(hop, shift, 0.65f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
             }
             foreach (var id in line.Stations)
                 if (w.Buildings[id] is { } st)
@@ -112,17 +109,31 @@ public partial class MetroRenderer : Node3D
                 }
         }
 
-        // the line being clicked together, in the colour it will get
-        var next = Palette.MetroLine(w.Metro.FreeColorOrDefault()).SrgbToLinear();
-        Vector3? last = null;
-        foreach (var cell in pending)
+        // the line being clicked together, in the colour it will get, as far as the stop under the pointer
+        var carried = w.Metro.Line(extending);
+        var next = Palette.MetroLine(carried?.Color ?? w.Metro.FreeColorOrDefault()).SrgbToLinear();
+        var way = new List<(Int2 Cell, bool Portal)>();
+        var clicked = new List<Int2>(pending);
+        if (nextStop is { } over) clicked.Add(over);
+        foreach (var cell in clicked)
         {
-            if (w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } && !w.CanPlacePortal(cell)) continue;
-            var c = CivicRenderer.Center(cell, 1) + Vector3.Up * 0.8f;
-            Dot(c, 7f, new Color(next, 0.95f));
-            if (last is { } from) Band(from, c, 1.6f, new Color(next, 0.95f));
-            last = c;
+            var portal = w.BuildingOn(cell) is { Kind: BuildingKind.MetroPortal } || w.CanPlacePortal(cell);
+            if (!portal && w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation }) continue;
+            way.Add((cell, portal));
+            Dot(CivicRenderer.Center(cell, 1) + Vector3.Up * 0.8f, 7f, new Color(next, 0.95f));
         }
+        if (carried is not null && way.Count > 0)
+        {
+            var old = new List<(Int2 Cell, bool Portal)>();
+            foreach (var id in carried.Stations)
+                if (w.Buildings[id] is { } st) old.Add((st.Cell, st.Kind == BuildingKind.MetroPortal));
+            if (old[^1].Cell != way[0].Cell) old.Reverse();
+            old.AddRange(way.GetRange(1, way.Count - 1));
+            way = old;
+        }
+        var round = way.Count > 3 && way[0].Cell == way[^1].Cell;
+        if (round) way.RemoveAt(way.Count - 1);
+        foreach (var hop in MetroTrack.Lay(way, round)) Ribbon(hop, 0, 0.8f, 1.6f, new Color(next, 0.95f));
         // where the line may leave the map
         if (_edges)
             for (var k = 0; k < Grid.Size; k++)
@@ -140,6 +151,27 @@ public partial class MetroRenderer : Node3D
     {
         var d = Dirs.Offsets[(int)SimWorld.GateSide(Grid.Index(cell))];
         return new Vector3(d.X, 0, d.Y);
+    }
+
+    /// <summary>A band along the track; beside its middle line by <paramref name="shift"/>, but back in the middle at the stations.</summary>
+    private void Ribbon(MetroHop hop, float shift, float y, float half, Color c, int line = -1)
+    {
+        const int steps = 24;
+        (Vector3 at, Vector3 side) Cut(int k)
+        {
+            var t = k / (float)steps;
+            var (p, way) = (hop.At(t), hop.Direction(t));
+            var side = new Vector3(-way.Y, 0, way.X);
+            return (new Vector3(p.X, y, p.Y) + side * (shift * Mathf.SmoothStep(0, 1, Mathf.Min(1, 5 * Mathf.Min(t, 1 - t)))), side * half);
+        }
+        var (a, sa) = Cut(0);
+        for (var k = 1; k <= steps; k++)
+        {
+            var (b, sb) = Cut(k);
+            _kit.Quad(a - sa, a + sa, b + sb, b - sb, Vector3.Up, c);
+            if (line >= 0) _hops.Add((a, b, line));
+            (a, sa) = (b, sb);
+        }
     }
 
     private void Band(Vector3 a, Vector3 b, float half, Color c)

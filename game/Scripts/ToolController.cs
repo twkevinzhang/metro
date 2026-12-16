@@ -87,6 +87,10 @@ public partial class ToolController : Node3D
     /// <summary>Station cells clicked so far for a new metro line.</summary>
     public IReadOnlyList<Int2> PendingMetro => Tool == Tool.MetroLine ? _lineStops : NoStops;
     public int PendingVersion { get; private set; }
+    /// <summary>The stop under the pointer that the metro line being drawn would go on to.</summary>
+    public Int2? NextStop { get; private set; }
+    /// <summary>The metro line being drawn on from one of its ends, or -1 for a new one.</summary>
+    public int Extending { get; private set; } = -1;
 
     public override void _Ready()
     {
@@ -195,6 +199,7 @@ public partial class ToolController : Node3D
 
     private void ClearLine()
     {
+        Extending = -1;
         if (_lineStops.Count == 0) return;
         _lineStops.Clear();
         PendingVersion++;
@@ -229,6 +234,7 @@ public partial class ToolController : Node3D
             }
         });
         if (stop is not { } s) return;
+        if (metro && ExtendTo(s, ended)) return;
         if (_lineStops.Count >= 2 && s == _lineStops[0])
         {
             if (ends) return;
@@ -241,6 +247,44 @@ public partial class ToolController : Node3D
         _lineStops.Add(s);
         PendingVersion++;
         if (ends) FinishLine(false);
+    }
+
+    /// <summary>
+    /// A line begun at the end of another one carries that one on. Clicking the same station again takes the next line
+    /// that ends there, and after the last a new line. True when the click was dealt with.
+    /// </summary>
+    private bool ExtendTo(Int2 s, bool ended)
+    {
+        if (_lineStops.Count == 0 || _lineStops.Count == 1 && _lineStops[0] == s)
+        {
+            var ends = new List<int>();
+            var full = false;
+            _main.Host.ReadLocked(w => (ends, full) = (w.LinesEndingAt(s), w.Metro.Lines.Count >= MetroNetwork.MaxLines));
+            if (ends.Count == 0) return false;
+            var next = _lineStops.Count == 0 ? 0 : ends.IndexOf(Extending) + 1;
+            Extending = next < ends.Count ? ends[next] : full ? ends[0] : -1;
+            if (_lineStops.Count == 0) _lineStops.Add(s);
+            PendingVersion++;
+            return true;
+        }
+        if (Extending < 0) return false;
+        bool fits = false, closes = false, replaces = ended;
+        var way = new List<Int2>(_lineStops);
+        _main.Host.ReadLocked(w =>
+        {
+            // the end was reached but not paid for: this click takes its place
+            replaces |= way.Count > 1 && w.LinesEndingAt(way[^1]).Contains(Extending);
+            if (replaces) way.RemoveAt(way.Count - 1);
+            way.Add(s);
+            fits = w.QuoteMetroExtension(Extending, way.ToArray()) is not null;
+            closes = w.LinesEndingAt(s).Contains(Extending) || w.BuildingOn(s) is not { Kind: BuildingKind.MetroStation };
+        });
+        if (!fits) return true;
+        _lineStops.Clear();
+        _lineStops.AddRange(way);
+        PendingVersion++;
+        if (closes) FinishLine(false);
+        return true;
     }
 
     private void FinishLine(bool loop)
@@ -258,18 +302,26 @@ public partial class ToolController : Node3D
     private bool AskMetroLine(Int2[] stations, bool loop)
     {
         MetroQuote? quote = null;
+        var line = Extending;
         _main.Host.ReadLocked(w =>
         {
-            if (w.Metro.Lines.Count < MetroNetwork.MaxLines && w.QuoteMetroLine(stations, loop) is var cost and > 0)
+            if (line >= 0)
+            {
+                if (w.QuoteMetroExtension(line, stations) is { } works) quote = new MetroQuote("pay.extend", works.Cost, works.Daily, works.BreakEven);
+            }
+            else if (w.Metro.Lines.Count < MetroNetwork.MaxLines && w.QuoteMetroLine(stations, loop) is var cost and > 0)
                 quote = new MetroQuote("pay.line", cost, w.QuoteMetroLineDaily(stations, loop), w.QuoteMetroLineBreakEven(stations, loop));
         });
         if (quote is null) return false;
-        _main.AskPay(quote, bond =>
+        void Build(bool bond)
         {
-            _main.Host.Enqueue(new CreateMetroLine(stations, loop, bond));
+            _main.Host.Enqueue(line >= 0 ? new ExtendMetroLine(line, stations, bond) : new CreateMetroLine(stations, loop, bond));
             Committed?.Invoke(Tool.MetroLine);
             ClearLine();
-        });
+        }
+        // through tunnels that are there already it costs nothing, so there is nothing to ask
+        if (quote.Cost == 0) Build(false);
+        else _main.AskPay(quote, Build);
         return true;
     }
 
@@ -431,6 +483,11 @@ public partial class ToolController : Node3D
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
+        if ((Tool != Tool.MetroLine || Hover is null) && NextStop is not null)
+        {
+            NextStop = null;
+            PendingVersion++;
+        }
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
@@ -573,7 +630,15 @@ public partial class ToolController : Node3D
                         _model.Visible = true;
                         height = 0.15f;
                     }
-                    cost = stops.Count >= 2 ? (int)w.QuoteMetroLine(stops.ToArray(), false) : 0;
+                    var ends = stops.Count == 1 && _lineStops.Count == 0 ? w.LinesEndingAt(h) : [];
+                    var works = Extending >= 0 && stops.Count >= 2 ? w.QuoteMetroExtension(Extending, stops.ToArray()) : null;
+                    cost = stops.Count < 2 ? 0 : Extending >= 0 ? (int)(works?.Cost ?? 0) : (int)w.QuoteMetroLine(stops.ToArray(), false);
+                    // the pointer wears the colour of the line it is about to carry on
+                    if (w.Metro.Line(Extending >= 0 ? Extending : ends.Count > 0 ? ends[0] : -1) is { } on) col = new Color(Palette.MetroLine(on.Color), 0.6f);
+                    Int2? next = _lineStops.Count > 0 && stops.Count > _lineStops.Count && (Extending >= 0 ? works is not null : w.QuoteMetroLine(stops.ToArray(), false) > 0) ? h : null;
+                    if (next == NextStop) return;
+                    NextStop = next;
+                    PendingVersion++;
                 });
                 _lastPreviewEnd = null;
                 break;

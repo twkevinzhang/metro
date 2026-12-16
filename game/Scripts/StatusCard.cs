@@ -187,7 +187,8 @@ public partial class StatusCard : PanelContainer
             }
         }
         var zoned = s.Kind == BuildingKind.Zoned;
-        var home = zoned && s.Zone == ZoneType.Residential;
+        // land set aside for nothing could still become homes
+        var home = zoned && (s.Zone == ZoneType.Residential || s.Vacant && s.Zone == ZoneType.None);
         var (icon, tint) = s.Kind switch
         {
             BuildingKind.PowerPlant => ("power", Palette.Power),
@@ -207,10 +208,12 @@ public partial class StatusCard : PanelContainer
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
             _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.Industry(s.Industry)) },
         };
+        if (s.Vacant && s.Zone == ZoneType.None) (icon, tint) = ("land", new Color(0.7f, 0.76f, 0.66f));
         if (s.Abandoned) (icon, tint) = ("abandoned", new Color(0.62f, 0.62f, 0.65f));
         _icon.Texture = Icons.Texture(icon, 60, tint);
 
-        _skyline.Visible = _wealth.Visible = _occRow.Visible = _chipRow.Visible = zoned;
+        _wealth.Visible = _chipRow.Visible = zoned;
+        _skyline.Visible = _occRow.Visible = zoned && !s.Vacant;
         // hovering a row says what it measures
         void Hint(Control c, string key)
         {
@@ -223,15 +226,17 @@ public partial class StatusCard : PanelContainer
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
-        Hint(_exitRow, "card.exit");
+        Hint(_exitRow, s.Vacant ? "card.block" : "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
         Hint(_growRow, "card.grow");
         _name.Text = L10n.T(!zoned ? s.Kind.ToString()
             : firm ? IndustryPanel.KeyOf(s.Industry)
+            : s.Zone == ZoneType.None ? "card.land"
             : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
+        if (s.Vacant && s.Zone != ZoneType.None) _name.Text += L10n.T("card.vacant");
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
-        _freightRow.Visible = firm && !s.Abandoned && IndustrySpecs.FreightRate(s.Industry) > 0;
+        _freightRow.Visible = firm && !s.Vacant && !s.Abandoned && IndustrySpecs.FreightRate(s.Industry) > 0;
         if (_freightRow.Visible)
         {
             var tone = Domains.Grade(SimWorld.FreightScoreOf(s.FreightRatio)).Lightened(0.15f);
@@ -239,8 +244,8 @@ public partial class StatusCard : PanelContainer
             _freight.AddThemeColorOverride("font_color", tone);
             _freightIcon.Texture = Icons.Texture("truck", 40, tone);
         }
-        _exitRow.Visible = firm && s.Exit != ExitReason.None;
-        if (_exitRow.Visible) _exit.Text = L10n.T("exit." + s.Exit);
+        _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : firm && s.Exit != ExitReason.None;
+        if (_exitRow.Visible) _exit.Text = L10n.T(s.Vacant ? "block." + s.Block : "exit." + s.Exit);
         _upkeepRow.Visible = !zoned;
         _growRow.Visible = zoned && !s.Abandoned && s.Needs != UpgradeNeed.None;
         for (var i = 0; i < _missing.Length; i++)
@@ -263,7 +268,7 @@ public partial class StatusCard : PanelContainer
             _chips[(int)Need.Power].Set(s.Powered ? Chip.State.Ok : Chip.State.Bad);
             _chips[(int)Need.Water].Set(s.Watered ? Chip.State.Ok : Chip.State.Bad);
             _chips[(int)Need.Sewage].Set(s.Sewered ? Chip.State.Ok : Chip.State.Bad);
-            _chips[(int)Need.Trash].Set(s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
+            _chips[(int)Need.Trash].Set(!s.Vacant, s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
             // a missing service is a fault only once the city is big enough to need it
             Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
             _chips[(int)Need.Police].Set(Service(s.Police));
@@ -281,7 +286,7 @@ public partial class StatusCard : PanelContainer
                 _rowText.AddThemeColorOverride("font_color", c);
                 _rowIcon.Texture = Icons.Texture(s.Commute > 60 ? "jam" : "car", 40, c);
             }
-            if (!home && !s.Abandoned)
+            if (!home && !s.Vacant && !s.Abandoned)
             {
                 // how many of the staff or shoppers made it in
                 _barRow.Visible = true;

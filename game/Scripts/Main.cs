@@ -98,6 +98,9 @@ public partial class Main : Node3D
         Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
+        // nothing has changed yet, but the plain view has its own rules too
+        ApplyDomain();
+
         var args = OS.GetCmdlineUserArgs();
         if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
         var shot = Array.Find(args, a => a.StartsWith("--shot="));
@@ -234,14 +237,19 @@ public partial class Main : Node3D
     {
         var road = -1;
         var building = false;
+        var land = false;
         var line = -1;
         var previousLine = _selectedLine;
+        var before = _selected;
         // a metro line: click its band or one of its stations (again for the next line through the same spot)
         var rail = _metro.LineAt(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters), _selectedMetro);
         Host.ReadLocked(w =>
         {
             if (w.Roads.IsRoad(cell)) road = Grid.Index(cell);
             else building = w.BuildingOn(cell) is not null;
+            land = !building && road < 0 && !w.Water[Grid.Index(cell)];
+            // where the tunnels are not drawn, only a station leads to its line
+            if (!_metro.Visible && w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) rail = -1;
             // a bus line: click its route, one of its buses, or (generously) right beside one of its stops
             if (road >= 0) line = _bus.LineAt(road, previousLine);
             for (var d = 0; d < 4 && line < 0; d++)
@@ -254,7 +262,8 @@ public partial class Main : Node3D
         _selectedLine = line;
         if (line >= 0) return;
         _selectedMetro = rail;
-        if (building) _selected = cell;
+        // empty land has a card as well; the same plot again puts it away
+        if (building || land && rail < 0 && before != cell) _selected = cell;
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -302,8 +311,8 @@ public partial class Main : Node3D
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
             _metro.SelectedLine = _selectedMetro;
             // tunnels are out of the way on the maps of other fields
-            _metro.Visible = Domains.Current is Domain.None or Domain.Metro;
-            _metro.Sync(w, Tools.PendingMetro, Tools.PendingVersion, Tools.Tool == Tool.MetroLine);
+            _metro.Visible = Domains.Current == Domain.Metro;
+            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
@@ -753,6 +762,8 @@ public partial class Main : Node3D
             Rig.Pitch = Mathf.DegToRad(pitch);
             Rig.Yaw = Mathf.DegToRad(yaw);
             await Wait(2.0);
+            // a covered window does not draw by itself
+            RenderingServer.ForceDraw();
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
             GD.Print($"model {name}");
         }
@@ -805,6 +816,8 @@ public partial class Main : Node3D
             JumpToHour(hour);
             var tag = hour < 12 ? "day" : "night";
             for (var l = 0; l < 3; l++) await Shot($"industry-{tag}-level{l + 1}", new Vector3(41 * 24, 0, (71 + l * 6) * 24), 330, 30, 0);
+            await Shot($"fab-{tag}", new Vector3(43 * 24, 14, 83.5f * 24), 130, 26, 25);
+            await Shot($"fab-{tag}-back", new Vector3(43 * 24, 14, 83.5f * 24), 130, 30, 200);
             await Shot($"hq-{tag}", new Vector3(48.5f * 24, 60, 83.5f * 24), 230, 22, 20);
             await Shot($"hq-{tag}-plaza", new Vector3(47 * 24, 10, 83.5f * 24), 75, 18, 15);
             await Shot($"hq-{tag}-roof", new Vector3(47 * 24, 90, 83.5f * 24), 90, 38, 200);

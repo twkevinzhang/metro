@@ -22,6 +22,10 @@ public sealed partial class SimWorld
         return AdjacentRoad(cell) < 0 ? IndustryBlock.Road : IndustryBlock.None;
     }
 
+    /// <summary>Which supplies a building put on this cell could get from the street beside it.</summary>
+    public (bool Power, bool Water, bool Sewage) SuppliesAt(Int2 cell) =>
+        Grid.InBounds(cell) && AdjacentRoad(Grid.Index(cell)) is >= 0 and var road ? (_powerReach[road], _waterReach[road], _sewerReach[road]) : default;
+
     /// <summary>The middle cell of every stretch of empty land that nobody can move onto for one and the same reason.</summary>
     public List<(Int2 Cell, IndustryBlock Why)> BlockedLand()
     {

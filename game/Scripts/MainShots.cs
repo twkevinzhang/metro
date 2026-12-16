@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,6 +18,11 @@ public partial class Main
         var (tongue, quality) = (Settings.Language, Settings.Quality);
         await Wait(1);
         var y = Grid.Size / 2;
+        // the very first moment of a city: no metro lines across it and no road bubbles
+        await Look("start", new(34, y), 500, 45);
+        await LandAndMetro(Look);
+        NewCity(true);
+        await Wait(1);
         Int2 home = default;
         Host.ReadLocked(w =>
         {
@@ -138,5 +144,76 @@ public partial class Main
         await Look("plain-near", home, 200, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();
+    }
+
+    /// <summary>The land value map with every kind of neighbour, cards of empty land, and metro lines bending, drawn on and closed.</summary>
+    private async Task LandAndMetro(Func<string, Int2, float, float, Task> look)
+    {
+        Int2[] stops = [new(40, 96), new(52, 96), new(52, 108), new(64, 112), new(64, 100)];
+        BuildingKind[] kinds = [BuildingKind.SmallPark, BuildingKind.LargePark, BuildingKind.ElementarySchool, BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.GarbageDump, BuildingKind.PowerPlant, BuildingKind.SewagePlant];
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 50_000_000;
+            w.PlaceRoad(new(20, 40), new(110, 40), 2);
+            for (var i = 0; i < kinds.Length; i++)
+            {
+                var x = 24 + i * 9 + (i > 5 ? 8 : 0);
+                w.PaintZone(new(x - 3, 39), new(x + 4, 37), ZoneType.Residential);
+                GD.Print($"maps {kinds[i]}={w.PlaceUtility(new(x, 41), kinds[i])}");
+            }
+            foreach (var s in stops)
+            {
+                w.PlaceRoad(s + new Int2(0, 1), s + new Int2(3, 1), 2);
+                w.PlaceStation(s);
+            }
+            for (var i = 0; i < 72000; i++) w.Step();
+            GD.Print($"maps bend={w.CreateMetroLine(stops[..3], false)}");
+            for (var i = 0; i < 150; i++) w.Step();
+        });
+        SetSpeed(GameSpeed.Paused);
+        Domains.Set(Domain.Zones, OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.value"));
+        await look("value-west", new(38, 40), 560, 50);
+        await look("value-east", new(84, 40), 560, 50);
+        _selected = new(24, 38);
+        await look("card-empty-middle", new(24, 40), 260, 45);
+        _selected = new(30, 43);
+        await look("card-empty-land", new(30, 40), 260, 45);
+        Settings.SetLanguage(1);
+        await look("card-empty-en", new(30, 40), 260, 45);
+        Settings.SetLanguage(0);
+        _selected = null;
+        Domains.Set(Domain.None);
+        await look("tunnels-plain", new(50, 102), 560, 50);
+        Domains.Set(Domain.Metro, 0);
+        await look("tunnels-bend", new(50, 102), 560, 55);
+        // carried on from its end towards the next station, then round to where it began
+        Tools.SetTool(Tool.MetroLine);
+        await Wait(0.3);
+        await Mouse(stops[2], true);
+        await Mouse(stops[2], false);
+        await Mouse(stops[3], null);
+        await look("extend-hover", new(50, 102), 560, 55);
+        await Mouse(stops[3], true);
+        await Mouse(stops[3], false);
+        await Mouse(stops[4], true);
+        await Mouse(stops[4], false);
+        await Mouse(stops[0], true);
+        await Mouse(stops[0], false);
+        await look("extend-pay", new(50, 102), 560, 55);
+        Settings.SetLanguage(1);
+        await look("extend-pay-en", new(50, 102), 560, 55);
+        Settings.SetLanguage(0);
+        _hud.AnswerPay(true);
+        await Wait(0.5);
+        Host.ReadLocked(w => GD.Print($"maps extended lines={w.Metro.Lines.Count} stops={w.Metro.Lines[^1].Stations.Count} loop={w.Metro.Lines[^1].Loop} pending={Tools.PendingMetro.Count}"));
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.Metro, 0);
+        await look("extend-done", new(50, 102), 560, 55);
+        await look("tunnels-near", stops[1], 230, 55);
+        Domains.Set(Domain.Zones, OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.value"));
+        await look("value-town", new(34, 80), 700, 52);
+        await look("value-town-near", new(34, 80), 300, 45);
+        Domains.Set(Domain.None);
+        Tools.SetTool(Tool.Inspect);
     }
 }

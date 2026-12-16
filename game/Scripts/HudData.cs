@@ -48,6 +48,9 @@ public sealed class HudData
         public BuildingKind Kind;
         public int Level, Occupants, Capacity;
         public float LandValue, Attendance;
+        /// <summary>Nothing stands here; <see cref="Block"/> is what keeps everybody away, if anything does.</summary>
+        public bool Vacant;
+        public IndustryBlock Block;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
         public IndustryKind Industry;
         /// <summary>What it still lacks for its next level.</summary>
@@ -159,7 +162,19 @@ public sealed class HudData
             foreach (var station in rail.Stations) Line.Stops.Add(w.Metro.Waiting(station, rail.Id));
         }
         Selected = null;
-        if (selected is { } c && w.BuildingOn(c) is { } b)
+        if (selected is { } plot && w.BuildingOn(plot) is null && !w.Roads.IsRoad(plot))
+        {
+            var i = Grid.Index(plot);
+            var (power, water, sewage) = w.SuppliesAt(plot);
+            Selected = new BuildingInfo
+            {
+                Vacant = true, Block = w.LandBlockAt(i), Id = -1, Zone = w.Zones[i], Kind = BuildingKind.Zoned, Industry = w.Industry[i], Low = w.LowDensity[i], Cell = plot, Size = 1,
+                LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot),
+                Elementary = w.ElementaryNear(plot) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(plot) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Police = w.PoliceAt(plot), Fire = w.FireAt(plot), Clinic = w.ClinicAt(plot), NeedsServices = w.NeedsServices,
+            };
+        }
+        else if (selected is { } c && w.BuildingOn(c) is { } b)
         {
             Selected = new BuildingInfo
             {

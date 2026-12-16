@@ -1135,7 +1135,8 @@ public partial class Hud : CanvasLayer
             _cost.AddThemeColorOverride("font_color", Colors.White);   // it lies over the red ghost
             _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
         }
-        else if (tools.PreviewCost > 0 && tools.Hover is not null)
+        // a bill on screen already says the price
+        else if (tools.PreviewCost > 0 && tools.Hover is not null && !Asking)
         {
             _cost.Visible = true;
             _cost.Text = "-" + Fmt(tools.PreviewCost);
