@@ -33,7 +33,11 @@ public sealed class Traffic
     private static float StopAt(byte kind) => StopLine + (LengthOf(SimWorld.KindCar) - LengthOf(kind)) / 2;
     public const float StopLine = 16f;
     public const float Accel = 9f;
-    public const float GridlockSeconds = 180f;
+    /// <summary>
+    /// A vehicle that has not moved for this long gives up and its trip counts as failed. Vehicles no longer pass through
+    /// each other, so rings of full roads do form; left for longer than this, they outlast the rush and stay all night.
+    /// </summary>
+    public const float GridlockSeconds = 90f;
     public const float GreenMax = 20f;
     public const float GreenMin = 5f;
     /// <summary>Seconds after a change of lights in which the junction empties before the other street sets off.</summary>
