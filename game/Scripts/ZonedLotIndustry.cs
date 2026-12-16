@@ -16,7 +16,7 @@ internal sealed partial class ZonedLot
         (IndustryKind.Logistics, _) => HighBay(),
         (IndustryKind.Electronics, 1) => Lab(),
         (IndustryKind.Electronics, 2) => CleanRoom(),
-        (IndustryKind.Electronics, _) => HeavyIndustry(1),
+        (IndustryKind.Electronics, _) => Fab(),
         (IndustryKind.Headquarters, _) => Headquarters(level),
         (_, 1) => Workshops(N(17, 2) * 2),
         (_, 2) => Factories(N(17, 2)),
@@ -75,6 +75,51 @@ internal sealed partial class ZonedLot
         Cyl(true, -lx * 1.4f, 0, 8.6f, 1.2f, 7, White);
         Cyl(true, -lx * 0.85f, 0, 8.6f, 1.2f, 7, White);
         Hedge(lx, 10.9f, 8, 0.8f);
+        return Plaza;
+    }
+
+    /// <summary>Chip fab: two tall halls joined by glazed bridges, a big cooling tower in front and the firm's lit sign on every side.</summary>
+    private Color Fab()
+    {
+        var band = Brand(IndustryKind.Electronics);
+        var glow = Palette.Industry(IndustryKind.Electronics).Lightened(0.1f).SrgbToLinear();
+        var glass = Palette.Glass(H(3));
+        var side = Chance(2, 0.5f) ? 1f : -1f;
+        float tall = Mix(1, 32, 38), low = tall * 0.7f;
+
+        void Hall(float x, float z, float w, float d, float h)
+        {
+            B(x, 0, z, w, h, d, White, StPlain, MPaint);
+            // offices look out below; the cleanroom floors above them are blind
+            B(x, h * 0.12f, z, w + 0.2f, h * 0.44f, d + 0.2f, White, StRibbon, MPaint);
+            B(x, h * 0.58f, z, w + 0.5f, 1.1f, d + 0.5f, band, StPlain, MPaint);
+            B(x, h, z, w + 0.5f, 1, d + 0.5f, Dark, StPlain, MPaint);
+            for (var i = 0; i < 3; i++) B(x, h + 1, z + d * (i - 1) * 0.3f, w * 0.7f, 2.6f, d * 0.2f, Steel, StPlain, MSteel);
+            if (_dark) return;
+            foreach (var s in new[] { -1f, 1f }) Glow(true, x, h * 0.74f, z + s * (d / 2 + 0.2f), w * 0.78f, h * 0.13f, 0.3f, glow, 0.5f);
+            Glow(true, x + Mathf.Sign(x) * (w / 2 + 0.2f), h * 0.74f, z, 0.3f, h * 0.13f, d * 0.6f, glow, 0.5f);
+        }
+        Hall(side * -6.4f, -3f, 10.6f, 16, tall);
+        Hall(side * 7f, -6.4f, 9.2f, 9.2f, low);
+        foreach (var y in new[] { low * 0.3f, low * 0.68f })
+        {
+            B(side * 0.7f, y, -2.8f, 4, 3.6f, 3.4f, glass, StCurtain, MConcrete);
+            B(side * 0.7f, y - 0.6f, -2.8f, 4, 0.6f, 3.8f, band, StPlain, MPaint);
+            B(side * 0.7f, y + 3.6f, -2.8f, 4, 0.5f, 3.8f, White, StPlain, MPaint);
+        }
+        for (var i = 0; i < 2; i++) Cyl(true, side * (-8.8f + i * 4.8f), tall + 1, 3.4f, 0.9f, 6, Steel);
+
+        // the cooling tower: wide at the foot, drawn in at the waist and open at the top
+        const int rings = 14;
+        for (var i = 0; i < rings; i++)
+        {
+            var up = i / (rings - 1f);
+            Cyl(true, side * 7.2f, i * 1.35f, 4.4f, 3f + 1.5f * (up - 0.72f) * (up - 0.72f) / 0.52f, 1.37f, i is 10 or 11 ? band : Concrete);
+        }
+        Cyl(true, side * 7.2f, rings * 1.35f, 4.4f, 2.7f, 0.06f, Dark);
+        B(side * -6, 0, 7.8f, 7.4f, 5.2f, 3.6f, glass, StCurtain, MConcrete);
+        Canopy(side * -6, 3.6f, 10.4f, 4.6f, 1.6f, band, false);
+        Hedge(side * 6, 10.9f, 9, 0.8f);
         return Plaza;
     }
 

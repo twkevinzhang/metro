@@ -474,7 +474,6 @@ internal sealed partial class ZonedLot
         var clad = Palette.Factory(H(11));
         var accent = Palette.Accent(H(15));
         var working = Chance(16, 0.6f);
-        if (variant == 1) accent = Brand(IndustryKind.Electronics);
         switch (variant)
         {
             case 0:   // silos, a process tower and a conveyor between them
@@ -502,24 +501,6 @@ internal sealed partial class ZonedLot
                 Stack(sx * -9.6f, 0, 7.5f, 1.25f, 34, false);
                 PipeRun(-10, 10, 3.2f, 1.5f, Yellow);
                 if (working) Glow(false, sx * 6, th - 2.5f, -0.95f, 5, 1, 0.1f, Lin(1f, 0.8f, 0.5f), 0.6f);
-                return Yard;
-            }
-            case 1:   // clean white fab with a glass lobby and gas tanks
-            {
-                var h = Mix(1, 11, 14);
-                B(0, 0, -2.5f, 21, h, 16.4f, White, StRibbon, MPaint);
-                B(0, h * 0.62f, -2.5f, 21.3f, 1.2f, 16.7f, accent, StPlain, MPaint);
-                for (var i = 0; i < 4; i++)
-                {
-                    D(-7.5f + i * 5, h, -4, 2.8f, 1.7f, 9, Steel, StPlain, MSteel);
-                    Cyl(true, -7.5f + i * 5, h, 3.4f, 0.8f, 4.2f, Steel);
-                }
-                var lx = Chance(2, 0.5f) ? -6f : 6f;
-                B(lx, 0, 7.5f, 7.6f, 5.4f, 4.4f, Palette.Glass(H(3)), StCurtain, MConcrete);
-                Canopy(lx, 3.4f, 10.4f, 4, 1.6f, accent, false);
-                foreach (var dx in new[] { 0f, 2.6f, 5.2f })
-                    Cyl(true, -lx * 0.5f + dx * Mathf.Sign(-lx), 0, 8.4f, 1.1f, 6.5f, White);
-                D(-lx * 0.9f, 0, 8.4f, 9.5f, 0.5f, 3.6f, Concrete);
                 return Yard;
             }
             default:  // chemical works: columns, pipe racks, a flare
