@@ -214,7 +214,8 @@ public sealed partial class SimWorld
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
-            v.Tag = _buses.TryGetValue(BusOwnerBase - v.Tag, out var bus) ? bus.Color : 0;
+            v.Id = BusOwnerBase - v.Tag;
+            v.Tag = _buses.TryGetValue(v.Id, out var bus) ? bus.Color : 0;
             output[i] = v;
         }
         foreach (var bus in _buses.Values)

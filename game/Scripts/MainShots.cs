@@ -168,7 +168,7 @@ public partial class Main
             Rig.Distance = distance;
             Rig.Pitch = Mathf.DegToRad(pitch);
             Rig.Yaw = Mathf.DegToRad(yaw);
-            await Wait(0.9);
+            await Wait(_only.StartsWith("rigid") ? 0.35 : 0.9);
             RenderingServer.ForceDraw();
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
             GD.Print($"looks {name}");
@@ -200,6 +200,31 @@ public partial class Main
         {
             await Look("street-" + label, Crowd(kind), 42, 32, 35);
             await Look("street-" + label + "-back", Crowd(kind), 34, 24, 200);
+        }
+        // the same crossing as time goes by
+        if (_only.StartsWith("rigid"))
+        {
+            SetSpeed(GameSpeed.Normal);
+            var busy = Crowd(SimWorld.KindTruck);
+            await Look("rigid-warm", busy, 170, 60, 35);
+            await Wait(3);
+            for (var i = 0; i < 12; i++) await Look($"rigid-{i:00}", busy, 130, 58, 35);
+            await Look("rigid-near", busy, 45, 35, 35);
+            await Look("rigid-near2", busy, 45, 35, 125);
+            await Look("rigid-wide", busy, 420, 50, 35);
+            // the morning rush in the middle of town
+            SetSpeed(GameSpeed.Paused);
+            Host.ReadLocked(w => { for (var i = 0; i < 66000; i++) w.Step(); });
+            SetSpeed(GameSpeed.Normal);
+            await Look("rigid-rush", new(34, y), 200, 55, 35);
+            await Wait(4);
+            for (var i = 0; i < 4; i++) await Look($"rigid-rush{i}", new(34, y), 170, 55, 35);
+            SetSpeed(GameSpeed.Fastest);
+            await Wait(4);
+            for (var i = 0; i < 2; i++) await Look($"rigid-fast{i}", new(34, y), 170, 55, 35);
+            GD.Print($"looks rigid bodies={_rigid.Bodies} touches={_rigid.Touches} towed={_rigid.Towed} waiting={_rigid.Waiting}");
+            GetTree().Quit();
+            return;
         }
         await Look("street-far", Crowd(SimWorld.KindTruck), 300, 45, 35);
         Domains.Set(Domain.Parks, 0);

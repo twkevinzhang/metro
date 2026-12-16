@@ -6,6 +6,12 @@ public struct VehicleView
     public byte Dir;
     public byte Kind;
     public int Seed;
+    /// <summary>Stays the same from one snapshot to the next; unique among vehicles of a kind.</summary>
+    public int Id;
+    /// <summary>How jammed its road is, 0..1.</summary>
+    public float Jam;
+    /// <summary>Metres of straight road from here to the next stop line, for closing up a standing queue.</summary>
+    public float Run;
     public float Speed;
     /// <summary>Direction of travel in radians (0 = +X, π/2 = +Z); follows the curve through a bend.</summary>
     public float Heading;
@@ -15,33 +21,16 @@ public struct VehicleView
 
 /// <summary>
 /// Every vehicle is an individual on a lane queue. Lanes keep order (no overtaking within a lane);
-/// vehicles keep clear of the body ahead, stop at red lights and do not enter a full link ("don't block the box").
+/// cars keep a 7.5 m gap, stop at red lights and do not enter a full link ("don't block the box").
 /// </summary>
 public sealed class Traffic
 {
-    /// <summary>Clear road between two bodies standing in a queue.</summary>
-    public const float Clearance = 1f;
-    /// <summary>Most a lane may be better than one's own before it is worth changing over.</summary>
-    private const float ChangeFor = 3f;
-    private const float LaneWidth = 3.5f;
-    /// <summary>Size of the drawn body in metres; its middle is the position of the vehicle.</summary>
-    public static float LengthOf(byte kind) => kind switch { SimWorld.KindBus => 11f, SimWorld.KindTruck or SimWorld.KindGarbage or SimWorld.KindFireEngine => 6.6f, SimWorld.KindAmbulance => 5.4f, _ => 4.4f };
-    public static float WidthOf(byte kind) => kind switch { SimWorld.KindBus or SimWorld.KindTruck or SimWorld.KindGarbage or SimWorld.KindFireEngine => 2.5f, _ => 1.8f };
-    /// <summary>Distance a vehicle keeps from the one ahead, middle to middle.</summary>
-    public static float Gap(byte behind, byte ahead) => (LengthOf(behind) + LengthOf(ahead)) / 2 + Clearance;
-    /// <summary>Where a vehicle waits at a red light, so that every nose ends at the same line.</summary>
-    private static float StopAt(byte kind) => StopLine + (LengthOf(SimWorld.KindCar) - LengthOf(kind)) / 2;
+    public const float Gap = 7.5f;
     public const float StopLine = 16f;
-    public const float Accel = 9f;
-    /// <summary>
-    /// A vehicle that has not moved for this long gives up and its trip counts as failed. Vehicles no longer pass through
-    /// each other, so rings of full roads do form; left for longer than this, they outlast the rush and stay all night.
-    /// </summary>
-    public const float GridlockSeconds = 90f;
-    public const float GreenMax = 20f;
+    public const float Accel = 2.5f;
+    public const float GridlockSeconds = 180f;
+    public const float GreenMax = 15f;
     public const float GreenMin = 5f;
-    /// <summary>Seconds after a change of lights in which the junction empties before the other street sets off.</summary>
-    public const float AllRed = 0.5f;
     private const int LinkSlots = Grid.CellCount * 4;
 
     public delegate void ArriveHandler(int owner, bool failed, float travelPhysicsSeconds);
@@ -62,20 +51,13 @@ public sealed class Traffic
     // vehicle SoA
     private int _cap;
     private int[] _link = [], _lane = [], _dest = [], _owner = [], _origin = [], _seed = [];
-    private float[] _pos = [], _speed = [], _wait = [], _shift = [];
+    private float[] _pos = [], _speed = [], _wait = [];
     private double[] _start = [];
     private byte[] _kind = [];
     private long[] _moved = [];
     private bool[] _alive = [];
     private readonly Stack<int> _free = new();
-    /// <summary>Per lane: the last tick somebody beside it waited to be let in at its end.</summary>
-    private readonly long[] _letIn = new long[LinkSlots * RoadNetwork.MaxLanes];
-    /// <summary>Per vehicle inside a junction: the lane it is bound for, fixed on entering; -1 elsewhere.</summary>
-    private int[] _exit = [];
-    /// <summary>Per lane: metres at its start spoken for by vehicles still crossing the junction before it.</summary>
-    private readonly float[] _booked = new float[LinkSlots * RoadNetwork.MaxLanes];
-    private readonly List<int> _bookings = [];
-    private long _tickNo = 10;
+    private long _tickNo;
     private int _seedCounter;
 
     public Traffic(RoadNetwork roads)
@@ -141,13 +123,10 @@ public sealed class Traffic
             OnArrive?.Invoke(owner, true, 0);
             return true;
         }
-        // a trip that starts at a junction starts beyond it, not in the middle of the crossing traffic
-        var at = _roads.IsIntersection(origin) ? RoadNetwork.LinkLength - StopAt(kind) : 0;
-        if (Widest(next, kind, out var lane) < at) return false;
-        var behind = Before(next);
-        if (behind >= 0 && !Clear(behind, lane, kind, at)) return false;
+        var space = FreeSpace(next, kind == SimWorld.KindBus, out var lane);
+        if (space < Gap) return false;
         var v = Alloc();
-        _link[v] = next; _lane[v] = lane; _pos[v] = at; _speed[v] = 0; _wait[v] = 0; _shift[v] = 0; _exit[v] = -1;
+        _link[v] = next; _lane[v] = lane; _pos[v] = 0; _speed[v] = 0; _wait[v] = 0;
         _dest[v] = dest; _owner[v] = owner; _origin[v] = origin; _kind[v] = kind; _start[v] = start;
         _seed[v] = seed != 0 ? seed : ++_seedCounter; _moved[v] = _tickNo;
         Enqueue(next, lane, v);
@@ -157,7 +136,6 @@ public sealed class Traffic
     public void Step(double now, float dt)
     {
         _tickNo++;
-        CountBookings();
         RetryPending(now);
         UpdateSignals(dt);
 
@@ -230,7 +208,7 @@ public sealed class Traffic
                 // keep the gap after merging: anyone too close to the car ahead drops back
                 foreach (var v in ordered)
                 {
-                    if (target.Count > 0) _pos[v] = Math.Min(_pos[v], _pos[target[^1]] - Gap(_kind[v], _kind[target[^1]]));
+                    if (target.Count > 0) _pos[v] = Math.Min(_pos[v], _pos[target[^1]] - Gap);
                     target.Add(v);
                 }
             }
@@ -254,21 +232,6 @@ public sealed class Traffic
             if (!TryPlace(p.origin, p.dest, p.owner, p.kind, p.start, p.seed)) _pending[keep++] = p;
         }
         _pending.RemoveRange(keep, _pending.Count - keep);
-    }
-
-    private void CountBookings()
-    {
-        foreach (var slot in _bookings) _booked[slot] = 0;
-        _bookings.Clear();
-        foreach (var link in _activeLinks)
-            for (var l = 0; l < RoadNetwork.MaxLanes; l++)
-                if (_queues[link * RoadNetwork.MaxLanes + l] is { Count: > 0 } q && _exit[q[0]] >= 0) Book(_exit[q[0]], _kind[q[0]], 1);
-    }
-
-    private void Book(int slot, byte kind, int sign)
-    {
-        _booked[slot] = Math.Max(0, _booked[slot] + sign * (LengthOf(kind) + Clearance));
-        if (sign > 0) _bookings.Add(slot);
     }
 
     private void UpdateSignals(float dt)
@@ -309,93 +272,52 @@ public sealed class Traffic
             var q = _queues[link * lanes + l];
             if (q is null || q.Count == 0) continue;
             float frontPos = float.PositiveInfinity;
-            byte frontKind = 0;
             for (var i = 0; i < q.Count; i++)
             {
                 var v = q[i];
-                if (_moved[v] == _tickNo) { (frontPos, frontKind) = (_pos[v], _kind[v]); continue; }
+                if (_moved[v] == _tickNo) { frontPos = _pos[v]; continue; }
                 _moved[v] = _tickNo;
                 float limit;
-                var rolling = false;
                 var nextLink = -1;
                 var nextLane = 0;
                 var arriving = to == _dest[v];
                 if (i == 0)
                 {
-                    if (arriving)
-                    {
-                        // journeys end at the kerb: short of a junction, or behind whoever stands in the way
-                        var on = Onward(link);
-                        limit = signal && !Exits[to] ? StopAt(_kind[v]) : RoadNetwork.LinkLength;
-                        if (on >= 0 && l < _roads.LanesForward(on)) limit = Math.Min(limit, RoadNetwork.LinkLength + Room(on, l, _kind[v]));
-                        limit = Math.Max(limit, _pos[v]);
-                    }
+                    if (arriving) limit = RoadNetwork.LinkLength;
                     else
                     {
-                        // inside a junction the way out is settled
-                        var booked = _exit[v];
-                        if (booked >= 0 && (booked % lanes >= _roads.LanesForward(booked / lanes) || !_roads.LinkExists(booked / lanes))) booked = _exit[v] = -1;
-                        nextLink = booked >= 0 ? booked / lanes : PathsFor(_kind[v]).NextLink(to, _dest[v]);
+                        nextLink = PathsFor(_kind[v]).NextLink(to, _dest[v]);
                         if (nextLink < 0)
                         {
                             Finish(v, failed: true, now - _start[v]);
                             q.RemoveAt(i--);
                             continue;
                         }
-                        var stop = StopAt(_kind[v]);
-                        var beforeLine = _pos[v] <= stop + 0.01f;
-                        if (signal && beforeLine && (!IsGreen(to, dir) || _phaseTime[to] < AllRed))
+                        var beforeLine = _pos[v] <= StopLine + 0.01f;
+                        if (signal && beforeLine && !IsGreen(to, dir))
                         {
-                            limit = stop;
+                            limit = StopLine;
                             if (((Dir4)dir).IsHorizontal()) _waitH[to]++; else _waitV[to]++;
                         }
                         else
                         {
-                            if (booked >= 0) Book(booked, _kind[v], -1);
-                            nextLane = Math.Max(0, booked) % lanes;
-                            var room = booked >= 0 ? Room(nextLink, nextLane, _kind[v]) : nextLink == Onward(link) ? Continue(link, l, nextLink, _kind[v], out nextLane) : Widest(nextLink, _kind[v], out nextLane);
-                            limit = RoadNetwork.LinkLength + room;
-                            // only drive into a junction that can be left again
-                            if (beforeLine && signal && room < RoadNetwork.LinkLength - stop)
-                            {
-                                limit = stop;
-                                nextLink = -2;
-                            }
-                            else
-                            {
-                                if (signal)
-                                {
-                                    _exit[v] = nextLink * lanes + nextLane;
-                                    Book(_exit[v], _kind[v], 1);
-                                }
-                                if (room < 0) nextLink = -2;
-                            }
-                            // let in whoever waits beside the lane, unless already passing
-                            if (nextLink >= 0) limit = LetIn(link * lanes + l, v, limit);
+                            var space = FreeSpace(nextLink, _kind[v] == SimWorld.KindBus, out nextLane);
+                            limit = space >= Gap
+                                ? RoadNetwork.LinkLength + (space - Gap)
+                                : beforeLine && signal ? StopLine : RoadNetwork.LinkLength;
+                            if (space < Gap) nextLink = -2;
                         }
                     }
                 }
-                else
-                {
-                    limit = LetIn(link * lanes + l, v, frontPos - Gap(_kind[v], frontKind));
-                    // one at a time past the stop line
-                    if (signal && _pos[v] <= StopAt(_kind[v]) + 0.01f && limit > StopAt(_kind[v]))
-                    {
-                        limit = StopAt(_kind[v]);
-                        rolling = IsGreen(to, dir);
-                    }
-                }
+                else limit = frontPos - Gap;
 
                 var desired = Math.Min(_speed[v] + Accel * dt, vmax);
                 var move = Math.Clamp(limit - _pos[v], 0, desired * dt);
-                // a car rolling up to the line while the one ahead clears the junction does not brake to a halt
-                _speed[v] = rolling && move < desired * dt ? Math.Max(move / dt, _speed[v] * 0.85f) : move / dt;
+                _speed[v] = move / dt;
                 _pos[v] += move;
-                // a change of lane is driven, not jumped
-                _shift[v] = _shift[v] > 0 ? Math.Max(0, _shift[v] - move * 0.7f) : Math.Min(0, _shift[v] + move * 0.7f);
                 _wait[v] = move < 0.05f ? _wait[v] + dt : 0;
 
-                if (arriving && i == 0 && _pos[v] >= limit - 0.01f && _pos[v] >= RoadNetwork.LinkLength / 3)
+                if (arriving && i == 0 && _pos[v] >= RoadNetwork.LinkLength - 0.01f)
                 {
                     if (Exits[to]) OnExit?.Invoke(to, l, _kind[v], _seed[v]);
                     Finish(v, failed: false, now - _start[v]);
@@ -412,99 +334,38 @@ public sealed class Traffic
                 if (i == 0 && nextLink >= 0 && _pos[v] >= RoadNetwork.LinkLength)
                 {
                     q.RemoveAt(i--);
-                    _pos[v] = Math.Min(_pos[v] - RoadNetwork.LinkLength, Room(nextLink, nextLane, _kind[v]));
-                    _shift[v] = nextLink == Onward(link) ? _shift[v] + Lateral(link, l) - Lateral(nextLink, nextLane) : 0;
-                    if (_exit[v] >= 0) Book(_exit[v], _kind[v], -1);
-                    _exit[v] = -1;
+                    var nq = _queues[nextLink * lanes + nextLane];
+                    var room = nq is { Count: > 0 } ? _pos[nq[^1]] - Gap : float.PositiveInfinity;
+                    _pos[v] = Math.Min(_pos[v] - RoadNetwork.LinkLength, room);
                     _link[v] = nextLink;
                     _lane[v] = nextLane;
                     Enqueue(nextLink, nextLane, v);
                     frontPos = float.PositiveInfinity;
                     continue;
                 }
-                (frontPos, frontKind) = (_pos[v], _kind[v]);
+                frontPos = _pos[v];
             }
         }
     }
 
-    /// <summary>How far down a lane a vehicle coming onto it may drive; negative when the last one there still stands in the way.</summary>
-    public float Room(int link, int lane, byte kind)
-    {
-        var q = _queues[link * RoadNetwork.MaxLanes + lane];
-        return q is null || q.Count == 0 ? RoadNetwork.LinkLength * 2 - _booked[link * RoadNetwork.MaxLanes + lane] : _pos[q[^1]] - Gap(kind, _kind[q[^1]]) - _booked[link * RoadNetwork.MaxLanes + lane];
-    }
-
-    /// <summary>The link a vehicle runs on to without turning off at a junction: straight on, or round the bend. -1 when the road ends.</summary>
-    private int Onward(int link)
-    {
-        int to = RoadNetwork.LinkTo(link), d = RoadNetwork.LinkDir(link);
-        if (_roads.IsBend(to, out var a, out var b)) d = a == ((d + 2) & 3) ? b : a;
-        var on = RoadNetwork.LinkId(to, d);
-        return _roads.LinkExists(on) ? on : -1;
-    }
-
-    /// <summary>The link whose traffic runs on into this one.</summary>
-    private int Before(int link)
-    {
-        int cell = RoadNetwork.LinkFrom(link), d = RoadNetwork.LinkDir(link);
-        var side = _roads.IsBend(cell, out var a, out var b) ? a == d ? b : a : (d + 2) & 3;
-        var from = Grid.Neighbor(cell, side);
-        if (from < 0) return -1;
-        var before = RoadNetwork.LinkId(from, (side + 2) & 3);
-        return _roads.LinkExists(before) ? before : -1;
-    }
-
-    /// <summary>Whether a vehicle can come into a lane <paramref name="at"/> metres past the end of a link; if not, the first one there is asked to hold back.</summary>
-    private bool Clear(int link, int lane, byte kind, float at)
-    {
-        var slot = link * RoadNetwork.MaxLanes + lane;
-        if (_queues[slot] is not { Count: > 0 } q || _pos[q[0]] <= RoadNetwork.LinkLength + at - Gap(_kind[q[0]], kind) + 0.02f) return true;
-        _letIn[slot] = _tickNo;
-        return false;
-    }
-
-    /// <summary>A vehicle leaves a gap at the end of its lane for whoever asked to come in there, unless it is already passing.</summary>
-    private float LetIn(int slot, int v, float limit)
-    {
-        if (_letIn[slot] < _tickNo - 1) return limit;
-        var hold = RoadNetwork.LinkLength - LengthOf(_kind[v]) / 2 - LengthOf(SimWorld.KindTruck) / 2 - Clearance;
-        return _pos[v] <= hold + 0.01f ? Math.Min(limit, hold) : limit;
-    }
-
-    /// <summary>Room ahead for a vehicle that runs on without turning off: it keeps its lane unless that ends or another is much freer.</summary>
-    private float Continue(int link, int lane, int next, byte kind, out int nextLane)
-    {
-        var (lo, hi) = LanesFor(next, kind);
-        var own = lane < _roads.LanesForward(next) ? Room(next, lane, kind) : float.PositiveInfinity;
-        var keeps = lane >= lo && lane < hi;
-        nextLane = lane;
-        if (keeps && own < 0) return own;
-        var best = Widest(next, kind, out var other);
-        if (other == lane || (keeps && best < own + ChangeFor)) return own;
-        if (!Clear(link, other, kind, 0)) return keeps ? own : -0.01f;
-        nextLane = other;
-        return Math.Min(own, best);
-    }
-
-    /// <summary>The lanes a kind of vehicle may use on a link: first, and one past the last.</summary>
-    private (int lo, int hi) LanesFor(int link, byte kind)
+    /// <summary>Largest free distance at the start of a link across its lanes.</summary>
+    private float FreeSpace(int link, bool bus, out int bestLane)
     {
         var lanes = _roads.LanesForward(link);
-        // the kerb lane is the bus lane: buses keep to it, everyone else keeps out
-        if (!_roads.BusLaneActive(link)) return (0, lanes);
-        return kind == SimWorld.KindBus ? (lanes - 1, lanes) : (0, lanes - 1);
-    }
-
-    /// <summary>The freest lane of a link, and the room on it.</summary>
-    private float Widest(int link, byte kind, out int bestLane)
-    {
-        var (lo, hi) = LanesFor(link, kind);
+        int lo = 0, hi = lanes;
+        if (_roads.BusLaneActive(link))
+        {
+            // the kerb lane is the bus lane: buses keep to it, everyone else keeps out
+            if (bus) lo = lanes - 1;
+            else hi = lanes - 1;
+        }
         bestLane = lo;
-        var best = float.NegativeInfinity;
+        var best = -1f;
         for (var l = lo; l < hi; l++)
         {
-            var room = Room(link, l, kind);
-            if (room > best) { best = room; bestLane = l; }
+            var q = _queues[link * RoadNetwork.MaxLanes + l];
+            var space = q is null || q.Count == 0 ? RoadNetwork.LinkLength * 2 : _pos[q[^1]];
+            if (space > best) { best = space; bestLane = l; }
         }
         return best;
     }
@@ -542,7 +403,7 @@ public sealed class Traffic
         var old = _cap;
         Array.Resize(ref _link, newCap); Array.Resize(ref _lane, newCap); Array.Resize(ref _dest, newCap);
         Array.Resize(ref _owner, newCap); Array.Resize(ref _origin, newCap); Array.Resize(ref _seed, newCap);
-        Array.Resize(ref _pos, newCap); Array.Resize(ref _speed, newCap); Array.Resize(ref _wait, newCap); Array.Resize(ref _shift, newCap); Array.Resize(ref _exit, newCap);
+        Array.Resize(ref _pos, newCap); Array.Resize(ref _speed, newCap); Array.Resize(ref _wait, newCap);
         Array.Resize(ref _start, newCap); Array.Resize(ref _kind, newCap); Array.Resize(ref _moved, newCap);
         Array.Resize(ref _alive, newCap);
         for (var i = newCap - 1; i >= old; i--) _free.Push(i);
@@ -616,26 +477,36 @@ public sealed class Traffic
             var d = RoadNetwork.LinkDir(link);
             var off = Dirs.Offsets[d];
             var lanes = _roads.LanesForward(link);
+            var oneWay = _roads.OneWay[RoadNetwork.LinkFrom(link)] == d || _roads.OneWay[Math.Max(0, RoadNetwork.LinkTo(link))] == d;
+            var jam = Congestion(link);
+            var run = StraightRun(link);
             for (var l = 0; l < lanes && l < RoadNetwork.MaxLanes; l++)
             {
                 var q = _queues[link * RoadNetwork.MaxLanes + l];
                 if (q is null) continue;
-                var lateral = Lateral(link, l);
+                var lateral = oneWay ? (l - (lanes - 1) / 2f) * 3.5f : 1.75f + l * 3.5f;
                 foreach (var v in q)
                 {
-                    Place(link, Math.Min(_pos[v], RoadNetwork.LinkLength), lateral + _shift[v], out var x, out var z, out var heading);
-                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = _kind[v], Seed = _seed[v], Speed = _speed[v], Tag = _owner[v] });
+                    Place(link, Math.Min(_pos[v], RoadNetwork.LinkLength), lateral, out var x, out var z, out var heading);
+                    output.Add(new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = _kind[v], Seed = _seed[v], Id = _seed[v], Jam = jam, Run = Math.Max(0, run - _pos[v]), Speed = _speed[v], Tag = _owner[v] });
                 }
             }
         }
     }
 
-    /// <summary>Metres a lane's middle lies to the right of the centre line.</summary>
-    private float Lateral(int link, int lane)
+    /// <summary>Metres from the start of a link, straight on, to the first stop line, bend, change of width or end of road; looks a few links ahead.</summary>
+    private float StraightRun(int link)
     {
         var d = RoadNetwork.LinkDir(link);
-        var oneWay = _roads.OneWay[RoadNetwork.LinkFrom(link)] == d || _roads.OneWay[Math.Max(0, RoadNetwork.LinkTo(link))] == d;
-        return oneWay ? (lane - (_roads.LanesForward(link) - 1) / 2f) * LaneWidth : LaneWidth / 2 + lane * LaneWidth;
+        var lanes = _roads.LanesForward(link);
+        for (var n = 0; ; n++)
+        {
+            var to = RoadNetwork.LinkTo(link);
+            if (_roads.IsIntersection(to)) return n * RoadNetwork.LinkLength + StopLine;
+            var on = RoadNetwork.LinkId(to, d);
+            if (n == 3 || !_roads.LinkExists(on) || _roads.LanesForward(on) != lanes) return (n + 0.5f) * RoadNetwork.LinkLength;
+            link = on;
+        }
     }
 
     /// <summary>A standing vehicle in the kerb lane of a link (used for buses waiting at a stop).</summary>
@@ -644,8 +515,12 @@ public sealed class Traffic
         var from = Grid.FromIndex(RoadNetwork.LinkFrom(link));
         var d = RoadNetwork.LinkDir(link);
         var off = Dirs.Offsets[d];
-        Place(link, pos, Lateral(link, _roads.LanesForward(link) - 1), out var x, out var z, out var heading);
-        return new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = kind, Seed = seed, Speed = 0, Tag = tag };
+        var lanes = _roads.LanesForward(link);
+        var oneWay = _roads.OneWay[RoadNetwork.LinkFrom(link)] == d || _roads.OneWay[Math.Max(0, RoadNetwork.LinkTo(link))] == d;
+        var l = lanes - 1;
+        var lateral = oneWay ? (l - (lanes - 1) / 2f) * 3.5f : 1.75f + l * 3.5f;
+        Place(link, pos, lateral, out var x, out var z, out var heading);
+        return new VehicleView { X = x, Z = z, Dir = (byte)d, Heading = heading, Kind = kind, Seed = seed, Id = seed, Speed = 0, Tag = tag };
     }
 
     /// <summary>

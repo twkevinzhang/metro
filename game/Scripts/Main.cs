@@ -35,7 +35,8 @@ public partial class Main : Node3D
     private int _lastDay = -1;
     private Hud _hud = null!;
 
-    private readonly List<VehicleView> _views = new();
+    private readonly List<VehicleView> _views = new(), _seen = new();
+    private readonly RigidTraffic _rigid = new();
     private readonly HudData _data = new();
     private Int2? _selected;
     private int _selectedLine = -1, _selectedMetro = -1;
@@ -291,7 +292,7 @@ public partial class Main : Node3D
         if (refreshScenery) _sceneryTimer = 0.5;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        double tLock = 0, tSync = 0;
+        double tLock = 0, tSync = 0, moment = 0;
         float nearWater = 0, built = 0;
         Host.ReadLocked(w =>
         {
@@ -305,6 +306,7 @@ public partial class Main : Node3D
                 _civic.Invalidate();
                 _bubbles.Invalidate();
                 Domains.Invalidate();
+                _rigid.Clear();
             }
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
@@ -330,10 +332,13 @@ public partial class Main : Node3D
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
+            moment = w.Clock.PhysicsSeconds;
         });
 
         var tIn = sw.Elapsed.TotalMilliseconds;
-        _vehicles.Draw(_views);
+        // far away a body is a few pixels, so only the streets near by have hard cars
+        _rigid.Update(_views, moment, Rig.Target.X, Rig.Target.Z, Mathf.Clamp(Rig.Distance * 1.2f, 250, 550), _seen);
+        _vehicles.Draw(_seen);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);

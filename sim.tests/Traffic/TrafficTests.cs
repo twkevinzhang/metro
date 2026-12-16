@@ -47,7 +47,7 @@ public class TrafficTests
             r.Steps(1);
             r.W.Traffic.Snapshot(views);
             var xs = views.Select(v => v.X).OrderBy(x => x).ToArray();
-            for (var i = 1; i < xs.Length; i++) Assert.True(xs[i] - xs[i - 1] >= OpenCity.Sim.Traffic.Gap(0, 0) - 0.01f, $"gap {xs[i] - xs[i - 1]}");
+            for (var i = 1; i < xs.Length; i++) Assert.True(xs[i] - xs[i - 1] >= OpenCity.Sim.Traffic.Gap - 0.01f, $"gap {xs[i] - xs[i - 1]}");
         }
         r.Steps(600);
         Assert.Equal(5, r.Arrivals.Count(a => !a.failed));
@@ -70,17 +70,16 @@ public class TrafficTests
         }
         var crossedWhileRed = false;
         var views = new List<VehicleView>();
-        var before = new Dictionary<int, float>();
-        const float line = 9.5f * Grid.CellMeters + OpenCity.Sim.Traffic.StopLine;
         for (var k = 0; k < 1500; k++)
         {
             r.Steps(1);
             r.W.Traffic.Snapshot(views);
-            foreach (var v in views.Where(v => v.Tag >= 100))
+            foreach (var v in views)
             {
-                // a southbound car drives over its stop line while the other street has green
-                if (before.TryGetValue(v.Tag, out var z) && z <= line + 0.02f && v.Z > line + 0.02f && r.W.Traffic.IsGreen(cross, (int)Dir4.E)) crossedWhileRed = true;
-                before[v.Tag] = v.Z;
+                // vertical car inside the box while horizontal is green, ahead of its stop line
+                var inBoxY = v.Z > 10 * 24 + 4 && v.Z < 11 * 24 - 4;
+                if (v.Dir == (byte)Dir4.S && inBoxY && Math.Abs(v.X - 20.5f * 24) < 8 && r.W.Traffic.IsGreen(cross, (int)Dir4.E) && v.Speed > 0 && v.Z < 10 * 24 + 12 + 1)
+                    crossedWhileRed = true;
             }
         }
         Assert.Equal(8, r.Arrivals.Count(a => !a.failed));
