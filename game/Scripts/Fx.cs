@@ -1,3 +1,5 @@
+using OpenCity.Sim;
+
 namespace OpenCity.Game;
 
 /// <summary>Shaders for effects drawn over the city: smoke, problem bubbles, selection.</summary>
@@ -66,6 +68,30 @@ public static class Fx
         varying vec3 up;
         void vertex() { up = NORMAL; }
         void fragment() { ALBEDO = COLOR.rgb * (up.y > 0.5 ? 1.0 : 0.72 + 0.2 * abs(up.x)); }
+        """;
+
+    /// <summary>
+    /// The part of a column hidden by the walls of its own building, laid over them thinly: the building keeps its look and
+    /// the column can be followed down to the ground. Other buildings in front hide it as usual. COLOR.a: lot size in cells / 8.
+    /// </summary>
+    public static readonly string ColumnInside = $$"""
+        shader_type spatial;
+        render_mode unshaded, shadows_disabled, depth_test_disabled, depth_draw_never;
+        uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+        varying vec3 up;
+        varying flat vec3 lot;
+        void vertex() {
+            up = NORMAL;
+            lot = vec3(MODEL_MATRIX[3].xz, COLOR.a * {{(8 * Grid.CellMeters / 2).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}});
+        }
+        void fragment() {
+            vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+            seen.xyz /= seen.w;
+            vec2 off = abs((INV_VIEW_MATRIX * vec4(seen.xyz, 1.0)).xz - lot.xy);
+            if (seen.z < VERTEX.z + 0.05 || max(off.x, off.y) > lot.z) discard;
+            ALBEDO = COLOR.rgb * (up.y > 0.5 ? 1.0 : 0.72 + 0.2 * abs(up.x));
+            ALPHA = 0.72;
+        }
         """;
 
     /// <summary>Glowing frame around the selected lot. A 1x1 plane scaled to the lot; size_m = its size in metres.</summary>

@@ -183,7 +183,7 @@ public partial class Hud : CanvasLayer
         return t;
     }
 
-    private static Button NewButton(Control parent, string icon, Color? tint = null, int px = 26, bool toggle = false)
+    internal static Button NewButton(Control parent, string icon, Color? tint = null, int px = 26, bool toggle = false)
     {
         var b = new Button
         {
@@ -480,6 +480,7 @@ public partial class Hud : CanvasLayer
 
     internal Vector2 MovePoint => _card.MovePoint;
     internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
+    internal Vector2 CloseCardPoint => _card.ClosePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
 
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
@@ -959,6 +960,7 @@ public partial class Hud : CanvasLayer
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
         _card.OpenMap += d => _main.Domains.Set(d);
+        _card.Close += _main.ClearSelection;
         _card.Move += id => _main.Tools.StartMove(id);
     }
 
