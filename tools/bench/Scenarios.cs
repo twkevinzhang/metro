@@ -10,6 +10,8 @@ internal static class Scenarios
         "boom" => Boom(),
         "boom-large" => BoomLarge(),
         "metro-good" or "metro-bad" => Boom(),
+        "mall-station" or "mall-rival" => Boom(),
+        "no-commerce" or "mall-none" => WithoutCommerce(Boom(), lowToo: name == "no-commerce"),
         "outside-good" or "outside-idle" => Works(),
         "outside-bad" => Dormitory(),
         "gate-road" => Boom(),
@@ -77,6 +79,46 @@ internal static class Scenarios
         {
             if (!ok) throw new InvalidOperationException($"{what} refused: income {w.Budget.LastIncome}, bonds owe {w.Budget.BondOutstanding}, room {w.Budget.BondRoom}");
         }
+    }
+
+    /// <summary>Two plots of sixteen cells for malls: one at a station among the homes, one out on the road east with no transit at all.</summary>
+    public static readonly (Int2 From, Int2 To) StationPlot = (new(39, Grid.Size / 2 + 1), new(42, Grid.Size / 2 + 4)), EdgePlot = (new(106, Grid.Size / 2 + 1), new(109, Grid.Size / 2 + 4));
+
+    public static void BuildStationMalls(SimWorld w)
+    {
+        Clear(w, StationPlot);
+        w.PaintZone(StationPlot.From, StationPlot.To, ZoneType.Commercial);
+    }
+
+    public static void BuildEdgeMalls(SimWorld w)
+    {
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(102, y), new(110, y), 2);
+        w.PlaceRoad(new(105, y), new(105, y + 5), 2);
+        w.PlaceRoad(new(110, y), new(110, y + 5), 2);
+        w.PlaceRoad(new(105, y + 5), new(110, y + 5), 2);
+        w.PaintZone(EdgePlot.From, EdgePlot.To, ZoneType.Commercial);
+    }
+
+    /// <summary>Three homes in ten are torn down and the land goes out of use.</summary>
+    public static void LoseHomes(SimWorld w)
+    {
+        var homes = w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).Select(b => b!.Cell).ToList();
+        for (var i = 0; i < homes.Count; i++)
+            if (i % 10 < 3) Clear(w, (homes[i], homes[i]));
+    }
+
+    private static void Clear(SimWorld w, (Int2 From, Int2 To) plot)
+    {
+        w.Bulldoze(plot.From, plot.To);
+        w.PaintZone(plot.From, plot.To, ZoneType.None);
+    }
+
+    private static SimWorld WithoutCommerce(SimWorld w, bool lowToo)
+    {
+        for (var i = 0; i < Grid.CellCount; i++)
+            if (w.Zones[i] == ZoneType.Commercial && (lowToo || !w.LowDensity[i])) w.PaintZone(Grid.FromIndex(i), Grid.FromIndex(i), ZoneType.None);
+        return w;
     }
 
     /// <summary>The cheap way out of a jam: one small road from the factories to the edge.</summary>
