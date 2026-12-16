@@ -105,6 +105,76 @@ public sealed class RoadNetwork
         return n == 2 && ((dirA ^ dirB) & 1) == 1;
     }
 
+    /// <summary>
+    /// World position of a point on a link, <paramref name="lateral"/> metres right of the centre line.
+    /// Links run cell centre to cell centre; where either end is a bend, that half follows a quarter-circle
+    /// around the cell's inner corner instead of turning on the spot.
+    /// </summary>
+    public void Place(int link, float pos, float lateral, out float x, out float z, out float heading)
+    {
+        const float half = LinkLength / 2;
+        int fromCell = LinkFrom(link), d = LinkDir(link);
+        var from = Grid.FromIndex(fromCell);
+        var off = Dirs.Offsets[d];
+        float cx = (from.X + 0.5f) * Grid.CellMeters, cz = (from.Y + 0.5f) * Grid.CellMeters;
+
+        // (bend cell centre, direction driven into it, direction driven out of it, progress 0..1 through the bend)
+        int inDir = -1, outDir = -1;
+        float bx = 0, bz = 0, t = 0;
+        if (pos > half && IsBend(LinkTo(link), out var a, out var b) && (a == ((d + 2) & 3) || b == ((d + 2) & 3)))
+        {
+            inDir = d;
+            outDir = a == ((d + 2) & 3) ? b : a;
+            bx = cx + off.X * LinkLength;
+            bz = cz + off.Y * LinkLength;
+            t = (pos - half) / half * 0.5f;
+        }
+        else if (pos <= half && IsBend(fromCell, out a, out b) && (a == d || b == d))
+        {
+            outDir = d;
+            inDir = ((a == d ? b : a) + 2) & 3;
+            bx = cx;
+            bz = cz;
+            t = 0.5f + pos / half * 0.5f;
+        }
+        if (inDir < 0)
+        {
+            x = cx + off.X * pos - off.Y * lateral;
+            z = cz + off.Y * pos + off.X * lateral;
+            heading = d * MathF.PI / 2;
+            return;
+        }
+        Int2 i = Dirs.Offsets[inDir], o = Dirs.Offsets[outDir];
+        var right = outDir == ((inDir + 1) & 3);
+        var radius = half + (right ? -lateral : lateral);
+        var theta = t * MathF.PI / 2;
+        float sin = MathF.Sin(theta), cos = MathF.Cos(theta);
+        // centre of the arc: the cell corner between the side driven in through and the side driven out through
+        float kx = bx + (o.X - i.X) * half, kz = bz + (o.Y - i.Y) * half;
+        x = kx + (-o.X * cos + i.X * sin) * radius;
+        z = kz + (-o.Y * cos + i.Y * sin) * radius;
+        heading = MathF.Atan2(o.Y * sin + i.Y * cos, o.X * sin + i.X * cos);
+    }
+
+    /// <summary>The link a road runs on into: straight on, or round the bend. -1 when it ends.</summary>
+    public int Onward(int link)
+    {
+        int to = LinkTo(link), d = LinkDir(link);
+        if (IsBend(to, out var a, out var b)) d = a == ((d + 2) & 3) ? b : a;
+        var on = LinkId(to, d);
+        return LinkExists(on) ? on : -1;
+    }
+
+    public const float LaneWidth = 3.5f;
+
+    /// <summary>Metres a lane's middle lies to the right of the centre line; lane 0 is the innermost.</summary>
+    public float Lateral(int link, int lane)
+    {
+        var d = LinkDir(link);
+        var oneWay = OneWay[LinkFrom(link)] == d || OneWay[LinkTo(link)] == d;
+        return oneWay ? (lane - (LanesForward(link) - 1) / 2f) * LaneWidth : LaneWidth / 2 + lane * LaneWidth;
+    }
+
     internal void Set(int cell, byte lanes)
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
