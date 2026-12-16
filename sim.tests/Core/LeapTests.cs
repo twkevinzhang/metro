@@ -142,6 +142,32 @@ public class LeapTests
         Assert.True(jumped.Traffic.Count > lived.Traffic.Count / 4, got);
     }
 
+    /// <summary>Roads torn out under those who are on them: their trips fail or go another way, and the city lives on.</summary>
+    [Theory]
+    [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6)]
+    public void RoadsChangedDuringALeap_StrandNobody(int seed)
+    {
+        var w = DemoCity.Create(3);
+        Live(w, 60 * SimClock.TicksPerGameMinute);
+        w.BeginLeap();
+        Live(w, 2 * 60 * SimClock.TicksPerGameMinute);
+        var rng = new Random(seed);
+        var roads = Enumerable.Range(0, Grid.CellCount).Where(c => w.Roads.Lanes[c] > 0 && !w.Roads.Highway[c]).ToArray();
+        for (var i = 0; i < 12; i++)
+        {
+            w.BeginLeap();
+            var c = Grid.FromIndex(roads[rng.Next(roads.Length)]);
+            w.Bulldoze(c, new(c.X + 1, c.Y + 1));
+            for (var k = 0; k < 500; k++) w.Step();
+        }
+        w.EndLeap();
+        // three in the morning: whoever set out has arrived or given up
+        Live(w, 21 * 60 * SimClock.TicksPerGameMinute);
+        var p = w.People;
+        var under = Enumerable.Range(0, p.Capacity).Count(r => p.Alive[r] && p.State[r] is ResidentState.ToWork or ResidentState.ToHome);
+        Assert.True(under < w.Population / 50, $"{under} of {w.Population} still under way");
+    }
+
     [Fact]
     public void BankruptcyOnTheWay_EndsTheJumpThere()
     {

@@ -19,8 +19,11 @@ public sealed partial class Traffic
 
     private sealed class Trip
     {
-        /// <summary>The stretch of road it is on: the first link it drove there and the one before the next junction, -1 before it sets off. Cell: where it leaves that stretch.</summary>
-        public int First, Link, Cell;
+        /// <summary>The stretch of road it is on, link by link up to the next junction, and how many of them it drives. Kept here, since the roads may change under it.</summary>
+        public int[] Road = [];
+        public int Links;
+        /// <summary>The last link of that stretch, -1 before it sets off; and the cell where it leaves it.</summary>
+        public int Link, Cell;
         public int Dest, Owner, Seed, Index;
         public byte Kind;
         public double Start, Entered, Drives, BlockedSince = -1;
@@ -42,8 +45,8 @@ public sealed partial class Traffic
     private readonly int[] _held = new int[LinkSlots];
     /// <summary>Per junction, for either of its streets: when somebody last drove over it.</summary>
     private readonly double[] _crossed = new double[Grid.CellCount * 2];
-    /// <summary>Per link: the one its traffic runs on to before the next junction, and how many links that is, itself included.</summary>
-    private readonly int[] _stretchEnd = new int[LinkSlots], _stretchLinks = new int[LinkSlots];
+    /// <summary>Per link: the road its traffic runs along up to the next junction, itself included.</summary>
+    private readonly int[][] _stretch = new int[LinkSlots][];
     private int _stretchVersion = -1;
     /// <summary>New routes are looked up at every other refresh: that is most of the work of a leap.</summary>
     private bool _leapRefreshes;
@@ -89,12 +92,8 @@ public sealed partial class Traffic
 
         int QueuesAt(Trip t)
         {
-            var links = 1;
-            for (var link = t.First; RoadNetwork.LinkTo(link) != t.Cell; link = Onward(link)) links++;
-            var back = standing[t.Link]++ / (4 * LanesOpen(t.Link));
-            var furthest = t.First;
-            for (var n = links - 1 - back; n > 0; n--) furthest = Onward(furthest);
-            return _now - t.Entered >= t.Drives ? RoadNetwork.LinkFrom(furthest) : Whereabouts(t);
+            var back = standing[t.Link]++ / (4 * Math.Max(1, LanesOpen(t.Link)));
+            return _now - t.Entered >= t.Drives ? RoadNetwork.LinkFrom(t.Road[Math.Max(0, t.Links - 1 - back)]) : Whereabouts(t);
         }
     }
 
@@ -103,9 +102,9 @@ public sealed partial class Traffic
     {
         if (t.Link < 0) return t.Cell;
         var left = _now - t.Entered;
-        var link = t.First;
-        while (RoadNetwork.LinkTo(link) != t.Cell && (left -= RoadNetwork.LinkLength / _roads.SpeedLimit(link)) > 0) link = Onward(link);
-        return RoadNetwork.LinkFrom(link);
+        var i = 0;
+        while (i < t.Links - 1 && (left -= RoadNetwork.LinkLength / _roads.SpeedLimit(t.Road[i])) > 0) i++;
+        return RoadNetwork.LinkFrom(t.Road[i]);
     }
 
     private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed)
@@ -174,14 +173,14 @@ public sealed partial class Traffic
             Wait(t, _behind[t.Link] ??= new(), at);
             return;
         }
-        if (!OwnLane(next, t.Kind) && _load[_stretchEnd[next]] >= Fits(next, junction) * LanesOpen(next))
+        if (!OwnLane(next, t.Kind) && _load[_stretch[next][^1]] >= Fits(next, junction) * LanesOpen(next))
         {
             if (t.Link >= 0 && !t.Holds && !OwnLane(t.Link, t.Kind))
             {
                 t.Holds = true;
                 _held[t.Link]++;
             }
-            Wait(t, _waiting[_stretchEnd[next]] ??= new(), at);
+            Wait(t, _waiting[_stretch[next][^1]] ??= new(), at);
             return;
         }
         if (junction) _crossed[t.Cell * 2 + axis] = at;
@@ -192,21 +191,19 @@ public sealed partial class Traffic
     /// <summary>On to a stretch of road, <paramref name="along"/> metres down its first link, as far as the next junction or the end of the journey.</summary>
     private void Enter(Trip t, int link, double at, float along)
     {
-        t.First = link;
         t.Entered = at;
         t.HasTurn = t.Holds = false;
         t.BlockedSince = -1;
-        var end = _stretchEnd[link];
-        t.Link = end;
-        _load[end]++;
+        t.Road = _stretch[link];
+        t.Link = t.Road[^1];
+        t.Links = 0;
+        _load[t.Link]++;
         double takes = -along / _roads.SpeedLimit(link);
-        while (true)
+        do
         {
-            takes += RoadNetwork.LinkLength / _roads.SpeedLimit(link);
-            t.Cell = RoadNetwork.LinkTo(link);
-            if (t.Cell == t.Dest || link == end) break;
-            link = Onward(link);
-        }
+            takes += RoadNetwork.LinkLength / _roads.SpeedLimit(t.Road[t.Links]);
+            t.Cell = RoadNetwork.LinkTo(t.Road[t.Links++]);
+        } while (t.Cell != t.Dest && t.Links < t.Road.Length);
         if (t.Cell != t.Dest && _roads.IsIntersection(t.Cell)) takes += RedLight;
         t.Drives = Math.Max(0.1, takes);
         Plan(t, at + Math.Max(0, takes));
@@ -216,12 +213,14 @@ public sealed partial class Traffic
     {
         if (_stretchVersion == _roads.Version) return;
         _stretchVersion = _roads.Version;
+        var road = new List<int>();
         for (var link = 0; link < LinkSlots; link++)
         {
             if (!_roads.LinkExists(link)) continue;
-            int end = link, n = 1;
-            while (n < Grid.Size && !_roads.IsIntersection(RoadNetwork.LinkTo(end)) && Onward(end) is >= 0 and var on) (end, n) = (on, n + 1);
-            (_stretchEnd[link], _stretchLinks[link]) = (end, n);
+            road.Clear();
+            road.Add(link);
+            while (road.Count < Grid.Size && !_roads.IsIntersection(RoadNetwork.LinkTo(road[^1])) && Onward(road[^1]) is >= 0 and var on) road.Add(on);
+            _stretch[link] = road.ToArray();
         }
     }
 
@@ -245,7 +244,7 @@ public sealed partial class Traffic
 
     /// <summary>Cars a lane takes: fewer before a stop line, and out of a junction only as many as leave it clear.</summary>
     private int Fits(int link, bool outOfJunction) =>
-        _stretchLinks[link] * 4 - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretchEnd[link])) ? 1 : 0) - (outOfJunction ? 2 : 0);
+        _stretch[link].Length * 4 - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretch[link][^1])) ? 1 : 0) - (outOfJunction ? 2 : 0);
 
     private bool OwnLane(int link, byte kind) => kind == SimWorld.KindBus && _roads.BusLaneActive(link);
 
@@ -259,11 +258,10 @@ public sealed partial class Traffic
         _lastOut[t.Link] = at;
         // the whole stretch counts as slowed down alike
         var slowed = (float)Math.Min(1, t.Drives / Math.Max(0.1, at - t.Entered));
-        for (var link = t.First; ; link = Onward(link))
+        for (var i = 0; i < t.Links; i++)
         {
-            var known = LinkSpeed(link);
-            _linkSpeedEma[link] = known + (_roads.SpeedLimit(link) * slowed - known) * SpeedWeight;
-            if (RoadNetwork.LinkTo(link) == t.Cell) break;
+            var known = LinkSpeed(t.Road[i]);
+            _linkSpeedEma[t.Road[i]] = known + (_roads.SpeedLimit(t.Road[i]) * slowed - known) * SpeedWeight;
         }
         LetOn(_waiting[t.Link], at);
         if (!t.Holds) return;
