@@ -64,7 +64,7 @@ public class RobustnessTests
         {
             w.Step();
             peak = Math.Max(peak, w.Population);
-            if (i == 72000 * 12) settled = w.Population;
+            if (i == 72000 * 15) settled = w.Population; // the jobless have moved away by now
         }
         Assert.True(firms > 20);
         Assert.Equal(0, Firms());
