@@ -57,7 +57,8 @@ public class MetroTests
         for (var i = 0; i < 72000 * 2; i++) w.Step();
         // only the car-free minority rides; two trips a day each
         Assert.True(w.Employed > 0);
-        Assert.InRange(w.Metro.RidersYesterday, 0, (int)(w.Employed * 2 * 0.45));
+        var carFree = Enumerable.Range(0, w.People.Capacity).Count(r => w.People.Alive[r] && w.People.Job[r] >= 0 && Residents.CarFree(r));
+        Assert.InRange(w.Metro.RidersYesterday, 0, carFree * 2);
     }
 
     [Fact]

@@ -8,6 +8,10 @@ public sealed partial class Traffic
 {
     /// <summary>Seconds of green each car takes to get over the stop line, per lane.</summary>
     private const double Headway = 2.2;
+    /// <summary>How long a street still counts as one that is crossed after somebody came across.</summary>
+    private const double Shares = 20;
+    /// <summary>After this long without getting on, an estimated trip counts as failed: an estimate cannot tell how a deadlock would end.</summary>
+    private const double GridlockSeconds = 180;
     /// <summary>Seconds a lane needs for each car that starts out on it.</summary>
     private const double SetOff = 1.1;
     /// <summary>What a red light costs on average where nobody queues.</summary>
@@ -68,14 +72,15 @@ public sealed partial class Traffic
         Array.Clear(_nextIn);
         Array.Clear(_held);
         Array.Fill(_crossed, double.NegativeInfinity);
-        for (var v = 0; v < _cap; v++)
+        foreach (var c in _streets.Cars)
         {
-            if (!_alive[v]) continue;
-            var trip = Add(-1, RoadNetwork.LinkFrom(_link[v]), _dest[v], _owner[v], _kind[v], _start[v], _seed[v]);
-            Enter(trip, _link[v], now, _pos[v]);
+            // a bus at its stop sets off from there when the time comes
+            if (c.Standing) continue;
+            var link = SolidTraffic.LinkOf(c);
+            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed), link, now, c.Along % RoadNetwork.LinkLength);
         }
-        foreach (var p in _pending) Plan(Add(-1, p.origin, p.dest, p.owner, p.kind, p.start, p.seed), now);
-        TakeOff();
+        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed), now);
+        _streets.Remove(_ => true);
     }
 
     /// <summary>Puts everyone who is under way back on the road where they have got to.</summary>
@@ -158,7 +163,7 @@ public sealed partial class Traffic
         // buses on a lane of their own pass the queue
         if (junction && !t.HasTurn && !OwnLane(t.Link, t.Kind))
         {
-            var shared = at - _crossed[t.Cell * 2 + 1 - axis] < GreenMax;
+            var shared = at - _crossed[t.Cell * 2 + 1 - axis] < Shares;
             var turn = Math.Max(at, _nextOut[t.Link]);
             _nextOut[t.Link] = turn + Headway / ((shared ? GreenShared : GreenAlone) * LanesOpen(t.Link));
             t.HasTurn = true;

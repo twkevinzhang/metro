@@ -68,7 +68,7 @@ public partial class Domains : Node3D
         Tool.Fire => Domain.Fire,
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
-        Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        Tool.BusDepot or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
         _ => Domain.None,
     };
 
@@ -79,6 +79,7 @@ public partial class Domains : Node3D
         BuildingKind.WaterPump => Domain.Water,
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
+        BuildingKind.BusDepot => Domain.Bus,
         BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,

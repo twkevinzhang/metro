@@ -32,6 +32,14 @@ public class SolidTrafficTests
         return roads;
     }
 
+    /// <summary>Streets of their own, without a city: drivers go by how fast traffic has been.</summary>
+    private static SolidTraffic Streets(RoadNetwork roads)
+    {
+        var speed = new float[Grid.CellCount * 4];
+        var paths = new Pathfinder(roads, l => speed[l] > 0 ? speed[l] : roads.SpeedLimit(l));
+        return new SolidTraffic(roads, speed, _ => paths);
+    }
+
     private static int Lot(RoadNetwork roads, Random rng, int x0, int x1)
     {
         while (true)
@@ -56,7 +64,7 @@ public class SolidTrafficTests
             while (due.TryPeek(out var t, out var at) && at <= s.Now)
             {
                 due.Dequeue();
-                s.Send(t.from, t.to, SimWorld.KindCar, 0);
+                s.Send(t.from, t.to, SimWorld.KindCar, 0, s.Now);
             }
             s.Step();
             Assert.Equal(0, s.Overlaps(0.3f));
@@ -73,19 +81,63 @@ public class SolidTrafficTests
     public void Sensible_streets_never_lock_up(int seed)
     {
         var roads = Town(true);
-        var mean = Rush(new SolidTraffic(roads), roads, seed, 800, 4000, out var arrived);
+        var mean = Rush(Streets(roads), roads, seed, 800, 4000, out var arrived);
         Assert.Equal(800, arrived);
         Assert.InRange(mean, 10, 180);
+    }
+
+    /// <summary>Everybody drives out of a building and into another, some across a lane where buses run from stop to stop, and all of them get there.</summary>
+    [Theory]
+    [InlineData(29)]
+    [InlineData(54)]
+    [InlineData(75)]
+    public void Nor_do_streets_with_driveways_and_buses(int seed)
+    {
+        var roads = new RoadNetwork();
+        for (var i = 0; i < 5; i++)
+        {
+            Line(roads, O, O + i * 5, O + 20, O + i * 5, i == 2 ? (byte)6 : (byte)2);
+            Line(roads, O + i * 5, O, O + i * 5, O + 20, i == 2 ? (byte)6 : (byte)2);
+        }
+        for (var i = 0; i <= 20; i++)
+            foreach (var c in new[] { Grid.Index(O + i, O + 10), Grid.Index(O + 10, O + i) }) roads.BusLane[c] = true;
+        var s = Streets(roads);
+        s.HasLot = (_, _, kind, _) => kind != SimWorld.KindBus;
+        int[][] lines = [[Grid.Index(O + 2, O + 10), Grid.Index(O + 12, O + 10), Grid.Index(O + 18, O + 10)], [Grid.Index(O + 10, O + 2), Grid.Index(O + 12, O + 10), Grid.Index(O + 10, O + 18)]];
+        var rng = new Random(seed);
+        int Any()
+        {
+            while (true)
+                if (Grid.Index(O + rng.Next(21), O + rng.Next(21)) is var c && roads.Lanes[c] > 0 && !roads.IsIntersection(c) && roads.NeighborCount(c) == 2) return c;
+        }
+        var there = 0;
+        var calls = new PriorityQueue<Car, double>();
+        s.OnArrive = c => { if (c.Kind == SimWorld.KindBus) calls.Enqueue(c, s.Now + 10); else there++; };
+        for (var b = 0; b < 12; b++) s.Send(lines[b % 2][0], lines[b % 2][1], SimWorld.KindBus, b, 0);
+        const int Cars = 900;
+        var sent = 0;
+        while (s.Now < 3600 && there < Cars)
+        {
+            if (sent < Cars && sent < s.Now * 0.6 && (Any(), Any()) is var (from, to) && from != to) s.Send(from, to, ++sent % 4 == 0 ? SimWorld.KindTruck : SimWorld.KindCar, 100 + sent, s.Now);
+            while (calls.TryPeek(out var bus, out var at) && at <= s.Now)
+            {
+                calls.Dequeue();
+                var line = lines[bus.Owner % 2];
+                s.Send(bus.Dest, line[(Array.IndexOf(line, bus.Dest) + 1) % line.Length], SimWorld.KindBus, bus.Owner, s.Now);
+            }
+            s.Step();
+        }
+        Assert.True(there == Cars, $"{there} of {sent} got there; {s.Cars.Count(c => c.Still > 60)} stand still");
     }
 
     [Fact]
     public void Bad_streets_jam_and_better_ones_clear_the_jam()
     {
         var roads = Town(false);
-        var s = new SolidTraffic(roads);
+        var s = Streets(roads);
         var jammed = Rush(s, roads, 1, 800, 1500, out var arrived);
         var sensible = Town(true);
-        Rush(new SolidTraffic(sensible), sensible, 1, 800, 1500, out var could);
+        Rush(Streets(sensible), sensible, 1, 800, 1500, out var could);
         Assert.Equal(800, could);
         Assert.True(arrived < 700, $"{arrived} of 800 got through a single street");
         var standing = s.Cars.Count + s.Waiting;
@@ -100,43 +152,143 @@ public class SolidTrafficTests
     }
 
     [Fact]
-    public void A_vehicle_that_cannot_get_on_stays_where_it_is()
+    public void When_the_road_is_cut_they_turn_back()
     {
         var roads = new RoadNetwork();
         Line(roads, 20, 20, 60, 20, 2);
-        var s = new SolidTraffic(roads);
-        var arrived = 0;
-        s.OnArrive = _ => arrived++;
-        for (var i = 0; i < 30; i++) s.Send(Grid.Index(new Int2(22, 20)), Grid.Index(new Int2(58, 20)), SimWorld.KindCar, i);
-        for (var i = 0; i < 400; i++) s.Step();
-        // the street is cut ahead of them
-        roads.Set(Grid.Index(new Int2(50, 20)), 0);
-        var lost = 0;
+        var s = Streets(roads);
+        int arrived = 0, back = 0, lost = 0;
+        s.OnArrive = c => _ = c.TurnedBack ? back++ : arrived++;
         s.OnLost = _ => lost++;
-        var before = s.Cars.Count + s.Waiting + arrived;
-        for (var i = 0; i < 60000; i++) s.Step();
-        Assert.Equal(30, before);
-        Assert.Equal(30, s.Cars.Count + s.Waiting + arrived + lost);
-        Assert.True(s.Cars.Count > 0, "somebody is still standing at the gap");
+        for (var i = 0; i < 30; i++) s.Send(Grid.Index(new Int2(22, 20)), Grid.Index(new Int2(58, 20)), SimWorld.KindCar, i, s.Now);
+        for (var i = 0; i < 400; i++) s.Step();
+        var driving = s.Cars.Count;
+        Assert.InRange(driving, 3, 29);
+        roads.Set(Grid.Index(new Int2(50, 20)), 0);
+        for (var i = 0; i < 6000; i++) s.Step();
+        Assert.Equal(0, s.Cars.Count + s.Waiting);
+        Assert.Equal(driving, back);
+        // those who had not left yet stay at home
+        Assert.Equal(30 - driving, lost);
+        Assert.Equal(0, arrived);
     }
 
+    /// <summary>However bad the jam, the crossing itself is kept clear for the others.</summary>
     [Fact]
-    public void Nobody_enters_a_junction_that_cannot_be_left()
+    public void Nobody_stops_on_a_junction()
+    {
+        var roads = Town(false);
+        var s = Streets(roads);
+        var rng = new Random(1);
+        for (var i = 0; i < 900; i++) s.Send(Lot(roads, rng, 0, 2 * Block), Lot(roads, rng, 3 * Block, 5 * Block), SimWorld.KindCar, i, 0);
+        var blocking = 0;
+        var before = new HashSet<Car>();
+        for (var i = 0; i < 9000; i++)
+        {
+            s.Step();
+            if (i % 150 != 0) continue;
+            var now = s.Cars.Where(c => roads.IsIntersection(Grid.Index(new Int2((int)(c.X / 24), (int)(c.Y / 24)))) && Math.Abs(c.X % 24 - 12) < 3 && Math.Abs(c.Y % 24 - 12) < 3).ToHashSet();
+            blocking += now.Count(before.Contains);
+            before = now;
+        }
+        Assert.True(s.Cars.Count > 100, "still jammed");
+        Assert.Equal(0, blocking);
+    }
+
+    private static bool OnRoad(RoadNetwork roads, Car c) => roads.Lanes[Grid.Index(new Int2((int)(c.X / 24), (int)(c.Y / 24)))] > 0;
+
+    /// <summary>Nobody appears on the street or vanishes from it: they come out of a building and drive into one, on whichever side it stands.</summary>
+    [Theory]
+    [InlineData(19, 21)]
+    [InlineData(21, 19)]
+    [InlineData(21, 21)]
+    [InlineData(19, 19)]
+    public void They_come_out_of_a_building_and_go_into_one(int fromY, int toY)
     {
         var roads = new RoadNetwork();
-        Line(roads, 20, 30, 40, 30, 2);
-        Line(roads, 30, 20, 30, 40, 2);
-        var s = new SolidTraffic(roads);
-        var beyond = Grid.Index(new Int2(39, 30));
-        for (var i = 0; i < 2; i++) s.Send(Grid.Index(new Int2(28, 30)), beyond, SimWorld.KindCar, i);
-        const float cell = Grid.CellMeters;
-        for (var i = 0; i < 3000 && s.Cars.Count(c => c.X > 31 * cell) < 2; i++) s.Step();
-        Assert.Equal(2, s.Cars.Count);
-        // the street is torn up before those who are through the junction; more come and close up behind them
-        roads.Set(Grid.Index(new Int2(35, 30)), 0);
-        for (var i = 0; i < 40; i++) s.Send(Grid.Index(new Int2(22, 30)), Grid.Index(new Int2(34, 30)), SimWorld.KindCar, i);
-        for (var i = 0; i < 9000; i++) s.Step();
-        Assert.True(s.Cars.Count(c => c.X > 31 * cell && c.Y < 31 * cell) > 8, "the street beyond the junction is full");
-        Assert.DoesNotContain(s.Cars, c => c.Still > 10 && Math.Abs(c.X - 30.5f * cell) < 4 && Math.Abs(c.Y - 30.5f * cell) < 4);
+        Line(roads, 20, 20, 60, 20, 4);
+        var s = Streets(roads);
+        HashSet<int> lots = [Grid.Index(new Int2(25, fromY)), Grid.Index(new Int2(50, toY))];
+        s.HasLot = (_, lot, _, _) => lots.Contains(lot);
+        Int2? last = null;
+        var done = 0;
+        s.OnArrive = c => { last = new Int2((int)(c.X / 24), (int)(c.Y / 24)); done++; };
+        foreach (var kind in new[] { SimWorld.KindCar, SimWorld.KindTruck })
+        {
+            s.Send(Grid.Index(new Int2(25, 20)), Grid.Index(new Int2(50, 20)), kind, 0, s.Now);
+            var seen = false;
+            float x = 0, y = 0;
+            for (var i = 0; i < 3000 && s.Cars.Count + s.Waiting > 0; i++)
+            {
+                s.Step();
+                if (s.Cars.Count == 0) continue;
+                var c = s.Cars[0];
+                if (!seen) Assert.Equal(new Int2(25, fromY), new Int2((int)(c.X / 24), (int)(c.Y / 24)));
+                else Assert.True(MathF.Sqrt((c.X - x) * (c.X - x) + (c.Y - y) * (c.Y - y)) < 2, "it jumped");
+                (seen, x, y) = (true, c.X, c.Y);
+            }
+            Assert.Equal(new Int2(50, toY), last);
+        }
+        Assert.Equal(2, done);
+    }
+
+    /// <summary>A bus at its stop is still there, and those behind it wait; then it drives on, or turns round.</summary>
+    [Theory]
+    [InlineData(2, 40, 55)]
+    [InlineData(2, 40, 25)]
+    [InlineData(4, 40, 25)]
+    [InlineData(6, 40, 25)]
+    public void A_bus_stands_at_its_stop_and_drives_on_from_there(byte lanes, int stop, int next)
+    {
+        var roads = new RoadNetwork();
+        Line(roads, 20, 20, 60, 20, lanes);
+        var s = Streets(roads);
+        var calls = 0;
+        s.OnArrive = _ => calls++;
+        s.Send(Grid.Index(new Int2(25, 20)), Grid.Index(new Int2(stop, 20)), SimWorld.KindBus, 7, s.Now);
+        for (var i = 0; i < 2000 && calls == 0; i++) s.Step();
+        for (var i = 0; i < 300; i++) s.Step();
+        var bus = Assert.Single(s.Cars);
+        Assert.Equal(1, calls);
+        Assert.InRange(bus.X / 24, stop, stop + 1);
+        s.Send(Grid.Index(new Int2(stop, 20)), Grid.Index(new Int2(next, 20)), SimWorld.KindBus, 7, s.Now);
+        for (var i = 0; i < 2000 && calls == 1; i++)
+        {
+            float x = bus.X, y = bus.Y;
+            s.Step();
+            Assert.Same(bus, Assert.Single(s.Cars));
+            Assert.True(Math.Abs(bus.X - x) + Math.Abs(bus.Y - y) < 2, "it jumped");
+        }
+        Assert.Equal(2, calls);
+        Assert.InRange(bus.X / 24, next - 0.1f, next + 1.1f);
+    }
+
+    /// <summary>The light shows who has the turn; while the last ones are still crossing the other way nobody has.</summary>
+    [Fact]
+    public void Lights_show_whose_turn_it_is()
+    {
+        var roads = Town(true);
+        var s = Streets(roads);
+        var rng = new Random(2);
+        for (var i = 0; i < 300; i++) s.Send(Lot(roads, rng, 0, 2 * Block), Lot(roads, rng, 3 * Block, 5 * Block), SimWorld.KindCar, i, 0);
+        int greens = 0, crossings = 0;
+        var cells = Enumerable.Range(0, Grid.CellCount).Where(roads.IsIntersection).ToArray();
+        var was = s.Cars.ToDictionary(c => c, c => c.Crossing);
+        for (var i = 0; i < 3000; i++)
+        {
+            s.Step();
+            foreach (var cell in cells)
+            {
+                bool ew = s.Light(cell, 0) || s.Light(cell, 2), ns = s.Light(cell, 1) || s.Light(cell, 3);
+                Assert.False(ew && ns, "both streets have green");
+                if (ew || ns) greens++;
+            }
+            foreach (var c in s.Cars)
+            {
+                if (c.Crossing && was.TryGetValue(c, out var before) && !before) crossings++;
+                was[c] = c.Crossing;
+            }
+        }
+        Assert.True(greens > 1000 && crossings > 200, $"{greens} {crossings}");
     }
 }

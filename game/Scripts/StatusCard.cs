@@ -251,6 +251,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.WaterPump => ("water", Palette.Water),
             BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
             BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
+            BuildingKind.BusDepot => ("bus", Palette.Bus),
             BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),

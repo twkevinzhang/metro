@@ -17,6 +17,7 @@ public partial class Main : Node3D
 
     private DayNight _dayNight = null!;
     private RoadRenderer _roads = null!;
+    private SignalRenderer _signals = null!;
     private BuildingRenderer _buildings = null!;
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
@@ -35,8 +36,7 @@ public partial class Main : Node3D
     private int _lastDay = -1;
     private Hud _hud = null!;
 
-    private readonly List<VehicleView> _views = new(), _seen = new();
-    private readonly RigidTraffic _rigid = new();
+    private readonly List<VehicleView> _views = new();
     private readonly HudData _data = new();
     private Int2? _selected;
     private int _selectedLine = -1, _selectedMetro = -1;
@@ -55,6 +55,7 @@ public partial class Main : Node3D
         _dayNight = Add(new DayNight());
         _scenery = Add(new Scenery());
         _roads = Add(new RoadRenderer());
+        _signals = Add(new SignalRenderer());
         _buildings = Add(new BuildingRenderer());
         _civic = Add(new CivicRenderer());
         _bubbles = Add(new Bubbles());
@@ -308,7 +309,7 @@ public partial class Main : Node3D
         if (refreshScenery) _sceneryTimer = 0.5;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        double tLock = 0, tSync = 0, moment = 0;
+        double tLock = 0, tSync = 0;
         float nearWater = 0, built = 0;
         Host.ReadLocked(w =>
         {
@@ -318,14 +319,16 @@ public partial class Main : Node3D
                 // a new or loaded city may reuse version numbers of the previous one
                 _shownWorld = w;
                 _roads.Invalidate();
+                _signals.Invalidate();
                 _buildings.Invalidate();
                 _civic.Invalidate();
                 _bubbles.Invalidate();
                 Domains.Invalidate();
-                _rigid.Clear();
             }
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
+            _signals.Sync(w);
+            _signals.Visible = _roads.Visible && (!Domains.ClayOn || _roads.Overlay);
             _buildings.Sync(w);
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
@@ -348,13 +351,10 @@ public partial class Main : Node3D
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
-            moment = w.Clock.PhysicsSeconds;
         });
 
         var tIn = sw.Elapsed.TotalMilliseconds;
-        // far away a body is a few pixels, so only the streets near by have hard cars
-        _rigid.Update(_views, moment, Rig.Target.X, Rig.Target.Z, Mathf.Clamp(Rig.Distance * 1.2f, 250, 550), _seen);
-        _vehicles.Draw(_seen);
+        _vehicles.Draw(_views);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);

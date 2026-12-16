@@ -5,7 +5,7 @@ public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industr
 public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
     PoliceStation = 11, FireStation = 12, Clinic = 13,
-    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17,
+    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18,
 }
 
 /// <summary>What a building still lacks to grow a level.</summary>
@@ -131,6 +131,7 @@ public static class Specs
     public const int SewagePlantUpkeep = 180;
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
+    public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
     public const int DumpDailyCapacity = 12_000;
     public const int DumpTrucks = 10;
     public const int TruckCapacity = 200;
@@ -296,6 +297,7 @@ public static class Specs
         BuildingKind.MetroPortal => MetroNetwork.PortalCost,
         BuildingKind.SewagePlant => SewagePlantCost,
         BuildingKind.GarbageDump => GarbageDumpCost,
+        BuildingKind.BusDepot => BusDepotCost,
         _ => WaterPumpCost,
     };
     public static int UtilityUpkeep(BuildingKind k) => k switch
@@ -315,6 +317,7 @@ public static class Specs
         BuildingKind.MetroStation or BuildingKind.MetroPortal => MetroNetwork.StationUpkeep,
         BuildingKind.SewagePlant => SewagePlantUpkeep,
         BuildingKind.GarbageDump => GarbageDumpUpkeep,
+        BuildingKind.BusDepot => BusDepotUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

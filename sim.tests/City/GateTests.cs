@@ -148,7 +148,6 @@ public class GateTests
         for (var i = 0; i < 72000; i++)
         {
             w.Step();
-            if (i % 10 != 0) continue;
             w.Traffic.FlowsThrough(gate, flows);
             came |= flows.Any(f => f.origin == gate);
             went |= flows.Any(f => f.dest == gate);

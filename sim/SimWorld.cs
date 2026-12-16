@@ -46,7 +46,7 @@ public sealed partial class SimWorld
         Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
-        Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit };
+        Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
         _lastDay = Clock.Day;
     }
 

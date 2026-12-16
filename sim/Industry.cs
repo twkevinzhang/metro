@@ -64,8 +64,8 @@ public static class IndustrySpecs
     public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
     /// <summary>Power, water and sewer units per building level.</summary>
     public static int LoadPerLevel(IndustryKind k) => k switch { IndustryKind.Logistics => 1, IndustryKind.Electronics => 4, _ => 2 };
-    /// <summary>Chance per city step and building level of sending a lorry out.</summary>
-    public static float FreightRate(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.15f, IndustryKind.Logistics => 0.45f, IndustryKind.Electronics => 0.05f, _ => 0f };
+    /// <summary>Chance per city step and building level of sending the firm's lorry on a round, if it is in.</summary>
+    public static float FreightRate(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.006f, IndustryKind.Logistics => 0.018f, IndustryKind.Electronics => 0.002f, _ => 0f };
     /// <summary>What preparing one cell costs, once.</summary>
     public static int PrepCost(IndustryKind k) => k switch { IndustryKind.Manufacturing => 200, IndustryKind.Logistics => 300, IndustryKind.Electronics => 600, IndustryKind.Headquarters => 1_200, _ => 0 };
     /// <summary>What one prepared cell costs per day, built on or not.</summary>

@@ -73,6 +73,7 @@ public static class DemoCity
             Int2[] eastWest = [new(x0 + 2, ym), new(x0 + 12, ym), new(xm + 2, ym), new(xm + 12, ym), new(x0 + size - 3, ym)];
             Int2[] northSouth = [new(xm, y0 + 3), new(xm, y0 + 13), new(xm + 2, ym), new(xm, ym + 7), new(xm, y0 + size - 3)];
             foreach (var s in eastWest.Concat(northSouth).Distinct()) w.ToggleBusStop(s);
+            w.PlaceUtility(new(x0 + 26, ym + 1), BuildingKind.BusDepot);
             w.CreateBusLine(eastWest, false);
             w.CreateBusLine(northSouth, false);
             foreach (var l in w.Buses.Lines) w.SetLineBuses(l.Id, 6);

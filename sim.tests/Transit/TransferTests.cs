@@ -19,6 +19,7 @@ public class TransferTests
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(125, Y), 2);
         w.PlaceUtility(new(45, Y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(48, Y + 1), BuildingKind.WaterPump);
+        w.PlaceUtility(new(51, Y + 1), BuildingKind.BusDepot);
         w.PaintZone(new(30, Y + 1), new(42, Y + 1), ZoneType.Residential);
         w.PaintZone(new(30, Y - 1), new(42, Y - 1), ZoneType.Residential);
         w.PaintZone(new(110, Y + 1), new(122, Y + 1), ZoneType.Industrial);

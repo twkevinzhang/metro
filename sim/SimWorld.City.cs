@@ -23,14 +23,14 @@ public sealed partial class SimWorld
         _highwayDistance = null;
         var gates = _gates.ToArray();
         FindGates();
-        Traffic.OnRoadsChanged();
         ComputeComponents();
+        GatesAfterRoadsChanged(gates);
+        Traffic.OnRoadsChanged();
         foreach (var b in Buildings)
             if (b is not null) b.AccessCell = FindAccess(b);
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();
-        GatesAfterRoadsChanged(gates);
         CityVersion++;
     }
 
@@ -440,7 +440,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
-            if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level) continue;
+            if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level || _lorryOut.Contains(b.Id)) continue;
             var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
                 ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
                 // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
@@ -487,6 +487,7 @@ public sealed partial class SimWorld
         BusMinute(minute);
         MetroMinute();
         ShoppingMinute(minute, now);
+        CarsLeave();
     }
 
     /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
@@ -517,8 +518,7 @@ public sealed partial class SimWorld
         {
             People.Drives[r] = road;
             if (!road) OnArrive(token, true, 0);
-            else if (comingIn) EnterCity(from, to, token, kind);
-            else Traffic.Spawn(from, to, token, kind, now);
+            else Share(from, to, token, kind, comingIn);
             return;
         }
         if (trip.Plan is { } plan) StartTransitTrip(token, start, end, plan, now);
@@ -560,6 +560,11 @@ public sealed partial class SimWorld
 
     private void OnArrive(int token, bool failed, float travelPhysics)
     {
+        if (token <= PartyOwnerBase)
+        {
+            OnPartyArrive(PartyOwnerBase - token, failed, travelPhysics);
+            return;
+        }
         if (token <= BusOwnerBase)
         {
             OnBusArrive(BusOwnerBase - token, failed);

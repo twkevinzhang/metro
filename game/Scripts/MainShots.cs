@@ -342,6 +342,10 @@ public partial class Main
             await Look("rigid-near", busy, 45, 35, 35);
             await Look("rigid-near2", busy, 45, 35, 125);
             await Look("rigid-wide", busy, 420, 50, 35);
+            var depot = default(Int2);
+            Host.ReadLocked(w => depot = w.Buildings.First(b => b is { Kind: BuildingKind.BusDepot })!.Cell);
+            await Look("rigid-depot", depot, 110, 72, 0);
+            await Look("rigid-depot-front", depot, 75, 50, 180);
             // the morning rush in the middle of town
             SetSpeed(GameSpeed.Paused);
             Host.ReadLocked(w => { for (var i = 0; i < 66000; i++) w.Step(); });
@@ -349,10 +353,16 @@ public partial class Main
             await Look("rigid-rush", new(34, y), 200, 55, 35);
             await Wait(4);
             for (var i = 0; i < 4; i++) await Look($"rigid-rush{i}", new(34, y), 170, 55, 35);
+            for (var i = 0; i < 3; i++)
+            {
+                await Look($"rigid-lights{i}", new(34, y), 95, 74, 0);
+                await Wait(4);
+            }
+            await Look("rigid-lights-near", new(34, y), 48, 48, 0);
             SetSpeed(GameSpeed.Fastest);
             await Wait(4);
             for (var i = 0; i < 2; i++) await Look($"rigid-fast{i}", new(34, y), 170, 55, 35);
-            GD.Print($"looks rigid bodies={_rigid.Bodies} touches={_rigid.Touches} towed={_rigid.Towed} waiting={_rigid.Waiting}");
+            Host.ReadLocked(w => GD.Print($"looks rigid cars={w.Traffic.Count} waiting={w.Traffic.PendingCount} overlaps={w.Traffic.Overlaps(0.3f)}"));
             GetTree().Quit();
             return;
         }

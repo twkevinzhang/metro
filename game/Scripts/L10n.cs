@@ -100,6 +100,8 @@ public static class L10n
         ["FireStation.d"] = ("照顧 10,000 人，服務周圍 14 格", "Looks after 10,000 people, reaches 14 cells"),
         ["Clinic"] = ("診所", "Clinic"),
         ["Clinic.d"] = ("照顧 6,000 位居民，服務周圍 14 格", "Looks after 6,000 residents, reaches 14 cells"),
+        ["BusDepot"] = ("公車總站", "Bus depot"),
+        ["BusDepot.d"] = ("公車從這裡發車與收班，沒有總站就沒有公車", "Buses start and end their day here; no depot, no buses"),
         ["BusStop"] = ("公車站牌", "Bus stop"),
         ["BusStop.d"] = ("點在路邊設站，再用公車路線串起來", "Click a kerb to place one, then string stops into a route"),
         ["perDay"] = ("／日", " a day"),

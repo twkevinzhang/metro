@@ -80,6 +80,7 @@ public class StopOnTheWayTests
         w.Budget.Money = 1_000_000;
         Assert.True(w.PlaceRoad(new(10, 10), new(40, 10), 4));
         Assert.True(w.PlaceRoad(new(25, 11), new(25, 20), 2));
+        Assert.True(w.PlaceUtility(new(30, 11), BuildingKind.BusDepot));
         Assert.True(w.ToggleBusStop(new(12, 10)));
         Assert.True(w.ToggleBusStop(new(38, 10)));
         return w;

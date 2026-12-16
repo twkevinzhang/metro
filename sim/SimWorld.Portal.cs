@@ -57,7 +57,7 @@ public sealed partial class SimWorld
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)
             {
-                EnterCity(gate, to, token, KindCommuter, start + ApproachSeconds);
+                Share(gate, to, token, KindCommuter, true, (float)(Clock.PhysicsSeconds - start));
                 return;
             }
         }
@@ -66,7 +66,7 @@ public sealed partial class SimWorld
             if (to == OffMap) to = GateFor(from, token, inbound: false);
             if (from >= 0 && to >= 0)
             {
-                Traffic.Spawn(from, to, token, KindCar, start);
+                Share(from, to, token, KindCar, false, (float)(Clock.PhysicsSeconds - start));
                 return;
             }
         }

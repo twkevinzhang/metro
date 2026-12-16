@@ -213,7 +213,7 @@ public sealed partial class SimWorld
         return new VehicleView
         {
             X = (c.X + 0.5f) * Grid.CellMeters + off.X * distance - ahead.Y * lateral, Z = (c.Y + 0.5f) * Grid.CellMeters + off.Y * distance + ahead.X * lateral,
-            Dir = (byte)dir, Heading = (int)dir * MathF.PI / 2, Kind = kind, Seed = seed, Id = seed, Speed = speed, Tag = -1,
+            Dir = (byte)dir, Heading = (int)dir * MathF.PI / 2, Kind = kind, Seed = seed, Speed = speed, Tag = -1,
         };
     }
 }

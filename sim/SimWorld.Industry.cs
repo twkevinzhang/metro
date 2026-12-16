@@ -3,8 +3,28 @@ namespace OpenCity.Sim;
 /// <summary>Prepared industrial land: which firms would come, and why they stay away.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Owner id of a lorry: this minus the id of the plant that sent it.</summary>
+    /// <summary>Owner id of a lorry: this minus the number of its round.</summary>
     internal const int FreightOwnerBase = -500_000_000;
+    private const int RoundWrap = 90_000_000;
+    /// <summary>Customers one lorry calls on before it is done.</summary>
+    public const int LorryStops = 5;
+    /// <summary>Seconds to pull out, get over a junction and pull in again, on every leg.</summary>
+    private const float LegSeconds = 12f;
+
+    private sealed class Round
+    {
+        public required Building From;
+        public int At;
+        /// <summary>Seconds the round so far would have taken on empty streets, and did take.</summary>
+        public float Free, Took;
+        public double Started;
+        public readonly Queue<int> Stops = new();
+    }
+
+    private readonly Dictionary<int, Round> _rounds = [];
+    private int _nextRound;
+    /// <summary>Firms whose one lorry is out.</summary>
+    private readonly HashSet<int> _lorryOut = [];
 
     private int[]? _highwayDistance;
     private readonly float[] _commuteSum = new float[IndustrySpecs.Kinds], _commuteYesterday = new float[IndustrySpecs.Kinds], _freightYesterday = [1, 1, 1, 1, 1];
@@ -75,19 +95,58 @@ public sealed partial class SimWorld
         : b.FreightRatio >= IndustrySpecs.FreightAwful ? ExitReason.Freight
         : ExitReason.None;
 
+    /// <summary>Sends a lorry to a customer, and on to the others nearest to that one. A trip out of town is a single one.</summary>
     private void SendLorry(Building b, int dest)
     {
-        var cells = Math.Max(1, Grid.FromIndex(b.AccessCell).ManhattanTo(Grid.FromIndex(dest)));
-        var free = cells * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed;
-        b.FreightMean = b.FreightMean <= 0 ? free : b.FreightMean + (free - b.FreightMean) * 0.05f;
-        Traffic.Spawn(b.AccessCell, dest, FreightOwnerBase - b.Id, KindTruck, Clock.PhysicsSeconds);
+        var round = new Round { From = b, At = b.AccessCell, Started = Clock.PhysicsSeconds };
+        round.Stops.Enqueue(dest);
+        if (!IsGate(dest))
+        {
+            var first = Grid.FromIndex(dest);
+            foreach (var cell in _commercial.Select(id => Buildings[id]?.AccessCell ?? -1).Where(c => c >= 0 && c != dest && ComponentOf(c) == ComponentOf(dest))
+                         .Distinct().OrderBy(c => Grid.FromIndex(c).ManhattanTo(first)).Take(LorryStops - 1)) round.Stops.Enqueue(cell);
+        }
+        var id = _nextRound;
+        _nextRound = (_nextRound + 1) % RoundWrap;
+        _rounds[id] = round;
+        _lorryOut.Add(b.Id);
+        DriveOn(id, round);
     }
 
-    private void OnLorryArrive(int building, bool failed, float travel)
+    private void DriveOn(int id, Round round)
     {
-        if (building >= Buildings.Count || Buildings[building] is not { Zone: ZoneType.Industrial } b) return;
+        var dest = round.Stops.Dequeue();
+        round.Free += Math.Max(1, Grid.FromIndex(round.At).ManhattanTo(Grid.FromIndex(dest))) * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed + LegSeconds;
+        var from = round.At;
+        round.At = dest;
+        Traffic.Spawn(from, dest, FreightOwnerBase - id, KindTruck, Clock.PhysicsSeconds);
+    }
+
+    private void OnLorryArrive(int id, bool failed, float travel)
+    {
+        if (!_rounds.Remove(id, out var round)) return;
+        var b = round.From;
+        if (Buildings.ElementAtOrDefault(b.Id) != b || b.Abandoned)
+        {
+            _lorryOut.Remove(b.Id);
+            return;
+        }
+        round.Took = failed ? round.Free * IndustrySpecs.FreightAwful : round.Took + travel;
+        if (failed || round.Stops.Count == 0)
+        {
+            _lorryOut.Remove(b.Id);
+            CountRound(b, round.Free, round.Took);
+            return;
+        }
+        _rounds[id] = round;
+        DriveOn(id, round);
+    }
+
+    private static void CountRound(Building b, float free, float took)
+    {
+        b.FreightMean = b.FreightMean <= 0 ? free : b.FreightMean + (free - b.FreightMean) * 0.05f;
         b.FreightTripsToday++;
-        b.FreightActualToday += failed ? b.FreightMean * IndustrySpecs.FreightAwful : travel;
+        b.FreightActualToday += took;
     }
 
     /// <summary>A worker's trip in: every workplace keeps its own, and each kind of industry its total.</summary>
@@ -104,6 +163,9 @@ public sealed partial class SimWorld
     /// <summary>Turns the day's lorry trips and commutes into yesterday's figures.</summary>
     private void IndustryDaily()
     {
+        // a lorry stuck out there since long ago counts against its firm every day
+        foreach (var r in _rounds.Values)
+            if (Clock.PhysicsSeconds - r.Started > r.Free * IndustrySpecs.FreightAwful) CountRound(r.From, r.Free, r.Free * IndustrySpecs.FreightAwful);
         Span<float> actual = stackalloc float[IndustrySpecs.Kinds], free = stackalloc float[IndustrySpecs.Kinds];
         foreach (var b in Buildings)
         {

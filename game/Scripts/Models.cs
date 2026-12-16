@@ -28,6 +28,7 @@ public static class Models
             case BuildingKind.WaterPump: WaterWorks(); break;
             case BuildingKind.SewagePlant: SewagePlant(); break;
             case BuildingKind.GarbageDump: GarbageDump(); break;
+            case BuildingKind.BusDepot: BusDepot(); break;
             case BuildingKind.MetroStation: MetroStation(); break;
             case BuildingKind.MetroPortal: MetroPortal(); break;
             case BuildingKind.ElementarySchool: ElementarySchool(); break;
@@ -2338,6 +2339,44 @@ public static class Models
         Box(4.2f, 0.8f, 0.6f, 4.24f, 1.05f, 1.1f, LampWarm);
         Box(4.2f, 0.4f, -1.25f, 4.45f, 0.75f, 1.25f, C(0xc9ced2, Metal));
         _k.Place(m, V(x, 0, z), yaw);
+    }
+
+    /// <summary>One wide hall with the buses under its roof: they drive out between the columns of the open front.</summary>
+    private static void BusDepot()
+    {
+        var blue = C(0x2f6fb0, Metal);
+        var sheet = C(0xd9dcdc, Metal);
+        Lot(23.6f, C(0xb0ab9e, Concrete), Conc);
+        Rect(-22.8f, -20, 22.8f, 23.3f, 0.06f, Asph);
+        // --- walls at the back and the sides, dark inside
+        Box(-22.6f, 0, -21, 22.6f, 6.4f, -20.4f, sheet);
+        Box(-22.6f, 0, -20.4f, -22, 6.4f, 20, sheet);
+        Box(22, 0, -20.4f, 22.6f, 6.4f, 20, sheet);
+        // --- the open front: columns, a deep blue fascia with the sign of a bus on it
+        for (var i = 0; i < 5; i++) Box(-22.6f + i * 11.15f, 0, 19.2f, -22 + i * 11.15f, 6.4f, 20, White);
+        Box(-23, 5.2f, 19.6f, 23, 7.6f, 20.4f, blue);
+        Box(-23, 5.9f, 20.4f, 23, 6.2f, 20.46f, White);
+        for (var i = 0; i < 4; i++)
+        {
+            var x = -16.7f + i * 11.15f;
+            for (var j = 0; j < 4; j++) Rect(x - 2.2f + j * 1.2f, 20.6f, x - 1.6f + j * 1.2f, 22.8f, 0.08f, Yellow);
+            Box(x - 1.2f, 5.0f, 19.2f, x + 1.2f, 5.2f, 19.5f, LampCool, bottom: true);
+            _g.Fan(V(x, 0.14f, 21), 5f, 12, new Color(0.4f, 0.44f, 0.5f), Colors.Black, 1.2f, 0.8f);
+        }
+        // --- four saw-tooth roofs with glass to the north
+        Box(-23, 6.4f, -21.4f, 23, 7, 20, C(0x8f979c, Concrete));
+        for (var i = 0; i < 4; i++)
+        {
+            float z0 = -20 + i * 9.6f, z1 = z0 + 8.8f;
+            _k.QuadAuto(V(-22, 7, z1), V(22, 7, z1), V(22, 9.6f, z0), V(-22, 9.6f, z0), Up, C(0xc3ccd2, Metal));
+            _k.QuadAuto(V(-22, 7, z0), V(22, 7, z0), V(22, 9.6f, z0), V(-22, 9.6f, z0), Vector3.Forward, C(0x9fc6d8, Gloss));
+            foreach (var x in new[] { -22f, 22f }) _k.Tri(V(x, 7, z0), V(x, 9.6f, z0), V(x, 7, z1), x < 0 ? Vector3.Left : Vector3.Right, sheet);
+        }
+        // --- the sign on the roof edge
+        Box(-5.2f, 7.6f, 19.8f, 5.2f, 11.4f, 20.3f, blue);
+        Box(-4, 8.4f, 20.3f, 4, 10.7f, 20.36f, As(C(0xffffff), Sign));
+        for (var i = 0; i < 4; i++) Box(-3.6f + i * 1.8f, 9.4f, 20.36f, -2.1f + i * 1.8f, 10.4f, 20.4f, As(C(0x2f6fb0), Sign));
+        foreach (var x in new[] { -2.5f, 2.5f }) _k.Tube(V(x, 8.4f, 20.2f), V(x, 8.4f, 20.45f), 0.6f, 10, DarkSteel);
     }
 
     private static void FireStation()

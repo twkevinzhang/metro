@@ -9,7 +9,7 @@ public class BusTests
     private static readonly Int2[] StopCells = [new(34, Y), new(44, Y), new(84, Y), new(94, Y)];
 
     /// <summary>Homes at the west end of one long road, jobs at the east end.</summary>
-    private static SimWorld Corridor(bool stops = true, bool line = true, int buses = 6)
+    private static SimWorld Corridor(bool stops = true, bool line = true, int buses = 6, bool depot = true)
     {
         var w = SimWorld.CreateNew(11);
         w.Budget.Money = 5_000_000;
@@ -17,6 +17,7 @@ public class BusTests
         w.PlaceUtility(new(60, Y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(62, Y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(64, Y + 1), BuildingKind.SewagePlant);
+        if (depot) w.PlaceUtility(new(66, Y + 1), BuildingKind.BusDepot);
         w.PaintZone(new(30, Y - 2), new(48, Y - 1), ZoneType.Residential);
         w.PaintZone(new(30, Y + 1), new(48, Y + 2), ZoneType.Residential);
         w.PaintZone(new(80, Y - 2), new(98, Y - 1), ZoneType.Industrial);
@@ -87,7 +88,42 @@ public class BusTests
         Assert.False(line.Broken);
         Assert.True(line.SegSeconds.All(s => s > 0));
         // every traveller is somewhere: in a vehicle, or in the bus system
-        Assert.True(Travelling(w) <= w.Traffic.Count + w.Traffic.PendingCount + w.BusTripsInProgress);
+        Assert.True(Travelling(w) <= w.PeopleInCars + w.WaitingForCompany + w.Traffic.Count + w.Traffic.PendingCount + w.BusTripsInProgress);
+    }
+
+    /// <summary>Buses start from a depot and go back to it: none appears at a stop, and without a depot the line does not run.</summary>
+    [Fact]
+    public void BusesComeOutOfTheDepot_AndGoBackIntoIt()
+    {
+        var w = Corridor(depot: false);
+        Run(w, 5000);
+        Assert.Equal(0, w.BusesOut);
+        Assert.True(w.Buses.Lines[0].Broken);
+        Assert.True(w.PlaceUtility(new(66, Y + 1), BuildingKind.BusDepot));
+        var views = new List<VehicleView>();
+        var known = new Dictionary<int, VehicleView>();
+        void Watch(int ticks)
+        {
+            for (var i = 0; i < ticks; i++)
+            {
+                w.Step();
+                w.Traffic.Snapshot(views);
+                var now = views.Where(v => v.Kind == SimWorld.KindBus).ToDictionary(v => v.Tag);
+                foreach (var (owner, v) in now)
+                    if (known.TryGetValue(owner, out var p)) Assert.True(Math.Abs(v.X - p.X) + Math.Abs(v.Z - p.Z) < 8, "a bus jumped");
+                    else Assert.True(InDepot(v), $"a bus appeared at {v.X / 24:0.0},{v.Z / 24:0.0}");
+                foreach (var (owner, v) in known)
+                    if (!now.ContainsKey(owner)) Assert.True(InDepot(v), $"a bus vanished at {v.X / 24:0.0},{v.Z / 24:0.0}");
+                known = now;
+            }
+        }
+        bool InDepot(VehicleView v) => v.X / 24 is >= 66 and < 68 && v.Z / 24 >= Y + 1;
+        Watch(Day / 4);
+        Assert.Equal(6, w.BusesOut);
+        Assert.False(w.Buses.Lines[0].Broken);
+        w.DeleteBusLine(w.Buses.Lines[0].Id);
+        Watch(Day / 4);
+        Assert.Empty(known);
     }
 
     [Fact]
@@ -117,7 +153,7 @@ public class BusTests
         Run(w, 6000);
         Assert.Equal(0, w.BusesOut);
         Assert.Equal(0, w.BusTripsInProgress);
-        Assert.True(Travelling(w) <= w.Traffic.Count + w.Traffic.PendingCount);
+        Assert.True(Travelling(w) <= w.PeopleInCars + w.WaitingForCompany + w.Traffic.Count + w.Traffic.PendingCount);
     }
 
     [Fact]
@@ -131,12 +167,12 @@ public class BusTests
         w.SetLineBuses(id, 1);
         Run(w, 4000);
         Assert.Equal(1, w.BusesOut);
-        Assert.True(Travelling(w) <= w.Traffic.Count + w.Traffic.PendingCount + w.BusTripsInProgress);
+        Assert.True(Travelling(w) <= w.PeopleInCars + w.WaitingForCompany + w.Traffic.Count + w.Traffic.PendingCount + w.BusTripsInProgress);
         w.DeleteBusLine(id);
         Run(w, 4000);
         Assert.Equal(0, w.BusesOut);
         Assert.Equal(0, w.BusTripsInProgress);
-        Assert.True(Travelling(w) <= w.Traffic.Count + w.Traffic.PendingCount);
+        Assert.True(Travelling(w) <= w.PeopleInCars + w.WaitingForCompany + w.Traffic.Count + w.Traffic.PendingCount);
     }
 
     [Fact]

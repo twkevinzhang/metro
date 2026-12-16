@@ -6,6 +6,8 @@ public class RigidBody
     public float X, Y, H, C = 1, S, Vx, Vy, W, HalfL, HalfW, InvM, InvI;
     internal float NextVx, NextVy, NextW;
     internal int Next;
+    /// <summary>Off the street, in a building: there is room there for everybody.</summary>
+    internal bool Off;
 
     public float Forward => Vx * C + Vy * S;
 
@@ -70,12 +72,16 @@ public sealed class RigidBodies<T> where T : RigidBody
     }
 
     /// <summary>Bodies whose middle lies within a square round a point, and some beyond.</summary>
-    public Around Near(float x, float y, float reach) => new(this, x, y, reach);
+    public Around Near(float x, float y, float reach) => new(this, x - reach, y - reach, x + reach, y + reach);
 
-    public struct Around(RigidBodies<T> of, float x, float y, float reach)
+    /// <summary>The same for the stretch between two points, and <paramref name="aside"/> metres to every side of it.</summary>
+    public Around Along(float x, float y, float toX, float toY, float aside) =>
+        new(this, Math.Min(x, toX) - aside, Math.Min(y, toY) - aside, Math.Max(x, toX) + aside, Math.Max(y, toY) + aside);
+
+    public struct Around(RigidBodies<T> of, float x0, float y0, float x1, float y1)
     {
-        private readonly int _x0 = At(x - reach), _x1 = At(x + reach), _y1 = At(y + reach);
-        private int _cx = At(x - reach) - 1, _cy = At(y - reach), _i = -1;
+        private readonly int _x0 = At(x0), _x1 = At(x1), _y1 = At(y1);
+        private int _cx = At(x0) - 1, _cy = At(y0), _i = -1;
         public T Current { get; private set; } = null!;
         public readonly Around GetEnumerator() => this;
 
@@ -101,7 +107,7 @@ public sealed class RigidBodies<T> where T : RigidBody
         {
             var b = All[i];
             foreach (var o in Near(b.X, b.Y, CellSize))
-                if (!ReferenceEquals(o, b) && (o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, _contacts);
+                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, _contacts);
         }
         Solve(dt);
         foreach (var b in All)
@@ -178,7 +184,7 @@ public sealed class RigidBodies<T> where T : RigidBody
         var n = 0;
         foreach (var b in All)
         foreach (var o in Near(b.X, b.Y, CellSize))
-            if (!ReferenceEquals(o, b) && (o.X < b.X || o.X == b.X && o.Y < b.Y) && Sunk(o, b, out _) > scrape) n++;
+            if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.X < b.X || o.X == b.X && o.Y < b.Y) && Sunk(o, b, out _) > scrape) n++;
         return n;
     }
 

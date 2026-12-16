@@ -47,7 +47,7 @@ public class TrafficTests
             r.Steps(1);
             r.W.Traffic.Snapshot(views);
             var xs = views.Select(v => v.X).OrderBy(x => x).ToArray();
-            for (var i = 1; i < xs.Length; i++) Assert.True(xs[i] - xs[i - 1] >= OpenCity.Sim.Traffic.Gap - 0.01f, $"gap {xs[i] - xs[i - 1]}");
+            for (var i = 1; i < xs.Length; i++) Assert.True(xs[i] - xs[i - 1] >= SolidTraffic.LengthOf(SimWorld.KindCar), $"gap {xs[i] - xs[i - 1]}");
         }
         r.Steps(600);
         Assert.Equal(5, r.Arrivals.Count(a => !a.failed));

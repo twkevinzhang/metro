@@ -15,6 +15,8 @@ public sealed partial class SimWorld
         public readonly List<BusRider> Riders = [];
         public double DepartedAt;
         public bool Retire, Dwelling;
+        /// <summary>On the way from the depot to its first stop, or back to the depot.</summary>
+        public bool Fresh, Home;
     }
 
     private readonly Dictionary<int, BusVehicle> _buses = [];
@@ -24,7 +26,7 @@ public sealed partial class SimWorld
     private readonly List<int> _nearFrom = [], _nearTo = [];
     private int _nextBusId, _nextLineId;
 
-    public int BusesOut => _buses.Count;
+    public int BusesOut => _buses.Values.Count(b => !b.Home);
     public int BusRidersWaiting => Buses.Stops.Values.Sum(s => s.Waiting);
     public int MaxBusLoad => _buses.Count == 0 ? 0 : _buses.Values.Max(b => b.Riders.Count);
     /// <summary>Riders walking to or from a stop, waiting, or on board.</summary>
@@ -214,13 +216,13 @@ public sealed partial class SimWorld
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
-            v.Id = BusOwnerBase - v.Tag;
-            v.Tag = _buses.TryGetValue(v.Id, out var bus) ? bus.Color : 0;
+            v.Tag = _buses.TryGetValue(BusOwnerBase - v.Tag, out var bus) ? bus.Color : 0;
             output[i] = v;
         }
         foreach (var bus in _buses.Values)
         {
-            if (!bus.Dwelling || Buses.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length) continue;
+            // seen on the road already, unless time has just leapt
+            if (!bus.Dwelling || Traffic.Stands(BusOwnerBase - bus.Id) || Buses.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length) continue;
             var link = Traffic.BusPaths.NextLink(bus.AtCell, line.Route[(bus.Pos + 1) % line.Route.Length]);
             if (link < 0) continue;
             output.Add(Traffic.ViewAt(link, 0, KindBus, bus.Color, bus.Id));
@@ -230,8 +232,54 @@ public sealed partial class SimWorld
 
     // ---- lines and buses ----
 
+    /// <summary>The depot that is the shortest drive from a road cell, or null.</summary>
+    private Building? NearestDepot(int cell, bool from)
+    {
+        Building? best = null;
+        var least = float.PositiveInfinity;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.BusDepot } || b.AccessCell < 0) continue;
+            var t = b.AccessCell == cell ? 0 : from ? Traffic.BusPaths.TravelSeconds(b.AccessCell, cell) : Traffic.BusPaths.TravelSeconds(cell, b.AccessCell);
+            if (t < least) (least, best) = (t, b);
+        }
+        return best;
+    }
+
+    /// <summary>Buses drive into their depot and nowhere else; everybody else to whatever building there is.</summary>
+    private bool HasLot(int road, int lot, byte kind, int owner)
+    {
+        if (BuildingAt[lot] is not (>= 0 and var id)) return false;
+        if (kind != KindBus) return true;
+        return Buildings[id]!.Kind == BuildingKind.BusDepot && _buses.TryGetValue(BusOwnerBase - owner, out var bus)
+            && (bus.Home ? bus.Heading : bus.Fresh ? bus.AtCell : -1) == road;
+    }
+
+    /// <summary>Lines that are short of buses, for want of a depot or because one could not get through, get them as soon as they can.</summary>
+    private void FillLines()
+    {
+        foreach (var line in Buses.Lines)
+        {
+            var active = _buses.Values.Count(b => b.Line == line.Id && !b.Retire);
+            if (active < line.Buses) SpawnBuses(line, active);
+        }
+    }
+
+    /// <summary>Sends the buses a line lacks out of the nearest depot, spread over its stops. Without a depot the line does not run.</summary>
     private void SpawnBuses(BusLine line, int from)
     {
+        if (NearestDepot(line.Route[0], from: true) is null)
+        {
+            if (from > 0 || line.SegBroken.All(b => b)) return;
+            Array.Fill(line.SegBroken, true);
+            Buses.Touch();
+            return;
+        }
+        if (from == 0 && line.Broken)
+        {
+            Array.Fill(line.SegBroken, false);
+            Buses.Touch();
+        }
         var len = line.Route.Length;
         var now = Clock.PhysicsSeconds;
         for (var i = from; i < line.Buses; i++)
@@ -241,10 +289,12 @@ public sealed partial class SimWorld
             var bus = new BusVehicle
             {
                 Id = _nextBusId++, Line = line.Id, Color = line.Color, Pos = pos,
-                AtCell = line.Route[pos], Heading = line.Route[pos], Dwelling = true,
+                Heading = line.Route[pos], DepartedAt = now, Fresh = true,
             };
+            if (NearestDepot(bus.Heading, from: true) is not { } depot) continue;
+            bus.AtCell = depot.AccessCell;
             _buses[bus.Id] = bus;
-            _busReady.Enqueue(bus.Id, now + 1 + (along - (int)along) * BusNetwork.Seg(line, pos, Drive));
+            Traffic.Spawn(bus.AtCell, bus.Heading, BusOwnerBase - bus.Id, KindBus, now);
         }
     }
 
@@ -427,14 +477,32 @@ public sealed partial class SimWorld
 
     private void Scrap(BusVehicle bus, int cell, double now)
     {
-        _buses.Remove(bus.Id);
         foreach (var r in bus.Riders) Alight(r, cell, now);
+        bus.Riders.Clear();
+        if (NearestDepot(cell, from: false) is not { } depot)
+        {
+            TakeOff(bus);
+            return;
+        }
+        (bus.Home, bus.Fresh, bus.AtCell, bus.Heading) = (true, false, cell, depot.AccessCell);
+        Traffic.Spawn(cell, bus.Heading, BusOwnerBase - bus.Id, KindBus, now);
+    }
+
+    private void TakeOff(BusVehicle bus)
+    {
+        _buses.Remove(bus.Id);
+        Traffic.RemoveOwners(o => o == BusOwnerBase - bus.Id);
     }
 
     private void OnBusArrive(int id, bool failed)
     {
         if (!_buses.TryGetValue(id, out var bus)) return;
         var now = Clock.PhysicsSeconds;
+        if (bus.Home || bus.Fresh && failed)
+        {
+            TakeOff(bus);
+            return;
+        }
         if (bus.Retire || Buses.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length)
         {
             Scrap(bus, failed ? bus.AtCell : bus.Heading, now);
@@ -442,16 +510,17 @@ public sealed partial class SimWorld
         }
         var len = line.Route.Length;
         var prev = (bus.Pos - 1 + len) % len;
-        if (failed != line.SegBroken[prev])
+        if (!bus.Fresh && failed != line.SegBroken[prev])
         {
             line.SegBroken[prev] = failed;
             Buses.Touch();
         }
-        if (!failed)
+        if (!failed && !bus.Fresh)
         {
             var seg = (float)(now - bus.DepartedAt);
             line.SegSeconds[prev] = line.SegSeconds[prev] > 0 ? line.SegSeconds[prev] * 0.7f + seg * 0.3f : seg;
         }
+        bus.Fresh = false;
         // an unreachable stop is skipped: the bus counts as there so nobody is stranded on board
         bus.AtCell = line.Route[bus.Pos];
 
@@ -496,6 +565,7 @@ public sealed partial class SimWorld
     private void BusMinute(int minute)
     {
         if (minute % 60 == 0) Buses.Epoch++;
+        FillLines();
         var now = Clock.PhysicsSeconds;
         foreach (var stop in Buses.Stops.Values)
         {
