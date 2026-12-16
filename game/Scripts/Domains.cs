@@ -67,7 +67,7 @@ public partial class Domains : Node3D
         BuildingKind.WaterPump => Domain.Water,
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
-        BuildingKind.MetroStation => Domain.Metro,
+        BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,
         BuildingKind.FireStation => Domain.Fire,
@@ -531,17 +531,17 @@ public partial class Domains : Node3D
                     break;
                 }
                 case "metro.waiting" or "metro.boarded":
-                    if (b is { Kind: BuildingKind.MetroStation }) Put(i, strong, 1);
+                    if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) Put(i, strong, 1);
                     break;
                 case "metro.value":
                 {
                     var lift = w.StationBonusAt(cell);
-                    if (b is { Kind: BuildingKind.MetroStation }) Put(i, strong, 1);
+                    if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) Put(i, strong, 1);
                     else if (lift > 0) Put(i, tint, zoned ? 1 : 0.35f);
                     break;
                 }
                 case "metro.lines" or "bus.routes":
-                    if (b is { Kind: BuildingKind.MetroStation } && key == "metro.lines") Put(i, strong, 1);
+                    if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } && key == "metro.lines") Put(i, strong, 1);
                     else if (walk![i] > 0) Put(i, tint.Lightened(0.3f), (zoned ? 0.35f : 0.15f) + 0.6f * walk[i]);
                     break;
                 case "fire.live" or "fire.risk":
@@ -584,10 +584,10 @@ public partial class Domains : Node3D
             var waiting = key == "metro.waiting";
             var top = waiting ? MetroNetwork.TrainCapacity / 2 : 50;
             foreach (var st in w.Buildings)
-                if (st is { Kind: BuildingKind.MetroStation }) top = Math.Max(top, waiting ? w.Metro.Waiting(st.Id) : Math.Max(st.BoardedToday, st.BoardedYesterday));
+                if (st is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) top = Math.Max(top, waiting ? w.Metro.Waiting(st.Id) : Math.Max(st.BoardedToday, st.BoardedYesterday));
             foreach (var st in w.Buildings)
             {
-                if (st is not { Kind: BuildingKind.MetroStation }) continue;
+                if (st is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) continue;
                 var count = waiting ? w.Metro.Waiting(st.Id) : Math.Max(st.BoardedToday, st.BoardedYesterday);
                 // red when more people wait than one train can take
                 var crowd = waiting && count > MetroNetwork.TrainCapacity ? Bad : tint;

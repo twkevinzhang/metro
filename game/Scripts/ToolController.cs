@@ -202,12 +202,21 @@ public partial class ToolController : Node3D
     private void ClickLineStop(Int2 at)
     {
         Int2? stop = null;
+        bool ends = false, ended = false;
         var metro = Tool == Tool.MetroLine;
         _main.Host.ReadLocked(w =>
         {
             if (metro)
             {
-                if (w.BuildingOn(at) is { Kind: BuildingKind.MetroStation } st) stop = st.Cell;
+                var old = w.BuildingOn(at);
+                var outside = old is { Kind: BuildingKind.MetroPortal } || w.CanPlacePortal(at);
+                if (old is { Kind: BuildingKind.MetroStation } || outside) stop = at;
+                // outside is where a line starts or ends: it needs a station in the city first, and goes no further
+                var started = _lineStops.Count > 0;
+                ended = _lineStops.Count > 1 && w.BuildingOn(_lineStops[^1]) is not { Kind: BuildingKind.MetroStation };
+                var away = started && (w.BuildingOn(_lineStops[0]) is null or { Kind: not BuildingKind.MetroStation });
+                if (outside && away && _lineStops.Count == 1) stop = null;
+                ends = outside && started && stop is not null;
                 return;
             }
             var best = 2;
@@ -220,12 +229,16 @@ public partial class ToolController : Node3D
         if (stop is not { } s) return;
         if (_lineStops.Count >= 2 && s == _lineStops[0])
         {
+            if (ends) return;
             FinishLine(true);
             return;
         }
+        // the way out was chosen but not paid for: this click takes its place
+        if (ended) _lineStops.RemoveAt(_lineStops.Count - 1);
         if (_lineStops.Count > 0 && _lineStops[^1] == s) return;
         _lineStops.Add(s);
         PendingVersion++;
+        if (ends) FinishLine(false);
     }
 
     private void FinishLine(bool loop)
@@ -549,7 +562,15 @@ public partial class ToolController : Node3D
                 _main.Host.ReadLocked(w =>
                 {
                     var stops = new List<Int2>(_lineStops);
-                    if (w.BuildingOn(h) is { Kind: BuildingKind.MetroStation } st && (stops.Count == 0 || stops[^1] != st.Cell)) stops.Add(st.Cell);
+                    var portal = w.CanPlacePortal(h);
+                    if ((portal || w.BuildingOn(h) is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) && (stops.Count == 0 || stops[^1] != h)) stops.Add(h);
+                    if (portal)
+                    {
+                        _model.Mesh = Models.Build(BuildingKind.MetroPortal);
+                        _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.FacingOut(h)), CivicRenderer.Center(h, 1));
+                        _model.Visible = true;
+                        height = 0.15f;
+                    }
                     cost = stops.Count >= 2 ? (int)w.QuoteMetroLine(stops.ToArray(), false) : 0;
                 });
                 _lastPreviewEnd = null;

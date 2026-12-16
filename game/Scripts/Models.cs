@@ -29,6 +29,7 @@ public static class Models
             case BuildingKind.SewagePlant: SewagePlant(); break;
             case BuildingKind.GarbageDump: GarbageDump(); break;
             case BuildingKind.MetroStation: MetroStation(); break;
+            case BuildingKind.MetroPortal: MetroPortal(); break;
             case BuildingKind.ElementarySchool: ElementarySchool(); break;
             case BuildingKind.HighSchool: HighSchool(); break;
             case BuildingKind.University: University(); break;
@@ -1259,6 +1260,42 @@ public static class Models
         var m = _k.Mark();
         Tree(0, 0, tree == 4 ? 0.8f : 0.6f, tree);
         _k.Place(m, V(x, 0.55f, z));
+    }
+
+    /// <summary>A tunnel mouth with two tracks running out of it, off the map (+Z).</summary>
+    private static void MetroPortal()
+    {
+        var line = C(0x1f6fd0, Gloss);
+        var wall = C(0xb7b2a6, Concrete);
+        Rect(-11.6f, -11.6f, 11.6f, 12f, 0.04f, C(0x8f9a7c, Concrete));
+        // the headwall and its mouth
+        Box(-7.2f, 0, -11f, 7.2f, 6.4f, -5.4f, wall);
+        Box(-7.6f, 6.4f, -11.4f, 7.6f, 6.9f, -5f, C(0x8f8a7f, Concrete));
+        Pane4(V(-5f, 0.1f, -5.36f), Vector3.Right, Vector3.Back, 10f, 5f, C(0x0d0e10));
+        Box(-5.5f, 0, -5.4f, -5f, 5.6f, -4.9f, line);
+        Box(5f, 0, -5.4f, 5.5f, 5.6f, -4.9f, line);
+        Box(-5.5f, 5.1f, -5.4f, 5.5f, 5.6f, -4.9f, line);
+        Box(-2.6f, 6.9f, -8f, 2.6f, 9.1f, -7.4f, C(0x1f6fd0, Sign));
+        // the cutting falls away towards the edge
+        for (var i = 0; i < 4; i++)
+            foreach (var x in new[] { -6.6f, 5.8f })
+                Box(x, 0, -5.4f + i * 3.4f, x + 0.8f, 4.6f - i * 1.15f, -2f + i * 3.4f, wall);
+        MetroTracks(_k, -5.3f, 12f);
+        StreetLamp(-9f, -2f, 0, 5.5f, true);
+        StreetLamp(9f, 4f, 180, 5.5f, true);
+        Planter(-9.4f, -8.8f);
+        Planter(9.4f, -8.8f);
+    }
+
+    /// <summary>Two surface tracks along Z, as far as the ballast, sleepers and rails.</summary>
+    private static void MetroTracks(MeshKit k, float from, float to)
+    {
+        k.FlatRect(-4.9f, from, 4.9f, to, 0.1f, C(0x77716a, Concrete));
+        foreach (var x in new[] { -2.4f, 2.4f })
+        {
+            for (var z = from + 0.4f; z < to - 0.3f; z += 1.2f) k.FlatRect(x - 1.3f, z, x + 1.3f, z + 0.35f, 0.13f, C(0x4d463f));
+            foreach (var r in new[] { -0.75f, 0.75f }) k.Box(new Vector3(x + r - 0.06f, 0.13f, from), new Vector3(x + r + 0.06f, 0.28f, to), C(0xb9bcc0, Metal));
+        }
     }
 
     private static void MetroStation()

@@ -171,7 +171,7 @@ public partial class StatusCard : PanelContainer
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
         _id = s.Id;
-        _move.Visible = s.Kind != BuildingKind.Zoned;
+        _move.Visible = s.Kind is not (BuildingKind.Zoned or BuildingKind.MetroPortal);
         _move.TooltipText = L10n.T("card.move.d");
         _deeds.Visible = _map.Visible || _move.Visible;
         if (domain != _domain || _mapLanguage != Settings.Language)
@@ -194,7 +194,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.WaterPump => ("water", Palette.Water),
             BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
             BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
-            BuildingKind.MetroStation => ("metro", Metro),
+            BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),
             BuildingKind.University => ("university", Learn),

@@ -83,6 +83,26 @@ public partial class Main
         await Look("gate-far", new(Grid.Size + 4, 75), 900, 35);
         await Look("gate-near", new(Grid.Size - 1, 70), 200, 35);
         await Look("gate-highway", new(SimWorld.HighwayX, 0), 400, 35);
+        // a metro line to the outside, seen in the town, on its map and while the next one is being drawn
+        Int2 station = default, edge = new(0, 66);
+        Host.ReadLocked(w =>
+        {
+            station = w.Buildings.First(b => b is { Kind: BuildingKind.MetroStation })!.Cell;
+            GD.Print($"maps portal={w.CreateMetroLine([station, edge], false)} at {station}");
+            while (w.Clock.MinuteOfDay != 7 * 60 + 40) w.Step();
+            GD.Print($"maps outside={w.OutsideLines} boarded={w.BuildingOn(edge)?.BoardedToday}");
+        });
+        await Look("portal-near", edge, 160, 35);
+        await Look("portal-back", edge + new Int2(2, 0), 110, 25);
+        Domains.Set(Domain.Metro, 0);
+        await Look("portal-map", new(4, 66), 700, 45);
+        Tools.SetTool(Tool.MetroLine);
+        await Look("portal-draw", new(8, 66), 900, 45);
+        Settings.SetLanguage(1);
+        Tools.SetTool(Tool.Inspect);
+        _selected = edge;
+        await Look("portal-card-en", edge, 300, 45);
+        Settings.SetLanguage(0);
         await Look("plain-near", home, 200, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();

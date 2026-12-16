@@ -576,6 +576,8 @@ public static class Shaders
                     vec4 dm = texture(domain_map, clay_at.xz / {{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}});
                     vec2 lines = texture(domain_lines, clay_at.xz / {{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}}).rg;
                     if (lines.g > 0.5) dm = texelFetch(domain_map, clamp(ivec2(clay_at.xz / {{Grid.CellMeters.ToString("0.0", f)}}), ivec2(0), ivec2({{Grid.Size - 1}})), 0);
+                    // the texture repeats its rim for what lies beyond the map
+                    if (any(lessThan(clay_at.xz, vec2(0.0))) || any(greaterThan(clay_at.xz, vec2({{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}})))) dm.a = 0.0;
                     dm.a *= 1.0 - 0.72 * lines.r * step(0.6, fract((spot_at.x + spot_at.z + spot_at.y) / 8.0));
                     float cl = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
                     vec3 pale = vec3(0.60, 0.625, 0.655) * {{tone.ToString("0.0##", f)}} * mix(0.62, 1.0, clamp(cl * 2.2, 0.0, 1.0));

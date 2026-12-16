@@ -17,6 +17,9 @@ public partial class MetroRenderer : Node3D
     private readonly List<MetroTrainView> _views = new();
     private readonly List<(Vector3 a, Vector3 b, int line)> _hops = new();
     private readonly Dictionary<(int, int), int> _shared = new();
+    /// <summary>How far a line is drawn beyond the edge: as far as its trains go.</summary>
+    private const float Beyond = MetroNetwork.OffMapCells / 2f * Grid.CellMeters;
+    private bool _edges;
     private int _version = -1, _cityVersion = -1, _pendingVersion = -1, _shownLine = -2;
 
     /// <summary>The line picked with the inspect tool (-1 none): it is drawn bolder and the others fade.</summary>
@@ -48,14 +51,15 @@ public partial class MetroRenderer : Node3D
     private static Vector3 Center(Building b) => new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0.6f, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
 
     /// <summary>Call under the sim lock every frame.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion, bool drawing)
     {
-        if (_version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
+        if (_edges != drawing || _version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
         {
             _version = w.Metro.Version;
             _cityVersion = w.CityVersion;
             _pendingVersion = pendingVersion;
             _shownLine = SelectedLine;
+            _edges = drawing;
             Rebuild(w, pending);
         }
 
@@ -98,7 +102,14 @@ public partial class MetroRenderer : Node3D
                 Band(pa + Vector3.Up * 0.05f, pb + Vector3.Up * 0.05f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
             }
             foreach (var id in line.Stations)
-                if (w.Buildings[id] is { } st) Dot(Center(st) + Vector3.Up * 0.1f, bold ? 6f : 4.5f, new Color(color, faded ? 0.3f : 0.95f));
+                if (w.Buildings[id] is { } st)
+                {
+                    Dot(Center(st) + Vector3.Up * 0.1f, bold ? 6f : 4.5f, new Color(color, faded ? 0.3f : 0.95f));
+                    if (st.Kind != BuildingKind.MetroPortal) continue;
+                    var (from, to) = (Center(st), Center(st) + Outward(st.Cell) * Beyond);
+                    Band(from, to, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f));
+                    Band(from + Vector3.Up * 0.05f, to + Vector3.Up * 0.05f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
+                }
         }
 
         // the line being clicked together, in the colour it will get
@@ -106,13 +117,29 @@ public partial class MetroRenderer : Node3D
         Vector3? last = null;
         foreach (var cell in pending)
         {
-            if (w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation } st) continue;
-            var c = Center(st) + Vector3.Up * 0.2f;
+            if (w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } && !w.CanPlacePortal(cell)) continue;
+            var c = CivicRenderer.Center(cell, 1) + Vector3.Up * 0.8f;
             Dot(c, 7f, new Color(next, 0.95f));
             if (last is { } from) Band(from, c, 1.6f, new Color(next, 0.95f));
             last = c;
         }
+        // where the line may leave the map
+        if (_edges)
+            for (var k = 0; k < Grid.Size; k++)
+                foreach (var cell in new Int2[] { new(k, 0), new(k, Grid.Size - 1), new(0, k), new(Grid.Size - 1, k) })
+                {
+                    if (!w.CanPlacePortal(cell)) continue;
+                    var rim = CivicRenderer.Center(cell, 1) + Outward(cell) * Grid.CellMeters * 0.25f + Vector3.Up * 0.6f;
+                    var along = Outward(cell).Cross(Vector3.Up) * Grid.CellMeters * 0.42f;
+                    Band(rim - along, rim + along, 4f, new Color(next, 0.55f));
+                }
         _kit.ToMesh(null, (ArrayMesh)_lines.Mesh);
+    }
+
+    private static Vector3 Outward(Int2 cell)
+    {
+        var d = Dirs.Offsets[(int)SimWorld.GateSide(Grid.Index(cell))];
+        return new Vector3(d.X, 0, d.Y);
     }
 
     private void Band(Vector3 a, Vector3 b, float half, Color c)

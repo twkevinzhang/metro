@@ -41,6 +41,9 @@ public partial class CivicRenderer : Node3D
         return a.X >= cell.X + size ? Mathf.Pi / 2 : -Mathf.Pi / 2;
     }
 
+    /// <summary>A portal's mouth looks off the map.</summary>
+    public static float FacingOut(Int2 cell) => SimWorld.GateSide(Grid.Index(cell)) switch { Dir4.S => 0, Dir4.N => Mathf.Pi, Dir4.E => Mathf.Pi / 2, _ => -Mathf.Pi / 2 };
+
     /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {
@@ -58,7 +61,7 @@ public partial class CivicRenderer : Node3D
                 _kinds[b.Kind] = k = (mm, new List<Transform3D>());
             }
             var at = Center(b.Cell, b.Size);
-            var turn = new Basis(Vector3.Up, Facing(b.Cell, b.Size, b.AccessCell));
+            var turn = new Basis(Vector3.Up, b.Kind == BuildingKind.MetroPortal ? FacingOut(b.Cell) : Facing(b.Cell, b.Size, b.AccessCell));
             k.list.Add(new Transform3D(turn, at));
             foreach (var mouth in Models.Smoke(b.Kind))
                 for (var i = 0; i < PuffsPerChimney; i++)

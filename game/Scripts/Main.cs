@@ -303,7 +303,7 @@ public partial class Main : Node3D
             _metro.SelectedLine = _selectedMetro;
             // tunnels are out of the way on the maps of other fields
             _metro.Visible = Domains.Current is Domain.None or Domain.Metro;
-            _metro.Sync(w, Tools.PendingMetro, Tools.PendingVersion);
+            _metro.Sync(w, Tools.PendingMetro, Tools.PendingVersion, Tools.Tool == Tool.MetroLine);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
@@ -758,7 +758,7 @@ public partial class Main : Node3D
         {
             BuildingKind.PowerPlant, BuildingKind.WaterPump, BuildingKind.SewagePlant, BuildingKind.GarbageDump, BuildingKind.MetroStation,
             BuildingKind.ElementarySchool, BuildingKind.HighSchool, BuildingKind.University, BuildingKind.SmallPark, BuildingKind.LargePark,
-            BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic,
+            BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.MetroPortal,
         };
         var empty = SimWorld.CreateEmpty(1);
         empty.Budget.Money = 10_000_000;
@@ -970,6 +970,35 @@ public partial class Main : Node3D
         Host.ReadLocked(w => before = w.Budget.Money);
         await Confirm();
         Host.ReadLocked(w => metroCost = before - w.Budget.Money);
+        // a line to the outside: from a station to the edge of the map, where it ends by itself
+        Host.ReadLocked(w => w.Budget.Money += 400_000);
+        Tools.SetTool(Tool.MetroLine);
+        Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.Enter });
+        var brink = new Int2(0, 78);
+        var (townAt, townFar) = (Rig.Target, Rig.Distance);
+        (Rig.Target, Rig.Distance) = (new Vector3(16 * 24, 0, 81 * 24), 1000);
+        await Wait(0.5);
+        await Mouse(brink, true);
+        await Mouse(brink, false);
+        await Mouse(new Int2(0, 70), true); // two ends outside and nothing between: ignored
+        await Mouse(new Int2(0, 70), false);
+        var waiting = Tools.PendingMetro.Count;
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true });
+        await Wait(0.2);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false });
+        await Wait(0.2);
+        Tools.SetTool(Tool.MetroLine);
+        // the first way out is turned down when the bill comes; the next one takes its place
+        foreach (var stop in new[] { new Int2(33, 77), new Int2(0, 70), brink })
+        {
+            await Mouse(stop, true);
+            await Mouse(stop, false);
+            if (stop.Y == 70) _hud.AnswerPay(false);
+        }
+        await Confirm();
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-PORTAL firstTwo={waiting} lines={w.Metro.Lines.Count} outside={w.OutsideLines} portal={w.BuildingOn(brink)?.Kind} left={Tools.PendingMetro.Count}"));
+        (Rig.Target, Rig.Distance) = (townAt, townFar);
+        await Wait(0.5);
         // a school from the toolbar's group button, and a park
         _hud.PressTool(Tool.School1);
         await Drag(Tool.School1, new Int2(38, 77), new Int2(38, 77));
