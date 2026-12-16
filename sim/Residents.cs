@@ -17,6 +17,8 @@ public sealed class Residents
     public float[] LastDrive = [];
     /// <summary>Set out on the current trip by car.</summary>
     public bool[] Drives = [];
+    /// <summary>How the current or last trip was made.</summary>
+    public ShopMode[] Ride = [];
     public bool[] Alive = [];
     /// <summary>Bumped each time a slot is reused; trip tokens carry it.</summary>
     public short[] Generation = [];
@@ -72,7 +74,7 @@ public sealed class Residents
         var old = Capacity;
         Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
-        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap);
+        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap); Array.Resize(ref Ride, cap);
         Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);
         Capacity = cap;

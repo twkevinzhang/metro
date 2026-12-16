@@ -52,6 +52,7 @@ public sealed partial class SimWorld
     /// </summary>
     private void DriveOn(int token, int from, int to, double start)
     {
+        if (token >= 0 && People.TryResolve(token, out var who)) People.Ride[who] = ShopMode.Car;
         if (from == OffMap)
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)

@@ -13,4 +13,21 @@ public static class CommerceSpecs
     public const float MaxTripMinutes = 45f;
     /// <summary>People go out to shop between these minutes of the day.</summary>
     public const int ShopFromMinute = 600, ShopToMinute = 1200;
+    /// <summary>Those without a job go before the afternoon rush, which is when the trains have room.</summary>
+    public const int HomebodyToMinute = 960;
+    /// <summary>Those with a job go once they have been home this long, and try again this often when they are late.</summary>
+    public const int RestMinutes = 60, RetryMinutes = 30;
+    /// <summary>Chance that somebody without and with a job goes shopping on a day: about three in ten of the whole city.</summary>
+    public const double HomebodyShopChance = 0.45, WorkerShopChance = 0.18;
+    public const int ShopStayMinutes = 30;
+    /// <summary>Customers a day that each job in a mall lives off.</summary>
+    public const float CustomersPerJob = 1.25f;
+    /// <summary>A mall with this many times the customers it needs is full.</summary>
+    public const float FullRate = 1.5f;
+
+    /// <summary>Customers a day a mall of this level needs to do well.</summary>
+    public static int CustomersNeeded(int level) => (int)(Specs.Capacity(ZoneType.Commercial, level) * CustomersPerJob);
+
+    /// <summary>How strongly a mall with so many jobs draws people this many game minutes away.</summary>
+    public static float Pull(int capacity, float minutes) => minutes > MaxTripMinutes ? 0 : capacity / ((minutes + 5) * (minutes + 5));
 }

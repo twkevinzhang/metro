@@ -78,6 +78,17 @@ public sealed class Building
     /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
     public bool Low;
 
+    /// <summary>A large shop that lives off the customers who travel to it; low-density shops serve the homes around them instead.</summary>
+    public bool IsMall => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && !Low;
+    /// <summary>Malls: customers who came today so far, and those who set out for it today, still on their way included.</summary>
+    public int CustomersToday, CustomersBound;
+    /// <summary>Malls: today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
+    public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
+    /// <summary>Malls: customers on each of the last full days it was open, newest first, three at most.</summary>
+    public int[] RecentCustomers = [];
+    /// <summary>Malls: it was already open at the last midnight, so today will count as a full day.</summary>
+    public bool OpenAllDay;
+
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>
     public int LoadPerLevel => Industry != IndustryKind.None ? IndustrySpecs.LoadPerLevel(Industry) : Zone == ZoneType.Industrial ? 2 : 1;

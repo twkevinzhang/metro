@@ -185,10 +185,16 @@ public sealed partial class SimWorld
         }
         int jobsC = 0, jobsI = 0, filled = 0;
         _commercial.Clear();
+        _malls.Clear();
         foreach (var b in Buildings)
         {
             if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned) continue;
-            if (b.Zone == ZoneType.Commercial) { jobsC += b.Capacity; _commercial.Add(b.Id); }
+            if (b.Zone == ZoneType.Commercial) 
+            {
+                jobsC += b.Capacity;
+                _commercial.Add(b.Id);
+                if (b.IsMall) _malls.Add(b.Id);
+            }
             if (b.Zone == ZoneType.Industrial) jobsI += b.Capacity;
             if (b.Zone != ZoneType.Residential) filled += b.Occupants;
         }
@@ -230,20 +236,7 @@ public sealed partial class SimWorld
             if (_powerSpare < load || _waterSpare < load) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
-            _powerSpare -= load;
-            _waterSpare -= load;
-            var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
-            Revalue(b);
-            BuildingAt[i] = b.Id;
-            if (z == ZoneType.Industrial) b.Industry = Industry[i];
-            else b.Low = LowDensity[i];
-            b.AccessCell = road;
-            b.Powered = b.Watered = true;
-            if (_sewerReach[road] && _sewerSpare >= load)
-            {
-                _sewerSpare -= load;
-                b.Sewered = true;
-            }
+            Build(Grid.FromIndex(i));
         }
 
         foreach (var b in Buildings)
@@ -256,6 +249,28 @@ public sealed partial class SimWorld
             b.Level++;
             CityVersion++;
         }
+    }
+
+    /// <summary>Puts the smallest building its zone allows on an empty cell beside a street.</summary>
+    internal Building Build(Int2 cell)
+    {
+        var i = Grid.Index(cell);
+        var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
+        BuildingAt[i] = b.Id;
+        if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
+        else b.Low = LowDensity[i];
+        Revalue(b);
+        var road = b.AccessCell = AdjacentRoad(i);
+        var load = b.LoadPerLevel;
+        _powerSpare -= load;
+        _waterSpare -= load;
+        b.Powered = b.Watered = true;
+        if (road >= 0 && _sewerReach[road] && _sewerSpare >= load)
+        {
+            _sewerSpare -= load;
+            b.Sewered = true;
+        }
+        return b;
     }
 
     /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
@@ -446,23 +461,7 @@ public sealed partial class SimWorld
         ThroughTraffic(minute);
         BusMinute(minute);
         MetroMinute();
-        var shop = _shopBucket[minute];
-        foreach (var r in shop)
-        {
-            if (!p.Alive[r]) continue;
-            if (p.State[r] == ResidentState.Home && _commercial.Count > 0)
-            {
-                p.ShopAt[r] = _commercial[Rng.Next(_commercial.Count)];
-                p.State[r] = ResidentState.ToShop;
-                StartTrip(r, p.Home[r], p.ShopAt[r], KindCar, now);
-            }
-            else if (p.State[r] == ResidentState.Shop)
-            {
-                p.State[r] = ResidentState.FromShop;
-                StartTrip(r, p.ShopAt[r], p.Home[r], KindCar, now);
-            }
-        }
-        shop.Clear();
+        ShoppingMinute(minute, now);
     }
 
     /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
@@ -488,6 +487,7 @@ public sealed partial class SimWorld
         var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
         if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
         var trip = ChooseTrip(start, end, from, to, Residents.CarFree(r), drive, commute ? MetroNetwork.ParkingSeconds : CommerceSpecs.ShopParkingSeconds);
+        People.Ride[r] = trip.Mode;
         if (trip.Mode == ShopMode.Car)
         {
             People.Drives[r] = road;
@@ -591,9 +591,7 @@ public sealed partial class SimWorld
                 if (p.Home[r] == Residents.Outside && p.Job[r] == Residents.None) RemoveResident(r);
                 break;
             case ResidentState.ToShop:
-                p.State[r] = ResidentState.Shop;
-                if (failed) goto case ResidentState.FromShop;
-                _shopBucket[(Clock.MinuteOfDay + 30) % 1440].Add(r);
+                ArriveAtMall(r, failed);
                 break;
             case ResidentState.FromShop:
                 p.State[r] = ResidentState.Home;
@@ -671,6 +669,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
+                if (b.IsMall) CloseTheTill(b);
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
                 b.OwnValue = b.OwnValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b), 0.1f, 1f) * 0.5f;
                 Revalue(b);
@@ -701,14 +700,9 @@ public sealed partial class SimWorld
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r] || p.Home[r] < 0) continue;
-            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5)
-            {
-                RemoveResident(r);
-                continue;
-            }
-            if (_commercial.Count > 0 && Rng.NextDouble() < 0.1)
-                _shopBucket[Rng.Next(600, 1200)].Add(r);
+            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5) RemoveResident(r);
         }
+        PlanShopping();
 
         foreach (var d in Buildings)
             if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;

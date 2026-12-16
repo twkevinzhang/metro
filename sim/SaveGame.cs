@@ -107,9 +107,22 @@ public static class SaveGame
         public float FreightMean { get; set; }
         public float FreightActual { get; set; }
         public int FreightTrips { get; set; }
+        /// <summary>Malls only; null elsewhere and in saves made before malls counted their customers.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public MallData? Mall { get; set; }
         /// <summary>Null in saves made before buildings knew their density: what stands on low-density land and is still small was built that way.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Low { get; set; }
+    }
+
+    public sealed class MallData
+    {
+        /// <summary>Customers on the last full days, newest first.</summary>
+        public int[] Recent { get; set; } = [];
+        /// <summary>Customers by <see cref="ShopMode"/>, today so far and yesterday.</summary>
+        public int[] Today { get; set; } = [];
+        public int[] Yesterday { get; set; } = [];
+        public bool OpenAllDay { get; set; }
     }
 
     public sealed class ResidentData
@@ -182,6 +195,7 @@ public static class SaveGame
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
+                Mall = b.IsMall ? new() { Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay } : null,
             });
         }
         for (var r = 0; r < p.Capacity; r++)
