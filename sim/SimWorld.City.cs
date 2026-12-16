@@ -159,6 +159,7 @@ public sealed partial class SimWorld
 
     private void CityStep()
     {
+        FreightDestinations.Clear();
         RecomputeUtilities();
         KeepShopTimes();
         UpdateDemand();
@@ -437,19 +438,23 @@ public sealed partial class SimWorld
 
     private void SendFreight()
     {
-        if (_commercial.Count == 0 && _gates.Count == 0) return;
         foreach (var b in Buildings)
         {
             if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
+            // a park's lorries are the malls' orders; it only drives out on its own when there is no mall to serve
+            if (b.Industry == IndustryKind.Logistics && _commercial.Count > 0) continue;
             if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level) continue;
-            var dest = _commercial.Count > 0 && Rng.NextDouble() < 0.7
-                ? Buildings[_commercial[Rng.Next(_commercial.Count)]]?.AccessCell ?? -1
+            var dest = b.Industry != IndustryKind.Logistics && NearestPark(b.AccessCell) is >= 0 and var park ? Buildings[park]!.AccessCell
                 // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
                 : GateFor(b.AccessCell, b.Id, inbound: false) is >= 0 and var gate ? gate : _gates.Count > 0 ? _gates[0] : -1;
             if (dest < 0) continue;
+            FreightDestinations.Add(dest);
             SendLorry(b, dest);
         }
     }
+
+    /// <summary>For tests: where each of this step's freight lorries was sent.</summary>
+    internal List<int> FreightDestinations { get; } = [];
 
     private int CellOf(int place) => place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
 
@@ -717,6 +722,7 @@ public sealed partial class SimWorld
             if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
             else if (fullDay) ReviewMall(b);
             b.ArrivalsToday = 0;
+            b.DeliveriesToday = 0;
             b.DueToday = 0;
             b.CommuteSumToday = 0;
             b.CommuteCountToday = 0;

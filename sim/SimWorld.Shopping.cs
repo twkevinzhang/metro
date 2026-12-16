@@ -162,6 +162,9 @@ public sealed partial class SimWorld
         (mall.ArrivedBy, mall.ArrivedByYesterday) = (mall.ArrivedByYesterday, mall.ArrivedBy);
         Array.Clear(mall.ArrivedBy);
         (mall.EmptyYesterday, mall.EmptyToday) = (mall.EmptyToday, 0);
+        mall.RecentOutsideLoads = [mall.OutsideLoadsToday, .. mall.RecentOutsideLoads.Take(2)];
+        mall.RecentParkLoads = [mall.ParkLoadsToday, .. mall.RecentParkLoads.Take(2)];
+        mall.OutsideLoadsToday = mall.ParkLoadsToday = 0;
         mall.CustomersToday = mall.CustomersBound = 0;
         return full;
     }

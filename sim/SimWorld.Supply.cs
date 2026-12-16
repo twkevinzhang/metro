@@ -8,7 +8,7 @@ public sealed partial class SimWorld
 
     private sealed class Delivery
     {
-        public int Id, Mall, Gate, Load, Dest;
+        public int Id, Mall, Gate, Load, Dest, ParkSeed;
         /// <summary>The source building of a lorry from inside the city; -1 for one from outside.</summary>
         public int Park = -1;
         /// <summary>Seconds the trip takes on an empty road.</summary>
@@ -36,33 +36,58 @@ public sealed partial class SimWorld
     /// <summary>Picks the quickest source for one lorry and sends it; false when none can reach the mall.</summary>
     private bool Order(Building mall)
     {
-        var best = float.PositiveInfinity;
-        Func<Delivery, bool>? send = null;
-
+        var gateEstimate = float.PositiveInfinity;
         var gate = GateFor(mall.AccessCell, mall.Id, inbound: true);
         if (gate >= 0)
+            gateEstimate = (Traffic.Paths.TravelSeconds(gate, mall.AccessCell) + GateWait(gate)) * _gateRatio.GetValueOrDefault(gate, 1f);
+
+        Building? park = null;
+        var parkEstimate = float.PositiveInfinity;
+        foreach (var p in Buildings)
         {
-            var estimate = (Traffic.Paths.TravelSeconds(gate, mall.AccessCell) + GateWait(gate)) * _gateRatio.GetValueOrDefault(gate, 1f);
-            if (estimate < best)
-            {
-                best = estimate;
-                send = d =>
-                {
-                    d.Gate = gate;
-                    d.Free = FreeSeconds(gate, mall.AccessCell);
-                    EnterCity(gate, mall.AccessCell, DeliveryOwnerBase - d.Id, KindTruck);
-                    return true;
-                };
-            }
+            if (p is not { Industry: IndustryKind.Logistics } || !IsOpen(p) || p.DeliveriesToday >= p.Level * IndustrySpecs.DeliveriesPerLevel) continue;
+            var estimate = Traffic.Paths.TravelSeconds(p.AccessCell, mall.AccessCell) * p.LastDeliveryRatio;
+            if (estimate >= parkEstimate) continue;
+            (park, parkEstimate) = (p, estimate);
         }
-        if (send is null) return false;
+        if (!float.IsFinite(Math.Min(gateEstimate, parkEstimate))) return false;
 
         var load = CommerceSpecs.LoadSize(mall.Level);
         var delivery = new Delivery { Id = _nextDeliveryId++, Mall = mall.Id, Load = load, Dest = mall.AccessCell };
-        send(delivery);
+        var owner = DeliveryOwnerBase - delivery.Id;
+        if (park is not null && parkEstimate <= gateEstimate)
+        {
+            delivery.Park = park.Id;
+            delivery.ParkSeed = park.Seed;
+            delivery.Free = FreeSeconds(park.AccessCell, mall.AccessCell);
+            park.DeliveriesToday++;
+            NoteFreightSent(park, delivery.Free);
+            Traffic.Spawn(park.AccessCell, mall.AccessCell, owner, KindTruck, Clock.PhysicsSeconds);
+        }
+        else
+        {
+            delivery.Gate = gate;
+            delivery.Free = FreeSeconds(gate, mall.AccessCell);
+            EnterCity(gate, mall.AccessCell, owner, KindTruck);
+        }
         _deliveries[delivery.Id] = delivery;
         mall.OnTheWay += load;
         return true;
+    }
+
+    /// <summary>The open logistics park a lorry from this cell reaches soonest, whatever its load; -1 when none can be reached.</summary>
+    private int NearestPark(int cell)
+    {
+        var best = float.PositiveInfinity;
+        var found = -1;
+        foreach (var p in Buildings)
+        {
+            if (p is not { Industry: IndustryKind.Logistics } || !IsOpen(p)) continue;
+            var time = Traffic.Paths.TravelSeconds(cell, p.AccessCell);
+            if (time >= best) continue;
+            (best, found) = (time, p.Id);
+        }
+        return found;
     }
 
     private static float FreeSeconds(int from, int to) =>
@@ -73,10 +98,25 @@ public sealed partial class SimWorld
         if (!_deliveries.Remove(id, out var d) || d.Void) return;
         if (Buildings.ElementAtOrDefault(d.Mall) is { IsMall: true } mall)
         {
-            if (!failed) mall.Stock = Math.Min(CommerceSpecs.StockCap(mall.Level), mall.Stock + d.Load);
+            if (!failed)
+            {
+                mall.Stock = Math.Min(CommerceSpecs.StockCap(mall.Level), mall.Stock + d.Load);
+                if (d.Park < 0) mall.OutsideLoadsToday++;
+                else mall.ParkLoadsToday++;
+            }
             mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
         }
-        if (d.Park < 0 && d.Gate >= 0) _gateRatio[d.Gate] = failed ? IndustrySpecs.FreightAwful : travel / d.Free;
+        var ratio = failed ? IndustrySpecs.FreightAwful : travel / d.Free;
+        if (d.Park < 0)
+        {
+            if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;
+        }
+        // the park may be gone, or its number reused by another building: then nobody is scored
+        else if (Buildings.ElementAtOrDefault(d.Park) is { Industry: IndustryKind.Logistics } park && park.Seed == d.ParkSeed)
+        {
+            NoteFreightDone(park, failed, travel);
+            park.LastDeliveryRatio = ratio;
+        }
     }
 
     /// <summary>The lorries bound for a mall that is gone or closed turn round for where they came from.</summary>

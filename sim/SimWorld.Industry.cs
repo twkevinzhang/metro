@@ -77,17 +77,25 @@ public sealed partial class SimWorld
 
     private void SendLorry(Building b, int dest)
     {
-        var cells = Math.Max(1, Grid.FromIndex(b.AccessCell).ManhattanTo(Grid.FromIndex(dest)));
-        var free = cells * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed;
-        b.FreightMean = b.FreightMean <= 0 ? free : b.FreightMean + (free - b.FreightMean) * 0.05f;
+        NoteFreightSent(b, FreeSeconds(b.AccessCell, dest));
         Traffic.Spawn(b.AccessCell, dest, FreightOwnerBase - b.Id, KindTruck, Clock.PhysicsSeconds);
     }
 
     private void OnLorryArrive(int building, bool failed, float travel)
     {
         if (building >= Buildings.Count || Buildings[building] is not { Zone: ZoneType.Industrial } b) return;
-        b.FreightTripsToday++;
-        b.FreightActualToday += failed ? b.FreightMean * IndustrySpecs.FreightAwful : travel;
+        NoteFreightDone(b, failed, travel);
+    }
+
+    /// <summary>A lorry sets out from a firm: what a trip like it takes on empty streets feeds the firm's average.</summary>
+    private static void NoteFreightSent(Building firm, float free) =>
+        firm.FreightMean = firm.FreightMean <= 0 ? free : firm.FreightMean + (free - firm.FreightMean) * 0.05f;
+
+    /// <summary>A lorry of the firm has ended its trip; one that never got through counts as the worst a trip can be.</summary>
+    private static void NoteFreightDone(Building firm, bool failed, float travel)
+    {
+        firm.FreightTripsToday++;
+        firm.FreightActualToday += failed ? firm.FreightMean * IndustrySpecs.FreightAwful : travel;
     }
 
     private void CountIndustryCommute(Building job, float minutes)

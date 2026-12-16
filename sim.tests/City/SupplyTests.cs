@@ -89,4 +89,53 @@ public class SupplyTests
         w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day);
         Assert.Equal((0, 0), (b.Stock, b.OnTheWay));
     }
+
+    [Fact] public void NearPark_BeatsJammedOutside()
+    {
+        var w = MallTown.Create(malls: [(110, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var m = w.At(110); m.Stock = 0;
+        var sent = 0;
+        w.RunUntil(() => { sent = Math.Max(sent, park.DeliveriesToday); return w.Clock.Day >= 3; }, 4 * MallTown.Day);   // both counters reset at midnight
+        Assert.True(sent > 0);
+        Assert.True(m.ParkLoadsYesterday() > m.OutsideLoadsYesterday());
+    }
+
+    [Fact] public void ParkAtCapacity_RestGoesOutside()
+    {
+        var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+        foreach (var m in w.Malls()) m.Stock = 0;
+        var most = 0;
+        w.RunUntil(() => { most = Math.Max(most, park.DeliveriesToday); return w.Clock.Day >= 2; }, 3 * MallTown.Day);
+        Assert.InRange(most, 1, IndustrySpecs.DeliveriesPerLevel);
+        Assert.All(w.Malls(), m => Assert.True(m.Stock > 0));
+    }
+
+    [Fact] public void Factories_ShipToPark_NotToShops()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+        var seen = new List<int>();
+        for (var i = 0; i < MallTown.Day / 2; i++)
+        {
+            w.Step();
+            seen.AddRange(w.FreightDestinations);
+        }
+        Assert.DoesNotContain(w.At(46).AccessCell, seen);
+        Assert.Contains(park.AccessCell, seen);
+    }
+
+    [Fact] public void ParkDemolishedMidTrip_StillDelivers_ButIsNotScored()
+    {
+        var w = MallTown.Create(malls: [(110, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var m = w.At(110); m.Stock = 0;
+        Assert.True(w.RunUntil(() => m.OnTheWay > 0 && park.DeliveriesToday > 0, MallTown.Day));
+        w.Bulldoze(park.Cell, park.Cell);
+        var again = MallTown.GrowIndustry(w, park.Cell, IndustryKind.Logistics, 1);
+        w.RunUntil(() => m.Stock > 0, MallTown.Day);
+        Assert.True(m.Stock > 0);
+        Assert.Equal(0, again.FreightTripsToday);
+    }
 }

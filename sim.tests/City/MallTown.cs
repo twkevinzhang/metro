@@ -43,6 +43,19 @@ internal static class MallTown
         return b;
     }
 
+    /// <summary>Puts up one building of a kind of industry, whatever the demand, and fixes its size.</summary>
+    public static Building GrowIndustry(SimWorld w, Int2 cell, IndustryKind kind, int level)
+    {
+        Assert.True(w.PaintIndustry(cell, cell, kind));
+        var b = w.Build(cell);
+        b.Level = (byte)level;
+        Fix(w, b);
+        return b;
+    }
+
+    public static int ParkLoadsYesterday(this Building m) => m.RecentParkLoads.FirstOrDefault();
+    public static int OutsideLoadsYesterday(this Building m) => m.RecentOutsideLoads.FirstOrDefault();
+
     /// <summary>Land of the other density: what stands on it neither grows nor changes by itself.</summary>
     public static void Fix(SimWorld w, Building b) => w.LowDensity[Grid.Index(b.Cell)] = !b.Low;
 
