@@ -957,13 +957,13 @@ public partial class Main : Node3D
             _hud.AnswerPay(true);
             await Wait(0.3);
         }
-        await Drag(Tool.Station, new Int2(33, 77), new Int2(33, 77));
+        await Drag(Tool.Station, new Int2(34, 77), new Int2(34, 77));
         await Confirm();
-        await Drag(Tool.Station, new Int2(43, 83), new Int2(43, 83));
+        await Drag(Tool.Station, new Int2(45, 81), new Int2(45, 81));
         await Confirm();
         // a metro line is clicked together station by station and closed with Enter
         Tools.SetTool(Tool.MetroLine);
-        foreach (var station in new[] { new Int2(33, 77), new Int2(43, 83) })
+        foreach (var station in new[] { new Int2(34, 77), new Int2(45, 81) })
         {
             await Mouse(station, true);
             await Mouse(station, false);
@@ -992,7 +992,7 @@ public partial class Main : Node3D
         await Wait(0.2);
         Tools.SetTool(Tool.MetroLine);
         // the first way out is turned down when the bill comes; the next one takes its place
-        foreach (var stop in new[] { new Int2(33, 77), new Int2(0, 70), brink })
+        foreach (var stop in new[] { new Int2(34, 77), new Int2(0, 70), brink })
         {
             await Mouse(stop, true);
             await Mouse(stop, false);
@@ -1004,7 +1004,7 @@ public partial class Main : Node3D
         await Wait(0.5);
         // a school from the toolbar's group button, and a park
         _hud.PressTool(Tool.School1);
-        await Drag(Tool.School1, new Int2(38, 77), new Int2(38, 77));
+        await Drag(Tool.School1, new Int2(36, 76), new Int2(36, 76));
         await Drag(Tool.ParkS, new Int2(41, 78), new Int2(41, 78));
 
         async Task Click(Int2 c)
@@ -1176,7 +1176,8 @@ public partial class Main : Node3D
             long Cash() { long m = 0; Host.ReadLocked(w => m = w.Budget.Money); return m; }
             Int2 Where() { Int2 c = default; Host.ReadLocked(w => c = w.Buildings[id]!.Cell); return c; }
             SetSpeed(GameSpeed.Paused);
-            Rig.Target = new Vector3(from.X * 24, 0, from.Y * 24);
+            // far enough up that the new place is on screen too
+            (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3(from.X * 24, 0, from.Y * 24), 500, Mathf.DegToRad(80));
             await Wait(0.5);
             await Click(from);
             await Wait(0.3);
@@ -1220,21 +1221,24 @@ public partial class Main : Node3D
         if (Asking) _hud.Answer(false);
         ClearSelection();
         Host.ReadLocked(w => (w.Budget.Money, w.Budget.LastIncome) = (10_000, 100_000));
-        Rig.Target = new Vector3(38 * 24, 0, 92 * 24);
+        // beside the street every new town starts with
+        Int2 kerb = default;
+        Host.ReadLocked(w => kerb = Enumerable.Range(0, Grid.CellCount).Select(Grid.FromIndex).First(c => c.X == SimWorld.StreetEndX && c.Y > 80 && w.CanPlaceStation(c)));
+        Rig.Target = new Vector3(kerb.X * 24, 0, kerb.Y * 24);
         Tools.SetTool(Tool.Station);
-        await Mouse(new Int2(38, 94), false);
+        await Mouse(kerb, false);
         await Wait(0.3);
         var bondAffordable = Tools.PreviewAffordable;
-        await Click(new Int2(38, 94));
+        await Click(kerb);
         var opened = Asking;
         NewCity(false);
         await Wait(0.5);
         var afterNewCity = Asking;
         _hud.AnswerPay(false);
-        Rig.Target = new Vector3(38 * 24, 0, 92 * 24);
+        Rig.Target = new Vector3(kerb.X * 24, 0, kerb.Y * 24);
         Tools.SetTool(Tool.Station);
         await Wait(0.3);
-        await Click(new Int2(38, 94));
+        await Click(kerb);
         var openedAgain = Asking;
         Host.ReadLocked(w => w.Budget.Bankrupt = true);
         await Wait(0.5);
