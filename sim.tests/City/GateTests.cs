@@ -158,6 +158,29 @@ public class GateTests
     }
 
     [Fact]
+    public void Outsiders_MoveOnlyIntoHomes_FromWhichTheyCanReachTheirJob()
+    {
+        var w = EasternWorks();
+        Run(w, 72000);
+        var staff = w.ExternalWorkers;
+        Assert.True(staff > 30, $"outsiders={staff}");
+        // a village on the highway, which no road joins to the works
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(40, Y), 4);
+        w.PlaceUtility(new(20, Y + 1), BuildingKind.PowerPlant);
+        w.PlaceUtility(new(22, Y + 1), BuildingKind.WaterPump);
+        w.PlaceUtility(new(24, Y + 1), BuildingKind.SewagePlant);
+        w.PlaceUtility(new(26, Y + 1), BuildingKind.GarbageDump);
+        w.PaintZone(new(20, Y - 1), new(40, Y - 1), ZoneType.Residential);
+        Run(w, 72000);
+        Assert.True(w.Population > 30, $"pop={w.Population}");
+        var p = w.People;
+        var cutOff = Enumerable.Range(0, p.Capacity).Count(r => p.Alive[r] && p.Home[r] >= 0 && p.Job[r] >= 0
+            && w.ComponentOf(w.Buildings[p.Home[r]]!.AccessCell) != w.ComponentOf(w.Buildings[p.Job[r]]!.AccessCell));
+        Assert.Equal(0, cutOff);
+        Assert.True(w.ExternalWorkers >= staff, $"{w.ExternalWorkers} of {staff}");
+    }
+
+    [Fact]
     public void Outsiders_FillOnlyTheirShareOfTheJobs()
     {
         var w = EasternWorks();

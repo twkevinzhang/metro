@@ -279,18 +279,20 @@ public sealed partial class SimWorld
     private void MoveIn()
     {
         if (DemandR <= 0) return;
-        var from = 0;
+        // how far the search for commuters has come, for each road network
+        var from = new Dictionary<int, int>();
         foreach (var b in Buildings)
         {
             if (b is null || b.Zone != ZoneType.Residential || b.Abandoned || !b.HasUtilities) continue;
             var room = b.Capacity - b.Occupants;
             if (room <= 0) continue;
             var n = Math.Min(room, Math.Max(1, b.Capacity / 6));
-            var linked = LeadsOutside(ComponentOf(b.AccessCell));
+            var comp = ComponentOf(b.AccessCell);
+            var linked = LeadsOutside(comp);
             for (var k = 0; k < n; k++)
             {
                 var worker = Rng.NextDouble() < WorkerShare;
-                if (worker && linked && NextCommuter(ref from) is var r and >= 0)
+                if (worker && linked && NextCommuter(from, comp) is var r and >= 0)
                 {
                     People.Home[r] = b.Id;
                     People.LastDrive[r] = 0;
@@ -301,12 +303,18 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The next person who works here, lives off the map and is at home just now, or -1.</summary>
-    private int NextCommuter(ref int from)
+    /// <summary>The next person who works on this road network, lives off the map and is at home just now, or -1.</summary>
+    private int NextCommuter(Dictionary<int, int> from, int comp)
     {
         var p = People;
-        for (; from < p.Capacity; from++)
-            if (p.Alive[from] && p.Home[from] == Residents.Outside && p.Job[from] >= 0 && p.State[from] == ResidentState.Home) return from++;
+        for (var r = from.GetValueOrDefault(comp); r < p.Capacity; r++)
+        {
+            if (!p.Alive[r] || p.Home[r] != Residents.Outside || p.Job[r] < 0 || p.State[r] != ResidentState.Home) continue;
+            if (ComponentOf(Buildings[p.Job[r]]!.AccessCell) != comp) continue;
+            from[comp] = r + 1;
+            return r;
+        }
+        from[comp] = p.Capacity;
         return -1;
     }
 
