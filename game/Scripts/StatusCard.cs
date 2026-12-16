@@ -30,6 +30,10 @@ public partial class StatusCard : PanelContainer
     private readonly Control[] _missing = new Control[Missing.Length];
     private Control _growRow = null!;
 
+    private Button _close = null!;
+    public event Action? Close;
+    internal Vector2 ClosePoint => _close.GetGlobalRect().GetCenter();
+
     private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park }
 
     public override void _Ready()
@@ -60,6 +64,8 @@ public partial class StatusCard : PanelContainer
         _wealth = wealth;
         _rich = Hud.NewLabel(wealth, 24, Gold);
         _poor = Hud.NewLabel(wealth, 24, new Color(1, 1, 1, 0.16f));
+        _close = Hud.NewButton(head, "cross", null, 14);
+        _close.Pressed += () => Close?.Invoke();
 
         var occ = Row();
         _occRow = occ;

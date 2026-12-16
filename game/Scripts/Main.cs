@@ -211,7 +211,7 @@ public partial class Main : Node3D
         _selected = cell;
     }
 
-    private void ClearSelection()
+    internal void ClearSelection()
     {
         _selected = null;
         _selectedLine = -1;
@@ -1251,7 +1251,15 @@ public partial class Main : Node3D
             await Click(to);
             await Wait(0.5);
             GD.Print($"PLAYTEST-MOVE picked={carried} cancelled={cancelled} moved={Where() == to} paid={cash - Cash()}=={price} tool={Tools.Tool} card={_data.Selected?.Id == id}");
+            Domains.Set(Domain.Money, 1);
+            Select(to);
+            await Wait(0.4);
+            var cardShown = _data.Selected?.Id == id;
+            await Button(_hud.CloseCardPoint, MouseButton.Left);
+            await Wait(0.3);
+            GD.Print($"PLAYTEST-CARD shown={cardShown} closed={_data.Selected is null} map={Domains.Current}");
             ClearSelection();
+            Domains.Set(Domain.None);
         }
 
         // metro money: what must not happen by accident

@@ -182,11 +182,13 @@ public partial class Domains : Node3D
         _stuck = NewMarks("police", Bad);
         var column = new MeshKit();
         column.Box(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f), Colors.White);
+        var columnMat = Shaders.Make(Fx.Column);
+        columnMat.NextPass = Shaders.Make(Fx.ColumnInside);
         _bars = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true,
-            Mesh = column.ToMesh(Shaders.Make(Fx.Column)),
+            Mesh = column.ToMesh(columnMat),
         };
         AddChild(new MultiMeshInstance3D { Multimesh = _bars, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
@@ -205,11 +207,11 @@ public partial class Domains : Node3D
     private static void SetIcon(MultiMesh mm, string icon, Color tint) =>
         ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint));
 
-    /// <summary>A column standing on a place: how tall says how many.</summary>
-    private void Bar(Vector3 foot, float side, float height, Color color)
+    /// <summary>A column standing on a place: how tall says how many. <paramref name="lot"/>: cells across of the building it stands in and shows through.</summary>
+    private void Bar(Vector3 foot, float side, float height, Color color, int lot = 0)
     {
         height = Mathf.Max(height, 1.5f);
-        _barAt.Add((new Transform3D(Basis.Identity.Scaled(new Vector3(side, height, side)), foot), color.SrgbToLinear()));
+        _barAt.Add((new Transform3D(Basis.Identity.Scaled(new Vector3(side, height, side)), foot), color.SrgbToLinear() with { A = lot / 8f }));
     }
 
     private void PlaceBars()
@@ -223,13 +225,16 @@ public partial class Domains : Node3D
     }
 
     private const float BarTop = 150f;
-    /// <summary>The tallest column on a roof, where there may be hundreds of them.</summary>
-    private const float RoofBarTop = 110f;
+    /// <summary>The tallest column where every building has one, and how wide they all are: only the height may differ.</summary>
+    private const float LotBarTop = 150f, LotBarSide = 8f;
     private int[] _inside = [], _jobless = [];
     private readonly List<(Building b, float value, Color color)> _tall = new();
 
-    /// <summary>The views that put a column on every building they are about.</summary>
-    private void Columns(SimWorld w, string key, Func<Building, Vector3> top)
+    /// <summary>
+    /// The views that stand a column in every building they are about, all from the ground up: heights can only be
+    /// compared from one ground, and a column on a roof would mostly tell how tall the house is.
+    /// </summary>
+    private void Columns(SimWorld w, string key)
     {
         _tall.Clear();
         if (key is "people.now" or "people.work") w.CountPeople(ref _inside, ref _jobless);
@@ -255,7 +260,7 @@ public partial class Domains : Node3D
             if (value > 0) _tall.Add((b, value, color));
         }
         if (full == 0) foreach (var t in _tall) full = Math.Max(full, t.value);
-        foreach (var (b, value, color) in _tall) Bar(top(b), Mathf.Min(b.Size * 8f, 14f), RoofBarTop * Mathf.Min(1, value / full), color);
+        foreach (var (b, value, color) in _tall) Bar(CivicRenderer.Center(b.Cell, b.Size), LotBarSide, LotBarTop * Mathf.Min(1, value / full), color, b.Size);
     }
 
     /// <summary>The rate a building pays. Red from where firms of its kind stay away, or where people and shops clearly do.</summary>
@@ -607,7 +612,7 @@ public partial class Domains : Node3D
         if (changes)
             foreach (var stop in w.Buses.Stops.Keys)
                 if (w.IsInterchange(Grid.FromIndex(stop))) Mark(Grid.FromIndex(stop));
-        if (Current is Domain.Money or Domain.People) Columns(w, key, top);
+        if (Current is Domain.Money or Domain.People) Columns(w, key);
         if (key is "metro.waiting" or "metro.boarded")
         {
             var waiting = key == "metro.waiting";

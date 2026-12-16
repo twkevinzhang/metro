@@ -215,6 +215,11 @@ public partial class Main
                 await Look("books-" + Domains.Active!.Key.Replace('.', '-'), new(34, y), 900, 50, 20);
             }
         }
+        Domains.Set(Domain.Money, 1);
+        await Look("books-near", new(34, y), 300, 35, 20);
+        Host.ReadLocked(w => _selected = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial, Abandoned: false, Level: 3 })!.Cell);
+        await Look("books-card", _selected!.Value, 260, 40, 20);
+        ClearSelection();
         Settings.SetLanguage(1);
         await Look("books-en-people", new(34, y), 900, 50, 20);
         Domains.Set(Domain.Money, 1);
