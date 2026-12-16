@@ -38,6 +38,7 @@ internal static class MallTown
         w.PaintZone(cell, cell, zone, low);
         var b = w.Build(cell);
         b.Level = (byte)level;
+        b.Stock = 1_000_000;
         Fix(w, b);
         return b;
     }

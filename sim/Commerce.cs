@@ -45,6 +45,15 @@ public static class CommerceSpecs
     /// <summary>Customers a day a mall of this level needs to do well.</summary>
     public static int CustomersNeeded(int level) => (int)(Specs.Capacity(ZoneType.Commercial, level) * CustomersPerJob);
 
+    /// <summary>Shares a mall of this level holds when full: a day's customers it needs.</summary>
+    public static int StockCap(int level) => CustomersNeeded(level);
+
+    /// <summary>Shares a lorry brings to a mall of this level.</summary>
+    public static int LoadSize(int level) => Math.Max(1, StockCap(level) / 4);
+
+    /// <summary>A mall orders more once its stock and what is on the way fall below this share of its cap.</summary>
+    public const float ReorderShare = 0.5f;
+
     /// <summary>How strongly a mall with so many jobs draws people this many game minutes away.</summary>
     public static float Pull(int capacity, float minutes) => minutes > MaxTripMinutes ? 0 : capacity / ((minutes + 5) * (minutes + 5));
 }

@@ -102,6 +102,15 @@ public sealed partial class SimWorld
             StartTrip(r, p.ShopAt[r], p.Home[r], KindCar, Clock.PhysicsSeconds);
             return;
         }
+        if (mall.Stock <= 0)
+        {
+            mall.EmptyToday++;
+            if (mall.CustomersBound > 0) mall.CustomersBound--;
+            p.State[r] = ResidentState.FromShop;
+            StartTrip(r, p.ShopAt[r], p.Home[r], KindCar, Clock.PhysicsSeconds);
+            return;
+        }
+        mall.Stock--;
         mall.CustomersToday++;
         mall.ArrivedBy[(int)p.Ride[r]]++;
         p.State[r] = ResidentState.Shop;
@@ -137,6 +146,7 @@ public sealed partial class SimWorld
         }
         mall.Level--;
         MallResized(mall, mall.Level + 1);
+        mall.Stock = CommerceSpecs.StockCap(mall.Level);
         (mall.Grace, mall.WeakDays) = (CommerceSpecs.GraceDays, 0);
         for (var r = 0; r < People.Capacity && mall.Occupants > mall.Capacity; r++)
             if (People.Alive[r] && People.Job[r] == mall.Id) QuitJob(r);
@@ -151,6 +161,7 @@ public sealed partial class SimWorld
         mall.OpenAllDay = IsOpen(mall);
         (mall.ArrivedBy, mall.ArrivedByYesterday) = (mall.ArrivedByYesterday, mall.ArrivedBy);
         Array.Clear(mall.ArrivedBy);
+        (mall.EmptyYesterday, mall.EmptyToday) = (mall.EmptyToday, 0);
         mall.CustomersToday = mall.CustomersBound = 0;
         return full;
     }
@@ -158,6 +169,7 @@ public sealed partial class SimWorld
     private static void RestoreMall(Building b, SaveGame.MallData d)
     {
         b.RecentCustomers = [.. d.Recent.Take(3)];
+        b.Stock = CommerceSpecs.StockCap(b.Level); // saves do not keep it yet: a loaded mall starts full
         if (d.Today.Length == 3) b.ArrivedBy = [.. d.Today];
         if (d.Yesterday.Length == 3) b.ArrivedByYesterday = [.. d.Yesterday];
         b.CustomersToday = b.CustomersBound = b.ArrivedBy.Sum();

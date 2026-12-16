@@ -89,6 +89,14 @@ public sealed class Building
     public bool IsCornerShop => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && Low;
     /// <summary>Malls: customers who came today so far, and those who set out for it today, still on their way included.</summary>
     public int CustomersToday, CustomersBound;
+    /// <summary>Malls: shares on the shelves; each customer takes one.</summary>
+    public int Stock;
+    /// <summary>Malls: shares ordered and still on their way.</summary>
+    public int OnTheWay;
+    /// <summary>Malls: customers sent home empty-handed today.</summary>
+    public int EmptyToday;
+    /// <summary>Malls: customers sent home empty-handed yesterday.</summary>
+    public int EmptyYesterday;
     /// <summary>Malls: today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
     public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
     /// <summary>Malls: customers on each of the last full days it was open, newest first, three at most.</summary>

@@ -140,6 +140,7 @@ public sealed partial class SimWorld
     /// <summary>A mall opened or went up a level. Those turned away elsewhere whom it now has room for are no longer waiting for the next one.</summary>
     private void MallGrew(Building mall)
     {
+        mall.Stock = CommerceSpecs.StockCap(mall.Level);
         MallResized(mall, mall.Level - 1);
         if (mall.AccessCell < 0) return;
         var block = BlockOf(mall.AccessCell);
