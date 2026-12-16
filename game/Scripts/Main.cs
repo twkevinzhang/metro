@@ -82,7 +82,7 @@ public partial class Main : Node3D
             var d = Tools.Browsing;
             var view = d == Domains.Current ? Domains.ViewIndex : -1;
             // a mall wants to know where the customers are, a corner shop where homes lie
-            var footfall = Array.FindIndex(Domains.Views[Domain.Zones], v => v.Key == "zones.footfall");
+            var footfall = Array.FindIndex(Domains.Views[Domain.Shops], v => v.Key == "shops.footfall");
             if (Tools.Tool == Tool.ZoneC) view = !Tools.LowDensity ? footfall : view == footfall ? -1 : view;
             Domains.Set(d, view);
         };
@@ -1379,11 +1379,11 @@ public partial class Main : Node3D
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Health => d == Domain.Health,
             Bubbles.Problem.School => d == Domain.Education,
-            Bubbles.Problem.Abandoned => d is Domain.Zones or Domain.Industry,
-            Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Zones,
-            Bubbles.Problem.Unvisited => view?.Key == "zones.use",
-            Bubbles.Problem.Roadless => view?.Key is "zones.use" or "industry.kind",
-            Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Zones or Domain.Industry,
+            Bubbles.Problem.Abandoned => d is Domain.Homes or Domain.Shops or Domain.Industry,
+            Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Shops,
+            Bubbles.Problem.Unvisited => view?.Key == "shops.use",
+            Bubbles.Problem.Roadless => view?.Key is "homes.use" or "shops.use" or "industry.kind",
+            Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Homes or Domain.Shops or Domain.Industry,
             Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
             _ => false,
         });

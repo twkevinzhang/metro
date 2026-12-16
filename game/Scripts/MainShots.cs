@@ -54,13 +54,18 @@ public partial class Main
         foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
         {
             Settings.SetLanguage(language);
-            Tools.Browse(Domain.Zones);
+            Tools.Browse(Domain.Homes);
             await Look($"use-{tag}", new(30, y - 4), 900, 52);
-            Domains.Set(Domain.Zones, "zones.level");
+            Domains.Set(Domain.Homes, "homes.level");
             await Look($"level-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = 1;
             await Look($"level-focus-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = -1;
+            foreach (var v in new[] { "shops.use", "shops.footfall", "shops.commute" })
+            {
+                Domains.Set(Domain.Shops, v);
+                await Look($"{v.Replace('.', '-')}-{tag}", new(30, y - 4), 900, 52);
+            }
             Tools.Browse(Domain.Industry);
             await Look($"industry-{tag}", new(30, y - 4), 900, 52);
         }
@@ -73,7 +78,7 @@ public partial class Main
         for (var q = 0; q < 4; q++)
         {
             Settings.SetQuality(q);
-            Tools.Browse(Domain.Zones);
+            Tools.Browse(Domain.Homes);
             await Look($"q{q}-use-near", home, 260, 40);
         }
         Settings.SetQuality(quality);
@@ -254,7 +259,7 @@ public partial class Main
             Settings.SetLanguage(language);
             Tools.SetTool(Tool.Inspect);
             await Pick(false);
-            var (view, noReach) = (Domains.Active?.Key == "zones.footfall", !Tools.ReachShown);
+            var (view, noReach) = (Domains.Active?.Key == "shops.footfall", !Tools.ReachShown);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-near-{tag}.png"));
             Rig.Distance = 1300;
             await Wait(1);
@@ -262,7 +267,7 @@ public partial class Main
             Rig.Distance = 420;
             await Wait(0.5);
             await Pick(true);
-            var (use, reach, unserved) = (Domains.Active?.Key == "zones.use", Tools.ReachShown, Tools.UnservedShown > 0);
+            var (use, reach, unserved) = (Domains.Active?.Key == "shops.use", Tools.ReachShown, Tools.UnservedShown > 0);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-corner-{tag}.png"));
             Tools.SetTool(Tool.ZoneR);
             await Wait(0.3);
@@ -417,7 +422,7 @@ public partial class Main
         }
         Tools.SetTool(Tool.Inspect);
         Domains.Set(Domain.None);
-        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Zones, "zones.level"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
+        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Homes, "homes.level"), (Domain.Shops, "shops.level"), (Domain.Shops, "shops.commute"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
         {
             Domains.Set(d, v);
             await Look("map-" + v.Replace('.', '-'), new(30, y - 4), 700, 45);
@@ -474,7 +479,7 @@ public partial class Main
             for (var i = 0; i < 150; i++) w.Step();
         });
         SetSpeed(GameSpeed.Paused);
-        Domains.Set(Domain.Zones, "zones.value");
+        Domains.Set(Domain.Homes, "homes.value");
         await look("value-west", new(38, 40), 560, 50);
         await look("value-east", new(84, 40), 560, 50);
         _selected = new(24, 38);
@@ -513,7 +518,7 @@ public partial class Main
         Domains.Set(Domain.Metro);
         await look("extend-done", new(50, 102), 560, 55);
         await look("tunnels-near", stops[1], 230, 55);
-        Domains.Set(Domain.Zones, "zones.value");
+        Domains.Set(Domain.Homes, "homes.value");
         await look("value-town", new(34, 80), 700, 52);
         await look("value-town-near", new(34, 80), 300, 45);
         Domains.Set(Domain.None);

@@ -602,7 +602,7 @@ public sealed partial class SimWorld
                 p.LastCommute[r] = minutes;
                 var bad = failed || minutes > Specs.CommuteFailMinutes;
                 if (p.Job[r] >= 0 && !bad) Buildings[p.Job[r]]!.ArrivalsToday++;
-                if (p.Job[r] >= 0) CountIndustryCommute(Buildings[p.Job[r]]!, minutes);
+                if (p.Job[r] >= 0) CountJobCommute(Buildings[p.Job[r]]!, minutes);
                 if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home)
                 {
                     home.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);

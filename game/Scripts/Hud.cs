@@ -607,7 +607,7 @@ public partial class Hud : CanvasLayer
 
         var view = maps.Active!;
         _zoneTable = null;
-        if (view.Key is "zones.use" or "zones.level" or "zones.footfall") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key));
+        if (view.Key is "homes.use" or "homes.level" or "shops.use" or "shops.level" or "shops.footfall") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key));
         var keys = new HBoxContainer();
         keys.AddThemeConstantOverride("separation", 14);
         foreach (var (color, key) in Domains.Legend(view.Key))

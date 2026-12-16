@@ -21,6 +21,17 @@ public class ShoppingTests
         Assert.True(byFour * 2 > all, $"{byFour} of {all} before four");
     }
 
+    /// <summary>A shop's staff time their trip to work as a firm's do: the commerce map shows it.</summary>
+    [Fact]
+    public void ShopStaff_CommuteIsRecorded()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        w.RunTo(3, 0);
+        var mall = w.Malls().Single();
+        Assert.True(mall.Occupants > 0, "the mall has staff");
+        Assert.InRange(mall.CommuteYesterday, 0.1f, Specs.CommuteFailMinutes);
+    }
+
     [Fact]
     public void NobodyShopsInCornerShops()
     {
