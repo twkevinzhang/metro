@@ -569,6 +569,9 @@ public static class Shaders
             global uniform float clay;
             global uniform vec4 spot_rect;
             global uniform vec4 spot_tint;
+            // what a building in hand would reach: centre x and z, radius, strength
+            global uniform vec4 reach_at;
+            global uniform vec4 reach_tint;
             varying vec3 spot_at;
             global uniform sampler2D domain_map : source_color, filter_linear, repeat_disable;
             // 1: no blending between neighbouring cells
@@ -596,7 +599,7 @@ public static class Shaders
                     // the texture repeats its rim for what lies beyond the map
                     if (any(lessThan(clay_at.xz, vec2(0.0))) || any(greaterThan(clay_at.xz, vec2({{(Grid.Size * Grid.CellMeters).ToString("0.0", f)}})))) dm.a = 0.0;
                     float cl = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
-                    vec3 pale = vec3(0.60, 0.625, 0.655) * {{tone.ToString("0.0##", f)}} * mix(0.62, 1.0, clamp(cl * 2.2, 0.0, 1.0));
+                    vec3 pale = vec3(0.60, 0.625, 0.655) * {{tone.ToString("0.0##", f)}} * mix(0.84, 1.0, clamp(cl * 2.2, 0.0, 1.0));
                     vec3 shown = mix(pale, dm.rgb, dm.a * {{tint.ToString("0.0##", f)}});
                     float stay = clamp({{keep}}, 0.0, 1.0);
                     float k = clay * (1.0 - stay);
@@ -605,6 +608,10 @@ public static class Shaders
                     EMISSION = EMISSION * (1.0 - k) + shown * (0.13 * k);
                     ROUGHNESS = mix(ROUGHNESS, 0.92, k);
                     METALLIC = METALLIC * (1.0 - k);
+                    // with the city in its own colours only the ground is tinted, so buildings can still be judged by theirs
+                    float near = step(distance(clay_at.xz, reach_at.xy), reach_at.z) * reach_at.w;
+                    ALBEDO = mix(ALBEDO, reach_tint.rgb * (0.45 + 0.75 * dot(ALBEDO, vec3(0.3, 0.59, 0.11))), near * mix({{(origin ? "0.0" : "0.25")}}, 0.9, clay));
+                    EMISSION += reach_tint.rgb * near * 0.12 * clay;
                     // the lot under the pointer or the selected building glows as a whole, so it reads at night too
                     float lit = step(spot_rect.x, spot_at.x) * step(spot_at.x, spot_rect.z) * step(spot_rect.y, spot_at.z) * step(spot_at.z, spot_rect.w) * spot_tint.a;
                     ALBEDO = mix(ALBEDO, spot_tint.rgb, lit * 0.35);

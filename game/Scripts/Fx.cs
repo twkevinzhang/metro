@@ -49,12 +49,23 @@ public static class Fx
         shader_type spatial;
         render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
         uniform vec3 tint = vec3(0.55, 0.85, 1.0);
+        uniform float radius_m = 100.0;
         void fragment() {
             float r = length(UV * 2.0 - 1.0);
             if (r > 1.0) discard;
             ALBEDO = tint;
-            ALPHA = mix(0.1, 0.55, smoothstep(0.965, 0.99, r));
+            // the land inside is coloured by the surfaces themselves (see Shaders.Clay); this is the rim
+            ALPHA = 0.95 * smoothstep(radius_m - 4.0, radius_m - 3.0, r * radius_m);
         }
+        """;
+
+    /// <summary>A column of people: its colour at full strength, sides a little darker than the top so it keeps its shape.</summary>
+    public const string Column = """
+        shader_type spatial;
+        render_mode unshaded, shadows_disabled;
+        varying vec3 up;
+        void vertex() { up = NORMAL; }
+        void fragment() { ALBEDO = COLOR.rgb * (up.y > 0.5 ? 1.0 : 0.72 + 0.2 * abs(up.x)); }
         """;
 
     /// <summary>Glowing frame around the selected lot. A 1x1 plane scaled to the lot; size_m = its size in metres.</summary>

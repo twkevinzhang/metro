@@ -55,7 +55,7 @@ public partial class Main
             Settings.SetLanguage(language);
             Tools.Browse(Domain.Zones);
             await Look($"use-{tag}", new(30, y - 4), 900, 52);
-            Domains.SetView(OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.level"));
+            Domains.Set(Domain.Zones, "zones.level");
             await Look($"level-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = 1;
             await Look($"level-focus-{tag}", new(30, y - 4), 900, 52);
@@ -103,7 +103,7 @@ public partial class Main
         _buildings.Invalidate();
         _bubbles.Invalidate();
         await Look("land-plain", park + new Int2(3, 2), 330, 45);
-        Domains.Set(Domain.Industry, 0);
+        Domains.Set(Domain.Industry);
         await Look("land-map", park + new Int2(3, 2), 330, 45);
         Domains.Set(Domain.None);
         foreach (var (name, at) in new[] { ("police", police), ("school", school), ("home", home) })
@@ -132,7 +132,7 @@ public partial class Main
         });
         await Look("portal-near", edge, 160, 35);
         await Look("portal-back", edge + new Int2(2, 0), 110, 25);
-        Domains.Set(Domain.Metro, 0);
+        Domains.Set(Domain.Metro);
         await Look("portal-map", new(4, 66), 700, 45);
         Tools.SetTool(Tool.MetroLine);
         await Look("portal-draw", new(8, 66), 900, 45);
@@ -142,6 +142,132 @@ public partial class Main
         await Look("portal-card-en", edge, 300, 45);
         Settings.SetLanguage(0);
         await Look("plain-near", home, 200, 35);
+        Settings.SetLanguage(tongue);
+        GetTree().Quit();
+    }
+
+    /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>
+    private async Task Looks(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(0.5);
+        NewCity(true);
+        await Wait(3);
+        SetSpeed(GameSpeed.Paused);
+        var tongue = Settings.Language;
+        Settings.SetLanguage(0);
+        var y = Grid.Size / 2;
+        async Task Look(string name, Int2 at, float distance, float pitch, float yaw = 0)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f) * Grid.CellMeters, 0, (at.Y + 0.5f) * Grid.CellMeters);
+            Rig.Distance = distance;
+            Rig.Pitch = Mathf.DegToRad(pitch);
+            Rig.Yaw = Mathf.DegToRad(yaw);
+            await Wait(0.9);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"looks {name}");
+        }
+        var river = default(Int2);
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 50_000_000;
+            for (var x = Grid.Size - 1; x > 0; x--) if (w.IsWater(new(x, y - 30))) river = new(x - 1, y - 30);
+            for (var i = 0; i < 72000 * 2 + 6000; i++) w.Step();
+        });
+        _buildings.Invalidate();
+        await Look("river-high", river, 600, 50);
+        await Look("river-mid", river, 260, 35);
+        await Look("river-mid-later", river, 260, 35);
+        await Look("river-low", river, 110, 22, 160);
+        // what a building in hand would reach, good and bad, on its map and in the plain view
+        async Task Hold(string name, Tool tool, Int2 at, bool plain)
+        {
+            Tools.SetTool(tool);
+            if (plain) Domains.SetView(0);
+            Rig.Target = new Vector3(at.X * 24, 0, at.Y * 24);
+            Rig.Distance = 520;
+            Rig.Pitch = Mathf.DegToRad(50);
+            await Wait(0.5);
+            await Mouse(at, null);
+            await Look(name, at, 520, 50);
+        }
+        await Hold("hold-fire", Tool.Fire, new(30, y - 6), false);
+        Int2 Free(BuildingKind kind, Int2 near)
+        {
+            var at = near;
+            Host.ReadLocked(w => at = Enumerable.Range(0, Grid.CellCount).Select(Grid.FromIndex).Where(c => w.CanPlace(c, kind)).OrderBy(c => c.ManhattanTo(near)).First());
+            return at;
+        }
+        async Task Over(string name, Int2 at, float distance, float pitch)
+        {
+            await Look(name, at, distance, pitch);
+            await Mouse(at, null);
+            await Look(name, at, distance, pitch);
+        }
+        Tools.SetTool(Tool.Dump);
+        await Over("hold-dump", Free(BuildingKind.GarbageDump, new(30, y - 6)), 480, 50);
+        Domains.SetView(0);
+        await Over("hold-dump-plain", Free(BuildingKind.GarbageDump, new(48, y - 12)), 260, 50);
+        // a station on the track and a stop on the route: both lines take them in
+        Int2 onTrack = default, onRoute = default;
+        var (stations, stops) = (0, 0);
+        Host.ReadLocked(w =>
+        {
+            var cells = Enumerable.Range(0, Grid.CellCount).Select(Grid.FromIndex).ToList();
+            onTrack = cells.FirstOrDefault(c => w.CanPlaceStation(c) && w.MetroLinesUnder(c).Count > 0);
+            onRoute = cells.FirstOrDefault(c => w.Roads.IsRoad(c) && !w.Roads.IsIntersection(Grid.Index(c)) && !w.Buses.Stops.ContainsKey(Grid.Index(c)) && w.BusLinesThrough(c).Count > 0);
+            (stations, stops) = (w.Metro.Lines.Sum(l => l.Stations.Count), w.Buses.Lines.Sum(l => l.Stops.Count));
+        });
+        Tools.SetTool(Tool.Station);
+        await Over("join-station", onTrack, 420, 60);
+        await Mouse(onTrack, true);
+        await Mouse(onTrack, false);
+        _hud.AnswerPay(true);
+        Tools.SetTool(Tool.BusStop);
+        await Over("join-stop", onRoute, 320, 60);
+        await Mouse(onRoute, true);
+        await Mouse(onRoute, false);
+        await Wait(0.5);
+        Host.ReadLocked(w => GD.Print($"looks joined track={onTrack} stations {stations}->{w.Metro.Lines.Sum(l => l.Stations.Count)} route={onRoute} stops {stops}->{w.Buses.Lines.Sum(l => l.Stops.Count)}"));
+        await Hold("hold-park-plain", Tool.ParkL, new(30, y - 6), true);
+        var plot = Free(BuildingKind.LargePark, new(30, y - 6));
+        foreach (var (name, light) in new (string, double?)[] { ("day", null), ("dusk", 18), ("night", 22) })
+        {
+            Domains.Light = light;
+            await Over("judge-" + name, plot, 260, 62);
+        }
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.None);
+        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Zones, "zones.level"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
+        {
+            Domains.Set(d, v);
+            await Look("map-" + v.Replace('.', '-'), new(30, y - 4), 700, 45);
+        }
+        Domains.Set(Domain.None);
+        // one building of every height, its card and the bubbles round it from near by
+        foreach (var low in new[] { true, false })
+            for (var level = 1; level <= 3; level++)
+            {
+                Int2? found = null;
+                Host.ReadLocked(w => found = w.Buildings.FirstOrDefault(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Low == low && b.Level == level)?.Cell);
+                if (found is not { } cell) continue;
+                _selected = cell;
+                await Look($"card-{(low ? "low" : "high")}-{level}", cell, 150, 32);
+            }
+        foreach (var kind in new[] { BuildingKind.ElementarySchool, BuildingKind.PowerPlant, BuildingKind.GarbageDump })
+        {
+            Int2? found = null;
+            Host.ReadLocked(w => found = w.Buildings.FirstOrDefault(b => b?.Kind == kind)?.Cell);
+            if (found is not { } cell) continue;
+            _selected = cell;
+            if (kind == BuildingKind.PowerPlant) Settings.SetLanguage(1);
+            await Look($"card-{kind}", cell, 190, 35);
+            Settings.SetLanguage(0);
+        }
+        _selected = null;
+        await Look("bubbles-near", new(30, y - 4), 170, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();
     }
@@ -171,7 +297,7 @@ public partial class Main
             for (var i = 0; i < 150; i++) w.Step();
         });
         SetSpeed(GameSpeed.Paused);
-        Domains.Set(Domain.Zones, OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.value"));
+        Domains.Set(Domain.Zones, "zones.value");
         await look("value-west", new(38, 40), 560, 50);
         await look("value-east", new(84, 40), 560, 50);
         _selected = new(24, 38);
@@ -184,7 +310,7 @@ public partial class Main
         _selected = null;
         Domains.Set(Domain.None);
         await look("tunnels-plain", new(50, 102), 560, 50);
-        Domains.Set(Domain.Metro, 0);
+        Domains.Set(Domain.Metro);
         await look("tunnels-bend", new(50, 102), 560, 55);
         // carried on from its end towards the next station, then round to where it began
         Tools.SetTool(Tool.MetroLine);
@@ -207,10 +333,10 @@ public partial class Main
         await Wait(0.5);
         Host.ReadLocked(w => GD.Print($"maps extended lines={w.Metro.Lines.Count} stops={w.Metro.Lines[^1].Stations.Count} loop={w.Metro.Lines[^1].Loop} pending={Tools.PendingMetro.Count}"));
         Tools.SetTool(Tool.Inspect);
-        Domains.Set(Domain.Metro, 0);
+        Domains.Set(Domain.Metro);
         await look("extend-done", new(50, 102), 560, 55);
         await look("tunnels-near", stops[1], 230, 55);
-        Domains.Set(Domain.Zones, OpenCity.Game.Domains.Views[Domain.Zones].ToList().FindIndex(v => v.Key == "zones.value"));
+        Domains.Set(Domain.Zones, "zones.value");
         await look("value-town", new(34, 80), 700, 52);
         await look("value-town-near", new(34, 80), 300, 45);
         Domains.Set(Domain.None);

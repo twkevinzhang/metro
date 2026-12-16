@@ -117,10 +117,8 @@ public partial class Bubbles : Node3D
         Invalidate();
     }
 
-    private static float TopOf(Building b) => b.Level switch { 1 => 11, 2 => 24, _ => 34 };
-
     /// <summary>Rebuild when the city changed or the camera moved to another zoom band. Call under the sim lock.</summary>
-    public void Sync(SimWorld w, float cameraDistance)
+    public void Sync(SimWorld w, float cameraDistance, Func<Building, Vector3> top)
     {
         var grain = cameraDistance < 280 ? 1 : cameraDistance < 650 ? 4 : cameraDistance < 1300 ? 9 : 16;
         if (_version == w.CityVersion && grain == _grain) return;
@@ -135,12 +133,11 @@ public partial class Bubbles : Node3D
         _clusters.Clear();
         foreach (var l in _lists) l.Clear();
 
-        void Note(Int2 cell, int mask, float top)
+        void Note(Int2 cell, int mask, Vector3 at)
         {
             if (mask == 0) return;
             var key = cell.Y / grain * Grid.Size + cell.X / grain;
             if (!_clusters.TryGetValue(key, out var c)) _clusters[key] = c = _pool.Count > 0 ? _pool.Pop() : new Cluster();
-            var at = new Vector3((cell.X + 0.5f) * Grid.CellMeters, top, (cell.Y + 0.5f) * Grid.CellMeters);
             for (var p = 0; p < (int)Problem.Count; p++)
             {
                 if ((mask & 1 << p) == 0) continue;
@@ -149,6 +146,7 @@ public partial class Bubbles : Node3D
             }
         }
 
+        static Vector3 Ground(Int2 c) => BuildingRenderer.Center(c) + new Vector3(0, 1, 0);
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
@@ -156,11 +154,11 @@ public partial class Bubbles : Node3D
             // up close, a street that lacks a school or a station shares a few bubbles instead of one per building
             const int shared = 1 << (int)Problem.School | 1 << (int)Problem.Crime | 1 << (int)Problem.Fire | 1 << (int)Problem.Health;
             if (grain == 1 && (b.Seed & 3) != 0) mask &= ~shared;
-            Note(b.Cell, mask, TopOf(b));
+            if (mask != 0) Note(b.Cell, mask, top(b) + new Vector3(0, 1, 0));
         }
-        foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, 5);
+        foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, Ground(c));
         foreach (var (c, why) in w.BlockedLand())
-            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, _ => Problem.Roadless }), 5);
+            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, _ => Problem.Roadless }), Ground(c));
         // zoned land that stays empty because power or water does not reach its street, or there is none to spare
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -171,7 +169,7 @@ public partial class Bubbles : Node3D
                 if (n < 0 || w.Roads.Lanes[n] == 0) continue;
                 var load = w.Industry[i] == IndustryKind.None ? 1 : IndustrySpecs.LoadPerLevel(w.Industry[i]);
                 var mask = (w.PowerReaches(n) && w.PowerSpare >= load ? 0 : 1 << (int)Problem.Power) | (w.WaterReaches(n) && w.WaterSpare >= load ? 0 : 1 << (int)Problem.Water);
-                Note(Grid.FromIndex(i), mask, 5);
+                Note(Grid.FromIndex(i), mask, Ground(Grid.FromIndex(i)));
                 break;
             }
         }

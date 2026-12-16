@@ -280,6 +280,39 @@ public partial class BuildingRenderer : Node3D
 
     public void Invalidate() => _version = -1;
 
+    private readonly int[] _before = new int[PartSet.Kinds];
+    private readonly Dictionary<int, Vector3> _tops = new();
+    private static readonly Dictionary<BuildingKind, float> Roofs = new();
+
+    /// <summary>The top of the tallest part just added that is more than a mast or a chimney.</summary>
+    private Vector3 Crown(Building b)
+    {
+        var best = Center(b.Cell) + new Vector3(0, 3, 0);
+        for (var i = 0; i < PartSet.Kinds; i++)
+            for (var k = _before[i]; k < _far.L[i].Count; k++)
+            {
+                var t = _far.L[i][k].T;
+                var top = t * new Vector3(0, 1, 0);
+                if (top.Y > best.Y && t.Basis.X.Length() > 3.5f && t.Basis.Z.Length() > 3.5f) best = top;
+            }
+        return best;
+    }
+
+    /// <summary>Where something that points at a building should touch it: its roof as it is drawn, or the ground where nothing stands.</summary>
+    public Vector3 TopOf(int id, BuildingKind kind, Int2 cell, int size)
+    {
+        if (id >= 0 && kind == BuildingKind.Zoned) return _tops.TryGetValue(id, out var top) ? top : Center(cell) + new Vector3(0, 3, 0);
+        if (id < 0) return Center(cell, size);
+        if (!Roofs.TryGetValue(kind, out var roof))
+        {
+            var hit = Models.Build(kind).GenerateTriangleMesh().IntersectRay(new Vector3(0.1f, 500, 0.1f), Vector3.Down);
+            Roofs[kind] = roof = hit.Count > 0 ? hit["position"].AsVector3().Y : 0;
+        }
+        return Center(cell, size) + new Vector3(0, roof, 0);
+    }
+
+    public Vector3 TopOf(Building b) => TopOf(b.Id, b.Kind, b.Cell, b.Size);
+
     /// <summary>Rebuild when the city changed. Call under the sim lock.</summary>
     public void Sync(SimWorld w)
     {
@@ -288,6 +321,7 @@ public partial class BuildingRenderer : Node3D
         _version = w.CityVersion;
         _far.Clear(); _pads.Clear(); _zones.Clear();
         foreach (var ch in _detail) { ch.Parts.Clear(); ch.Trash.Clear(); }
+        _tops.Clear();
 
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -313,7 +347,9 @@ public partial class BuildingRenderer : Node3D
                 var curb = lot.Lerp(Center(road), 0.42f);
                 ChunkOf(b.Cell).Trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
             }
+            for (var i = 0; i < PartSet.Kinds; i++) _before[i] = _far.L[i].Count;
             var pad = _lot.Build(b, _far, ChunkOf(b.Cell).Parts);
+            _tops[b.Id] = Crown(b);
             _pads.Add(new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad });
         }
 

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using OpenCity.Sim;
 
@@ -11,6 +12,8 @@ public partial class DayNight : Node3D
     private Godot.Environment _env = null!;
 
     public float Night { get; private set; }
+    private double _hour = 12;
+    private int _settle;
 
     public override void _Ready()
     {
@@ -86,6 +89,12 @@ public partial class DayNight : Node3D
     {
         var elev = (float)DayCycle.SunElevationDegrees(hourOfDay);
         Night = DayCycle.NightFactor(hourOfDay);
+        // the light the sky gives is worked out a bit per frame, and after a leap to another hour that would take seconds to show
+        if (Math.Abs(hourOfDay - _hour) > 0.02) _settle = 20;
+        _hour = hourOfDay;
+        var mode = _settle > 0 ? Sky.ProcessModeEnum.Realtime : Sky.ProcessModeEnum.Automatic;
+        if (_env.Sky.ProcessMode != mode) _env.Sky.ProcessMode = mode;
+        _settle = Math.Max(0, _settle - 1);
         RenderingServer.GlobalShaderParameterSet("night", Night);
 
         var azimuth = (float)((hourOfDay - 12) / 13 * 180) + 25;

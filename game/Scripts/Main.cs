@@ -18,6 +18,7 @@ public partial class Main : Node3D
     private DayNight _dayNight = null!;
     private RoadRenderer _roads = null!;
     private BuildingRenderer _buildings = null!;
+    internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
@@ -79,7 +80,7 @@ public partial class Main : Node3D
         Tools.ToolChanged += _ =>
         {
             var d = Tools.Browsing;
-            Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : 0);
+            Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : -1);
         };
         Domains.Changed += ApplyDomain;
         Tools.ToolChanged += _hud.OnToolChanged;
@@ -112,6 +113,8 @@ public partial class Main : Node3D
         if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
         var maps = Array.Find(args, a => a.StartsWith("--maps="));
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
+        var looks = Array.Find(args, a => a.StartsWith("--looks="));
+        if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -307,11 +310,11 @@ public partial class Main : Node3D
             _roads.Sync(w);
             _buildings.Sync(w);
             _civic.Sync(w);
-            _bubbles.Sync(w, Rig.Distance);
+            _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
             _metro.SelectedLine = _selectedMetro;
-            // tunnels are out of the way on the maps of other fields
-            _metro.Visible = Domains.Current == Domain.Metro;
+            // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
+            _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
             _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine);
             _underground.Sync(w);
             _terrain.Sync(w);
@@ -323,7 +326,7 @@ public partial class Main : Node3D
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             Domains.Pointer = Tools.Hover;
-            Domains.Sync(w, _views);
+            Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
@@ -333,7 +336,7 @@ public partial class Main : Node3D
         _vehicles.Draw(_views);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
-        _dayNight.Apply(Domains.ClayOn ? 12 : hour, Rig.Distance, Domains.Pale);
+        _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
@@ -632,7 +635,7 @@ public partial class Main : Node3D
             }
         // the industry map in English, then a park nobody can move into and one that stands idle
         Settings.SetLanguage(1);
-        Domains.Set(Domain.Industry, 0);
+        Domains.Set(Domain.Industry);
         await Shot("6-map-industry-kind-en", At(30, 74), 900, 52, 0);
         Settings.SetLanguage(0);
         var plot = new Int2(56, 60);
@@ -642,7 +645,7 @@ public partial class Main : Node3D
             w.PaintIndustry(plot, new(plot.X + 4, plot.Y + 4), IndustryKind.Headquarters);
             w.PaintIndustry(new(plot.X + 7, plot.Y), new(plot.X + 11, plot.Y + 4), IndustryKind.Manufacturing);
         });
-        Domains.Set(Domain.Industry, 1);
+        Domains.Set(Domain.Industry, "industry.open");
         await Shot("6-map-industry-blocked", At(plot.X + 5, plot.Y + 2), 330, 48, 0, new Int2(plot.X + 2, plot.Y + 2));
         // a tax no haulier will bear: by the next morning they are packing
         Host.ReadLocked(w => w.Budget.SetIndustryTax(IndustryKind.Logistics, 20));
@@ -655,10 +658,10 @@ public partial class Main : Node3D
                 if (b is { Industry: IndustryKind.Logistics, Abandoned: false }) (b.Exit, b.BadDays) = ((ExitReason)(1 + n++ % 4), 1);
         });
         _bubbles.Invalidate();
-        Domains.Set(Domain.Industry, 2);
+        Domains.Set(Domain.Industry, "industry.commute");
         await Shot("6-map-industry-leaving", At(22, 66), 270, 48, 0);
         Settings.SetLanguage(tongue);
-        Domains.Set(Domain.Police, 3);
+        Domains.Set(Domain.Police, "police.live");
         await Shot("6-map-police-live-close", At(28, 73), 330, 45, 20);
         // a few emergencies to look at: fires and calls around the west half
         Int2 fireAt = default, callAt = default;
@@ -673,9 +676,9 @@ public partial class Main : Node3D
             }
         });
         await Wait(4);
-        Domains.Set(Domain.Fire, 0);
+        Domains.Set(Domain.Fire);
         await Shot("6-map-fire-live-close", At(fireAt.X, fireAt.Y), 420, 45, 20);
-        Domains.Set(Domain.Health, 0);
+        Domains.Set(Domain.Health);
         await Shot("6-map-health-live-close", At(callAt.X, callAt.Y), 420, 45, 20);
         // the metro up close: trains on the line, columns of waiting people, then the line panel
         var stations = new List<Int2>();
@@ -700,13 +703,13 @@ public partial class Main : Node3D
                 }
                 GD.Print($"uxcheck interchanges={w.Buses.Stops.Keys.Count(k => w.IsInterchange(Grid.FromIndex(k)))}");
             });
-            Domains.Set(Domain.Metro, 0);
+            Domains.Set(Domain.Metro);
             await Shot("6-map-metro-transfer-close", At(mid.X, mid.Y), 420, 42, 20);
-            Domains.Set(Domain.Metro, 2);
+            Domains.Set(Domain.Metro, "metro.waiting");
             await Shot("6-map-metro-waiting-close", At(mid.X, mid.Y), 520, 42, 20);
-            Domains.Set(Domain.Parks, 2);
+            Domains.Set(Domain.Parks, "parks.visitors");
             await Shot("6-map-parks-visitors-close", At(30, 74), 520, 38, 20);
-            Domains.Set(Domain.Bus, 1);
+            Domains.Set(Domain.Bus, "bus.waiting");
             await Shot("6-map-bus-waiting-close", At(30, 74), 420, 38, 20);
             Domains.Set(Domain.None);
             await Shot("9-metro-line-panel", At(mid.X, mid.Y), 520, 45, 20, mid, true);
@@ -731,7 +734,7 @@ public partial class Main : Node3D
         Settings.SetLanguage(1);
         Tools.SetTool(Tool.Inspect);
         _hud.PressTool(Tool.Police);
-        Domains.SetView(3);
+        Domains.Set(Domain.Police, "police.live");
         await Shot("7-tray-police-en", At(30, 74), 700, 50, 0);
         Settings.SetLanguage(tongue);
         Tools.SetTool(Tool.Inspect);

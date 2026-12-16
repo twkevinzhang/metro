@@ -7,7 +7,6 @@ namespace OpenCity.Game;
 /// <summary>People waiting at each stop of one line: a bar per stop in the line's order, red where one vehicle cannot take them all.</summary>
 public partial class StopBars : Control
 {
-    private const float NumberRoom = 14;
     private readonly List<int> _waiting = new();
     private int _capacity = 1;
     private Color _tint;
@@ -29,8 +28,7 @@ public partial class StopBars : Control
         foreach (var n in _waiting) top = Math.Max(top, n);
         var slot = Size.X / _waiting.Count;
         var wide = Mathf.Clamp(slot * 0.7f, 2, 26);
-        var room = Size.Y - NumberRoom;
-        var font = GetThemeDefaultFont();
+        var room = Size.Y;
         if (top >= _capacity)
         {
             var y = Size.Y - room * _capacity / top;
@@ -43,10 +41,6 @@ public partial class StopBars : Control
             var tall = Mathf.Max(2, room * n / top);
             var c = n == 0 ? new Color(1, 1, 1, 0.2f) : n > _capacity ? Palette.Bad : _tint;
             DrawRect(new Rect2(x - wide / 2, Size.Y - tall, wide, tall), c);
-            if (n == 0) continue;
-            var text = n.ToString();
-            var w = font.GetStringSize(text, HorizontalAlignment.Left, -1, 12).X;
-            if (w <= slot) DrawString(font, new Vector2(x - w / 2, Size.Y - tall - 3), text, HorizontalAlignment.Left, -1, 12);
         }
     }
 }

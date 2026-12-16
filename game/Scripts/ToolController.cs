@@ -56,7 +56,8 @@ public partial class ToolController : Node3D
         BuildingKind.HighSchool => Specs.HighSchoolRadius,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
-        _ => 0,
+        // the others do nothing to the places around but make them better or worse to live in
+        _ => Specs.LandEffect(k).Radius,
     };
 
     public Int2? Hover { get; private set; }
@@ -472,6 +473,25 @@ public partial class ToolController : Node3D
         return new PaintBusLane(a, b, on);
     }
 
+    /// <summary>Colours the land a building reaches: green when it does good there, red when it harms.</summary>
+    private void ShowReach(Vector3 centre, float metres, bool good)
+    {
+        var tint = (good ? Domains.Lifts : Domains.Spoils).SrgbToLinear();
+        _reachMat.SetShaderParameter("tint", new Vector3(tint.R, tint.G, tint.B));
+        _reachMat.SetShaderParameter("radius_m", metres);
+        _reach.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(metres, 1, metres)), centre + new Vector3(0, 0.35f, 0));
+        _reach.Visible = true;
+        RenderingServer.GlobalShaderParameterSet("reach_at", new Vector4(centre.X, centre.Z, metres, 1));
+        RenderingServer.GlobalShaderParameterSet("reach_tint", new Vector4(tint.R, tint.G, tint.B, 1));
+    }
+
+    private void HideReach()
+    {
+        if (!_reach.Visible) return;
+        _reach.Visible = false;
+        RenderingServer.GlobalShaderParameterSet("reach_at", Vector4.Zero);
+    }
+
     public override void _Process(double delta)
     {
         var mouse = GetViewport().GetMousePosition();
@@ -491,7 +511,8 @@ public partial class ToolController : Node3D
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
-            _model.Visible = _reach.Visible = false;
+            _model.Visible = false;
+            HideReach();
             PreviewCost = 0;
             PreviewRoadless = false;
             _lastPreviewEnd = null;
@@ -517,7 +538,8 @@ public partial class ToolController : Node3D
             _lastCityVersion = version;
         }
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
-        _model.Visible = _reach.Visible = false;
+        _model.Visible = false;
+        HideReach();
         _lastPreviewEnd = h;
         _lastPreviewStart = _dragStart;
         _lastPreviewTool = Tool;
@@ -590,6 +612,7 @@ public partial class ToolController : Node3D
                 Rect(h, h + new Int2(size - 1, size - 1), cells);
                 var free = true;
                 var access = -1;
+                var joins = -1;
                 cost = Specs.UtilityCost(kind);
                 _main.Host.ReadLocked(w =>
                 {
@@ -597,20 +620,18 @@ public partial class ToolController : Node3D
                     else free = w.CanPlace(h, kind);
                     PreviewRoadless = !free && !w.HasStreet(h, kind);
                     access = w.AccessFor(h, size);
+                    if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
                 blocked = !free;
-                col = new Color(0.5f, 0.85f, 1f, 0.3f);
+                // a station on a track wears the colour of the line it becomes a stop of
+                col = joins >= 0 ? new Color(Palette.MetroLine(joins), 0.85f) : new Color(0.5f, 0.85f, 1f, 0.3f);
                 height = 0.15f;
                 var centre = CivicRenderer.Center(h, size);
                 _model.Mesh = Models.Build(kind);
                 _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.Facing(h, size, access)), centre);
                 _model.Visible = true;
                 if (Reach(kind) is var reach and > 0)
-                {
-                    var metres = (reach + size / 2f) * Grid.CellMeters;
-                    _reach.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(metres, 1, metres)), centre + new Vector3(0, 0.35f, 0));
-                    _reach.Visible = true;
-                }
+                    ShowReach(centre, (reach + size / 2f) * Grid.CellMeters, Specs.LandEffect(kind).Value > 0);
                 break;
             }
             case Tool.MetroLine:
@@ -646,7 +667,12 @@ public partial class ToolController : Node3D
                 cells.Add(h);
                 col = new Color(Palette.Bus, 0.55f);
                 height = 3;
-                _main.Host.ReadLocked(w => cost = w.Roads.IsRoad(h) && !w.Buses.Stops.ContainsKey(Grid.Index(h)) ? BusNetwork.StopCost : 0);
+                _main.Host.ReadLocked(w =>
+                {
+                    if (!w.Roads.IsRoad(h) || w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
+                    cost = BusNetwork.StopCost;
+                    if (w.BusLinesThrough(h) is { Count: > 0 } past) col = new Color(Palette.BusLine(w.Buses.Line(past[0])!.Color), 0.8f);
+                });
                 break;
             case Tool.BusLane:
             {
@@ -681,7 +707,8 @@ public partial class ToolController : Node3D
         if (!PreviewAffordable || blocked) col = new Color(1f, 0.2f, 0.2f, 0.55f);
         var ghostTint = !PreviewAffordable || blocked ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.55f, 0.85f, 1f);
         _modelMat.SetShaderParameter("tint", ghostTint);
-        _reachMat.SetShaderParameter("tint", ghostTint);
+        // in the plain view it stands there as it will look, to be judged against its neighbours
+        _model.MaterialOverride = !PreviewAffordable || blocked || _main.Domains.ClayOn || _main.Domains.Current == Domain.None ? _modelMat : null;
 
         _ghost.InstanceCount = cells.Count;
         for (var i = 0; i < cells.Count; i++)

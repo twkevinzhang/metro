@@ -529,7 +529,8 @@ public partial class Hud : CanvasLayer
             for (var i = 0; i < views.Length; i++)
             {
                 var index = i;
-                var b = new Button { Text = L10n.T("view." + views[i].Key), ToggleMode = true, ButtonGroup = group, ButtonPressed = i == maps.ViewIndex, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 30) };
+                var name = views[i].Clay ? views[i].Key : "normal";
+                var b = new Button { Text = L10n.T("view." + name), ToggleMode = true, ButtonGroup = group, ButtonPressed = i == maps.ViewIndex, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 30) };
                 b.AddThemeFontSizeOverride("font_size", 15);
                 var on = new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.4f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, ContentMarginLeft = 10, ContentMarginRight = 10 };
                 var off = (StyleBoxFlat)on.Duplicate();
@@ -541,11 +542,28 @@ public partial class Hud : CanvasLayer
                 b.AddThemeStyleboxOverride("pressed", on);
                 b.AddThemeStyleboxOverride("hover_pressed", on);
                 b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-                b.TooltipText = L10n.T("view." + views[i].Key + ".d");
+                b.TooltipText = L10n.T("view." + name + ".d");
                 if (b.TooltipText.StartsWith("view.")) b.TooltipText = "";
                 b.Pressed += () => maps.SetView(index);
                 list.AddChild(b);
             }
+        }
+
+        _light = null;
+        if (!maps.Active!.Clay)
+        {
+            // from noon to night, for a look at what is being built under any light
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            _domainBody.AddChild(row);
+            NewIcon(row, "sun", 18, new Color(1f, 0.85f, 0.4f));
+            _light = new HSlider { MinValue = Noon, MaxValue = Night, Step = 0.05, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(120, 24), FocusMode = Control.FocusModeEnum.None, TooltipText = L10n.T("light.d") };
+            _light.ValueChanged += v => maps.Light = v;
+            row.AddChild(_light);
+            NewIcon(row, "moon", 18, new Color(0.7f, 0.8f, 1f));
+            _lightNow = NewButton(row, "clock", null, 16);
+            _lightNow.TooltipText = L10n.T("light.now");
+            _lightNow.Pressed += () => maps.Light = null;
         }
 
         if (maps.Current == Domain.Industry)
@@ -568,8 +586,8 @@ public partial class Hud : CanvasLayer
             var legend = new VBoxContainer();
             legend.AddThemeConstantOverride("separation", 2);
             _domainBody.AddChild(legend);
-            var from = view.Ramp == 1 ? Domains.Bad : tint.Lightened(0.6f);
-            var to = view.Ramp == 1 ? Domains.Good : tint.Darkened(0.3f);
+            var from = view.Ramp == 1 ? Domains.Bad : Domains.Boon.Lightened(0.6f);
+            var to = view.Ramp == 1 ? Domains.Good : Domains.Boon.Darkened(0.3f);
             var ramp = new Gradient { Offsets = view.Ramp == 1 ? [0f, 0.5f, 1f] : [0f, 1f], Colors = view.Ramp == 1 ? [from, Domains.Mid, to] : [from, to] };
             legend.AddChild(new TextureRect { Texture = new GradientTexture1D { Gradient = ramp, Width = 64 }, CustomMinimumSize = new Vector2(0, 10), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale });
             var ends = new HBoxContainer();
@@ -579,6 +597,20 @@ public partial class Hud : CanvasLayer
             lo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f)).Text = L10n.T("view." + view.Key + ".hi");
         }
+    }
+
+    private const double Noon = 12, Night = 22;
+    private HSlider? _light;
+    private Button _lightNow = null!;
+
+    /// <summary>The slider follows the city's own light until the player takes hold of it.</summary>
+    private void RefreshLight(double hour)
+    {
+        if (_light is null || !IsInstanceValid(_light)) return;
+        var own = _main.Domains.Light is null;
+        _light.SetValueNoSignal(_main.Domains.Light ?? Math.Min(Night, Noon + Math.Abs(hour - Noon)));
+        _lightNow.Disabled = own;
+        _lightNow.Modulate = new Color(1, 1, 1, own ? 0.35f : 1);
     }
 
     private void RefreshDomain()
@@ -1034,6 +1066,7 @@ public partial class Hud : CanvasLayer
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();
+        RefreshLight(d.Hour);
         if (_ask.Visible && _askTime > 0)
         {
             _askTime -= delta;
@@ -1178,8 +1211,7 @@ public partial class Hud : CanvasLayer
         if (_card.Visible && _selected is { } sel)
         {
             // the card floats beside the building it describes, joined to it by a line
-            var top = sel.Kind == BuildingKind.Zoned ? sel.Level switch { 1 => 8f, 2 => 20f, _ => 40f } : 14f;
-            var world = CivicRenderer.Center(sel.Cell, sel.Size) + new Vector3(0, top, 0);
+            var world = _main.TopOf(sel);
             var cam = _main.Rig.Camera;
             var at = cam.IsPositionBehind(world) ? new Vector2(vp.X / 2, vp.Y / 2) : cam.UnprojectPosition(world);
             var right = at.X + 70 + _card.Size.X < vp.X - m;

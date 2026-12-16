@@ -183,7 +183,10 @@ public static class L10n
         ["domain.Health"] = ("醫療", "Health"),
         ["domain.Metro"] = ("捷運", "Metro"),
         ["domain.Bus"] = ("公車", "Buses"),
-        ["view.roads.normal"] = ("一般", "Normal"),
+        ["view.normal"] = ("一般", "Normal"),
+        ["view.normal.d"] = ("城市原本的樣子，可以切換白天到黑夜的光線", "The city as it is, under any light from day to night"),
+        ["light.d"] = ("只改變光線，不改變遊戲時間", "Changes the light only, not the time"),
+        ["light.now"] = ("回到現在的時間", "Back to the time it is"),
         ["view.roads.traffic"] = ("路況", "Congestion"),
         ["view.roads.traffic.lo"] = ("塞", "Jammed"), ["view.roads.traffic.hi"] = ("順", "Clear"),
         ["view.roads.commute"] = ("通勤時間", "Commute time"),
@@ -196,7 +199,7 @@ public static class L10n
         ["view.zones.fill"] = ("入住率", "Occupancy"),
         ["view.zones.fill.lo"] = ("空", "Empty"), ["view.zones.fill.hi"] = ("滿", "Full"),
         ["view.zones.level"] = ("建築等級", "Building level"),
-        ["view.zones.level.d"] = ("顏色越深等級越高", "The darker, the higher the level"),
+        ["view.zones.level.d"] = ("橘色 1 級、黃色 2 級、綠色 3 級", "Orange level 1, yellow level 2, green level 3"),
         ["view.industry.kind"] = ("類別", "Kinds"),
         ["view.industry.kind.d"] = ("淺色是還沒有企業進駐的用地", "Paler land has no firm on it yet"),
         ["view.industry.open"] = ("進駐率", "Take-up"),
@@ -378,9 +381,6 @@ public static class L10n
         ["card.freight"] = ("昨日貨運時間（空路時的幾倍）", "Yesterday's freight time (against empty streets)"),
         ["card.exit"] = ("連續四天沒改善就會歇業", "Closes after four days like this"),
         ["card.attendance"] = ("到班率", "Staff turning up"),
-        ["card.use"] = ("使用率", "Load"),
-        ["card.upkeep"] = ("每日維護費", "Upkeep a day"),
-    };
         // one line at the foot of the card: what its colours ask for
         ["hint.abandoned"] = ("已經廢棄，幾天後會自己拆除", "Abandoned: it comes down by itself in a few days"),
         ["hint.power"] = ("缺電：蓋發電廠，或接上有電的道路", "No power: build a plant or join a street that has it"),
@@ -398,4 +398,7 @@ public static class L10n
         ["hint.over"] = ("{0}不夠用了：再蓋一座", "{0}: over capacity, build another"),
         ["hint.near"] = ("{0}快不夠用了：準備再蓋一座", "{0}: nearly full, plan another"),
         ["hint.enough"] = ("{0}夠用，不必加蓋", "{0}: enough for now"),
+        ["card.use"] = ("使用率", "Load"),
+        ["card.upkeep"] = ("每日維護費", "Upkeep a day"),
+    };
 }
