@@ -31,6 +31,20 @@ public sealed partial class SimWorld
         return !_shopNear.AsSpan().SequenceEqual(_shopNearBefore);
     }
 
+    /// <summary>The homes that a corner shop on this cell would be the first to serve, by their top-left cell.</summary>
+    public void HomesWithoutShop(Int2 at, List<Int2> into)
+    {
+        into.Clear();
+        const int r = CommerceSpecs.CornerShopRadius;
+        for (var dy = -r; dy <= r; dy++)
+        for (var dx = -r; dx <= r; dx++)
+        {
+            var c = new Int2(at.X + dx, at.Y + dy);
+            if (!Grid.InBounds(c) || dx * dx + dy * dy > (r + 1) * (r + 1)) continue;
+            if (BuildingOn(c) is { Zone: ZoneType.Residential, Abandoned: false } home && home.Cell == c && !_shopPlanned[Grid.Index(c)]) into.Add(c);
+        }
+    }
+
     private float LandCeiling(ZoneType zone, int cell) => zone == ZoneType.Residential && !_shopNear[cell] ? CommerceSpecs.NoShopLandValue : 1;
 
     /// <summary>Why no corner shop would open on this cell: the homes around have one, or there are none. None when one would come.</summary>

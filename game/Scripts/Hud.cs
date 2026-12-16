@@ -484,7 +484,7 @@ public partial class Hud : CanvasLayer
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
     internal bool TrayOpen => _flyouts.Exists(f => f.panel.Visible);
     internal bool CardPicked => _flyouts.Exists(f => f.panel.Visible) && System.Linq.Enumerable.Any(_cards.Values, c => c.IsVisibleInTree() && c.ButtonPressed);
-    internal Vector2 CardPoint(Tool t) => _cards[(t, false)].GetGlobalRect().GetCenter();
+    internal Vector2 CardPoint(Tool t, bool low = false) => _cards[(t, low)].GetGlobalRect().GetCenter();
 
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
     internal void PressTool(Tool t, bool low = false)
@@ -605,7 +605,7 @@ public partial class Hud : CanvasLayer
 
         var view = maps.Active!;
         _zoneTable = null;
-        if (view.Key is "zones.use" or "zones.level") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key == "zones.level"));
+        if (view.Key is "zones.use" or "zones.level" or "zones.footfall") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key));
         var keys = new HBoxContainer();
         keys.AddThemeConstantOverride("separation", 14);
         foreach (var (color, key) in Domains.Legend(view.Key))

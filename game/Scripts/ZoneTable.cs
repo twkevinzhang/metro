@@ -4,7 +4,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>
-/// The key to the two zoning maps, with figures: what each colour stands for, and how many cells or
+/// The key to the zoning maps, with figures: what each colour stands for, and how many cells or
 /// buildings have it. The row under the mouse is the only one that stays lit on the map.
 /// </summary>
 public partial class ZoneTable : VBoxContainer
@@ -14,9 +14,10 @@ public partial class ZoneTable : VBoxContainer
     private readonly int[] _values;
     private readonly Label[] _figures;
 
-    public ZoneTable(Domains maps, bool levels)
+    public ZoneTable(Domains maps, string view)
     {
-        _values = levels ? maps.LevelCounts : maps.UseCells;
+        var use = view == "zones.use";
+        _values = use ? maps.UseCells : view == "zones.level" ? maps.LevelCounts : maps.FootfallCells;
         _figures = new Label[_values.Length];
         AddThemeConstantOverride("separation", 2);
         for (var r = 0; r < _figures.Length; r++)
@@ -31,9 +32,9 @@ public partial class ZoneTable : VBoxContainer
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, 24) };
             row.AddThemeConstantOverride("separation", 6);
             box.AddChild(row);
-            row.AddChild(new ColorRect { Color = levels ? Palette.Level(r + 1) : Palette.Use(r), MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(22, 16), SizeFlagsVertical = SizeFlags.ShrinkCenter });
+            row.AddChild(new ColorRect { Color = use ? Palette.Use(r) : r < 3 ? Palette.Level(r + 1) : Domains.Bad, MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(22, 16), SizeFlagsVertical = SizeFlags.ShrinkCenter });
             var name = Hud.NewLabel(row, 14, new Color(0.86f, 0.9f, 0.95f));
-            name.Text = levels ? string.Format(L10n.T("level"), r + 1) : L10n.T(Names[r]);
+            name.Text = use ? L10n.T(Names[r]) : r < 3 ? string.Format(L10n.T("level"), r + 1) : L10n.T("block." + IndustryBlock.Customers);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var v = _figures[r] = Hud.NewLabel(row, 15);
             v.CustomMinimumSize = new Vector2(44, 0);

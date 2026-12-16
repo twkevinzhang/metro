@@ -80,7 +80,11 @@ public partial class Main : Node3D
         Tools.ToolChanged += _ =>
         {
             var d = Tools.Browsing;
-            Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : -1);
+            var view = d == Domains.Current ? Domains.ViewIndex : -1;
+            // a mall wants to know where the customers are, a corner shop where homes lie
+            var footfall = Array.FindIndex(Domains.Views[Domain.Zones], v => v.Key == "zones.footfall");
+            if (Tools.Tool == Tool.ZoneC) view = !Tools.LowDensity ? footfall : view == footfall ? -1 : view;
+            Domains.Set(d, view);
         };
         Domains.Changed += ApplyDomain;
         Tools.ToolChanged += _hud.OnToolChanged;
@@ -1086,17 +1090,6 @@ public partial class Main : Node3D
         await Wait(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
 
-        async Task Button(Vector2 at, MouseButton button)
-        {
-            Input.WarpMouse(at);
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
-            await Wait(0.12);
-            foreach (var pressed in new[] { true, false })
-            {
-                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at });
-                await Wait(0.12);
-            }
-        }
         // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
         await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
         Tools.SetTool(Tool.BusLine);
@@ -1302,6 +1295,19 @@ public partial class Main : Node3D
         GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
         await ShopCheck(dir);
         GetTree().Quit();
+    }
+
+    /// <summary>Press and release a mouse button at a point of the screen.</summary>
+    private async Task Button(Vector2 at, MouseButton button)
+    {
+        Input.WarpMouse(at);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Wait(0.12);
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at });
+            await Wait(0.12);
+        }
     }
 
     /// <summary>Move the real cursor to a cell and optionally press/release the left button.</summary>

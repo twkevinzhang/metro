@@ -225,6 +225,8 @@ public static class L10n
         ["view.zones.fill.lo"] = ("空", "Empty"), ["view.zones.fill.hi"] = ("滿", "Full"),
         ["view.zones.level"] = ("建築等級", "Building level"),
         ["view.zones.level.d"] = ("橘色 1 級、黃色 2 級、綠色 3 級", "Orange level 1, yellow level 2, green level 3"),
+        ["view.zones.footfall"] = ("商圈人潮", "Footfall"),
+        ["view.zones.footfall.d"] = ("顏色是這裡養得起幾級商場，長條是每家商場的來客", "Colours: the largest mall a place has customers for. Columns: how many each mall gets"),
         ["view.industry.kind"] = ("類別", "Kinds"),
         ["view.industry.kind.d"] = ("淺色是還沒有企業進駐的用地", "Paler land has no firm on it yet"),
         ["view.industry.open"] = ("進駐率", "Take-up"),

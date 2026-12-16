@@ -166,7 +166,7 @@ public partial class Main
         Host.ReadLocked(w =>
         {
             w.Budget.Money = 50_000_000;
-            for (var i = 0; i < 72000 * 5 + 36000; i++) w.Step();
+            for (var i = 0; i < 72000 * 2 + 36000; i++) w.Step();
             mall = w.Buildings.Where(b => b is { IsMall: true, Abandoned: false }).MaxBy(b => b!.RecentCustomers.FirstOrDefault())!.Cell;
             // a neighbourhood loses its shop
             var shop = w.Buildings.First(b => b is { IsCornerShop: true, Abandoned: false } && w.ResidentsServed(b) > 0)!;
@@ -198,8 +198,38 @@ public partial class Main
                 Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
             }
         }
-        Settings.SetLanguage(tongue);
         ClearSelection();
+        // the footfall map comes with the mall in hand, the reach and the homes without a shop with the corner shop
+        (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3(home.X * 24, 0, home.Y * 24), 420, Mathf.DegToRad(60));
+        async Task Pick(bool low)
+        {
+            if (!_hud.TrayOpen) await Button(_hud.ToolPoint(Tool.ZoneC), MouseButton.Left);
+            await Wait(0.3);
+            await Button(_hud.CardPoint(Tool.ZoneC, low), MouseButton.Left);
+            await Mouse(home + new Int2(1, 0), false);
+            await Wait(1);
+        }
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            Tools.SetTool(Tool.Inspect);
+            await Pick(false);
+            var (view, noReach) = (Domains.Active?.Key == "zones.footfall", !Tools.ReachShown);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-near-{tag}.png"));
+            Rig.Distance = 1300;
+            await Wait(1);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-far-{tag}.png"));
+            Rig.Distance = 420;
+            await Wait(0.5);
+            await Pick(true);
+            var (use, reach, unserved) = (Domains.Active?.Key == "zones.use", Tools.ReachShown, Tools.UnservedShown > 0);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-corner-{tag}.png"));
+            Tools.SetTool(Tool.ZoneR);
+            await Wait(0.3);
+            GD.Print($"PLAYTEST-FOOTFALL map={view} noReach={noReach} use={use} reach={reach} unserved={unserved} gone={!Tools.ReachShown && Tools.UnservedShown == 0}");
+        }
+        Tools.SetTool(Tool.Inspect);
+        Settings.SetLanguage(tongue);
     }
 
     /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>

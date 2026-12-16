@@ -40,6 +40,21 @@ public class CornerShopTests
     }
 
     [Fact]
+    public void HomesWithoutShop_ListsThoseInReachThatHaveNone()
+    {
+        var w = Street();
+        w.Prebuild(1);
+        var found = new List<Int2>();
+        w.HomesWithoutShop(new(28, Y - 2), found);
+        Assert.Equal(Homes(w).Where(h => h.Cell.X <= 33).Select(h => h.Cell).ToHashSet(), found.ToHashSet());
+        w.HomesWithoutShop(new(50, Y - 2), found);
+        Assert.Empty(found);
+        OpenShop(w);
+        w.HomesWithoutShop(new(28, Y - 2), found);
+        Assert.Empty(found);
+    }
+
+    [Fact]
     public void ShopsAndFactories_HaveNoCeiling()
     {
         var w = MallTown.Create(homes: 0, factories: 4, malls: [(46, 2)]);

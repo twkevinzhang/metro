@@ -26,7 +26,7 @@ public partial class Domains : Node3D
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.rate", Ramp: 3), new("money.cost")],
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
-        [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.use", Crisp: true), new("zones.level", Crisp: true), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1)],
+        [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.use", Crisp: true), new("zones.level", Crisp: true), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1), new("zones.footfall", Crisp: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach", Ramp: 1)],
         [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Ramp: 1, Pipes: 1)],
@@ -141,10 +141,15 @@ public partial class Domains : Node3D
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
+    /// <summary>How a mall does with this share of the customers it needs: red below half, green from enough.</summary>
+    public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
+
     /// <summary>Cells per land use, in the order of <see cref="Palette.Use"/>.</summary>
     public readonly int[] UseCells = new int[8];
     /// <summary>Buildings at each level.</summary>
     public readonly int[] LevelCounts = new int[3];
+    /// <summary>Cells that have customers for a mall of level 1, 2 and 3, and those that have not.</summary>
+    public readonly int[] FootfallCells = new int[4];
     private int _focus = -1;
     /// <summary>The row of the panel's table under the mouse: only its class stays lit; -1 for all.</summary>
     public int Focus
@@ -234,7 +239,7 @@ public partial class Domains : Node3D
         _tall.Clear();
         if (key is "people.now" or "people.work") w.CountPeople(ref _inside, ref _jobless);
         // a scale of its own where there is one; otherwise the tallest is whoever has most
-        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, _ => 0 };
+        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, "zones.footfall" => CommerceSpecs.FullRate, _ => 0 };
         foreach (var b in w.Buildings)
         {
             if (b is null || b.Abandoned) continue;
@@ -242,6 +247,8 @@ public partial class Domains : Node3D
             var home = zoned && b.Zone == ZoneType.Residential;
             (float value, Color color) = key switch
             {
+                // a mall that took nobody in still shows a red stump
+                "zones.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Max(rate, 0.01f), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
                 "money.rate" when zoned => RateOf(w, b),
                 "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),
@@ -443,6 +450,7 @@ public partial class Domains : Node3D
                 foreach (var stop in w.Buses.Stops.Keys) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
         }
 
+        if (key == "zones.footfall") Array.Clear(FootfallCells);
         for (var i = 0; i < Grid.CellCount; i++)
         {
             var id = w.BuildingAt[i];
@@ -482,6 +490,15 @@ public partial class Domains : Node3D
                 case "zones.level":
                     if (zoned && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
                     break;
+                case "zones.footfall" when w.Roads.Lanes[i] == 0 && !w.Water[i] && (b is null || b.Kind == BuildingKind.Zoned):
+                {
+                    var level = w.MallLevelAt(i);
+                    if (level < 0) break;
+                    var row = level == 0 ? 3 : level - 1;
+                    FootfallCells[row]++;
+                    if (Focus < 0 || row == Focus) Put(i, level == 0 ? Bad : Palette.Level(level), 1);
+                    break;
+                }
                 case "power.reach":
                     if (zoned) Put(i, b!.Powered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.PowerPlant }) Put(i, strong, 1);
@@ -607,7 +624,7 @@ public partial class Domains : Node3D
         if (changes)
             foreach (var stop in w.Buses.Stops.Keys)
                 if (w.IsInterchange(Grid.FromIndex(stop))) Mark(Grid.FromIndex(stop));
-        if (Current is Domain.Money or Domain.People) Columns(w, key, top);
+        if (Current is Domain.Money or Domain.People || key == "zones.footfall") Columns(w, key, top);
         if (key is "metro.waiting" or "metro.boarded")
         {
             var waiting = key == "metro.waiting";
