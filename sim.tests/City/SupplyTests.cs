@@ -38,6 +38,15 @@ public class SupplyTests
         Assert.True(m.EmptyYesterday > 0);
     }
 
+    [Fact] public void LoadedMall_WithoutMallData_StartsFull()
+    {
+        var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 2)]);
+        var d = SaveGame.Capture(w);
+        foreach (var b in d.Buildings) b.Mall = null;
+        var old = SimWorld.Restore(d).Buildings[w.At(46).Id]!;
+        Assert.Equal(CommerceSpecs.StockCap(old.Level), old.Stock);
+    }
+
     [Fact] public void ShrunkMall_IsRestocked()
     {
         var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 3)]);

@@ -99,7 +99,11 @@ public sealed partial class SimWorld
             };
             if (b.Zone is ZoneType.Residential or ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
-            if (b.IsMall && bd.Mall is { } mall) RestoreMall(b, mall);
+            if (b.IsMall)
+            {
+                b.Stock = CommerceSpecs.StockCap(b.Level); // saves do not keep it yet: a loaded mall starts full
+                if (bd.Mall is { } mall) RestoreMall(b, mall);
+            }
             w.Buildings[b.Id] = b;
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)

@@ -169,7 +169,6 @@ public sealed partial class SimWorld
     private static void RestoreMall(Building b, SaveGame.MallData d)
     {
         b.RecentCustomers = [.. d.Recent.Take(3)];
-        b.Stock = CommerceSpecs.StockCap(b.Level); // saves do not keep it yet: a loaded mall starts full
         if (d.Today.Length == 3) b.ArrivedBy = [.. d.Today];
         if (d.Yesterday.Length == 3) b.ArrivedByYesterday = [.. d.Yesterday];
         b.CustomersToday = b.CustomersBound = b.ArrivedBy.Sum();
