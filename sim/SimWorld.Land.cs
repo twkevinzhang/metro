@@ -65,7 +65,7 @@ public sealed partial class SimWorld
         return Grid.FromIndex(cells.MinBy(i => Grid.FromIndex(i).ManhattanTo(mid)));
     }
 
-    /// <summary>What a zoned building pays for the day so far: its people or the staff who came, at its rate, by what its land is worth.</summary>
+    /// <summary>What a zoned building pays for the day so far: its people or the staff who came, at its rate, by what its land is worth; a mall also by how many customers it has.</summary>
     public long TaxOf(Building b)
     {
         var land = Specs.LandTax[Specs.LandTier(b.LandValue) - 1];
@@ -73,6 +73,7 @@ public sealed partial class SimWorld
             return (long)(b.Occupants * 0.25 * Budget.TaxR * DensityTax(b) * land * (1 + Specs.EducationHomeTax * b.Education));
         var present = Math.Min(b.ArrivalsToday, b.Occupants);
         var rate = b.Industry != IndustryKind.None ? Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) : Budget.Tax(b.Zone) * DensityTax(b);
-        return (long)(present * 0.35 * rate * land * (1 + Specs.EducationJobTax * Education));
+        var trade = b.IsMall ? Math.Min(CustomerRate(b), CommerceSpecs.FullRate) : 1;
+        return (long)(present * 0.35 * rate * land * (1 + Specs.EducationJobTax * Education) * trade);
     }
 }

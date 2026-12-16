@@ -109,14 +109,43 @@ public sealed partial class SimWorld
             if (People.ShopAt[r] == id) People.ShopAt[r] = Residents.None;
     }
 
-    /// <summary>At midnight: the day's customers go into the books, if it was open all day.</summary>
-    private static void CloseTheTill(Building mall)
+    /// <summary>Customers over the last full days against what it needs, 1 = just enough; a mall without a full day yet counts as even.</summary>
+    public static float CustomerRate(Building mall) =>
+        mall.RecentCustomers.Length == 0 ? 1 : (float)mall.RecentCustomers.Average() / CommerceSpecs.CustomersNeeded(mall.Level);
+
+    /// <summary>Too few customers for days: the mall gives up a level and the staff it no longer needs, and the smallest one closes.</summary>
+    private void ReviewMall(Building mall)
     {
-        if (mall.OpenAllDay) mall.RecentCustomers = [mall.CustomersToday, .. mall.RecentCustomers.Take(2)];
+        if (mall.Grace > 0)
+        {
+            mall.Grace--;
+            return;
+        }
+        mall.WeakDays = CustomerRate(mall) < CommerceSpecs.WeakRate ? mall.WeakDays + 1 : 0;
+        if (mall.WeakDays < CommerceSpecs.WeakDaysToShrink || Rng.NextDouble() >= CommerceSpecs.ShrinkChance) return;
+        if (mall.Level == 1)
+        {
+            mall.Exit = ExitReason.Customers;
+            Abandon(mall);
+            return;
+        }
+        mall.Level--;
+        (mall.Grace, mall.WeakDays) = (CommerceSpecs.GraceDays, 0);
+        for (var r = 0; r < People.Capacity && mall.Occupants > mall.Capacity; r++)
+            if (People.Alive[r] && People.Job[r] == mall.Id) QuitJob(r);
+        CityVersion++;
+    }
+
+    /// <summary>At midnight: the day's customers go into the books. False when it was not open all day, which then does not count.</summary>
+    private static bool CloseTheTill(Building mall)
+    {
+        var full = mall.OpenAllDay;
+        if (full) mall.RecentCustomers = [mall.CustomersToday, .. mall.RecentCustomers.Take(2)];
         mall.OpenAllDay = IsOpen(mall);
         (mall.ArrivedBy, mall.ArrivedByYesterday) = (mall.ArrivedByYesterday, mall.ArrivedBy);
         Array.Clear(mall.ArrivedBy);
         mall.CustomersToday = mall.CustomersBound = 0;
+        return full;
     }
 
     private static void RestoreMall(Building b, SaveGame.MallData d)
@@ -125,6 +154,6 @@ public sealed partial class SimWorld
         if (d.Today.Length == 3) b.ArrivedBy = [.. d.Today];
         if (d.Yesterday.Length == 3) b.ArrivedByYesterday = [.. d.Yesterday];
         b.CustomersToday = b.CustomersBound = b.ArrivedBy.Sum();
-        b.OpenAllDay = d.OpenAllDay;
+        (b.OpenAllDay, b.Grace, b.WeakDays) = (d.OpenAllDay, d.Grace, d.WeakDays);
     }
 }

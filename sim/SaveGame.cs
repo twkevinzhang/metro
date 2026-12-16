@@ -123,6 +123,8 @@ public static class SaveGame
         public int[] Today { get; set; } = [];
         public int[] Yesterday { get; set; } = [];
         public bool OpenAllDay { get; set; }
+        public int Grace { get; set; }
+        public int WeakDays { get; set; }
     }
 
     public sealed class ResidentData
@@ -195,7 +197,7 @@ public static class SaveGame
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
-                Mall = b.IsMall ? new() { Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay } : null,
+                Mall = b.IsMall ? new() { Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
             });
         }
         for (var r = 0; r < p.Capacity; r++)

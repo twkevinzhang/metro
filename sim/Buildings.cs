@@ -88,6 +88,8 @@ public sealed class Building
     public int[] RecentCustomers = [];
     /// <summary>Malls: it was already open at the last midnight, so today will count as a full day.</summary>
     public bool OpenAllDay;
+    /// <summary>Malls: full days it is still left in peace, and weak days in a row since.</summary>
+    public int Grace = CommerceSpecs.GraceDays, WeakDays;
 
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>

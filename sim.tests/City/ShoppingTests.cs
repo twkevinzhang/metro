@@ -126,4 +126,111 @@ public class ShoppingTests
         Assert.Equal(0, w.Buildings[id]!.CustomersToday);
         Assert.DoesNotContain(Enumerable.Range(0, p.Capacity), r => p.Alive[r] && p.State[r] is ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop);
     }
+
+    // ---- what customers are worth ----
+
+    /// <summary>A mall with all its staff at work and the customers of the last days set by hand.</summary>
+    private static long TaxAt(SimWorld w, Building b, double rate)
+    {
+        (b.Occupants, b.ArrivalsToday) = (b.Capacity, b.Capacity);
+        var each = (int)(CommerceSpecs.CustomersNeeded(b.Level) * rate);
+        b.RecentCustomers = [each, each, each];
+        return w.TaxOf(b);
+    }
+
+    [Fact]
+    public void Tax_FollowsCustomers()
+    {
+        var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 3)]);
+        var mall = w.At(46);
+        var full = TaxAt(w, mall, 1);
+        mall.RecentCustomers = [];
+        Assert.Equal(full, w.TaxOf(mall));
+        Assert.InRange(TaxAt(w, mall, 0.5), full / 2 - 1, full / 2 + 1);
+        Assert.InRange(TaxAt(w, mall, 1.5), full * 3 / 2 - 1, full * 3 / 2 + 1);
+        Assert.Equal(TaxAt(w, mall, 1.5), TaxAt(w, mall, 3));
+        var corner = MallTown.Grow(w, new(47, Y - 1), ZoneType.Commercial, 1, low: true);
+        Assert.Equal(TaxAt(w, corner, 1), TaxAt(w, corner, 0));
+        var factory = w.At(62);
+        Assert.Equal(TaxAt(w, factory, 1), TaxAt(w, factory, 0));
+    }
+
+    [Fact]
+    public void QuietMall_ShrinksStepByStep_ThenCloses()
+    {
+        var w = MallTown.Create(homes: 0, factories: 2, malls: [(46, 3)]);
+        var mall = w.At(46);
+        var seen = new List<int> { 3 };
+        while (!mall.Abandoned && w.Clock.Day < 80)
+        {
+            w.RunTo(w.Clock.Day + 1, 0);
+            if (mall.Level != seen[^1]) seen.Add(mall.Level);
+            if (w.Clock.Day <= 8) Assert.Equal(3, mall.Level);
+        }
+        Assert.Equal([3, 2, 1], seen);
+        Assert.True(mall.Abandoned);
+        Assert.Equal(ExitReason.Customers, mall.Exit);
+    }
+
+    /// <summary>Makes a mall one that has been empty for long, so any midnight may shrink it.</summary>
+    private static void EmptyForLong(Building mall)
+    {
+        (mall.Grace, mall.WeakDays, mall.OpenAllDay) = (0, 50, true);
+        mall.RecentCustomers = [0, 0, 0];
+    }
+
+    [Fact]
+    public void ShrinkingLaysOffTheSurplus()
+    {
+        var w = MallTown.Create(homes: 0, factories: 2, malls: [(46, 3)]);
+        var mall = w.At(46);
+        // a family that lives in town and works there, among the staff from outside
+        var home = MallTown.Grow(w, new(40, Y - 1), ZoneType.Residential, 2);
+        w.Prebuild(20);
+        w.RunTo(1, 23);
+        Assert.True(mall.Occupants > 70, $"staff {mall.Occupants}"); // outsiders leave the last few places open
+        var p = w.People;
+        var staff = Enumerable.Range(0, p.Capacity).Where(r => p.Alive[r] && p.Job[r] == mall.Id).ToList();
+        while (mall.Level == 3)
+        {
+            EmptyForLong(mall);
+            w.RunTo(w.Clock.Day + 1, 0);
+        }
+        Assert.Equal((2, 20), (mall.Level, mall.Occupants));
+        Assert.Equal(20, Enumerable.Range(0, p.Capacity).Count(r => p.Alive[r] && p.Job[r] == mall.Id));
+        Assert.All(staff.Where(r => p.Alive[r] && p.Job[r] != mall.Id), r => Assert.Equal(Residents.None, p.Job[r]));
+        Assert.Equal((CommerceSpecs.GraceDays, 0), (mall.Grace, mall.WeakDays));
+        Assert.False(home.Abandoned);
+    }
+
+    [Fact]
+    public void GoodDay_ResetsTheCount()
+    {
+        var w = MallTown.Create(homes: 0, factories: 2, malls: [(46, 3)]);
+        var mall = w.At(46);
+        (mall.Grace, mall.WeakDays, mall.OpenAllDay) = (0, 3, true);
+        mall.RecentCustomers = [100, 100, 100];
+        w.RunTo(1, 0);
+        Assert.Equal(0, mall.WeakDays);
+    }
+
+    [Fact]
+    public void RivalsDoNotAllShrinkOnOneDay()
+    {
+        var w = MallTown.Create(homes: 0, factories: 2, malls: [.. Enumerable.Range(28, 20).Select(x => (x, 2))]);
+        var malls = w.Malls().ToList();
+        w.RunTo(1, 0);
+        foreach (var m in malls) EmptyForLong(m);
+        int most = 0, total = 0;
+        for (var day = 2; day < 8; day++)
+        {
+            var before = malls.Select(m => m.Level).ToList();
+            w.RunTo(day, 0);
+            var shrunk = malls.Where((m, i) => m.Level < before[i]).Count();
+            most = Math.Max(most, shrunk);
+            total += shrunk;
+        }
+        Assert.InRange(most, 1, 12);
+        Assert.True(total >= 10, $"{total} shrank in six days");
+    }
 }

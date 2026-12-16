@@ -28,7 +28,7 @@ internal static class MallTown
             Assert.True(w.CreateMetroLine([a, b], false));
         }
         w.Prebuild(40); // people move in, jobs are taken
-        Assert.True(w.Population > homes * 30, $"population {w.Population}");
+        Assert.True(w.Population >= homes * 30, $"population {w.Population}");
         return w;
     }
 

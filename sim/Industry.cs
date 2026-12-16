@@ -6,8 +6,8 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 /// <summary>Why no firm will move onto a prepared cell.</summary>
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road }
 
-/// <summary>What drives a firm out; four such days in a row and it closes.</summary>
-public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax }
+/// <summary>What drives a firm out; four such days in a row and it closes. Customers: what closed a mall.</summary>
+public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax, Customers }
 
 public static class IndustrySpecs
 {

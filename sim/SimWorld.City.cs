@@ -247,6 +247,7 @@ public sealed partial class SimWorld
             _waterSpare -= extra;
             _sewerSpare -= extra;
             b.Level++;
+            (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
             CityVersion++;
         }
     }
@@ -646,7 +647,7 @@ public sealed partial class SimWorld
                 if (++b.AbandonedDays >= 3) Demolish(b.Id);
                 continue;
             }
-            bool bad;
+            bool bad, fullDay = false;
             if (b.Zone == ZoneType.Residential)
             {
                 if (b.CommuteCountToday > 0)
@@ -669,7 +670,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
-                if (b.IsMall) CloseTheTill(b);
+                fullDay = b.IsMall && CloseTheTill(b);
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
                 b.OwnValue = b.OwnValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b), 0.1f, 1f) * 0.5f;
                 Revalue(b);
@@ -684,6 +685,7 @@ public sealed partial class SimWorld
             // and each one that goes leaves the road a little emptier for the rest.
             var jammed = b.HasUtilities && b.Exit != ExitReason.Tax;
             if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
+            else if (fullDay) ReviewMall(b);
             b.ArrivalsToday = 0;
             b.DueToday = 0;
             b.CommuteSumToday = 0;
