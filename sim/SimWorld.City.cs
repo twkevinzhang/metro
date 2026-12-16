@@ -593,7 +593,6 @@ public sealed partial class SimWorld
         RecomputeCivic();
         IndustryDaily();
         CountIdleLand();
-        var jobTax = 1 + Specs.EducationJobTax * Education;
 
         for (var bi = 0; bi < Buildings.Count; bi++)
         {
@@ -631,21 +630,18 @@ public sealed partial class SimWorld
                     b.CommuteYesterday = 0;
                     bad = false;
                 }
-                income += (long)(b.Occupants * 0.25 * Budget.TaxR * DensityTax(b) * (1 + Specs.EducationHomeTax * b.Education));
+                income += TaxOf(b);
             }
             else
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
-                var present = Math.Min(b.ArrivalsToday, b.Occupants);
                 var view = ViewBonus(b);
                 b.LandValue = b.LandValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b) + view, 0.1f, 1f) * 0.5f;
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
-                income += b.Industry != IndustryKind.None
-                    ? (long)(present * 0.35 * Budget.Tax(b.Industry) * IndustrySpecs.TaxFactor(b.Industry) * jobTax)
-                    : (long)(present * 0.35 * Budget.Tax(b.Zone) * DensityTax(b) * jobTax);
+                income += TaxOf(b);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);

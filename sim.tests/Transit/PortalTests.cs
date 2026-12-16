@@ -11,6 +11,7 @@ public class PortalTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 50_000_000;
+        w.StreetBy(stations);
         foreach (var s in stations) Assert.True(w.PlaceStation(s));
         return w;
     }
@@ -43,7 +44,7 @@ public class PortalTests
         Assert.Equal(1, w.OutsideLines);
         // a second line shares it, and the tunnel to it
         Int2 c = new(140, 60);
-        Assert.True(w.PlaceStation(c));
+        Assert.True(w.StreetBy(c).PlaceStation(c));
         Assert.Equal(A.ManhattanTo(c) * MetroNetwork.LineCostPerCell + NewTrains, w.QuoteMetroLine([Edge, A, c], false));
         Assert.True(w.CreateMetroLine([Edge, A, c], false));
         Assert.Equal(2, w.OutsideLines);

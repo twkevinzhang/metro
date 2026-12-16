@@ -102,7 +102,11 @@ public class SafetyTests
     public void Station_WithoutARoad_SendsNoPatrols()
     {
         var w = Village(police: false);
+        Int2 lane = new(70, 89), end = new(71, 89);
+        Assert.True(w.PlaceRoad(lane, end, 2));
         Assert.True(w.PlaceUtility(new Int2(70, 90), BuildingKind.PoliceStation));
+        w.Bulldoze(lane, end);
+        Assert.Equal(-1, w.BuildingOn(new Int2(70, 90))!.AccessCell);
         for (var i = 0; i < 20 * Minute; i++) w.Step();
         Assert.Equal(0, w.PatrolCarsOut);
     }

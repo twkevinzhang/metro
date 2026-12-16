@@ -9,6 +9,7 @@ public class MetroTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 5_000_000;
+        w.StreetBy(new(10, 10), new(30, 10));
         Assert.True(w.PlaceStation(new(10, 10)));
         Assert.False(w.ConnectMetro(new(10, 10), new(30, 10)));
         Assert.True(w.PlaceStation(new(30, 10)));
@@ -71,6 +72,7 @@ public class MetroTests
         w.PaintZone(new(35, y - 1), new(39, y - 1), ZoneType.Residential);
         w.PaintIndustry(new(57, y - 1), new(61, y - 1), IndustryKind.Manufacturing);
         // the stations are a long walk away, so on a clear road the car is quicker
+        w.StreetBy(new(37, y + 6), new(59, y + 6));
         w.PlaceStation(new(37, y + 6));
         w.PlaceStation(new(59, y + 6));
         Assert.True(w.ConnectMetro(new(37, y + 6), new(59, y + 6)));
@@ -123,6 +125,7 @@ public class MetroTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 5_000_000;
+        w.StreetBy(new(10, 10), new(20, 10));
         w.PlaceStation(new(10, 10));
         w.PlaceStation(new(20, 10));
         w.ConnectMetro(new(10, 10), new(20, 10));
@@ -135,6 +138,7 @@ public class MetroTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 5_000_000;
+        w.StreetBy(new(10, 10), new(20, 10));
         w.PlaceStation(new(10, 10));
         w.PlaceStation(new(20, 10));
         w.ConnectMetro(new(10, 10), new(20, 10));

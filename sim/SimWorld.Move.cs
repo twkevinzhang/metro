@@ -20,7 +20,7 @@ public sealed partial class SimWorld
             var c = to + new Int2(dx, dy);
             if (!CanBuildOn(c) && !(Grid.InBounds(c) && BuildingAt[Grid.Index(c)] == id)) return false;
         }
-        return true;
+        return HasStreet(to, b.Kind);
     }
 
     /// <summary>

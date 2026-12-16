@@ -115,6 +115,7 @@ public class MoveTests
     {
         var w = Town();
         Int2 a = new(30, Y + 1), b = new(45, Y + 1), c = new(60, Y + 1), to = new(45, Y + 6);
+        w.StreetBy(to);
         foreach (var s in new[] { a, b, c }) Assert.True(w.PlaceStation(s));
         Assert.True(w.CreateMetroLine([a, b, c], false));
         var id = w.BuildingOn(b)!.Id;

@@ -176,6 +176,11 @@ public static class Specs
     /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
     public const float ElementaryWeight = 0.4f, HighSchoolWeight = 0.35f, UniversityWeight = 0.25f;
     public const float EducationLandValue = 0.1f;
+
+    /// <summary>Tax of a building on land worth $, $$ and $$$: its level says how many people it holds, its land what each of them is worth.</summary>
+    public static readonly float[] LandTax = [0.7f, 1f, 1.3f];
+    /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
+    public static int LandTier(float value) => value < 0.45f ? 1 : value < 0.72f ? 2 : 3;
     /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
     public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
 

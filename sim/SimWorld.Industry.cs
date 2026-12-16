@@ -203,24 +203,19 @@ public sealed partial class SimWorld
         var blocks = new List<Int2>();
         var seen = new HashSet<int>();
         var block = new List<int>();
-        bool Idle(int i) => IsEmptyIndustry(i) && _idleDays[i] > IndustrySpecs.IdleDays;
+        bool Idle(int i) => IsEmptyIndustry(i) && _idleDays[i] > IndustrySpecs.IdleDays && IndustryBlockAt(i) == IndustryBlock.None;
         for (var i = 0; i < Grid.CellCount; i++)
         {
             if (!Idle(i) || !seen.Add(i)) continue;
             block.Clear();
             block.Add(i);
-            int sx = 0, sy = 0;
             for (var at = 0; at < block.Count; at++)
             {
-                var c = Grid.FromIndex(block[at]);
-                sx += c.X;
-                sy += c.Y;
                 for (var d = 0; d < 4; d++)
                     if (Grid.Neighbor(block[at], d) is >= 0 and var n && Idle(n) && seen.Add(n)) block.Add(n);
             }
             if (block.Count < IndustrySpecs.IdleBlockCells) continue;
-            var mid = new Int2(sx / block.Count, sy / block.Count);
-            blocks.Add(Grid.FromIndex(block.MinBy(b => Grid.FromIndex(b).ManhattanTo(mid))));
+            blocks.Add(MiddleOf(block));
         }
         return blocks;
     }

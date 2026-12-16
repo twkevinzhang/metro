@@ -219,25 +219,13 @@ public sealed partial class SimWorld
     public bool PlaceUtility(Int2 cell, BuildingKind kind)
     {
         if (kind == BuildingKind.Zoned) return false;
-        var size = Specs.Size(kind);
-        var cells = new List<Int2>(size * size);
-        for (var dy = 0; dy < size; dy++)
-        for (var dx = 0; dx < size; dx++)
-            cells.Add(cell + new Int2(dx, dy));
-        foreach (var c in cells)
+        if (!CanPlace(cell, kind))
         {
-            if (!Grid.InBounds(c) || Roads.IsRoad(c) || Water[Grid.Index(c)])
-            {
-                Emit(SimEvent.Invalid);
-                return false;
-            }
-            var id = BuildingAt[Grid.Index(c)];
-            if (id >= 0 && Buildings[id]!.Kind != BuildingKind.Zoned)
-            {
-                Emit(SimEvent.Invalid);
-                return false;
-            }
+            Emit(SimEvent.Invalid);
+            return false;
         }
+        var size = Specs.Size(kind);
+        var cells = Lot(cell, size).ToList();
         if (!Budget.TrySpend(Specs.UtilityCost(kind)))
         {
             Emit(SimEvent.NotEnoughMoney);

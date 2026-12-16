@@ -42,7 +42,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a station may stand here, money aside.</summary>
     public bool CanPlaceStation(Int2 cell) =>
-        Grid.InBounds(cell) && !Roads.IsRoad(cell) && !Water[Grid.Index(cell)] && (BuildingOn(cell) is not { } b || b.Kind == BuildingKind.Zoned);
+        CanPlace(cell, BuildingKind.MetroStation);
 
     public bool PlaceStation(Int2 cell, bool bond = false)
     {

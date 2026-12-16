@@ -11,6 +11,7 @@ public class MetroLineTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 20_000_000;
+        w.StreetBy(stations);
         foreach (var s in stations) Assert.True(w.PlaceStation(s));
         return w;
     }
@@ -324,6 +325,7 @@ public class MetroLineTests
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = MetroNetwork.StationCost * 3 / 2;
+        w.StreetBy(A, B);
         Assert.True(w.PlaceStation(A));
         Assert.Equal(MetroNetwork.StationCost / 2, w.Budget.Money);
         Assert.False(w.PlaceStation(B));
@@ -388,6 +390,8 @@ public class MetroLineTests
         var w = World(A, B, C);
         Assert.False(w.CanPlaceStation(A));
         Assert.False(w.CanPlaceStation(new(-1, 5)));
+        Assert.False(w.CanPlaceStation(A + new Int2(3, 3)));
+        w.StreetBy(A + new Int2(3, 3));
         Assert.True(w.CanPlaceStation(A + new Int2(3, 3)));
         Assert.True(w.PlaceStation(A + new Int2(3, 3)));
     }
@@ -397,18 +401,18 @@ public class MetroLineTests
     {
         var w = World(A, B, C);
         Run(w, Day);
-        Assert.Equal(3 * MetroNetwork.StationUpkeep, w.Budget.LastExpense);
+        Assert.Equal(3 * (MetroNetwork.StationUpkeep + Streets.Upkeep), w.Budget.LastExpense);
         Assert.Equal(20 * MetroNetwork.TunnelUpkeepPerCell + 2 * MetroNetwork.TrainUpkeep, w.QuoteMetroLineDaily([A, B, C], false));
         w.CreateMetroLine([A, B, C], false);
         Assert.Equal(2 * MetroNetwork.TrainUpkeep, w.QuoteMetroLineDaily([A, B], false));
         w.CreateMetroLine([A, B], false);
         Assert.Equal(20, w.Metro.TunnelCells);
         Run(w, Day);
-        Assert.Equal(3 * MetroNetwork.StationUpkeep + 20 * MetroNetwork.TunnelUpkeepPerCell + 4 * MetroNetwork.TrainUpkeep, w.Budget.LastExpense);
+        Assert.Equal(3 * (MetroNetwork.StationUpkeep + Streets.Upkeep) + 20 * MetroNetwork.TunnelUpkeepPerCell + 4 * MetroNetwork.TrainUpkeep, w.Budget.LastExpense);
         // A, B and the tunnel between them are shared by both lines
         var shared = (2 * MetroNetwork.StationUpkeep + 10 * MetroNetwork.TunnelUpkeepPerCell) / 2;
         Assert.Equal(2 * MetroNetwork.TrainUpkeep + shared, w.Metro.Lines[1].CostYesterday);
-        Assert.Equal(w.Budget.LastExpense, w.Metro.Lines.Sum(l => l.CostYesterday));
+        Assert.Equal(w.Budget.LastExpense - 3 * Streets.Upkeep, w.Metro.Lines.Sum(l => l.CostYesterday));
     }
 
     [Fact]
@@ -447,7 +451,7 @@ public class MetroLineTests
         w.CreateMetroLine([A, B], false);
         w.Budget.LastIncome = 0;
         Assert.False(w.CreateMetroLine([A, B], false, bond: true));
-        Assert.False(w.PlaceStation(C, bond: true));
+        Assert.False(w.StreetBy(C).PlaceStation(C, bond: true));
         w.SetMetroTrains(w.Metro.Lines[0].Id, 5, bond: true);
         Assert.Single(w.Metro.Lines);
         Assert.Equal(2, w.Metro.Lines[0].Trains);
@@ -463,7 +467,7 @@ public class MetroLineTests
         var r = SimWorld.Restore(SaveGame.Capture(w));
         Assert.Equal(w.Budget.Money, r.Budget.Money);
         Run(r, Day);
-        Assert.Equal(2 * MetroNetwork.StationUpkeep + 10 * MetroNetwork.TunnelUpkeepPerCell + 2 * MetroNetwork.TrainUpkeep, r.Budget.LastExpense);
+        Assert.Equal(2 * (MetroNetwork.StationUpkeep + Streets.Upkeep) + 10 * MetroNetwork.TunnelUpkeepPerCell + 2 * MetroNetwork.TrainUpkeep, r.Budget.LastExpense);
     }
 
     [Fact]

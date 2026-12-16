@@ -114,7 +114,11 @@ public class CivicTests
     public void School_WithoutARoad_DoesNotOpen()
     {
         var w = Street();
+        Int2 lane = new(70, 89), end = new(71, 89);
+        Assert.True(w.PlaceRoad(lane, end, 2));
         Assert.True(w.PlaceUtility(new Int2(70, 90), BuildingKind.University));
+        w.Bulldoze(lane, end);
+        Assert.Equal(-1, w.BuildingOn(new Int2(70, 90))!.AccessCell);
         Assert.Equal(0, w.UniversityCover);
     }
 
@@ -122,6 +126,7 @@ public class CivicTests
     {
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 5_000_000;
+        w.StreetBy(new(40, 50), new(60, 50));
         Assert.True(w.PlaceStation(new(40, 50)));
         Assert.True(w.PlaceStation(new(60, 50)));
         return w;
