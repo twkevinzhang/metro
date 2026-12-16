@@ -10,6 +10,9 @@ internal static class Scenarios
         "boom" => Boom(),
         "boom-large" => BoomLarge(),
         "metro-good" or "metro-bad" => Boom(),
+        "outside-good" or "outside-idle" => Works(),
+        "outside-bad" => Dormitory(),
+        "gate-road" => Boom(),
         _ => throw new ArgumentException($"unknown scenario {name}"),
     };
 
@@ -17,7 +20,7 @@ internal static class Scenarios
     public const int MetroAfterDays = 20;
 
     /// <summary>
-    /// The gamble: a line of four stations and three trains, all on bonds. The good one joins homes and factories and
+    /// The gamble: a line of four stations and three trains, the first station in cash and the rest on bonds. The good one joins homes and factories and
     /// has feeder buses at both ends; the bad one has the same size and stands in empty fields.
     /// The treasury is set to a few days' profit, as for a player who has kept spending on the town.
     /// </summary>
@@ -28,7 +31,8 @@ internal static class Scenarios
             ? [new(34, y - 4), new(44, y + 4), new(77, y + 4), new(84, y - 4)]
             : [new(40, 20), new(58, 20), new(88, 20), new(106, 20)];
         w.Budget.Money = 60_000;
-        foreach (var s in stations) Must(w.PlaceStation(s, bond: true), $"station {s}");
+        if (!good) w.PlaceRoad(stations[0] + new Int2(0, 1), stations[^1] + new Int2(0, 1), 2);
+        foreach (var s in stations) Must(w.PlaceStation(s, bond: s != stations[0]), $"station {s}");
         Must(w.CreateMetroLine(stations, false, bond: true), "line");
         w.SetMetroTrains(w.Metro.Lines[^1].Id, 3, bond: true);
         Must(w.Metro.Lines[^1].Trains == 3, "third train");
@@ -48,6 +52,65 @@ internal static class Scenarios
         void Must(bool ok, string what)
         {
             if (!ok) throw new InvalidOperationException($"{what} refused: income {w.Budget.LastIncome}, bonds owe {w.Budget.BondOutstanding}, room {w.Budget.BondRoom}");
+        }
+    }
+
+    /// <summary>
+    /// A line from the western district to the outside: one station, a portal and three trains, the station in cash and
+    /// the rest on bonds. The same line for the town that lacks people and for the one that lacks jobs.
+    /// </summary>
+    public static void BuildOutsideMetro(SimWorld w)
+    {
+        var y = Grid.Size / 2;
+        Int2 station = new(37, y + 1);
+        w.Budget.Money = 60_000;
+        Must(w.PlaceStation(station), "station");
+        Must(w.CreateMetroLine([new(0, y + 1), station], false, bond: true), "line");
+        w.SetMetroTrains(w.Metro.Lines[^1].Id, 3, bond: true);
+        Must(w.Metro.Lines[^1].Trains == 3, "third train");
+
+        void Must(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException($"{what} refused: income {w.Budget.LastIncome}, bonds owe {w.Budget.BondOutstanding}, room {w.Budget.BondRoom}");
+        }
+    }
+
+    /// <summary>The cheap way out of a jam: one small road from the factories to the edge.</summary>
+    public static void BuildGateRoad(SimWorld w)
+    {
+        var y = Grid.Size / 2;
+        w.PlaceRoad(new(80, y + 10), new(80, Grid.Size - 1), 2);
+        if (w.Gates.Count != 3) throw new InvalidOperationException($"gates={w.Gates.Count}");
+    }
+
+    /// <summary>Factories in the west and, across the fields, a quarter of the homes they need.</summary>
+    private static SimWorld Works() => Lopsided(true);
+
+    /// <summary>The other way round: homes in the west, and a quarter of the jobs they need.</summary>
+    private static SimWorld Dormitory() => Lopsided(false);
+
+    private static SimWorld Lopsided(bool works)
+    {
+        var w = Boom();
+        w.Budget.Money = 50_000_000;
+        var y = Grid.Size / 2;
+        for (var by = -10; by < 10; by += 5)
+        for (var bx = 0; bx < 20; bx += 5)
+        {
+            Repaint(28 + bx, y + by, works);
+            Repaint(70 + bx, y + by, !works);
+            // of the smaller side only the near quarter is left
+            if (bx >= 10 || by >= 0) w.PaintZone(new(70 + bx + 1, y + by + 1), new(70 + bx + 4, y + by + 4), ZoneType.None);
+        }
+        w.Budget.Money = 150_000;
+        return w;
+
+        void Repaint(int x, int top, bool factories)
+        {
+            Int2 from = new(x + 1, top + 1), to = new(x + 4, top + 4);
+            w.PaintZone(from, to, ZoneType.None);
+            if (factories) w.PaintIndustry(from, to, IndustryKind.Manufacturing);
+            else w.PaintZone(from, to, ZoneType.Residential);
         }
     }
 

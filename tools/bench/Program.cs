@@ -2,7 +2,7 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad] [--save=FILE] [--load=FILE]
+// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road] [--save=FILE] [--load=FILE]
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
 var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
@@ -25,6 +25,13 @@ int crimeSamples = 0, crimesIn = 0, crimesOut = 0, crimesPeak = 0, visitorPeak =
 for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
 {
     if (scenario.StartsWith("metro-") && w.Clock.Day >= Scenarios.MetroAfterDays && w.Metro.Lines.Count == 0) Scenarios.BuildMetro(w, scenario == "metro-good");
+    if (w.Clock.Day >= Scenarios.MetroAfterDays && w.Metro.Lines.Count == 0)
+    {
+        if (scenario is "outside-good" or "outside-bad") Scenarios.BuildOutsideMetro(w);
+        // the one to compare with starts from the same purse
+        if (scenario == "outside-idle" && w.Clock.Day == Scenarios.MetroAfterDays) w.Budget.Money = 60_000;
+        if (scenario == "gate-road" && w.Clock.Day == Scenarios.MetroAfterDays) Scenarios.BuildGateRoad(w);
+    }
     // the platforms are full by now: a player who follows the line adds trains
     if (scenario == "metro-good" && w.Clock.Day == Scenarios.MetroAfterDays + 5) w.SetMetroTrains(w.Metro.Lines[^1].Id, 6);
     for (var t = 0; t < 72000; t += 50)
