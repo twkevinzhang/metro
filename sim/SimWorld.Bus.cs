@@ -39,6 +39,24 @@ public sealed partial class SimWorld
 
     // ---- player actions ----
 
+    /// <summary>Lines whose buses drive over this cell.</summary>
+    public List<int> BusLinesThrough(Int2 cell) => Buses.Lines.Where(l => LegThrough(l, Grid.Index(cell)) >= 0).Select(l => l.Id).ToList();
+
+    /// <summary>After which of the line's <see cref="BusLine.Stops"/> its buses drive over the cell, or -1.</summary>
+    private int LegThrough(BusLine line, int cell)
+    {
+        var cells = new List<int>();
+        BusRoutePath(line, cells);
+        var leg = 0;
+        foreach (var c in cells)
+        {
+            // on the way back the legs come in reverse
+            if (c == cell) return leg < line.Stops.Count - 1 || line.Loop ? leg : 2 * line.Stops.Count - 3 - leg;
+            if (c < 0) leg++;
+        }
+        return -1;
+    }
+
     /// <summary>Place a stop on a road cell, or remove the one already there.</summary>
     public bool ToggleBusStop(Int2 cell)
     {
@@ -63,8 +81,10 @@ public sealed partial class SimWorld
             Emit(SimEvent.NotEnoughMoney);
             return false;
         }
+        var joining = Buses.Lines.Select(l => (line: l, leg: LegThrough(l, i))).Where(j => j.leg >= 0).ToList();
         Buses.Stops[i] = new BusStop { Cell = i };
-        Buses.Touch();
+        foreach (var (line, leg) in joining) line.Stops.Insert(leg + 1, i);
+        RestartLines(joining.ConvertAll(j => j.line));
         Emit(SimEvent.Built);
         return true;
     }
@@ -246,6 +266,13 @@ public sealed partial class SimWorld
             if (line.Loop && line.Stops.Count > 1 && line.Stops[0] == line.Stops[^1]) line.Stops.RemoveAt(line.Stops.Count - 1);
             changed.Add(line);
         }
+        RestartLines(changed);
+        foreach (var r in stop.Queue) FallbackDrive(r, cell);
+    }
+
+    /// <summary>The stops of these lines changed: new buses drive the new route, and a line left with a single stop goes.</summary>
+    private void RestartLines(List<BusLine> changed)
+    {
         foreach (var line in changed)
         {
             RetireBuses(line.Id);
@@ -258,7 +285,6 @@ public sealed partial class SimWorld
             if (line.Stops.Count >= 2) SpawnBuses(line, 0);
             ReplanWaiters(line.Id);
         }
-        foreach (var r in stop.Queue) FallbackDrive(r, cell);
     }
 
     /// <summary>Stops whose road is gone disappear with it.</summary>

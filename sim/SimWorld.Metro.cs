@@ -44,6 +44,43 @@ public sealed partial class SimWorld
     public bool CanPlaceStation(Int2 cell) =>
         CanPlace(cell, BuildingKind.MetroStation);
 
+    /// <summary>Lines whose track passes under this cell.</summary>
+    public List<int> MetroLinesUnder(Int2 cell) => Metro.Lines.Where(l => HopUnder(l, cell) >= 0).Select(l => l.Id).ToList();
+
+    /// <summary>Which hop of the line (counted by its <see cref="MetroLine.Stations"/>) passes under the cell, or -1.</summary>
+    private static int HopUnder(MetroLine line, Int2 cell)
+    {
+        const float step = 2;
+        var hops = line.Loop ? line.Stations.Count : line.Stations.Count - 1;
+        for (var i = 0; i < hops; i++)
+        {
+            var hop = line.Track[i];
+            for (float s = 0; s <= hop.Length; s += step)
+            {
+                var at = hop.At(s / hop.Length) / Grid.CellMeters;
+                if ((int)MathF.Floor(at.X) == cell.X && (int)MathF.Floor(at.Y) == cell.Y) return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Puts a station that stands on the track of other lines between the two stops it lies between. The tunnel is there already, so nothing is paid.</summary>
+    private void JoinLinesUnder(Building station)
+    {
+        var joining = Metro.Lines.Where(l => !l.Stations.Contains(station.Id)).Select(l => (line: l, hop: HopUnder(l, station.Cell))).Where(j => j.hop >= 0).ToList();
+        if (joining.Count == 0) return;
+        var stranded = new List<(MetroRider, int)>();
+        foreach (var (line, hop) in joining)
+        {
+            stranded.AddRange(ScrapTrains(line));
+            line.Stations.Insert(hop + 1, station.Id);
+            line.Rebuild(Buildings);
+            SpawnTrains(line, 0);
+        }
+        TouchMetro();
+        ResettleRiders(stranded);
+    }
+
     public bool PlaceStation(Int2 cell, bool bond = false)
     {
         if (!CanPlaceStation(cell))
@@ -52,8 +89,9 @@ public sealed partial class SimWorld
             return false;
         }
         if (!Pay(MetroNetwork.StationCost, bond)) return false;
-        PutStop(cell, BuildingKind.MetroStation);
+        var station = PutStop(cell, BuildingKind.MetroStation);
         TouchMetro();
+        JoinLinesUnder(station);
         Emit(SimEvent.Built);
         return true;
     }

@@ -85,7 +85,11 @@ public sealed partial class SimWorld
         var oldAccess = b.AccessCell;
         b.Cell = to;
         b.AccessCell = FindAccess(b);
-        if (station) RerouteMetro(id, oldAccess);
+        if (station)
+        {
+            RerouteMetro(id, oldAccess);
+            JoinLinesUnder(b);
+        }
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
