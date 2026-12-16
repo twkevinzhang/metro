@@ -166,6 +166,14 @@ public sealed partial class SimWorld
         return w;
     }
 
+    /// <summary>Whether journeys are being estimated instead of driven.</summary>
+    public bool Leaping => Traffic.Leaping;
+
+    /// <summary>From here on time passes without traffic on the roads, many times as fast; everything else goes by its usual rules.</summary>
+    public void BeginLeap() => Traffic.BeginLeap(Clock.PhysicsSeconds);
+
+    public void EndLeap() => Traffic.EndLeap();
+
     public void Step()
     {
         Clock.Advance();

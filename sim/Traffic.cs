@@ -17,7 +17,7 @@ public struct VehicleView
 /// Every vehicle is an individual on a lane queue. Lanes keep order (no overtaking within a lane);
 /// vehicles keep clear of the body ahead, stop at red lights and do not enter a full link ("don't block the box").
 /// </summary>
-public sealed class Traffic
+public sealed partial class Traffic
 {
     /// <summary>Clear road between two bodies standing in a queue.</summary>
     public const float Clearance = 1f;
@@ -129,6 +129,11 @@ public sealed class Traffic
             OnArrive?.Invoke(owner, false, 0);
             return;
         }
+        if (Leaping)
+        {
+            Plan(Add(-1, originCell, destCell, owner, kind, start, seed), _now);
+            return;
+        }
         if (!TryPlace(originCell, destCell, owner, kind, start, seed))
             _pending.Add((originCell, destCell, owner, kind, start, seed, -1));
     }
@@ -156,6 +161,12 @@ public sealed class Traffic
 
     public void Step(double now, float dt)
     {
+        _now = now;
+        if (Leaping)
+        {
+            StepLeap();
+            return;
+        }
         _tickNo++;
         CountBookings();
         RetryPending(now);
@@ -191,16 +202,17 @@ public sealed class Traffic
     {
         for (var link = 0; link < LinkSlots; link++)
         {
-            if (_linkSpeedEma[link] <= 0 || _linkActive[link]) continue;
+            if (_linkSpeedEma[link] <= 0 || _linkActive[link] || (Leaping && _load[link] > 0)) continue;
             var lim = _roads.SpeedLimit(link);
             _linkSpeedEma[link] += (lim - _linkSpeedEma[link]) * 0.5f;
         }
-        Paths.Epoch++;
+        if (!Leaping || (_leapRefreshes = !_leapRefreshes)) Paths.Epoch++;
     }
 
     /// <summary>Call after roads change: vehicles on vanished links fail their trip.</summary>
     public void OnRoadsChanged()
     {
+        EndLeap();
         for (var i = _activeLinks.Count - 1; i >= 0; i--)
         {
             var link = _activeLinks[i];
@@ -552,6 +564,12 @@ public sealed class Traffic
     /// <summary>Drop every vehicle and pending trip without callbacks (used on load).</summary>
     public void Clear()
     {
+        TakeOff();
+        ForgetTrips();
+    }
+
+    private void TakeOff()
+    {
         foreach (var link in _activeLinks)
         {
             _linkActive[link] = false;
@@ -584,6 +602,7 @@ public sealed class Traffic
             }
         }
         _pending.RemoveAll(p => match(p.owner));
+        ForgetTrips(match);
     }
 
     /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is.</summary>
@@ -599,6 +618,8 @@ public sealed class Traffic
     public void Locate(byte kind, List<(int owner, int cell)> output)
     {
         output.Clear();
+        foreach (var t in _trips)
+            if (t.Kind == kind && t.Link >= 0) output.Add((t.Owner, Whereabouts(t)));
         for (var v = 0; v < _cap; v++)
         {
             if (!_alive[v] || _kind[v] != kind) continue;

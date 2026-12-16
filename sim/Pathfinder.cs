@@ -15,8 +15,13 @@ public sealed class Pathfinder
     private readonly Dictionary<int, Tree> _cache = new();
     private readonly int[] _cellToNode = new int[Grid.CellCount];
     private int[] _nodeToCell = [];
+    /// <summary>Roads into each node, one node after the other: where node n's begin, the node each comes from, the link, and what it costs.</summary>
+    private int[] _into = [], _fromNode = [], _links = [];
+    private float[] _costs = [];
+    private int _costsEpoch = int.MinValue;
     private int _graphVersion = -1;
     private long _useCounter;
+    private readonly PriorityQueue<int, float> _open = new();
 
     private sealed class Tree
     {
@@ -33,6 +38,8 @@ public sealed class Pathfinder
     }
 
     public int Epoch { get; set; }
+    /// <summary>Whether all trees of an epoch go by the speeds at its start, which is faster; otherwise each goes by those of the moment it is built.</summary>
+    public bool OneCostPerEpoch { get; set; }
     public int TreesBuilt { get; private set; }
 
     /// <summary>Link to take from <paramref name="fromCell"/> toward <paramref name="destCell"/>, or -1 if unreachable.</summary>
@@ -75,6 +82,30 @@ public sealed class Pathfinder
             list.Add(c);
         }
         _nodeToCell = list.ToArray();
+        _into = new int[list.Count + 1];
+        var from = new List<int>();
+        var links = new List<int>();
+        for (var n = 0; n < list.Count; n++)
+        {
+            // links u -> cell, where u = cell - offset(d)
+            for (var d = 0; d < 4; d++)
+            {
+                var u = Grid.Neighbor(list[n], (d + 2) & 3);
+                if (u < 0 || _roads.Lanes[u] == 0 || !_roads.LinkExists(RoadNetwork.LinkId(u, d))) continue;
+                from.Add(_cellToNode[u]);
+                links.Add(RoadNetwork.LinkId(u, d));
+            }
+            _into[n + 1] = links.Count;
+        }
+        (_fromNode, _links, _costs) = (from.ToArray(), links.ToArray(), new float[links.Count]);
+        _costsEpoch = int.MinValue;
+    }
+
+    private void Price()
+    {
+        if (OneCostPerEpoch && _costsEpoch == Epoch) return;
+        for (var i = 0; i < _links.Length; i++) _costs[i] = LinkCost(_links[i]);
+        _costsEpoch = Epoch;
     }
 
     private Tree? GetTree(int destCell)
@@ -104,33 +135,27 @@ public sealed class Pathfinder
     private void Build(Tree t, int destCell)
     {
         TreesBuilt++;
+        Price();
         var n = _nodeToCell.Length;
         if (t.Next.Length != n) { t.Next = new int[n]; t.Dist = new float[n]; }
         Array.Fill(t.Next, -1);
         Array.Fill(t.Dist, float.PositiveInfinity);
-        var pq = new PriorityQueue<int, float>();
+        var pq = _open;
+        pq.Clear();
         var d0 = _cellToNode[destCell];
         t.Dist[d0] = 0;
         pq.Enqueue(d0, 0);
         while (pq.TryDequeue(out var node, out var dist))
         {
             if (dist > t.Dist[node]) continue;
-            var cell = _nodeToCell[node];
-            // incoming links u -> cell, where u = cell - offset(d)
-            for (var d = 0; d < 4; d++)
+            for (var i = _into[node]; i < _into[node + 1]; i++)
             {
-                var u = Grid.Neighbor(cell, (d + 2) & 3);
-                if (u < 0 || _roads.Lanes[u] == 0) continue;
-                var link = RoadNetwork.LinkId(u, d);
-                if (!_roads.LinkExists(link)) continue;
-                var nd = dist + LinkCost(link);
-                var un = _cellToNode[u];
-                if (nd < t.Dist[un])
-                {
-                    t.Dist[un] = nd;
-                    t.Next[un] = link;
-                    pq.Enqueue(un, nd);
-                }
+                var nd = dist + _costs[i];
+                var un = _fromNode[i];
+                if (nd >= t.Dist[un]) continue;
+                t.Dist[un] = nd;
+                t.Next[un] = _links[i];
+                pq.Enqueue(un, nd);
             }
         }
         t.Epoch = Epoch;

@@ -45,7 +45,7 @@ White speech bubbles over buildings name what is wrong there (no power, no water
 
 The figures at the top left are doors. The funds open the Money map: the tax every building paid yesterday, tax rates and the cost of public buildings as columns, with the balance, tax sliders, bonds and loans below. The population opens the People map: where everybody is right now, residents, commute times, and who is out of work or short of staff. Click the same figure again to leave.
 
-Time jumps: tick "Allow time jumps" in the settings and click the clock to pick a moment ahead, from one hour to seven days. The city really lives through that time, so a large one takes a while; the red cross stops wherever it has got to.
+Time jumps: tick "Allow time jumps" in the settings and click the clock to pick a moment ahead, from one hour to seven days. The screen loads and the city of that moment appears: people have moved in, buildings have grown, taxes and fares have been booked. Journeys on the way are estimated rather than driven, so the result is close to waiting but not identical.
 
 In the top-right bar, the ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
 
