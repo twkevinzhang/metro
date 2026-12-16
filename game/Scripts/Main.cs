@@ -802,6 +802,9 @@ public partial class Main : Node3D
             JumpToHour(hour);
             var tag = hour < 12 ? "day" : "night";
             for (var l = 0; l < 3; l++) await Shot($"industry-{tag}-level{l + 1}", new Vector3(41 * 24, 0, (71 + l * 6) * 24), 330, 30, 0);
+            await Shot($"hq-{tag}", new Vector3(48.5f * 24, 60, 83.5f * 24), 230, 22, 20);
+            await Shot($"hq-{tag}-plaza", new Vector3(47 * 24, 10, 83.5f * 24), 75, 18, 15);
+            await Shot($"hq-{tag}-roof", new Vector3(47 * 24, 90, 83.5f * 24), 90, 38, 200);
             await Shot($"industry-{tag}-city", new Vector3(41 * 24, 0, 77 * 24), 800, 45, 20);
         }
         row.QueueFree();
@@ -1274,8 +1277,8 @@ public partial class Main : Node3D
         _vehicles.Highlight = view?.Highlight ?? 255;
         var d = Domains.Current;
         var all = view is not { Clay: true };
-        // a firm without power or water already has that bubble in the plain view
-        _bubbles.Show(p => all && p != Bubbles.Problem.CutOff || !all && p switch
+        // a firm without power or water already has that bubble in the plain view, and the middle of a city block never has a street
+        _bubbles.Show(p => all && p is not (Bubbles.Problem.CutOff or Bubbles.Problem.Roadless) || !all && p switch
         {
             Bubbles.Problem.Power => d == Domain.Power,
             Bubbles.Problem.Water => d == Domain.Water,
@@ -1288,6 +1291,8 @@ public partial class Main : Node3D
             Bubbles.Problem.School => d == Domain.Education,
             Bubbles.Problem.Abandoned => d is Domain.Zones or Domain.Industry,
             Bubbles.Problem.Empty => d == Domain.Zones,
+            Bubbles.Problem.Roadless => view?.Key is "zones.use" or "industry.kind",
+            Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Zones or Domain.Industry,
             Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
             _ => false,
         });

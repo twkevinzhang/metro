@@ -62,6 +62,8 @@ public partial class ToolController : Node3D
     public Int2? Hover { get; private set; }
     public long PreviewCost { get; private set; }
     public bool PreviewAffordable { get; private set; } = true;
+    /// <summary>The spot under the mouse would do, but has no street beside it.</summary>
+    public bool PreviewRoadless { get; private set; }
 
     /// <summary>Placed buildings that cost at least this much are not bulldozed without asking.</summary>
     public const int DearFrom = 5_000;
@@ -468,6 +470,7 @@ public partial class ToolController : Node3D
         long cost = 0;
         float height = 0.6f;
         var blocked = false;
+        PreviewRoadless = false;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -533,10 +536,8 @@ public partial class ToolController : Node3D
                 _main.Host.ReadLocked(w =>
                 {
                     if (Tool == Tool.Move) (free, cost) = (w.CanMove(_moving, h), w.QuoteMove(_moving, h));
-                    else
-                        for (var dy = 0; dy < size; dy++)
-                        for (var dx = 0; dx < size; dx++)
-                            free &= w.CanBuildOn(h + new Int2(dx, dy));
+                    else free = w.CanPlace(h, kind);
+                    PreviewRoadless = !free && !w.HasStreet(h, kind);
                     access = w.AccessFor(h, size);
                 });
                 blocked = !free;

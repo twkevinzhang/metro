@@ -83,6 +83,38 @@ public partial class Main
         await Look("gate-far", new(Grid.Size + 4, 75), 900, 35);
         await Look("gate-near", new(Grid.Size - 1, 70), 200, 35);
         await Look("gate-highway", new(SimWorld.HighwayX, 0), 400, 35);
+        // land nobody can move onto, the name on every card, and a building held where no street is
+        Int2 park = new(60, 62), police = default, school = default;
+        Host.ReadLocked(w =>
+        {
+            w.PlaceRoad(new(54, 65), new(72, 65), 2);
+            w.PaintIndustry(park, park + new Int2(2, 2), IndustryKind.Headquarters);
+            w.PaintIndustry(park + new Int2(4, 2), park + new Int2(6, 2), IndustryKind.Logistics);
+            police = w.Buildings.First(b => b is { Kind: BuildingKind.PoliceStation })!.Cell;
+            school = w.Buildings.First(b => b is { Kind: BuildingKind.ElementarySchool })!.Cell;
+            foreach (var b in w.Buildings.Where(b => b is { Industry: IndustryKind.Manufacturing, Abandoned: false }).Take(12)) (b!.Industry, b.Level) = (IndustryKind.Headquarters, 3);
+        });
+        _buildings.Invalidate();
+        _bubbles.Invalidate();
+        await Look("land-plain", park + new Int2(3, 2), 330, 45);
+        Domains.Set(Domain.Industry, 0);
+        await Look("land-map", park + new Int2(3, 2), 330, 45);
+        Domains.Set(Domain.None);
+        foreach (var (name, at) in new[] { ("police", police), ("school", school), ("home", home) })
+        {
+            _selected = at;
+            await Look($"name-{name}", at, 330, 45);
+        }
+        _selected = null;
+        Tools.SetTool(Tool.Police);
+        Rig.Target = new Vector3(64 * 24, 0, 60 * 24);
+        Rig.Distance = 420;
+        await Wait(0.5);
+        await Mouse(new Int2(63, 57), null);
+        await Wait(0.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "roadless.png"));
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.None);
         // a metro line to the outside, seen in the town, on its map and while the next one is being drawn
         Int2 station = default, edge = new(0, 66);
         Host.ReadLocked(w =>

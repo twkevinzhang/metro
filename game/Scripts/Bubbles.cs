@@ -11,7 +11,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Crime, Fire, Health, School, IdleLand, CutOff, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -26,6 +26,11 @@ public partial class Bubbles : Node3D
         Problem.Stranded => ("truck", new Color(0.86f, 0.16f, 0.16f)),
         Problem.CutOff => ("power", new Color(0.86f, 0.16f, 0.16f)),
         Problem.IdleLand => ("idleLand", new Color(0.35f, 0.42f, 0.52f)),
+        // empty land nobody can move onto, with what is missing
+        Problem.Unschooled => ("university", new Color(0.5f, 0.35f, 0.8f)),
+        Problem.Remote => ("truck", new Color(0.85f, 0.45f, 0.1f)),
+        Problem.Cheap => ("coin", new Color(0.75f, 0.55f, 0.05f)),
+        Problem.Roadless => ("road2", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Jam => ("jam", new Color(0.9f, 0.3f, 0.25f)),
         Problem.Empty => ("empty", new Color(0.85f, 0.35f, 0.55f)),
         Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
@@ -154,7 +159,9 @@ public partial class Bubbles : Node3D
             Note(b.Cell, mask, TopOf(b));
         }
         foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, 5);
-        // zoned land that stays empty because power or water does not reach its street
+        foreach (var (c, why) in w.BlockedLand())
+            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, _ => Problem.Roadless }), 5);
+        // zoned land that stays empty because power or water does not reach its street, or there is none to spare
         for (var i = 0; i < Grid.CellCount; i++)
         {
             if (w.Zones[i] == ZoneType.None || w.BuildingAt[i] >= 0) continue;
@@ -162,7 +169,8 @@ public partial class Bubbles : Node3D
             {
                 var n = Grid.Neighbor(i, d);
                 if (n < 0 || w.Roads.Lanes[n] == 0) continue;
-                var mask = (w.PowerReaches(n) ? 0 : 1 << (int)Problem.Power) | (w.WaterReaches(n) ? 0 : 1 << (int)Problem.Water);
+                var load = w.Industry[i] == IndustryKind.None ? 1 : IndustrySpecs.LoadPerLevel(w.Industry[i]);
+                var mask = (w.PowerReaches(n) && w.PowerSpare >= load ? 0 : 1 << (int)Problem.Power) | (w.WaterReaches(n) && w.WaterSpare >= load ? 0 : 1 << (int)Problem.Water);
                 Note(Grid.FromIndex(i), mask, 5);
                 break;
             }

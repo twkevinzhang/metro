@@ -49,7 +49,7 @@ domain_map={
 "type": "sampler2D",
 "value": ""
 }
-domain_lines={
-"type": "sampler2D",
-"value": ""
+domain_crisp={
+"type": "float",
+"value": 0.0
 }

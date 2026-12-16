@@ -58,6 +58,8 @@ public sealed class HudData
         /// <summary>Top-left cell and side of the lot.</summary>
         public Int2 Cell;
         public int Size, Upkeep;
+        /// <summary>A small building on low-density land.</summary>
+        public bool Low;
         /// <summary>Homes: last day's average commute in game minutes; schooling reaching this home per stage (0..1); park lift.</summary>
         public float Commute, Elementary, HighSchool, University, Park;
         /// <summary>Police, fire and health cover at the lot (0..1); NeedsServices = the city is big enough to miss them.</summary>
@@ -161,7 +163,7 @@ public sealed class HudData
         {
             Selected = new BuildingInfo
             {
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), Occupants = b.Occupants, Capacity = b.Capacity,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,

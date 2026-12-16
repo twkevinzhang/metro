@@ -1128,7 +1128,14 @@ public partial class Hud : CanvasLayer
         }
 
         var tools = _main.Tools;
-        if (tools.PreviewCost > 0 && tools.Hover is not null)
+        if (tools.PreviewRoadless && tools.Hover is not null)
+        {
+            _cost.Visible = true;
+            _cost.Text = L10n.T("block." + IndustryBlock.Road);
+            _cost.AddThemeColorOverride("font_color", Colors.White);   // it lies over the red ghost
+            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+        }
+        else if (tools.PreviewCost > 0 && tools.Hover is not null)
         {
             _cost.Visible = true;
             _cost.Text = "-" + Fmt(tools.PreviewCost);

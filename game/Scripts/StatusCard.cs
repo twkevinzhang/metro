@@ -5,7 +5,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>
-/// The card that floats next to the selected building: what it is, how well-off it is ($ to $$$), how full,
+/// The card that floats next to the selected building: its name, how well-off it is ($ to $$$), how full,
 /// and a chip per need that turns red when unmet. Icons and numbers only.
 /// </summary>
 public partial class StatusCard : PanelContainer
@@ -219,6 +219,7 @@ public partial class StatusCard : PanelContainer
         }
         Hint(_skyline, "card.level");
         Hint(_wealth, "card.value");
+        _wealth.TooltipText = string.Format(L10n.T("card.value"), Mathf.RoundToInt(Specs.LandTax[Specs.LandTier(s.LandValue) - 1] * 100));
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
@@ -226,8 +227,9 @@ public partial class StatusCard : PanelContainer
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
         Hint(_growRow, "card.grow");
-        _name.Visible = firm;
-        if (firm) _name.Text = L10n.T(IndustryPanel.KeyOf(s.Industry));
+        _name.Text = L10n.T(!zoned ? s.Kind.ToString()
+            : firm ? IndustryPanel.KeyOf(s.Industry)
+            : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
         _freightRow.Visible = firm && !s.Abandoned && IndustrySpecs.FreightRate(s.Industry) > 0;
         if (_freightRow.Visible)
@@ -250,7 +252,7 @@ public partial class StatusCard : PanelContainer
         if (zoned)
         {
             _skyline.Set(s.Level);
-            var tier = s.LandValue < 0.45f ? 1 : s.LandValue < 0.72f ? 2 : 3;
+            var tier = Specs.LandTier(s.LandValue);
             _rich.Text = new string('$', tier);
             _poor.Text = new string('$', 3 - tier);
             _occIcon.Texture = Icons.Texture(home ? "people" : "job", 40);
