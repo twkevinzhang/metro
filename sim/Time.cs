@@ -11,6 +11,7 @@ public sealed class SimClock
     public const double StartCalendarSeconds = 6 * 3600;
     public const int TicksPerRealSecond = 50;
     public const int TicksPerGameMinute = 50;
+    public const int TicksPerDay = TicksPerGameMinute * 1440;
 
     public long Tick { get; set; }
     public double PhysicsSeconds => Tick * PhysicsPerTick;
@@ -20,6 +21,30 @@ public sealed class SimClock
     public int MinuteOfDay => (int)(CalendarSeconds % 86400 / 60);
 
     public void Advance() => Tick++;
+}
+
+/// <summary>The moments ahead that the player can jump to.</summary>
+public static class TimeJump
+{
+    public const string Morning = "morning";
+    private const double MorningHour = 8;
+    private static readonly (string key, double hours)[] Spans = [("1h", 1), ("3h", 3), ("6h", 6), ("12h", 12), ("24h", 24), ("2d", 48), ("3d", 72), ("5d", 120), ("7d", 168)];
+
+    /// <summary>In the order they come. A span that ends exactly tomorrow morning gives way to it.</summary>
+    public static List<(string Key, long Tick)> Stops(long now)
+    {
+        var day = (int)((SimClock.StartCalendarSeconds + now * SimClock.CalendarPerTick) / 86400);
+        var morning = (long)Math.Round(((day + 1) * 86400 + MorningHour * 3600 - SimClock.StartCalendarSeconds) / SimClock.CalendarPerTick);
+        var stops = new List<(string Key, long Tick)>();
+        foreach (var (key, hours) in Spans)
+        {
+            var at = now + (long)(hours * 60 * SimClock.TicksPerGameMinute);
+            if (at != morning) stops.Add((key, at));
+        }
+        stops.Add((Morning, morning));
+        stops.Sort((a, b) => a.Tick.CompareTo(b.Tick));
+        return stops;
+    }
 }
 
 public static class DayCycle

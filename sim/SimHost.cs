@@ -12,6 +12,10 @@ public sealed class SimHost
     private double _tickDebt;
     private Thread? _thread;
     private volatile bool _running;
+    /// <summary>Longest the world is held at a stretch while time is being skipped.</summary>
+    private const double SkipSliceMs = 12;
+    private long _skipFrom, _skipTo = -1;
+    private int _readers;
 
     public SimHost(SimWorld world) => World = world;
 
@@ -30,7 +34,63 @@ public sealed class SimHost
 
     public void ReadLocked(Action<SimWorld> read)
     {
-        lock (_lock) read(World);
+        // while time is skipped the world is nearly always taken: let the loop know somebody is at the door
+        Interlocked.Increment(ref _readers);
+        try
+        {
+            lock (_lock) read(World);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _readers);
+        }
+    }
+
+    /// <summary>How far a skip has come, 0..1; null when time runs as usual.</summary>
+    public float? SkipProgress { get; private set; }
+
+    /// <summary>Lives through all the time up to a tick as fast as the machine can, whatever the speed, and then goes on as before.</summary>
+    public void SkipTo(long tick)
+    {
+        lock (_lock)
+        {
+            if (tick <= World.Clock.Tick || World.Budget.Bankrupt) return;
+            (_skipFrom, _skipTo) = (World.Clock.Tick, tick);
+            SkipProgress = 0;
+        }
+    }
+
+    /// <summary>Ends a skip at whatever moment it has reached.</summary>
+    public void StopSkip()
+    {
+        lock (_lock)
+        {
+            SkipProgress = null;
+            _tickDebt = 0;
+        }
+    }
+
+    private int Skip()
+    {
+        var sw = Stopwatch.StartNew();
+        var n = 0;
+        try
+        {
+            while (World.Clock.Tick < _skipTo && !World.Budget.Bankrupt && sw.Elapsed.TotalMilliseconds < SkipSliceMs)
+            {
+                World.Step();
+                n++;
+            }
+        }
+        catch (Exception e)
+        {
+            Report(e);
+            StopSkip();
+            return n;
+        }
+        if (World.Clock.Tick >= _skipTo || World.Budget.Bankrupt) StopSkip();
+        else SkipProgress = (World.Clock.Tick - _skipFrom) / (float)(_skipTo - _skipFrom);
+        return n;
     }
 
     public void Replace(SimWorld world)
@@ -39,6 +99,7 @@ public sealed class SimHost
         {
             World = world;
             _tickDebt = 0;
+            SkipProgress = null;
             lock (_commands) _commands.Clear();
         }
     }
@@ -55,6 +116,8 @@ public sealed class SimHost
                 try { c.Apply(World); }
                 catch (Exception e) { Report(e); }
             }
+
+            if (SkipProgress is not null) return Skip();
 
             if (Speed == GameSpeed.Paused || World.Budget.Bankrupt)
             {
@@ -109,7 +172,8 @@ public sealed class SimHost
             Pump(now - last);
             LastPumpMs = sw.Elapsed.TotalMilliseconds - t0;
             last = now;
-            Thread.Sleep(8);
+            if (SkipProgress is null) Thread.Sleep(8);
+            else while (Volatile.Read(ref _readers) > 0 && _running) Thread.Yield();
         }
     }
 }
