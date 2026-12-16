@@ -429,20 +429,38 @@ public static class Shaders
         }
         """;
 
+    /// <summary>Running water. UV: across the stream (-1 and 1 at the banks) and metres down it, see TerrainRenderer.</summary>
     public static readonly string Water = """
         shader_type spatial;
         varying vec3 wpos;
+        """ + Noise + """
         void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+        // the surface at a place (metres across, metres down): long threads, waves and ripples, each carried along at its own speed
+        float surface(vec2 p, float fine) {
+            p.x += sin(p.y * 0.021 - TIME * 0.11) * 3.0 + sin(p.y * 0.047 - TIME * 0.24) * 1.4;
+            return vnoise(vec2(p.x * 0.17, (p.y - TIME * 5.0) * 0.016)) * 0.5
+                 + vnoise(vec2(p.x * 0.3 + 9.0, (p.y - TIME * 6.5) * 0.1)) * 0.3 * mix(0.4, 1.0, fine)
+                 + vnoise(vec2(p.x * 0.9 + 31.0, (p.y - TIME * 7.5) * 0.45)) * 0.2 * fine;
+        }
         void fragment() {
-            vec2 p = wpos.xz;
-            // a few wave trains at unrelated angles, so no grid shows through
-            float a = sin(dot(p, vec2(0.21, 0.13)) + TIME * 0.6) + sin(dot(p, vec2(-0.09, 0.27)) - TIME * 0.45);
-            float b = sin(dot(p, vec2(0.47, -0.38)) + TIME * 1.1) + sin(dot(p, vec2(0.33, 0.58)) - TIME * 0.9);
-            ALBEDO = mix(vec3(0.07, 0.24, 0.33), vec3(0.12, 0.33, 0.41), 0.5 + 0.2 * a + 0.08 * b);
-            ROUGHNESS = 0.22;
+            vec2 p = vec2(UV.x * 50.0, UV.y);
+            // ripples too small for a pixel would only flicker
+            float fine = 1.0 - smoothstep(0.6, 3.0, length(fwidth(wpos.xz)));
+            float h = surface(p, fine);
+            float hx = surface(p + vec2(1.2, 0.0), fine);
+            float hy = surface(p + vec2(0.0, 1.2), fine);
+            float bank = smoothstep(0.55, 1.0, abs(UV.x));
+            vec3 deep = vec3(0.018, 0.10, 0.145);
+            vec3 shallow = vec3(0.09, 0.25, 0.23);
+            vec3 c = mix(deep, shallow, clamp(bank * 0.8 + (h - 0.5) * 0.9, 0.0, 1.0));
+            // bright threads the current draws out, and foam where it rubs along the banks
+            float thread = smoothstep(0.62, 0.82, h);
+            float foam = smoothstep(0.86, 1.0, abs(UV.x)) * smoothstep(0.5, 0.7, h);
+            ALBEDO = mix(c, vec3(0.42, 0.58, 0.60), thread * 0.22 + foam * 0.35);
+            ROUGHNESS = mix(0.12, 0.6, foam);
             METALLIC = 0.0;
             SPECULAR = 0.6;
-            vec3 n = normalize(vec3(a * 0.025 + b * 0.02, 1.0, b * 0.025 - a * 0.02));
+            vec3 n = normalize(vec3((h - hx) * 0.9, 1.0, (h - hy) * 0.9));
             NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
         }
         """;

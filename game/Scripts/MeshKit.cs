@@ -10,6 +10,9 @@ public sealed class MeshKit
     public readonly List<Vector3> N = new();
     public readonly List<Color> C = new();
 
+    /// <summary>Texture coordinates by position, for the few meshes whose shader wants any.</summary>
+    public System.Func<Vector3, Vector2>? Map;
+
     public bool IsEmpty => V.Count == 0;
 
     public void Clear()
@@ -403,6 +406,12 @@ public sealed class MeshKit
         arrays[(int)Mesh.ArrayType.Vertex] = V.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = N.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = C.ToArray();
+        if (Map is { } map)
+        {
+            var uv = new Vector2[V.Count];
+            for (var i = 0; i < uv.Length; i++) uv[i] = map(V[i]);
+            arrays[(int)Mesh.ArrayType.TexUV] = uv;
+        }
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         if (material != null) mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
     }

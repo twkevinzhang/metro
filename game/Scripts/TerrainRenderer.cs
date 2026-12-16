@@ -4,7 +4,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>The river: a rippling water surface with a pale sandy rim where it meets the land.</summary>
+/// <summary>The river: water running south, with a pale sandy rim where it meets the land.</summary>
 public partial class TerrainRenderer : Node3D
 {
     public const float WaterY = 0.07f;
@@ -20,6 +20,42 @@ public partial class TerrainRenderer : Node3D
         _banks = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = Shaders.VertexColor(0.95f) };
         AddChild(_water);
         AddChild(_banks);
+    }
+
+    /// <summary>
+    /// Places by the river instead of by the map: how far across the stream (-1 and 1 at the banks), and how many metres
+    /// down it. The river runs north to south, so one middle and one width per row of cells say it all.
+    /// </summary>
+    private static Func<Vector3, Vector2> Stream(SimWorld w)
+    {
+        const int n = Grid.Size, soft = 3;
+        var (mid, half) = (new float[n], new float[n]);
+        for (var y = 0; y < n; y++)
+        {
+            int lo = n, hi = -1;
+            for (var x = 0; x < n; x++)
+                if (w.Water[Grid.Index(x, y)]) (lo, hi) = (Math.Min(lo, x), x);
+            (mid[y], half[y]) = hi < 0 ? (y > 0 ? (mid[y - 1], half[y - 1]) : (0, 1)) : ((lo + hi + 1) / 2f, (hi - lo + 1) / 2f);
+        }
+        float Smooth(float[] of, int y)
+        {
+            var sum = 0f;
+            for (var d = -soft; d <= soft; d++) sum += of[Math.Clamp(y + d, 0, n - 1)];
+            return sum / (2 * soft + 1);
+        }
+        var (centre, wide, down) = (new float[n], new float[n], new float[n]);
+        for (var y = 0; y < n; y++)
+        {
+            (centre[y], wide[y]) = (Smooth(mid, y) * Grid.CellMeters, Smooth(half, y) * Grid.CellMeters);
+            if (y > 0) down[y] = down[y - 1] + new Vector2(Grid.CellMeters, centre[y] - centre[y - 1]).Length();
+        }
+        return p =>
+        {
+            var at = Mathf.Clamp(p.Z / Grid.CellMeters - 0.5f, 0, n - 1.001f);
+            var y = (int)at;
+            var t = at - y;
+            return new Vector2((p.X - Mathf.Lerp(centre[y], centre[y + 1], t)) / Mathf.Lerp(wide[y], wide[y + 1], t), Mathf.Lerp(down[y], down[y + 1], t));
+        };
     }
 
     private readonly System.Collections.Generic.List<int> _bankCells = new();
@@ -46,7 +82,7 @@ public partial class TerrainRenderer : Node3D
         if (ReferenceEquals(w, _shown) && sig == _bankSig) return;
         _shown = w;
         _bankSig = sig;
-        var water = new MeshKit();
+        var water = new MeshKit { Map = Stream(w) };
         var banks = new MeshKit();
         const float c = Grid.CellMeters;
         const float h = c / 2;
