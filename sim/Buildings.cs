@@ -10,7 +10,7 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
 
 /// <summary>What a building still lacks to grow a level.</summary>
 [Flags]
-public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64 }
+public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128 }
 
 public sealed class Building
 {

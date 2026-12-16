@@ -10,6 +10,8 @@ public sealed partial class SimWorld
     /// <summary>At midnight: decides who goes shopping today and when. After loading a save, only from the current minute on.</summary>
     private void PlanShopping(int fromMinute = 0)
     {
+        (_turnedToday, _turnedYesterday) = (_turnedYesterday, _turnedToday);
+        Array.Clear(_turnedToday);
         var p = People;
         for (var r = 0; r < p.Capacity; r++)
         {
@@ -67,7 +69,11 @@ public sealed partial class SimWorld
         for (var i = 0; i < _malls.Count; i++)
             total += _pull[i] = Buildings[_malls[i]] is { IsMall: true } b && IsOpen(b) && !IsFull(b)
                 ? CommerceSpecs.Pull(b.Capacity, ShopMinutes(home, BlockOf(b.AccessCell), carFree)) : 0;
-        if (total <= 0) return -1;
+        if (total <= 0)
+        {
+            if (_malls.Exists(id => Buildings[id] is { IsMall: true } b && IsOpen(b) && CommerceSpecs.Pull(b.Capacity, ShopMinutes(home, BlockOf(b.AccessCell), carFree)) > 0)) _turnedToday[carFree ? home + BlockCount : home]++;
+            return -1;
+        }
         var at = (float)(Rng.NextDouble() * total);
         var last = -1;
         for (var i = 0; i < _malls.Count; i++)
@@ -130,6 +136,7 @@ public sealed partial class SimWorld
             return;
         }
         mall.Level--;
+        MallResized(mall, mall.Level + 1);
         (mall.Grace, mall.WeakDays) = (CommerceSpecs.GraceDays, 0);
         for (var r = 0; r < People.Capacity && mall.Occupants > mall.Capacity; r++)
             if (People.Alive[r] && People.Job[r] == mall.Id) QuitJob(r);

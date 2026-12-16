@@ -183,7 +183,7 @@ public sealed partial class SimWorld
             else employed++;
             if (p.Job[r] == Residents.Outside) outsideJobs++;
         }
-        int jobsC = 0, jobsI = 0, filled = 0;
+        int jobsC = 0, jobsI = 0, filled = 0, customers = 0;
         _commercial.Clear();
         _malls.Clear();
         foreach (var b in Buildings)
@@ -193,7 +193,11 @@ public sealed partial class SimWorld
             {
                 jobsC += b.Capacity;
                 _commercial.Add(b.Id);
-                if (b.IsMall) _malls.Add(b.Id);
+                if (b.IsMall)
+                {
+                    _malls.Add(b.Id);
+                    customers += CommerceSpecs.CustomersNeeded(b.Level);
+                }
             }
             if (b.Zone == ZoneType.Industrial) jobsI += b.Capacity;
             if (b.Zone != ZoneType.Residential) filled += b.Occupants;
@@ -209,8 +213,10 @@ public sealed partial class SimWorld
         // only industry grows on its own account
         var outsideLeft = _gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
         DemandR = Math.Clamp((vacant + external + outsideLeft - unemployed) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
-        DemandC = Math.Clamp((pop * 0.22f - jobsC) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
+        // shown to the player: shoppers no mall is there for yet
+        DemandC = Math.Clamp((pop * CommerceSpecs.ShopperShare - customers) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
         UpdateIndustryDemand();
+        CountFootfall();
     }
 
     public float Demand(ZoneType z) => z switch
@@ -227,7 +233,9 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
-            var demand = z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
+            // a mall asks for customers on the spot, not for demand in the city at large
+            var mall = z == ZoneType.Commercial && !LowDensity[i];
+            var demand = mall ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road]) continue;
@@ -236,7 +244,9 @@ public sealed partial class SimWorld
             if (_powerSpare < load || _waterSpare < load) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
-            Build(Grid.FromIndex(i));
+            if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
+            var b = Build(Grid.FromIndex(i));
+            if (mall) MallResized(b, 0);
         }
 
         foreach (var b in Buildings)
@@ -247,6 +257,7 @@ public sealed partial class SimWorld
             _waterSpare -= extra;
             _sewerSpare -= extra;
             b.Level++;
+            if (b.IsMall) MallResized(b, b.Level - 1);
             (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
             CityVersion++;
         }
@@ -285,7 +296,11 @@ public sealed partial class SimWorld
         var need = UpgradeNeed.None;
         var extra = b.LoadPerLevel;
         if (b.Occupants < b.Capacity * 0.9f) need |= UpgradeNeed.Full;
-        if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
+        if (b.IsMall)
+        {
+            if (ExpectedCustomers(Grid.Index(b.Cell), b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
+        }
+        else if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
         if (b.LandValue < 0.45f + 0.15f * b.Level) need |= UpgradeNeed.LandValue;
         if (!b.Powered || _powerSpare < extra) need |= UpgradeNeed.Power;
         if (!b.Watered || _waterSpare < extra) need |= UpgradeNeed.Water;

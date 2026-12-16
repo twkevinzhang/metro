@@ -19,7 +19,8 @@ public sealed partial class SimWorld
     {
         if (Zones[cell] == ZoneType.None || BuildingAt[cell] >= 0 || Roads.Lanes[cell] > 0 || Water[cell]) return IndustryBlock.None;
         if (Industry[cell] != IndustryKind.None && IndustryBlockAt(cell) is var why and not IndustryBlock.None) return why;
-        return AdjacentRoad(cell) < 0 ? IndustryBlock.Road : IndustryBlock.None;
+        if (AdjacentRoad(cell) < 0) return IndustryBlock.Road;
+        return Zones[cell] == ZoneType.Commercial && !LowDensity[cell] && MallLevelAt(cell) == 0 ? IndustryBlock.Customers : IndustryBlock.None;
     }
 
     /// <summary>Which supplies a building put on this cell could get from the street beside it.</summary>

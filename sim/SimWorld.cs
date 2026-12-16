@@ -158,10 +158,10 @@ public sealed partial class SimWorld
             w.SpawnBuses(line, 0);
         }
         w.Buses.Touch();
+        w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
-        w.KeepShopTimes();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         return w;
     }

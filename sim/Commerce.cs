@@ -19,6 +19,8 @@ public static class CommerceSpecs
     public const int RestMinutes = 60, RetryMinutes = 30;
     /// <summary>Chance that somebody without and with a job goes shopping on a day: about three in ten of the whole city.</summary>
     public const double HomebodyShopChance = 0.45, WorkerShopChance = 0.18;
+    /// <summary>The share of the city that goes shopping on a day, for estimates.</summary>
+    public const float ShopperShare = 0.30f;
     public const int ShopStayMinutes = 30;
     /// <summary>Customers a day that each job in a mall lives off.</summary>
     public const float CustomersPerJob = 1.25f;
