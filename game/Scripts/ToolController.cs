@@ -436,6 +436,7 @@ public partial class ToolController : Node3D
             _ghost.InstanceCount = 0;
             _model.Visible = _reach.Visible = false;
             PreviewCost = 0;
+            PreviewRoadless = false;
             _lastPreviewEnd = null;
             return;
         }

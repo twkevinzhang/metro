@@ -549,6 +549,7 @@ public partial class Main : Node3D
         Tools.SetTool(Tool.Inspect);
         await Wait(0.3);
 
+        Tools.SetTool(Tool.Power);
         await Shot("1-ghost-plant", At(24, 106), 210, 40, -30, new Int2(23, 105));
         await Shot("1-ghost-plant-blocked", At(14, 81), 210, 40, -30, new Int2(13, 79));
         _hud.PressTool(Tool.School1);
@@ -728,10 +729,12 @@ public partial class Main : Node3D
         Domains.Set(Domain.None);
         // prepared land nobody has taken for a week
         var bare = SimWorld.CreateNew(3);
+        bare.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 2);
+        bare.PlaceRoad(new(28, 75), new(48, 75), 2);
         bare.PaintIndustry(new(40, 70), new(44, 74), IndustryKind.Manufacturing);
         for (var i = 0; i < 72000 * 6 + 1000; i++) bare.Step();
         Host.Replace(bare);
-        await Shot("4-bubble-idle-land", At(28, 72), 260, 45, 0);
+        await Shot("4-bubble-idle-land", At(42, 73), 260, 45, 0);
         GetTree().Quit();
     }
 
