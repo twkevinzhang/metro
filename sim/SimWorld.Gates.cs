@@ -187,13 +187,16 @@ public sealed partial class SimWorld
         {
             if (q.Count == 0 || !IsGate(gate)) continue;
             var lanes = LanesIn(gate);
-            tail.Fill(-Traffic.Gap);
+            // the queue outside starts behind whoever has just driven in
+            var inside = RoadNetwork.LinkId(gate, (int)GateSide(gate).Opposite());
+            for (var l = 0; l < lanes; l++) tail[l] = -Traffic.Room(inside, l, KindCar) - Traffic.LengthOf(KindCar) / 2;
             var n = 0;
             foreach (var car in q)
             {
                 var lane = n++ % lanes;
                 var natural = (float)Math.Max(0, car.ReadyAt - now) * ApproachSpeed;
-                var distance = tail[lane] = Math.Max(natural, tail[lane] + Traffic.Gap);
+                var distance = Math.Max(natural, tail[lane] + Traffic.LengthOf(car.Kind) / 2);
+                tail[lane] = distance + Traffic.LengthOf(car.Kind) / 2 + Traffic.Clearance;
                 if (distance > ApproachSeconds * ApproachSpeed) continue;
                 output.Add(Beyond(gate, lane, distance, true, car.Kind, car.Seed, distance > natural ? 0 : ApproachSpeed));
             }

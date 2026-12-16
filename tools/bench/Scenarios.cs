@@ -31,6 +31,8 @@ internal static class Scenarios
             ? [new(34, y - 4), new(44, y + 4), new(77, y + 4), new(84, y - 4)]
             : [new(40, 20), new(58, 20), new(88, 20), new(106, 20)];
         w.Budget.Money = 90_000;
+        // one poor day must not decide whether the bonds can be had at all
+        w.Budget.LastIncome = Math.Max(w.Budget.LastIncome, 18_500);
         if (!good) w.PlaceRoad(stations[0] + new Int2(0, 1), stations[^1] + new Int2(0, 1), 2);
         foreach (var s in stations) Must(w.PlaceStation(s, bond: s != stations[0]), $"station {s}");
         Must(w.CreateMetroLine(stations, false, bond: true), "line");
