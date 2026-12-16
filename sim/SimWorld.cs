@@ -96,12 +96,13 @@ public sealed partial class SimWorld
                 Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit, CommuteYesterday = bd.CommuteYesterday, TaxPaid = bd.TaxPaid,
                 ArrivalsToday = bd.Arrivals, DueToday = bd.Due, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
                 FreightMean = bd.FreightMean, FreightActualToday = bd.FreightActual, FreightTripsToday = bd.FreightTrips,
+                DeliveriesToday = bd.Deliveries, LastDeliveryRatio = bd.DeliveryRatio ?? 1f,
             };
             if (b.Zone is ZoneType.Residential or ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
             if (b.IsMall)
             {
-                b.Stock = CommerceSpecs.StockCap(b.Level); // saves do not keep it yet: a loaded mall starts full
+                b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             w.Buildings[b.Id] = b;

@@ -176,5 +176,13 @@ public sealed partial class SimWorld
         if (d.Yesterday.Length == 3) b.ArrivedByYesterday = [.. d.Yesterday];
         b.CustomersToday = b.CustomersBound = b.ArrivedBy.Sum();
         (b.OpenAllDay, b.Grace, b.WeakDays) = (d.OpenAllDay, d.Grace, d.WeakDays);
+        if (d.Stock is { } stock) b.Stock = Math.Clamp(stock, 0, CommerceSpecs.StockCap(b.Level));
+        if (d.Empty is [var today, var yesterday]) (b.EmptyToday, b.EmptyYesterday) = (today, yesterday);
+        if (d.Loads is { Length: 8 } l)
+        {   // a day without a record loads as a day with no lorries
+            (b.OutsideLoadsToday, b.ParkLoadsToday) = (l[0], l[1]);
+            b.RecentOutsideLoads = [.. l[2..5]];
+            b.RecentParkLoads = [.. l[5..8]];
+        }
     }
 }

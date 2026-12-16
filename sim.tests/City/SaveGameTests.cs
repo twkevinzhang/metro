@@ -131,4 +131,41 @@ public class SaveGameTests
         var old = SimWorld.Restore(d).Buildings[mall.Id]!;
         Assert.Equal((1f, CommerceSpecs.GraceDays, 0), (SimWorld.CustomerRate(old), old.Grace, old.WeakDays));
     }
+
+    [Fact]
+    public void Supply_SurvivesSaveAndLoad()
+    {
+        var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 2)]);
+        var park = MallTown.GrowIndustry(w, new(60, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var mall = w.At(46);
+        (mall.Stock, mall.OnTheWay, mall.EmptyToday, mall.EmptyYesterday) = (7, 5, 3, 4);
+        (mall.OutsideLoadsToday, mall.ParkLoadsToday, mall.RecentOutsideLoads, mall.RecentParkLoads) = (2, 1, [6, 5, 4], [3, 2, 1]);
+        (park.DeliveriesToday, park.LastDeliveryRatio) = (4, 1.5f);
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        var l = r.Buildings[mall.Id]!;
+        Assert.Equal((7, 3, 4), (l.Stock, l.EmptyToday, l.EmptyYesterday));
+        Assert.Equal((2, 1), (l.OutsideLoadsToday, l.ParkLoadsToday));
+        Assert.Equal([6, 5, 4], l.RecentOutsideLoads);
+        Assert.Equal([3, 2, 1], l.RecentParkLoads);
+        Assert.Equal(0, l.OnTheWay);
+        var lp = r.Buildings[park.Id]!;
+        Assert.Equal((4, 1.5f), (lp.DeliveriesToday, lp.LastDeliveryRatio));
+        l.Stock = 0;
+        r.RunUntil(() => l.OnTheWay > 0, MallTown.Day);
+        Assert.True(l.OnTheWay > 0, "a loaded mall orders again");
+    }
+
+    [Fact]
+    public void OldSave_MallsStartFull()
+    {
+        var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 2)]);
+        var mall = w.At(46);
+        mall.Stock = 1;
+        var ms = new MemoryStream();
+        SaveGame.Save(w, ms);
+        var json = System.Text.Encoding.UTF8.GetString(ms.ToArray());
+        Assert.Contains("\"Stock\":1,", json);
+        var l = SaveGame.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.Replace("\"Stock\":1,", "")))).Buildings[mall.Id]!;
+        Assert.Equal(CommerceSpecs.StockCap(l.Level), l.Stock);
+    }
 }
