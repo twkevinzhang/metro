@@ -27,7 +27,7 @@ Buildings need a street beside them, except parks and the amusement park. With t
 
 Industry: the factory button opens a tray with four kinds of land to develop (manufacturing, logistics, electronics, headquarters). You pay for every cell up front and every day after, whether or not a firm has come; firms bring jobs, jobs bring people, and people bring commuters and lorries. Logistics must be near the highway, electronics and headquarters need educated residents, and headquarters also need valuable land. A bubble over empty land shows what keeps everybody off it. Firms close when staff or lorries cannot get through, power or water fails, or the tax is more than they will bear.
 
-The Industry map shows the kinds, which land is taken (point at empty land to see why nobody comes), how long staff travel and how badly freight is held up. Its panel lists each kind's market over the last 30 days, jobs, share of jobs left open and a tax slider; the budget panel keeps the residential and commercial taxes.
+The Industry map shows the kinds, which land is taken (point at empty land to see why nobody comes), how long staff travel and how badly freight is held up. Its panel lists each kind's market over the last 30 days, jobs, share of jobs left open and a tax slider; the Money map keeps the residential and commercial taxes.
 
 Domain maps: pressing a toolbar button opens its tray and the map of its field with nothing chosen yet; the mouse button puts the tray away and keeps the map, and the red cross, Esc or right-click leaves it. The maps cover every field (roads, zones, industry, power, water, sewage, waste, education, parks, crime, fire, health, metro, buses). The city turns pale and only what matters to that field keeps colour; the panel on the left lists the field's figures and the views to switch between (for crime: crime rate, station coverage, patrol footprint, crimes in progress with the patrol cars). The Zones map shows what each lot is for, dark for dense and light for low density, and has views for building level, land value and occupancy. Every map starts its list with a plain view: the city in its own colours, with a slider for the light from noon to night, to judge how a building in hand suits its surroundings. Green always means a good influence and red a bad one. The layers button at the top right opens any map. Congestion is the Roads map's second view; water mains and sewers are drawn on the streets of their own maps. Fire and health show fires and emergency calls with the engines and ambulances on their way, and how long the nearest station needs to reach each building in current traffic.
 
@@ -43,7 +43,11 @@ Schools and parks: elementary school, high school and university raise the educa
 
 White speech bubbles over buildings name what is wrong there (no power, no water, no sewage, rubbish, long commutes, nobody turning up, no police, fire cover or clinic, no school nearby, abandoned, prepared land standing idle); a red one over a firm says why it is about to leave. Click a building for its card: three bars for its size, `$` to `$$$` for land value, how full it is, a badge per need that turns red when unmet, and one line that says what to do about it.
 
-In the top-right bar, the layered icon opens the list of domain maps. The ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
+The figures at the top left are doors. The funds open the Money map: the tax every building paid yesterday, tax rates and the cost of public buildings as columns, with the balance, tax sliders, bonds and loans below. The population opens the People map: where everybody is right now, residents, commute times, and who is out of work or short of staff. Click the same figure again to leave.
+
+Time jumps: tick "Allow time jumps" in the settings and click the clock to pick a moment ahead, from one hour to seven days. The city really lives through that time, so a large one takes a while; the red cross stops wherever it has got to.
+
+In the top-right bar, the ⚙ icon adjusts two-finger trackpad pan sensitivity, sound volume and graphics quality; lower the quality if the frame rate drops.
 
 ## Development
 

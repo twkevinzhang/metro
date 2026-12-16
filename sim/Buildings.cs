@@ -60,6 +60,8 @@ public sealed class Building
     public float Education;
     /// <summary>Homes and industry: average commute of residents or staff over the last full day, in game minutes (0 = nobody commuted).</summary>
     public float CommuteYesterday;
+    /// <summary>Homes, shops and industry: the tax paid for the last full day.</summary>
+    public long TaxPaid;
     /// <summary>Parks: people who came today so far, and over the last full day.</summary>
     public int VisitorsToday, VisitorsYesterday;
     /// <summary>Metro stations: people who boarded a train here (transfers included), today so far and over the last full day.</summary>

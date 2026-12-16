@@ -10,7 +10,6 @@ public static class Icons
 
     private static readonly Dictionary<string, string> Svg = new()
     {
-        ["layers"] = $"<path {S} d='M12 3l9 5-9 5-9-5z'/><path {S} d='M3 12.5l9 5 9-5M3 17l9 5 9-5'/>",
         ["crime"] = $"<path {S} d='M3 9c3-1.5 6-2 9-2s6 .5 9 2c0 5-2.5 8-5 8-1.6 0-2.6-1.5-4-1.5S9.600 17 8 17c-2.500 0-5-3-5-8z'/><path {S} d='M7 11.500h3M14 11.500h3'/>",
         ["inspect"] = $"<path {S} d='M5 3l14 8-6 1.5L10 19z'/>",
         ["road2"] = $"<path {S} d='M7 3L5 21M17 3l2 18'/><path {S} stroke-dasharray='2.5 2.5' d='M12 3v18'/>",
@@ -26,7 +25,6 @@ public static class Icons
         ["power"] = $"<path fill='#fff' d='M13 2L4 14h6l-1 8 9-12h-6z'/>",
         ["water"] = $"<path fill='#fff' d='M12 2C9 7 6 10 6 14a6 6 0 0012 0c0-4-3-7-6-12z'/>",
         ["traffic"] = $"<rect {S} x='8' y='2' width='8' height='20' rx='2'/><circle cx='12' cy='7' r='1.8' fill='#ff5a4e'/><circle cx='12' cy='12' r='1.8' fill='#ffd24e'/><circle cx='12' cy='17' r='1.8' fill='#5ad67a'/>",
-        ["budget"] = $"<path {S} d='M3 20h18M5 20V12M10 20V7M15 20v-9M20 20V4'/>",
         ["pause"] = $"<path fill='#fff' d='M6 4h4v16H6zM14 4h4v16h-4z'/>",
         ["play1"] = $"<path fill='#fff' d='M7 4l12 8-12 8z'/>",
         ["play2"] = $"<path fill='#fff' d='M3 5l9 7-9 7zM12 5l9 7-9 7z'/>",
@@ -49,6 +47,8 @@ public static class Icons
         ["job"] = $"<rect {S} x='3' y='7' width='18' height='13' rx='2'/><path {S} d='M9 7V4h6v3M3 12h18'/>",
         ["car"] = $"<path {S} d='M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M6 12h12'/>",
         ["metro"] = $"<rect {S} x='5' y='3' width='14' height='14' rx='4'/><path {S} d='M5 11h14M9 21l2-4M15 21l-2-4'/><circle cx='9' cy='14' r='1.2' fill='#fff'/><circle cx='15' cy='14' r='1.2' fill='#fff'/>",
+        ["tickOn"] = $"<rect {S} x='4' y='4' width='16' height='16' rx='3'/><path {S} d='M8 12.5l3 3 5.5-7'/>",
+        ["tickOff"] = $"<rect {S} x='4' y='4' width='16' height='16' rx='3'/>",
         ["choiceOn"] = $"<circle {S} cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='4.5' fill='#fff'/>",
         ["choiceOff"] = $"<circle {S} cx='12' cy='12' r='8'/>",
         ["transfer"] = $"<path {S} d='M4 9h14M14 5l4 4-4 4M20 16H6M10 12l-4 4 4 4'/>",

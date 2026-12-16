@@ -21,6 +21,9 @@ public static class Settings
     /// <summary>0 Taiwanese Mandarin, 1 English; a fresh install follows the system language.</summary>
     public static int Language { get; private set; } = OS.GetLocale().StartsWith("zh") ? 0 : 1;
 
+    /// <summary>The clock can be clicked to jump ahead in time.</summary>
+    public static bool TimeJump { get; private set; }
+
     public static event Action? Changed;
 
     public static void Load()
@@ -32,6 +35,8 @@ public static class Settings
         var vol = cfg.GetValue("audio", "volume", VolumeDefault);
         var lang = cfg.GetValue("ui", "language", Language);
         if (lang.VariantType == Variant.Type.Int) Language = Mathf.Clamp(lang.AsInt32(), 0, 1);
+        var jump = cfg.GetValue("game", "time_jump", false);
+        TimeJump = jump.VariantType == Variant.Type.Bool && jump.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
         Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
@@ -55,6 +60,12 @@ public static class Settings
         Save();
     }
 
+    public static void SetTimeJump(bool on)
+    {
+        TimeJump = on;
+        Save();
+    }
+
     public static void SetLanguage(int l)
     {
         Language = Mathf.Clamp(l, 0, 1);
@@ -68,6 +79,7 @@ public static class Settings
         cfg.SetValue("video", "quality", Quality);
         cfg.SetValue("audio", "volume", Volume);
         cfg.SetValue("ui", "language", Language);
+        cfg.SetValue("game", "time_jump", TimeJump);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

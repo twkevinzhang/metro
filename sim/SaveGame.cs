@@ -99,6 +99,7 @@ public static class SaveGame
         public float FreightRatio { get; set; } = 1f;
         public byte Exit { get; set; }
         public float CommuteYesterday { get; set; }
+        public long TaxPaid { get; set; }
         public int Arrivals { get; set; }
         public int Due { get; set; }
         public float CommuteSum { get; set; }
@@ -177,7 +178,7 @@ public static class SaveGame
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, Abandoned = b.Abandoned, AbandonedDays = b.AbandonedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
-                Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday,
+                Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,

@@ -620,6 +620,7 @@ public sealed partial class SimWorld
             }
             if (b.Abandoned)
             {
+                b.TaxPaid = 0;
                 if (++b.AbandonedDays >= 3) Demolish(b.Id);
                 continue;
             }
@@ -640,7 +641,7 @@ public sealed partial class SimWorld
                     b.CommuteYesterday = 0;
                     bad = false;
                 }
-                income += TaxOf(b);
+                income += b.TaxPaid = TaxOf(b);
             }
             else
             {
@@ -651,7 +652,7 @@ public sealed partial class SimWorld
                 Revalue(b);
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
-                income += TaxOf(b);
+                income += b.TaxPaid = TaxOf(b);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);

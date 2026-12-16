@@ -511,9 +511,9 @@ public partial class Main : Node3D
             });
             await Wait(0.3);
             Books(b => b.NegativeDays = 2);
-            _hud.ShowBudget(true);
+            Domains.Set(Domain.Money);
             await Both("9-line-loss-and-budget");
-            _hud.ShowBudget(false);
+            Domains.Set(Domain.None);
             Host.ReadLocked(w => GD.Print($"uxcheck metro-money added={added} bonds={w.Budget.Bonds.Count} bondDaily={w.Budget.BondDaily} cost={w.Metro.Line(id)?.CostYesterday} income={w.Metro.Line(id)?.IncomeYesterday}"));
             Books(b => (b.Money, b.NegativeDays) = (500_000, 0));
             ClearSelection();
@@ -1178,6 +1178,42 @@ public partial class Main : Node3D
         LeaveCity();
         GD.Print($"PLAYTEST-BROWSE2 mapOnly={mapOnly} cross={cross} right={right} escape={escape} bulldoze={bulldoze}");
         GD.Print($"PLAYTEST-BROWSE open={browse} looked={looked} chosen={chosen} putDown={putDown} closed={closed} twice={twice} left={State()}");
+
+        // the figures at the top left open their maps and close them again; the clock jumps ahead once the settings allow it
+        {
+            var could = Settings.TimeJump;
+            Settings.SetTimeJump(false);
+            await Button(_hud.DoorPoint("open.money"), MouseButton.Left);
+            var money = State();
+            await Button(_hud.DoorPoint("open.people"), MouseButton.Left);
+            var people = State();
+            await Button(_hud.DoorPoint("open.people"), MouseButton.Left);
+            var shut = State();
+            await Button(_hud.DoorPoint("open.jump"), MouseButton.Left);
+            var locked = !_hud.JumpOpen;
+            _hud.ShowSettings();
+            await Wait(0.3);
+            await Button(_hud.AllowJumpPoint, MouseButton.Left);
+            var allowed = Settings.TimeJump;
+            _hud.HideSettings();
+            await Button(_hud.DoorPoint("open.jump"), MouseButton.Left);
+            await Wait(0.3);
+            SetSpeed(GameSpeed.Paused);
+            await Button(_hud.JumpSliderPoint(0.01f), MouseButton.Left);
+            await Wait(0.3);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump.png"));
+            long Now() { long t = 0; Host.ReadLocked(w => t = w.Clock.Tick); return t; }
+            var from = Now();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Button(_hud.JumpGoPoint, MouseButton.Left);
+            var ran = Host.SkipProgress is not null;
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump-run.png"));
+            while (Host.SkipProgress is not null && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
+            await Wait(0.3);
+            GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
+            Settings.SetTimeJump(could);
+            LeaveCity();
+        }
 
         // moving: pick a building up from its card, change one's mind, then put it down for real
         {

@@ -6,11 +6,11 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Zones, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus }
+public enum Domain { None, Roads, Zones, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
-/// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour;
+/// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour, 3 a good-to-bad scale;
 /// <paramref name="Highlight"/>: the vehicle kind that keeps its colour.
 /// </summary>
 public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false, bool Crisp = false);
@@ -23,6 +23,8 @@ public partial class Domains : Node3D
 {
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
+        [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.rate", Ramp: 3), new("money.cost")],
+        [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
         [Domain.Zones] = [new("zones.normal", Clay: false), new("zones.use", Crisp: true), new("zones.level", Crisp: true), new("zones.value", Ramp: 1), new("zones.fill", Ramp: 1)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
@@ -92,6 +94,8 @@ public partial class Domains : Node3D
         Domain.Health => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
         Domain.Metro => ("metro", new Color(0.45f, 0.75f, 1f)),
         Domain.Bus => ("bus", Palette.Bus),
+        Domain.Money => ("coin", new Color(1f, 0.82f, 0.3f)),
+        Domain.People => ("people", new Color(0.62f, 0.85f, 1f)),
         _ => ("inspect", Colors.White),
     };
 
@@ -119,6 +123,21 @@ public partial class Domains : Node3D
     /// <summary>The columns of people: metro, bus and parks, and those one vehicle cannot take.</summary>
     private static readonly Color MetroBar = new(0.05f, 0.45f, 1f), BusBar = new(1f, 0.5f, 0f), ParkBar = new(0.05f, 0.72f, 0.2f), CrowdBar = new(1f, 0.1f, 0.08f);
     public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f), Vacant = new(0.36f, 0.41f, 0.48f);
+
+    /// <summary>Columns on homes, shops and workplaces, and of people without work and posts without people.</summary>
+    public static readonly Color HomeBar = new(0.1f, 0.75f, 0.25f), ShopBar = new(0.1f, 0.5f, 1f), FirmBar = new(1f, 0.6f, 0.05f), IdleBar = new(1f, 0.1f, 0.08f), OpenBar = new(0.1f, 0.5f, 1f);
+
+    private static Color BarOf(Building b) => b.Zone switch { ZoneType.Residential => HomeBar, ZoneType.Commercial => ShopBar, _ => FirmBar };
+
+    /// <summary>What the colours of a view's columns stand for; empty when a scale or nothing explains them.</summary>
+    public static (Color color, string key)[] Legend(string view) => view switch
+    {
+        "money.tax" or "people.now" => [(HomeBar, "key.homes"), (ShopBar, "key.shops"), (FirmBar, "key.firms")],
+        "money.cost" => [(IdleBar, "key.cost")],
+        "people.homes" => [(HomeBar, "key.residents")],
+        "people.work" => [(IdleBar, "key.jobless"), (OpenBar, "key.open")],
+        _ => [],
+    };
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
@@ -204,6 +223,48 @@ public partial class Domains : Node3D
     }
 
     private const float BarTop = 150f;
+    /// <summary>The tallest column on a roof, where there may be hundreds of them.</summary>
+    private const float RoofBarTop = 110f;
+    private int[] _inside = [], _jobless = [];
+    private readonly List<(Building b, float value, Color color)> _tall = new();
+
+    /// <summary>The views that put a column on every building they are about.</summary>
+    private void Columns(SimWorld w, string key, Func<Building, Vector3> top)
+    {
+        _tall.Clear();
+        if (key is "people.now" or "people.work") w.CountPeople(ref _inside, ref _jobless);
+        // a scale of its own where there is one; otherwise the tallest is whoever has most
+        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, _ => 0 };
+        foreach (var b in w.Buildings)
+        {
+            if (b is null || b.Abandoned) continue;
+            var zoned = b.Kind == BuildingKind.Zoned;
+            var home = zoned && b.Zone == ZoneType.Residential;
+            (float value, Color color) = key switch
+            {
+                "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
+                "money.rate" when zoned => RateOf(w, b),
+                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),
+                "people.now" when zoned => (_inside[b.Id], BarOf(b)),
+                "people.homes" when home => (b.Occupants, HomeBar),
+                "people.commute" when zoned => (b.CommuteYesterday, Grade(1 - b.CommuteYesterday / 80f)),
+                "people.work" when home => (_jobless[b.Id], IdleBar),
+                "people.work" when zoned => (b.Capacity - b.Occupants, OpenBar),
+                _ => (0f, default(Color)),
+            };
+            if (value > 0) _tall.Add((b, value, color));
+        }
+        if (full == 0) foreach (var t in _tall) full = Math.Max(full, t.value);
+        foreach (var (b, value, color) in _tall) Bar(top(b), Mathf.Min(b.Size * 8f, 14f), RoofBarTop * Mathf.Min(1, value / full), color);
+    }
+
+    /// <summary>The rate a building pays. Red from where firms of its kind stay away, or where people and shops clearly do.</summary>
+    private static (float, Color) RateOf(SimWorld w, Building b)
+    {
+        var firm = b.Industry != IndustryKind.None;
+        float rate = firm ? w.Budget.Tax(b.Industry) : w.Budget.Tax(b.Zone);
+        return (rate, Grade(1 - (rate - 4) / ((firm ? IndustrySpecs.TaxTolerance(b.Industry) : 14) - 1f)));
+    }
 
     private MultiMesh NewMarks(string icon, Color tint)
     {
@@ -546,6 +607,7 @@ public partial class Domains : Node3D
         if (changes)
             foreach (var stop in w.Buses.Stops.Keys)
                 if (w.IsInterchange(Grid.FromIndex(stop))) Mark(Grid.FromIndex(stop));
+        if (Current is Domain.Money or Domain.People) Columns(w, key, top);
         if (key is "metro.waiting" or "metro.boarded")
         {
             var waiting = key == "metro.waiting";
@@ -671,8 +733,42 @@ public partial class Domains : Node3D
                 Add("bus", "stat.buses", w.Buses.TotalBuses.ToString());
                 break;
             }
-            case (Domain)(-1):
+            case Domain.Money:
+            {
+                long homes = 0, shops = 0, firms = 0, places = 0;
+                foreach (var b in w.Buildings)
+                {
+                    if (b is null) continue;
+                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind);
+                    else if (b.Zone == ZoneType.Residential) homes += b.TaxPaid;
+                    else if (b.Zone == ZoneType.Commercial) shops += b.TaxPaid;
+                    else firms += b.TaxPaid;
+                }
+                Add("zoneR", "stat.taxHomes", homes.ToString("#,0"));
+                Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
+                Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
+                Add("power", "stat.places", places.ToString("#,0"));
                 break;
+            }
+            case Domain.People:
+            {
+                float minutes = 0, commuters = 0;
+                var open = 0;
+                foreach (var b in w.Buildings)
+                {
+                    if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
+                    if (b.Zone != ZoneType.Residential) open += b.Capacity - b.Occupants;
+                    else if (b.CommuteYesterday > 0) (minutes, commuters) = (minutes + b.CommuteYesterday * b.Occupants, commuters + b.Occupants);
+                }
+                Add("people", "stat.people", w.Population.ToString("#,0"));
+                Add("job", "stat.employed", w.Employed.ToString("#,0"));
+                Add("idleLand", "stat.jobless", w.Unemployed.ToString("#,0"));
+                Add("empty", "stat.open", open.ToString("#,0"));
+                Add("clock", "stat.commute", Minutes(commuters > 0 ? minutes / commuters : 0));
+                Add("metro", "stat.metroRiders", w.Metro.RidersToday.ToString("#,0"));
+                Add("bus", "stat.busRiders", w.Buses.RidersToday.ToString("#,0"));
+                break;
+            }
         }
     }
 }

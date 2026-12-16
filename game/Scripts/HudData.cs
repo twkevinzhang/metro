@@ -12,6 +12,8 @@ public sealed class HudData
     public double Hour;
     public float DemandR, DemandC, DemandI;
     public int TaxR, TaxC;
+    public readonly int[] TaxI = new int[IndustrySpecs.Kinds];
+    public long Tick;
     public bool Bankrupt;
     public int NegativeDays;
     /// <summary>Metro bonds: paid per day, owed in all, and days until the longest one is paid off.</summary>
@@ -115,6 +117,8 @@ public sealed class HudData
         DemandI = w.DemandI;
         TaxR = w.Budget.TaxR;
         TaxC = w.Budget.TaxC;
+        w.Budget.IndustryTax.CopyTo(TaxI, 0);
+        Tick = w.Clock.Tick;
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
         NegativeDays = w.Budget.NegativeDays;

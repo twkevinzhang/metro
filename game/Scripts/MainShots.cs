@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Linq;
@@ -147,6 +148,8 @@ public partial class Main
     }
 
     /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>
+    private static readonly string _only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--only="))?["--only=".Length..] ?? "";
+
     private async Task Looks(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -160,6 +163,7 @@ public partial class Main
         var y = Grid.Size / 2;
         async Task Look(string name, Int2 at, float distance, float pitch, float yaw = 0)
         {
+            if (_only.Length > 0 && !name.StartsWith(_only)) return;
             Rig.Target = new Vector3((at.X + 0.5f) * Grid.CellMeters, 0, (at.Y + 0.5f) * Grid.CellMeters);
             Rig.Distance = distance;
             Rig.Pitch = Mathf.DegToRad(pitch);
@@ -177,6 +181,39 @@ public partial class Main
             for (var i = 0; i < 72000 * 2 + 6000; i++) w.Step();
         });
         _buildings.Invalidate();
+        // the fullest street for every kind of vehicle, from near by, and a jam by night
+        var seen = new List<VehicleView>();
+        Host.ReadLocked(w => w.SnapshotVehicles(seen));
+        Int2 Crowd(byte kind) => seen.Where(v => v.Kind == kind).Select(v => new Int2((int)(v.X / Grid.CellMeters), (int)(v.Z / Grid.CellMeters)))
+            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault(new Int2(30, y));
+        foreach (var (kind, label) in new (byte, string)[] { (SimWorld.KindTruck, "truck"), (SimWorld.KindBus, "bus"), (SimWorld.KindCar, "car"), (SimWorld.KindPolice, "police"), (SimWorld.KindGarbage, "garbage"), (SimWorld.KindFireEngine, "fire"), (SimWorld.KindAmbulance, "ambulance") })
+        {
+            await Look("street-" + label, Crowd(kind), 42, 32, 35);
+            await Look("street-" + label + "-back", Crowd(kind), 34, 24, 200);
+        }
+        await Look("street-far", Crowd(SimWorld.KindTruck), 300, 45, 35);
+        Domains.Set(Domain.Parks, 0);
+        Domains.Light = 21;
+        await Look("street-night", Crowd(SimWorld.KindTruck), 60, 30, 35);
+        Domains.Light = null;
+        Domains.Set(Domain.None);
+        foreach (var d in new[] { Domain.Money, Domain.People })
+        {
+            for (var v = 0; v < Domains.Views[d].Length; v++)
+            {
+                Domains.Set(d, v);
+                await Look("books-" + Domains.Active!.Key.Replace('.', '-'), new(34, y), 900, 50, 20);
+            }
+        }
+        Settings.SetLanguage(1);
+        await Look("books-en-people", new(34, y), 900, 50, 20);
+        Domains.Set(Domain.Money, 1);
+        await Look("books-en-money", new(34, y), 420, 40, 20);
+        Settings.SetLanguage(0);
+        Domains.Set(Domain.None);
+        _hud.ShowSettings();
+        await Look("books-settings", new(34, y), 900, 50, 20);
+        _hud.HideSettings();
         await Look("river-high", river, 600, 50);
         await Look("river-mid", river, 260, 35);
         await Look("river-mid-later", river, 260, 35);
