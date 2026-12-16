@@ -14,6 +14,8 @@ public sealed class SimHost
     private volatile bool _running;
     /// <summary>Longest the world is held at a stretch while time is being skipped.</summary>
     private const double SkipSliceMs = 12;
+    /// <summary>The end of a skip is driven for real, so that the city is found with its streets full: ten minutes.</summary>
+    public const int ArrivalTicks = 10 * SimClock.TicksPerGameMinute;
     private long _skipFrom, _skipTo = -1;
     private int _readers;
 
@@ -49,7 +51,7 @@ public sealed class SimHost
     /// <summary>How far a skip has come, 0..1; null when time runs as usual.</summary>
     public float? SkipProgress { get; private set; }
 
-    /// <summary>Lives through all the time up to a tick as fast as the machine can, whatever the speed, and then goes on as before.</summary>
+    /// <summary>Jumps to a tick ahead, whatever the speed, and then goes on as before. See <see cref="SimWorld.BeginLeap"/>.</summary>
     public void SkipTo(long tick)
     {
         lock (_lock)
@@ -67,6 +69,7 @@ public sealed class SimHost
         {
             SkipProgress = null;
             _tickDebt = 0;
+            World.EndLeap();
         }
     }
 
@@ -78,6 +81,8 @@ public sealed class SimHost
         {
             while (World.Clock.Tick < _skipTo && !World.Budget.Bankrupt && sw.Elapsed.TotalMilliseconds < SkipSliceMs)
             {
+                if (World.Clock.Tick >= _skipTo - ArrivalTicks) World.EndLeap();
+                else World.BeginLeap();
                 World.Step();
                 n++;
             }

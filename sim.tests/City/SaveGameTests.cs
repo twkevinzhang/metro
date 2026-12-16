@@ -111,4 +111,24 @@ public class SaveGameTests
         Assert.True(r.Buildings.Sum(b => b?.DueToday ?? 0) < w.Buildings.Sum(b => b?.DueToday ?? 0));
         Assert.True(r.Buildings.Sum(b => b?.DueToday ?? 0) > 0);
     }
+
+    [Fact]
+    public void Malls_RoundTrip_AndOldSavesStartEvenWithGrace()
+    {
+        var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 2)]);
+        var mall = w.At(46);
+        (mall.Grace, mall.WeakDays, mall.OpenAllDay) = (2, 3, true);
+        (mall.CustomersToday, mall.ArrivedBy, mall.ArrivedByYesterday, mall.RecentCustomers) = (6, [1, 2, 3], [4, 5, 6], [15, 10, 5]);
+        var l = SimWorld.Restore(SaveGame.Capture(w)).Buildings[mall.Id]!;
+        Assert.Equal((2, 3, true, 6), (l.Grace, l.WeakDays, l.OpenAllDay, l.CustomersToday));
+        Assert.Equal([1, 2, 3], l.ArrivedBy);
+        Assert.Equal([4, 5, 6], l.ArrivedByYesterday);
+        Assert.Equal([15, 10, 5], l.RecentCustomers);
+        Assert.Equal(0.4f, SimWorld.CustomerRate(l), 3);
+
+        var d = SaveGame.Capture(w);
+        foreach (var b in d.Buildings) b.Mall = null;
+        var old = SimWorld.Restore(d).Buildings[mall.Id]!;
+        Assert.Equal((1f, CommerceSpecs.GraceDays, 0), (SimWorld.CustomerRate(old), old.Grace, old.WeakDays));
+    }
 }

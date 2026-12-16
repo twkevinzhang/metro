@@ -160,7 +160,9 @@ public sealed partial class SimWorld
     private void CityStep()
     {
         RecomputeUtilities();
+        KeepShopTimes();
         UpdateDemand();
+        if (CoverHomes()) RevalueLand();
         Grow();
         MoveIn();
         MatchJobs();
@@ -182,12 +184,22 @@ public sealed partial class SimWorld
             else employed++;
             if (p.Job[r] == Residents.Outside) outsideJobs++;
         }
-        int jobsC = 0, jobsI = 0, filled = 0;
+        int jobsC = 0, jobsI = 0, filled = 0, customers = 0;
         _commercial.Clear();
+        _malls.Clear();
         foreach (var b in Buildings)
         {
             if (b is null || b.Kind != BuildingKind.Zoned || b.Abandoned) continue;
-            if (b.Zone == ZoneType.Commercial) { jobsC += b.Capacity; _commercial.Add(b.Id); }
+            if (b.Zone == ZoneType.Commercial) 
+            {
+                jobsC += b.Capacity;
+                _commercial.Add(b.Id);
+                if (b.IsMall)
+                {
+                    _malls.Add(b.Id);
+                    customers += CommerceSpecs.CustomersNeeded(b.Level);
+                }
+            }
             if (b.Zone == ZoneType.Industrial) jobsI += b.Capacity;
             if (b.Zone != ZoneType.Residential) filled += b.Occupants;
         }
@@ -202,8 +214,10 @@ public sealed partial class SimWorld
         // only industry grows on its own account
         var outsideLeft = _gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
         DemandR = Math.Clamp((vacant + external + outsideLeft - unemployed) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
-        DemandC = Math.Clamp((pop * 0.22f - jobsC) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
+        // shown to the player: shoppers no mall is there for yet
+        DemandC = Math.Clamp((pop * CommerceSpecs.ShopperShare - customers) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;
         UpdateIndustryDemand();
+        CountFootfall();
     }
 
     public float Demand(ZoneType z) => z switch
@@ -220,7 +234,10 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
-            var demand = z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
+            // shops ask who would come to this very spot, not for demand in the city at large
+            var mall = z == ZoneType.Commercial && !LowDensity[i];
+            var corner = z == ZoneType.Commercial && LowDensity[i];
+            var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road]) continue;
@@ -229,20 +246,11 @@ public sealed partial class SimWorld
             if (_powerSpare < load || _waterSpare < load) continue;
             if (Rng.NextDouble() > demand * 0.12) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
-            _powerSpare -= load;
-            _waterSpare -= load;
-            var b = NewBuilding(Grid.FromIndex(i), BuildingKind.Zoned, z, 1);
-            Revalue(b);
-            BuildingAt[i] = b.Id;
-            if (z == ZoneType.Industrial) b.Industry = Industry[i];
-            else b.Low = LowDensity[i];
-            b.AccessCell = road;
-            b.Powered = b.Watered = true;
-            if (_sewerReach[road] && _sewerSpare >= load)
-            {
-                _sewerSpare -= load;
-                b.Sewered = true;
-            }
+            if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
+            if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
+            var b = Build(Grid.FromIndex(i));
+            if (mall) MallGrew(b);
+            if (corner) Mark(b, CommerceSpecs.CornerShopRadius, _shopPlanned);
         }
 
         foreach (var b in Buildings)
@@ -253,8 +261,32 @@ public sealed partial class SimWorld
             _waterSpare -= extra;
             _sewerSpare -= extra;
             b.Level++;
+            if (b.IsMall) MallGrew(b);
+            (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
             CityVersion++;
         }
+    }
+
+    /// <summary>Puts the smallest building its zone allows on an empty cell beside a street.</summary>
+    internal Building Build(Int2 cell)
+    {
+        var i = Grid.Index(cell);
+        var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
+        BuildingAt[i] = b.Id;
+        if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
+        else b.Low = LowDensity[i];
+        Revalue(b);
+        var road = b.AccessCell = AdjacentRoad(i);
+        var load = b.LoadPerLevel;
+        _powerSpare -= load;
+        _waterSpare -= load;
+        b.Powered = b.Watered = true;
+        if (road >= 0 && _sewerReach[road] && _sewerSpare >= load)
+        {
+            _sewerSpare -= load;
+            b.Sewered = true;
+        }
+        return b;
     }
 
     /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
@@ -268,8 +300,17 @@ public sealed partial class SimWorld
         var need = UpgradeNeed.None;
         var extra = b.LoadPerLevel;
         if (b.Occupants < b.Capacity * 0.9f) need |= UpgradeNeed.Full;
-        if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
-        if (b.LandValue < 0.45f + 0.15f * b.Level) need |= UpgradeNeed.LandValue;
+        if (b.IsMall)
+        {
+            if (ExpectedCustomers(Grid.Index(b.Cell), b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
+        }
+        else if (b.IsCornerShop)
+        {
+            if (ResidentsServed(b) < (b.Level == 1 ? CommerceSpecs.ResidentsForLevel2 : CommerceSpecs.ResidentsForLevel3)) need |= UpgradeNeed.Homes;
+        }
+        else if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
+        var land = 0.45f + 0.15f * b.Level;
+        if (b.LandValue < land) need |= b.Zone == ZoneType.Residential && !_shopNear[Grid.Index(b.Cell)] && MeritOf(b) >= land ? UpgradeNeed.Shop : UpgradeNeed.LandValue;
         if (!b.Powered || _powerSpare < extra) need |= UpgradeNeed.Power;
         if (!b.Watered || _waterSpare < extra) need |= UpgradeNeed.Water;
         if (!b.Sewered || _sewerSpare < extra) need |= UpgradeNeed.Sewage;
@@ -441,26 +482,11 @@ public sealed partial class SimWorld
         SafetyMinute(minute);
         EmergencyMinute(minute);
         LeisureMinute(minute, now);
+        ShopTimesMinute(minute);
         ThroughTraffic(minute);
         BusMinute(minute);
         MetroMinute();
-        var shop = _shopBucket[minute];
-        foreach (var r in shop)
-        {
-            if (!p.Alive[r]) continue;
-            if (p.State[r] == ResidentState.Home && _commercial.Count > 0)
-            {
-                p.ShopAt[r] = _commercial[Rng.Next(_commercial.Count)];
-                p.State[r] = ResidentState.ToShop;
-                StartTrip(r, p.Home[r], p.ShopAt[r], KindCar, now);
-            }
-            else if (p.State[r] == ResidentState.Shop)
-            {
-                p.State[r] = ResidentState.FromShop;
-                StartTrip(r, p.ShopAt[r], p.Home[r], KindCar, now);
-            }
-        }
-        shop.Clear();
+        ShoppingMinute(minute, now);
     }
 
     /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
@@ -478,7 +504,6 @@ public sealed partial class SimWorld
             OnArrive(token, true, 0);
             return;
         }
-        // whichever is fastest door to door right now: car, metro, bus, or bus and metro together
         var comingIn = place == Residents.Outside;
         var road = from >= 0 && to >= 0;
         var drive = road ? Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0) : float.PositiveInfinity;
@@ -486,18 +511,9 @@ public sealed partial class SimWorld
         // pick the car every morning and jam it again
         var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
         if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
-        var car = drive + MetroNetwork.ParkingSeconds;
-        var metro = MetroSeconds(start, end, out var m1, out var m2);
-        var bus = BusSeconds(start, end, out var s1, out var s2);
-        // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
-        var limit = Residents.CarFree(r) ? car * 2 + 120 : car;
-        // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
-        var railLimit = Residents.CarFree(r) || !road ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
-        var both = TransitSeconds(start, end, out var plan);
-        if (both < railLimit && both < bus && both < metro) StartTransitTrip(token, start, end, plan, now);
-        else if (bus < limit && bus <= metro) StartBusTrip(token, start, end, s1, s2, now);
-        else if (metro < railLimit) StartMetroTrip(token, start, end, m1, m2, now);
-        else
+        var trip = ChooseTrip(start, end, from, to, Residents.CarFree(r), drive, commute ? MetroNetwork.ParkingSeconds : CommerceSpecs.ShopParkingSeconds);
+        People.Ride[r] = trip.Mode;
+        if (trip.Mode == ShopMode.Car)
         {
             People.Drives[r] = road;
             if (!road) OnArrive(token, true, 0);
@@ -505,8 +521,41 @@ public sealed partial class SimWorld
             else Traffic.Spawn(from, to, token, kind, now);
             return;
         }
+        if (trip.Plan is { } plan) StartTransitTrip(token, start, end, plan, now);
+        else if (trip.Mode == ShopMode.Bus) StartBusTrip(token, start, end, trip.A, trip.B, now);
+        else StartMetroTrip(token, start, end, trip.A, trip.B, now);
         People.Drives[r] = false;
         if (commute) People.LastDrive[r] *= DriveMemory;
+    }
+
+    /// <summary>A way to make a trip. A and B: the stops or stations to ride between; Plan: a bus and the metro together.</summary>
+    internal readonly record struct TripChoice(ShopMode Mode, float Seconds, int A = -1, int B = -1, TransitPlan? Plan = null);
+
+    /// <summary>The best of each kind of ride between two places, +inf where there is none.</summary>
+    private readonly record struct TransitOffer(float Metro, int M1, int M2, float Bus, int S1, int S2, float Both, TransitPlan Plan);
+
+    private TransitOffer FindTransit(int start, int end)
+    {
+        var metro = MetroSeconds(start, end, out var m1, out var m2);
+        var bus = BusSeconds(start, end, out var s1, out var s2);
+        var both = TransitSeconds(start, end, out var plan);
+        return new(metro, m1, m2, bus, s1, s2, both, plan);
+    }
+
+    /// <summary>Whichever is fastest door to door right now: car, metro, bus, or bus and metro together. An unreachable place is a car trip of endless length.</summary>
+    /// <param name="start">Where a ride would start; <paramref name="from"/> is where a car would, -1 for nowhere. Likewise the ends.</param>
+    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => Choose(FindTransit(start, end), from, to, carFree, drive, parking);
+
+    private static TripChoice Choose(in TransitOffer o, int from, int to, bool carFree, float drive, float parking)
+    {
+        var car = drive + parking;
+        // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
+        var limit = carFree ? car * 2 + 120 : car;
+        // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
+        var railLimit = carFree || from < 0 || to < 0 ? limit : car + MetroNetwork.DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
+        if (o.Both < railLimit && o.Both < o.Bus && o.Both < o.Metro) return new(ShopMode.Metro, o.Both, Plan: o.Plan);
+        if (o.Bus < limit && o.Bus <= o.Metro) return new(ShopMode.Bus, o.Bus, o.S1, o.S2);
+        return o.Metro < railLimit ? new(ShopMode.Metro, o.Metro, o.M1, o.M2) : new(ShopMode.Car, car);
     }
 
     private void OnArrive(int token, bool failed, float travelPhysics)
@@ -553,7 +602,7 @@ public sealed partial class SimWorld
                 p.LastCommute[r] = minutes;
                 var bad = failed || minutes > Specs.CommuteFailMinutes;
                 if (p.Job[r] >= 0 && !bad) Buildings[p.Job[r]]!.ArrivalsToday++;
-                if (p.Job[r] >= 0) CountIndustryCommute(Buildings[p.Job[r]]!, minutes);
+                if (p.Job[r] >= 0) CountJobCommute(Buildings[p.Job[r]]!, minutes);
                 if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home)
                 {
                     home.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);
@@ -567,9 +616,7 @@ public sealed partial class SimWorld
                 if (p.Home[r] == Residents.Outside && p.Job[r] == Residents.None) RemoveResident(r);
                 break;
             case ResidentState.ToShop:
-                p.State[r] = ResidentState.Shop;
-                if (failed) goto case ResidentState.FromShop;
-                _shopBucket[(Clock.MinuteOfDay + 30) % 1440].Add(r);
+                ArriveAtMall(r, failed);
                 break;
             case ResidentState.FromShop:
                 p.State[r] = ResidentState.Home;
@@ -624,7 +671,7 @@ public sealed partial class SimWorld
                 if (++b.AbandonedDays >= 3) Demolish(b.Id);
                 continue;
             }
-            bool bad;
+            bool bad, fullDay = false;
             if (b.Zone == ZoneType.Residential)
             {
                 if (b.CommuteCountToday > 0)
@@ -647,6 +694,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
+                fullDay = b.IsMall && CloseTheTill(b);
                 b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
                 b.OwnValue = b.OwnValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b), 0.1f, 1f) * 0.5f;
                 Revalue(b);
@@ -661,6 +709,7 @@ public sealed partial class SimWorld
             // and each one that goes leaves the road a little emptier for the rest.
             var jammed = b.HasUtilities && b.Exit != ExitReason.Tax;
             if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
+            else if (fullDay) ReviewMall(b);
             b.ArrivalsToday = 0;
             b.DueToday = 0;
             b.CommuteSumToday = 0;
@@ -677,14 +726,9 @@ public sealed partial class SimWorld
         for (var r = 0; r < p.Capacity; r++)
         {
             if (!p.Alive[r] || p.Home[r] < 0) continue;
-            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5)
-            {
-                RemoveResident(r);
-                continue;
-            }
-            if (_commercial.Count > 0 && Rng.NextDouble() < 0.1)
-                _shopBucket[Rng.Next(600, 1200)].Add(r);
+            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5) RemoveResident(r);
         }
+        PlanShopping();
 
         foreach (var d in Buildings)
             if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;

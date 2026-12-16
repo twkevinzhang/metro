@@ -485,6 +485,12 @@ public partial class ToolController : Node3D
         RenderingServer.GlobalShaderParameterSet("reach_tint", new Vector4(tint.R, tint.G, tint.B, 1));
     }
 
+    internal bool ReachShown => _reach.Visible;
+    internal int UnservedShown => _unserved.Count;
+    /// <summary>Homes the corner shop in hand would be the first to serve.</summary>
+    private readonly List<Int2> _unserved = [];
+    private static readonly Color Unserved = new(1f, 0.85f, 0.2f, 0.85f);
+
     private void HideReach()
     {
         if (!_reach.Visible) return;
@@ -529,7 +535,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -544,6 +550,7 @@ public partial class ToolController : Node3D
         _lastPreviewStart = _dragStart;
         _lastPreviewTool = Tool;
 
+        _unserved.Clear();
         var a = _dragStart ?? h;
         var cells = new List<Int2>();
         Color col;
@@ -604,6 +611,11 @@ public partial class ToolController : Node3D
                 // on a pale domain map a faint tile disappears
                 if (_main.Domains.ClayOn) col = new Color(col.Darkened(LowDensity ? 0.1f : 0.25f), LowDensity ? 0.6f : 0.8f);
                 height = LowDensity ? 0.3f : 0.9f;
+                if (Tool == Tool.ZoneC && LowDensity)
+                {
+                    ShowReach(new Vector3((h.X + 0.5f) * Grid.CellMeters, 0, (h.Y + 0.5f) * Grid.CellMeters), (CommerceSpecs.CornerShopRadius + 0.5f) * Grid.CellMeters, true);
+                    _main.Host.ReadLocked(w => w.HomesWithoutShop(h, _unserved));
+                }
                 break;
             case var _ when (Tool == Tool.Move ? carried : Placed(Tool)) is { } kind:
             {
@@ -710,13 +722,19 @@ public partial class ToolController : Node3D
         // in the plain view it stands there as it will look, to be judged against its neighbours
         _model.MaterialOverride = !PreviewAffordable || blocked || _main.Domains.ClayOn || _main.Domains.Current == Domain.None ? _modelMat : null;
 
-        _ghost.InstanceCount = cells.Count;
+        _ghost.InstanceCount = cells.Count + _unserved.Count;
         for (var i = 0; i < cells.Count; i++)
         {
             var c = cells[i];
             var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters);
             _ghost.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, height, 1)), pos));
             _ghost.SetInstanceColor(i, col);
+        }
+        for (var i = 0; i < _unserved.Count; i++)
+        {
+            var pos = new Vector3((_unserved[i].X + 0.5f) * Grid.CellMeters, 0, (_unserved[i].Y + 0.5f) * Grid.CellMeters);
+            _ghost.SetInstanceTransform(cells.Count + i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, 1.5f, 1)), pos));
+            _ghost.SetInstanceColor(cells.Count + i, Unserved);
         }
     }
 

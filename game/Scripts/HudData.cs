@@ -72,6 +72,16 @@ public sealed class HudData
         public bool NeedsServices;
         /// <summary>Hand-placed buildings: how much of their capacity is in use (may pass 1), or -1 when that means nothing.</summary>
         public float Use = -1;
+        /// <summary>Shops: the tax paid yesterday. Homes: a corner shop in business is near.</summary>
+        public long Tax;
+        public bool ShopNear;
+        /// <summary>Malls: yesterday's customers (-1 before the first full day), how many it needs, and how they came, by <see cref="ShopMode"/>.</summary>
+        public bool Mall;
+        public int Customers = -1, CustomersNeeded;
+        public int[] ArrivedBy = [0, 0, 0];
+        /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
+        public float CustomerRate = 1;
+        public int DaysToShrink = -1;
     }
 
     private static float UseOf(SimWorld w, Building b)
@@ -173,7 +183,7 @@ public sealed class HudData
             Selected = new BuildingInfo
             {
                 Vacant = true, Block = w.LandBlockAt(i), Id = -1, Zone = w.Zones[i], Kind = BuildingKind.Zoned, Industry = w.Industry[i], Low = w.LowDensity[i], Cell = plot, Size = 1,
-                LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot),
+                LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot), ShopNear = w.ShopNear(plot),
                 Elementary = w.ElementaryNear(plot) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(plot) ? w.HighSchoolCover : 0, University = w.UniversityCover,
                 Police = w.PoliceAt(plot), Fire = w.FireAt(plot), Clinic = w.ClinicAt(plot), NeedsServices = w.NeedsServices,
             };
@@ -188,7 +198,18 @@ public sealed class HudData
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
+                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell),
             };
+            if (b.IsMall)
+            {
+                var rate = SimWorld.CustomerRate(b);
+                Selected.Mall = true;
+                Selected.Customers = b.RecentCustomers.Length > 0 ? b.RecentCustomers[0] : -1;
+                Selected.CustomersNeeded = CommerceSpecs.CustomersNeeded(b.Level);
+                Selected.ArrivedBy = [.. b.ArrivedByYesterday];
+                Selected.CustomerRate = rate;
+                if (rate < CommerceSpecs.WeakRate) Selected.DaysToShrink = b.Grace + Math.Max(1, CommerceSpecs.WeakDaysToShrink - b.WeakDays);
+            }
         }
     }
 }

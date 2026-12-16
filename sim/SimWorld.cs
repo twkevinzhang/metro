@@ -99,6 +99,7 @@ public sealed partial class SimWorld
             };
             if (b.Zone is ZoneType.Residential or ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
+            if (b.IsMall && bd.Mall is { } mall) RestoreMall(b, mall);
             w.Buildings[b.Id] = b;
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
@@ -157,11 +158,21 @@ public sealed partial class SimWorld
             w.SpawnBuses(line, 0);
         }
         w.Buses.Touch();
+        w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
+        w.PlanShopping(w.Clock.MinuteOfDay + 1);
         return w;
     }
+
+    /// <summary>Whether journeys are being estimated instead of driven.</summary>
+    public bool Leaping => Traffic.Leaping;
+
+    /// <summary>From here on time passes without traffic on the roads, many times as fast; everything else goes by its usual rules.</summary>
+    public void BeginLeap() => Traffic.BeginLeap(Clock.PhysicsSeconds);
+
+    public void EndLeap() => Traffic.EndLeap();
 
     public void Step()
     {

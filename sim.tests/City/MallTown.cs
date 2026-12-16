@@ -1,0 +1,61 @@
+namespace OpenCity.Sim.Tests.City;
+
+/// <summary>
+/// A town on one long street: homes in the west, factories in the middle and shops wherever a test wants them.
+/// Every building has the size the test gives it and keeps it.
+/// </summary>
+internal static class MallTown
+{
+    public const int Day = SimClock.TicksPerDay;
+    public static readonly int Y = Grid.Size / 2;
+
+    public static SimWorld Create(int homes = 32, int factories = 28, bool metro = false, params (int x, int level)[] malls)
+    {
+        var w = SimWorld.CreateNew(7);
+        w.Budget.Money = 50_000_000;
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
+        foreach (var (x, kind) in new[] { (90, BuildingKind.PowerPlant), (92, BuildingKind.WaterPump), (94, BuildingKind.SewagePlant), (96, BuildingKind.GarbageDump), (98, BuildingKind.PowerPlant), (100, BuildingKind.WaterPump) })
+            Assert.True(w.PlaceUtility(new(x, Y + 1), kind));
+        for (var i = 0; i < homes; i++) Grow(w, new(28 + i / 2, i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Residential, 2);
+        for (var i = 0; i < factories; i++) Grow(w, new(62 + i / 2, i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Industrial, 2);
+        foreach (var (x, level) in malls) Grow(w, new(x, Y - 1), ZoneType.Commercial, level);
+        if (metro)
+        {
+            Int2 a = new(36, Y - 2), b = new(86, Y - 2);
+            w.PlaceRoad(new(a.X, Y - 3), new(b.X, Y - 3), 2);
+            Assert.True(w.PlaceStation(a));
+            Assert.True(w.PlaceStation(b));
+            Assert.True(w.CreateMetroLine([a, b], false));
+        }
+        w.Prebuild(40); // people move in, jobs are taken
+        Assert.True(w.Population >= homes * 30, $"population {w.Population}");
+        return w;
+    }
+
+    /// <summary>Puts up one building, whatever the demand, and fixes its size.</summary>
+    public static Building Grow(SimWorld w, Int2 cell, ZoneType zone, int level, bool low = false)
+    {
+        w.PaintZone(cell, cell, zone, low);
+        var b = w.Build(cell);
+        b.Level = (byte)level;
+        Fix(w, b);
+        return b;
+    }
+
+    /// <summary>Land of the other density: what stands on it neither grows nor changes by itself.</summary>
+    public static void Fix(SimWorld w, Building b) => w.LowDensity[Grid.Index(b.Cell)] = !b.Low;
+
+    public static Building At(this SimWorld w, int x) => w.BuildingOn(new(x, Y - 1))!;
+
+    public static void Run(this SimWorld w, int ticks)
+    {
+        for (var i = 0; i < ticks; i++) w.Step();
+    }
+
+    public static void RunTo(this SimWorld w, int day, int hour)
+    {
+        while (w.Clock.Day < day || w.Clock.HourOfDay < hour) w.Step();
+    }
+
+    public static IEnumerable<Building> Malls(this SimWorld w) => w.Buildings.Where(b => b is { IsMall: true, Abandoned: false })!;
+}

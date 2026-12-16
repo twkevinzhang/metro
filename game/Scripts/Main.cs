@@ -81,7 +81,11 @@ public partial class Main : Node3D
         Tools.ToolChanged += _ =>
         {
             var d = Tools.Browsing;
-            Domains.Set(d, d == Domains.Current ? Domains.ViewIndex : -1);
+            var view = d == Domains.Current ? Domains.ViewIndex : -1;
+            // a mall wants to know where the customers are, a corner shop where homes lie
+            var footfall = Array.FindIndex(Domains.Views[Domain.Shops], v => v.Key == "shops.footfall");
+            if (Tools.Tool == Tool.ZoneC) view = !Tools.LowDensity ? footfall : view == footfall ? -1 : view;
+            Domains.Set(d, view);
         };
         Domains.Changed += ApplyDomain;
         Tools.ToolChanged += _hud.OnToolChanged;
@@ -116,6 +120,10 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var shops = Array.Find(args, a => a.StartsWith("--shops="));
+        if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
+        var jump = Array.Find(args, a => a.StartsWith("--jump="));
+        if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -212,7 +220,7 @@ public partial class Main : Node3D
         _selected = cell;
     }
 
-    private void ClearSelection()
+    internal void ClearSelection()
     {
         _selected = null;
         _selectedLine = -1;
@@ -284,8 +292,16 @@ public partial class Main : Node3D
         }
     }
 
+    private bool _jumped;
+
     public override void _Process(double delta)
     {
+        // time is jumping behind the curtain: the city is drawn again once it has arrived
+        if (Host.SkipProgress is not null)
+        {
+            _jumped = true;
+            return;
+        }
         double hour = 6;
         _sceneryTimer -= delta;
         var refreshScenery = _sceneryTimer <= 0;
@@ -366,6 +382,9 @@ public partial class Main : Node3D
             _frameMat.SetShaderParameter("size_m", new Vector2(side, side));
         }
         _hud.Refresh(_data, delta);
+        // not a sound for each thing built on the way
+        if (_jumped) _data.Events.RemoveAll(e => e != SimEvent.Bankrupt);
+        _jumped = false;
         Sounds((float)delta, nearWater, built);
         if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
     }
@@ -1089,17 +1108,6 @@ public partial class Main : Node3D
         await Wait(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
 
-        async Task Button(Vector2 at, MouseButton button)
-        {
-            Input.WarpMouse(at);
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
-            await Wait(0.12);
-            foreach (var pressed in new[] { true, false })
-            {
-                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at });
-                await Wait(0.12);
-            }
-        }
         // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
         await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
         Tools.SetTool(Tool.BusLine);
@@ -1211,9 +1219,10 @@ public partial class Main : Node3D
             var from = Now();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await Button(_hud.JumpGoPoint, MouseButton.Left);
-            var ran = Host.SkipProgress is not null;
+            var ran = _hud.Jumping && !_hud.JumpOpen;
+            await Wait(0.05);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump-run.png"));
-            while (Host.SkipProgress is not null && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
+            while (_hud.Jumping && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
             await Wait(0.3);
             GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
             Settings.SetTimeJump(could);
@@ -1256,7 +1265,15 @@ public partial class Main : Node3D
             await Click(to);
             await Wait(0.5);
             GD.Print($"PLAYTEST-MOVE picked={carried} cancelled={cancelled} moved={Where() == to} paid={cash - Cash()}=={price} tool={Tools.Tool} card={_data.Selected?.Id == id}");
+            Domains.Set(Domain.Money, 1);
+            Select(to);
+            await Wait(0.4);
+            var cardShown = _data.Selected?.Id == id;
+            await Button(_hud.CloseCardPoint, MouseButton.Left);
+            await Wait(0.3);
+            GD.Print($"PLAYTEST-CARD shown={cardShown} closed={_data.Selected is null} map={Domains.Current}");
             ClearSelection();
+            Domains.Set(Domain.None);
         }
 
         // metro money: what must not happen by accident
@@ -1303,7 +1320,21 @@ public partial class Main : Node3D
         Host.ReadLocked(w => w.Budget.Bankrupt = true);
         await Wait(0.5);
         GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
+        await ShopCheck(dir);
         GetTree().Quit();
+    }
+
+    /// <summary>Press and release a mouse button at a point of the screen.</summary>
+    private async Task Button(Vector2 at, MouseButton button)
+    {
+        Input.WarpMouse(at);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Wait(0.12);
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at });
+            await Wait(0.12);
+        }
     }
 
     /// <summary>Move the real cursor to a cell and optionally press/release the left button.</summary>
@@ -1342,7 +1373,7 @@ public partial class Main : Node3D
         var d = Domains.Current;
         var all = view is not { Clay: true };
         // a firm without power or water already has that bubble in the plain view, and the middle of a city block never has a street
-        _bubbles.Show(p => all && p is not (Bubbles.Problem.CutOff or Bubbles.Problem.Roadless) || !all && p switch
+        _bubbles.Show(p => all && p is not (Bubbles.Problem.CutOff or Bubbles.Problem.Roadless or Bubbles.Problem.Unvisited) || !all && p switch
         {
             Bubbles.Problem.Power => d == Domain.Power,
             Bubbles.Problem.Water => d == Domain.Water,
@@ -1353,10 +1384,11 @@ public partial class Main : Node3D
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Health => d == Domain.Health,
             Bubbles.Problem.School => d == Domain.Education,
-            Bubbles.Problem.Abandoned => d is Domain.Zones or Domain.Industry,
-            Bubbles.Problem.Empty => d == Domain.Zones,
-            Bubbles.Problem.Roadless => view?.Key is "zones.use" or "industry.kind",
-            Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Zones or Domain.Industry,
+            Bubbles.Problem.Abandoned => d is Domain.Homes or Domain.Shops or Domain.Industry,
+            Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Shops,
+            Bubbles.Problem.Unvisited => view?.Key == "shops.use",
+            Bubbles.Problem.Roadless => view?.Key is "homes.use" or "shops.use" or "industry.kind",
+            Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Homes or Domain.Shops or Domain.Industry,
             Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
             _ => false,
         });

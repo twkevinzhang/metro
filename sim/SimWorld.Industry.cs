@@ -90,13 +90,15 @@ public sealed partial class SimWorld
         b.FreightActualToday += failed ? b.FreightMean * IndustrySpecs.FreightAwful : travel;
     }
 
-    private void CountIndustryCommute(Building job, float minutes)
+    /// <summary>A worker's trip in: every workplace keeps its own, and each kind of industry its total.</summary>
+    private void CountJobCommute(Building job, float minutes)
     {
-        if (job.Industry == IndustryKind.None) return;
-        _commuteSum[(int)job.Industry] += Math.Min(minutes, Specs.CommuteFailMinutes);
-        _commuteCount[(int)job.Industry]++;
-        job.CommuteSumToday += Math.Min(minutes, Specs.CommuteFailMinutes);
+        minutes = Math.Min(minutes, Specs.CommuteFailMinutes);
+        job.CommuteSumToday += minutes;
         job.CommuteCountToday++;
+        if (job.Industry == IndustryKind.None) return;
+        _commuteSum[(int)job.Industry] += minutes;
+        _commuteCount[(int)job.Industry]++;
     }
 
     /// <summary>Turns the day's lorry trips and commutes into yesterday's figures.</summary>
@@ -159,7 +161,7 @@ public sealed partial class SimWorld
             sum += b.OwnValue;
             n++;
         }
-        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f);
+        return Math.Min(Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f), LandCeiling(Zones[cell], cell));
     }
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>

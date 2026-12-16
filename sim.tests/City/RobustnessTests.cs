@@ -55,14 +55,21 @@ public class RobustnessTests
     {
         var w = DemoCity.Create(42, 20);
         for (var i = 0; i < 72000 * 2; i++) w.Step();
-        var before = w.Population;
+        var peak = w.Population; // those already on their way still arrive after the taxes went up
         int Firms() => w.Buildings.Count(b => b is { Abandoned: false } && b.Industry != IndustryKind.None);
         var firms = Firms();
         foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 20);
-        for (var i = 0; i < 72000 * 20; i++) w.Step();
+        var settled = 0;
+        for (var i = 0; i < 72000 * 20; i++)
+        {
+            w.Step();
+            peak = Math.Max(peak, w.Population);
+            if (i == 72000 * 15) settled = w.Population; // the jobless have moved away by now
+        }
         Assert.True(firms > 20);
         Assert.Equal(0, Firms());
-        Assert.InRange(w.Population, 0, before * 9 / 10);
+        Assert.InRange(settled, 0, peak * 95 / 100);
+        Assert.True(w.Population <= settled, $"{settled} grew to {w.Population}: shops alone must not draw people in");
         Assert.True(w.Unemployed >= 0);
         Assert.All(w.Buildings, b => Assert.True(b is null || b.Occupants >= 0));
     }

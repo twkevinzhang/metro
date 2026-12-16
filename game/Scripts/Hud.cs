@@ -95,6 +95,7 @@ public partial class Hud : CanvasLayer
         _cost.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
         _cost.AddThemeConstantOverride("outline_size", 6);
         root.AddChild(_cost);
+        BuildCurtain(root);
     }
 
     public override void _ExitTree() => Settings.Changed -= ApplyTexts;
@@ -182,7 +183,7 @@ public partial class Hud : CanvasLayer
         return t;
     }
 
-    private static Button NewButton(Control parent, string icon, Color? tint = null, int px = 26, bool toggle = false)
+    internal static Button NewButton(Control parent, string icon, Color? tint = null, int px = 26, bool toggle = false)
     {
         var b = new Button
         {
@@ -478,12 +479,14 @@ public partial class Hud : CanvasLayer
     internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
 
     internal Vector2 MovePoint => _card.MovePoint;
+    internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
+    internal Vector2 CloseCardPoint => _card.ClosePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
 
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
     internal bool TrayOpen => _flyouts.Exists(f => f.panel.Visible);
     internal bool CardPicked => _flyouts.Exists(f => f.panel.Visible) && System.Linq.Enumerable.Any(_cards.Values, c => c.IsVisibleInTree() && c.ButtonPressed);
-    internal Vector2 CardPoint(Tool t) => _cards[(t, false)].GetGlobalRect().GetCenter();
+    internal Vector2 CardPoint(Tool t, bool low = false) => _cards[(t, low)].GetGlobalRect().GetCenter();
 
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
     internal void PressTool(Tool t, bool low = false)
@@ -604,7 +607,7 @@ public partial class Hud : CanvasLayer
 
         var view = maps.Active!;
         _zoneTable = null;
-        if (view.Key is "zones.use" or "zones.level") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key == "zones.level"));
+        if (view.Key is "homes.use" or "homes.level" or "shops.use" or "shops.level" or "shops.footfall") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key));
         var keys = new HBoxContainer();
         keys.AddThemeConstantOverride("separation", 14);
         foreach (var (color, key) in Domains.Legend(view.Key))
@@ -957,6 +960,7 @@ public partial class Hud : CanvasLayer
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
         _card.OpenMap += d => _main.Domains.Set(d);
+        _card.Close += _main.ClearSelection;
         _card.Move += id => _main.Tools.StartMove(id);
     }
 

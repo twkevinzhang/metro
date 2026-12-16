@@ -54,13 +54,18 @@ public partial class Main
         foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
         {
             Settings.SetLanguage(language);
-            Tools.Browse(Domain.Zones);
+            Tools.Browse(Domain.Homes);
             await Look($"use-{tag}", new(30, y - 4), 900, 52);
-            Domains.Set(Domain.Zones, "zones.level");
+            Domains.Set(Domain.Homes, "homes.level");
             await Look($"level-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = 1;
             await Look($"level-focus-{tag}", new(30, y - 4), 900, 52);
             Domains.Focus = -1;
+            foreach (var v in new[] { "shops.use", "shops.footfall", "shops.commute" })
+            {
+                Domains.Set(Domain.Shops, v);
+                await Look($"{v.Replace('.', '-')}-{tag}", new(30, y - 4), 900, 52);
+            }
             Tools.Browse(Domain.Industry);
             await Look($"industry-{tag}", new(30, y - 4), 900, 52);
         }
@@ -73,7 +78,7 @@ public partial class Main
         for (var q = 0; q < 4; q++)
         {
             Settings.SetQuality(q);
-            Tools.Browse(Domain.Zones);
+            Tools.Browse(Domain.Homes);
             await Look($"q{q}-use-near", home, 260, 40);
         }
         Settings.SetQuality(quality);
@@ -145,6 +150,131 @@ public partial class Main
         await Look("plain-near", home, 200, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();
+    }
+
+    /// <summary>Three days ahead by the player's own hand: what is on screen before, behind the curtain, and on arrival.</summary>
+    private async Task JumpShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(1);
+        NewCity(true);
+        var could = Settings.TimeJump;
+        Settings.SetTimeJump(true);
+        await Wait(3);
+        void Shoot(string name) => GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        (long tick, int pop, long money, int cars) Now()
+        {
+            (long, int, long, int) at = default;
+            Host.ReadLocked(w => at = (w.Clock.Tick, w.Population, w.Budget.Money, w.Traffic.Count));
+            return at;
+        }
+        Shoot("jump-before");
+        await Button(_hud.DoorPoint("open.jump"), MouseButton.Left);
+        await Wait(0.3);
+        // 1h 3h 6h 12h 24h 2d 3d 5d 7d and tomorrow morning: the third from the right
+        await Button(_hud.JumpSliderPoint(7 / 9f), MouseButton.Left);
+        await Wait(0.3);
+        Shoot("jump-panel");
+        var before = Now();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Button(_hud.JumpGoPoint, MouseButton.Left);
+        for (var i = 0; _hud.Jumping && clock.Elapsed.TotalSeconds < 120; i++)
+        {
+            if (i is 2 or 12) Shoot(i == 2 ? "jump-load" : "jump-load-later");
+            await Wait(0.1);
+        }
+        var took = clock.Elapsed.TotalSeconds;
+        var after = Now();
+        Shoot("jump-after");
+        GD.Print($"PLAYTEST-JUMP days={(after.tick - before.tick) / (double)SimClock.TicksPerDay:0.00} in={took:0.0}s pop={before.pop}->{after.pop} money={before.money}->{after.money} cars={before.cars}->{after.cars} running={!Host.SkipProgress.HasValue} speed={Host.Speed}");
+        Settings.SetTimeJump(could);
+        GetTree().Quit();
+    }
+
+    private async Task ShopShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(1);
+        await ShopCheck(dir);
+        GetTree().Quit();
+    }
+
+    /// <summary>The cards of a mall and of a home without a corner shop: their figures against the city's, and pictures in both languages.</summary>
+    private async Task ShopCheck(string dir)
+    {
+        var tongue = Settings.Language;
+        NewCity(true);
+        SetSpeed(GameSpeed.Paused);
+        Int2 mall = default, home = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 50_000_000;
+            for (var i = 0; i < 72000 * 2 + 36000; i++) w.Step();
+            mall = w.Buildings.Where(b => b is { IsMall: true, Abandoned: false }).MaxBy(b => b!.RecentCustomers.FirstOrDefault())!.Cell;
+            // a neighbourhood loses its shop
+            var shop = w.Buildings.First(b => b is { IsCornerShop: true, Abandoned: false } && w.ResidentsServed(b) > 0)!;
+            for (var y = shop.Cell.Y - 9; y <= shop.Cell.Y + 9; y++)
+            for (var x = shop.Cell.X - 9; x <= shop.Cell.X + 9; x++)
+                if (w.BuildingOn(new Int2(x, y)) is { IsCornerShop: true } near) w.Bulldoze(near.Cell, near.Cell);
+            for (var i = 0; i < 600; i++) w.Step();
+            home = w.Buildings.Where(b => b is { Zone: ZoneType.Residential, Abandoned: false } && !w.ShopNear(b.Cell)).MinBy(b => Math.Abs(b!.Cell.X - shop.Cell.X) + Math.Abs(b.Cell.Y - shop.Cell.Y))!.Cell;
+        });
+        _buildings.Invalidate();
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            foreach (var (name, at) in new[] { ("mall", mall), ("home", home) })
+            {
+                Tools.SetTool(Tool.Inspect);
+                Select(at);
+                (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (new Vector3(at.X * 24, 0, at.Y * 24), 330, Mathf.DegToRad(45), 0);
+                await Wait(1.5);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"shop-{name}-{tag}.png"));
+                if (language != 0) continue;
+                var s = _data.Selected!;
+                if (name == "home")
+                {
+                    GD.Print($"PLAYTEST-SHOP home noShop={!s.ShopNear} red={_hud.ShopBadgeIsRed}");
+                    continue;
+                }
+                var sum = ShopRow.Shares(s.ArrivedBy).Sum();
+                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
+            }
+        }
+        ClearSelection();
+        // the footfall map comes with the mall in hand, the reach and the homes without a shop with the corner shop
+        (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3(home.X * 24, 0, home.Y * 24), 420, Mathf.DegToRad(60));
+        async Task Pick(bool low)
+        {
+            if (!_hud.TrayOpen) await Button(_hud.ToolPoint(Tool.ZoneC), MouseButton.Left);
+            await Wait(0.3);
+            await Button(_hud.CardPoint(Tool.ZoneC, low), MouseButton.Left);
+            await Mouse(home + new Int2(1, 0), false);
+            await Wait(1);
+        }
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            Tools.SetTool(Tool.Inspect);
+            await Pick(false);
+            var (view, noReach) = (Domains.Active?.Key == "shops.footfall", !Tools.ReachShown);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-near-{tag}.png"));
+            Rig.Distance = 1300;
+            await Wait(1);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-far-{tag}.png"));
+            Rig.Distance = 420;
+            await Wait(0.5);
+            await Pick(true);
+            var (use, reach, unserved) = (Domains.Active?.Key == "shops.use", Tools.ReachShown, Tools.UnservedShown > 0);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"footfall-corner-{tag}.png"));
+            Tools.SetTool(Tool.ZoneR);
+            await Wait(0.3);
+            GD.Print($"PLAYTEST-FOOTFALL map={view} noReach={noReach} use={use} reach={reach} unserved={unserved} gone={!Tools.ReachShown && Tools.UnservedShown == 0}");
+        }
+        Tools.SetTool(Tool.Inspect);
+        Settings.SetLanguage(tongue);
     }
 
     /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>
@@ -240,6 +370,11 @@ public partial class Main
                 await Look("books-" + Domains.Active!.Key.Replace('.', '-'), new(34, y), 900, 50, 20);
             }
         }
+        Domains.Set(Domain.Money, 1);
+        await Look("books-near", new(34, y), 300, 35, 20);
+        Host.ReadLocked(w => _selected = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial, Abandoned: false, Level: 3 })!.Cell);
+        await Look("books-card", _selected!.Value, 260, 40, 20);
+        ClearSelection();
         Settings.SetLanguage(1);
         await Look("books-en-people", new(34, y), 900, 50, 20);
         Domains.Set(Domain.Money, 1);
@@ -312,7 +447,7 @@ public partial class Main
         }
         Tools.SetTool(Tool.Inspect);
         Domains.Set(Domain.None);
-        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Zones, "zones.level"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
+        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Homes, "homes.level"), (Domain.Shops, "shops.level"), (Domain.Shops, "shops.commute"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
         {
             Domains.Set(d, v);
             await Look("map-" + v.Replace('.', '-'), new(30, y - 4), 700, 45);
@@ -369,7 +504,7 @@ public partial class Main
             for (var i = 0; i < 150; i++) w.Step();
         });
         SetSpeed(GameSpeed.Paused);
-        Domains.Set(Domain.Zones, "zones.value");
+        Domains.Set(Domain.Homes, "homes.value");
         await look("value-west", new(38, 40), 560, 50);
         await look("value-east", new(84, 40), 560, 50);
         _selected = new(24, 38);
@@ -408,7 +543,7 @@ public partial class Main
         Domains.Set(Domain.Metro);
         await look("extend-done", new(50, 102), 560, 55);
         await look("tunnels-near", stops[1], 230, 55);
-        Domains.Set(Domain.Zones, "zones.value");
+        Domains.Set(Domain.Homes, "homes.value");
         await look("value-town", new(34, 80), 700, 52);
         await look("value-town-near", new(34, 80), 300, 45);
         Domains.Set(Domain.None);

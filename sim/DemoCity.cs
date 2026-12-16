@@ -35,6 +35,8 @@ public static class DemoCity
             // warehouses on the blocks by the highway, factories further in
             if (zone == ZoneType.Industrial) w.PaintIndustry(from, to, bi <= 1 ? IndustryKind.Logistics : IndustryKind.Manufacturing);
             else w.PaintZone(from, to, zone, low: edge && zone == ZoneType.Residential);
+            // every neighbourhood keeps a corner for a small shop
+            if (zone == ZoneType.Residential) w.PaintZone(to, to, ZoneType.Commercial, low: true);
         }
         for (var k = 0; k < size; k += 10)
         {
@@ -98,6 +100,7 @@ public static class DemoCity
                 w.PlaceRoad(new(far + 3, ym + 6), new(far + 8, ym + 6), 2);
                 w.PaintZone(new(far + 2, ym - 5), new(far + 7, ym - 1), ZoneType.Residential, low: true);
                 w.PaintZone(new(far + 2, ym + 1), new(far + 7, ym + 5), ZoneType.Commercial, low: true);
+                w.PaintZone(new(far + 7, ym - 5), new(far + 7, ym - 5), ZoneType.Commercial, low: true);
                 w.PlaceUtility(new(far + 9, ym + 1), BuildingKind.PowerPlant);
                 w.PlaceUtility(new(far + 9, ym + 3), BuildingKind.WaterPump);
                 w.PlaceUtility(new(far + 9, ym - 3), BuildingKind.SewagePlant);

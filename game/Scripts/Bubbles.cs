@@ -11,7 +11,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -31,8 +31,11 @@ public partial class Bubbles : Node3D
         Problem.Remote => ("truck", new Color(0.85f, 0.45f, 0.1f)),
         Problem.Cheap => ("coin", new Color(0.75f, 0.55f, 0.05f)),
         Problem.Roadless => ("road2", new Color(0.35f, 0.42f, 0.52f)),
+        Problem.Unvisited => ("bag", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Jam => ("jam", new Color(0.9f, 0.3f, 0.25f)),
         Problem.Empty => ("empty", new Color(0.85f, 0.35f, 0.55f)),
+        // a mall that is about to shrink for want of customers, or closed for it
+        Problem.Quiet => ("bag", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
         Problem.Fire => ("fire", new Color(0.95f, 0.4f, 0.1f)),
         Problem.Health => ("clinic", new Color(0.1f, 0.65f, 0.55f)),
@@ -43,12 +46,13 @@ public partial class Bubbles : Node3D
     public static int ProblemsOf(SimWorld w, Building b)
     {
         if (b.Kind != BuildingKind.Zoned) return 0;
-        if (b.Abandoned) return 1 << (int)Problem.Abandoned;
+        if (b.Abandoned) return 1 << (int)(b.Exit == ExitReason.Customers ? Problem.Quiet : Problem.Abandoned);
         var m = 0;
         if (!b.Powered) m |= 1 << (int)Problem.Power;
         if (!b.Watered) m |= 1 << (int)Problem.Water;
         if (!b.Sewered) m |= 1 << (int)Problem.Sewage;
         if (b.TrashPile) m |= 1 << (int)Problem.Trash;
+        if (b.WeakDays >= 2) m |= 1 << (int)Problem.Quiet;
         if (w.NeedsServices && b.Occupants > 0)
         {
             if (w.PoliceAt(b.Cell) == 0) m |= 1 << (int)Problem.Crime;
@@ -158,7 +162,11 @@ public partial class Bubbles : Node3D
         }
         foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, Ground(c));
         foreach (var (c, why) in w.BlockedLand())
-            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, _ => Problem.Roadless }), Ground(c));
+        {
+            // homes that have a shop already are no problem
+            if (why == IndustryBlock.ShopNearby) continue;
+            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, IndustryBlock.Customers => Problem.Unvisited, _ => Problem.Roadless }), Ground(c));
+        }
         // zoned land that stays empty because power or water does not reach its street, or there is none to spare
         for (var i = 0; i < Grid.CellCount; i++)
         {

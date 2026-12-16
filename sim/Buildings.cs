@@ -10,7 +10,12 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
 
 /// <summary>What a building still lacks to grow a level.</summary>
 [Flags]
-public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64 }
+public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128,
+    /// <summary>Homes: the land would be good enough if there were a corner shop nearby.</summary>
+    Shop = 256,
+    /// <summary>Corner shops: too few people live around.</summary>
+    Homes = 512,
+}
 
 public sealed class Building
 {
@@ -77,6 +82,21 @@ public sealed class Building
 
     /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
     public bool Low;
+
+    /// <summary>A large shop that lives off the customers who travel to it; low-density shops serve the homes around them instead.</summary>
+    public bool IsMall => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && !Low;
+    /// <summary>A small shop that the homes around it walk to.</summary>
+    public bool IsCornerShop => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && Low;
+    /// <summary>Malls: customers who came today so far, and those who set out for it today, still on their way included.</summary>
+    public int CustomersToday, CustomersBound;
+    /// <summary>Malls: today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
+    public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
+    /// <summary>Malls: customers on each of the last full days it was open, newest first, three at most.</summary>
+    public int[] RecentCustomers = [];
+    /// <summary>Malls: it was already open at the last midnight, so today will count as a full day.</summary>
+    public bool OpenAllDay;
+    /// <summary>Malls: full days it is still left in peace, and weak days in a row since.</summary>
+    public int Grace = CommerceSpecs.GraceDays, WeakDays;
 
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>

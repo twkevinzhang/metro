@@ -82,18 +82,6 @@ public class SimHostTests
     }
 
     [Fact]
-    public void Skip_LivesEveryMinute_LikeTimeRunNormally()
-    {
-        var skipped = new SimHost(DemoCity.Create(3));
-        var lived = DemoCity.Create(3);
-        skipped.SkipTo(6000);
-        while (skipped.SkipProgress is not null) skipped.Pump(0.01);
-        for (var i = 0; i < 6000; i++) lived.Step();
-        Assert.Equal(lived.Population, skipped.World.Population);
-        Assert.Equal(lived.Traffic.Count, skipped.World.Traffic.Count);
-    }
-
-    [Fact]
     public void Skip_CanBeStoppedOnTheWay_AndNeverGoesBack()
     {
         var h = NewHost();
@@ -103,6 +91,7 @@ public class SimHostTests
         Assert.InRange(at, 1, 99_999_999);
         h.StopSkip();
         Assert.Null(h.SkipProgress);
+        Assert.False(h.World.Leaping);
         h.Speed = GameSpeed.Paused;
         h.Pump(1);
         Assert.Equal(at, h.World.Clock.Tick);

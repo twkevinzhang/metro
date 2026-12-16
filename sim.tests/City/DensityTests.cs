@@ -48,7 +48,8 @@ public class DensityTests
         var w = Town(low: true);
         Thrive(w, 72000 * 8);
         Assert.Equal(3, Of(w, ZoneType.Residential).Max(b => b.Level));
-        Assert.Equal(3, Of(w, ZoneType.Commercial).Max(b => b.Level));
+        // a street this short has too few people for the shop to grow (see CornerShopTests.Upgrade_NeedsResidents)
+        Assert.All(Of(w, ZoneType.Commercial), b => Assert.Equal((1, true), (b.Level, b.Low)));
         Assert.All(Of(w, ZoneType.Residential), b => Assert.True(b.Low && b.Occupants <= 24));
     }
 
@@ -104,6 +105,7 @@ public class DensityTests
         Thrive(w, 72000);
         var b = Of(w, ZoneType.Residential).First();
         b.Level = 1;
+        b.OwnValue = 0.1f; // a shop nearby would not make up for it
         (b.LandValue, b.Sewered, b.TrashPile, b.Powered, b.Watered) = (0.3f, true, false, true, true);
         var occupants = b.Occupants;
         b.Occupants = b.Capacity;

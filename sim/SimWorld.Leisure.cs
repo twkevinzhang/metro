@@ -64,9 +64,10 @@ public sealed partial class SimWorld
         _visiting.Enqueue((Clock.Tick + Specs.VisitMinutes * SimClock.TicksPerGameMinute, t.park, t.home));
     }
 
-    private int ResidentsInReach(Building park)
+    private int ResidentsInReach(Building park) => ResidentsInReach(park, Specs.ParkRadius(park.Kind));
+
+    private int ResidentsInReach(Building park, int radius)
     {
-        var radius = Specs.ParkRadius(park.Kind);
         var n = 0;
         for (var dy = -radius; dy < park.Size + radius; dy++)
         for (var dx = -radius; dx < park.Size + radius; dx++)
