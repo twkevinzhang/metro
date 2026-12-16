@@ -114,8 +114,15 @@ internal static class Scenarios
             Int2 from = new(x + 1, top + 1), to = new(x + 4, top + 4);
             w.PaintZone(from, to, ZoneType.None);
             if (factories) w.PaintIndustry(from, to, IndustryKind.Manufacturing);
-            else w.PaintZone(from, to, ZoneType.Residential);
+            else PaintHomes(w, from, to);
         }
+    }
+
+    /// <summary>A block of homes with a corner set aside for a small shop.</summary>
+    private static void PaintHomes(SimWorld w, Int2 from, Int2 to)
+    {
+        w.PaintZone(from, to, ZoneType.Residential);
+        w.PaintZone(to, to, ZoneType.Commercial, low: true);
     }
 
     /// <summary>Homes and shops on a street off the highway, and no industry at all.</summary>
@@ -131,6 +138,7 @@ internal static class Scenarios
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(54, y + 1), BuildingKind.SewagePlant);
         w.PaintZone(new(29, y - 9), new(60, y - 1), ZoneType.Residential);
+        for (var x = 32; x < 60; x += 6) w.PaintZone(new(x, y - 6), new(x, y - 6), ZoneType.Commercial, low: true);
         w.PaintZone(new(29, y + 6), new(60, y + 9), ZoneType.Commercial);
         return w;
     }
@@ -158,7 +166,8 @@ internal static class Scenarios
             {
                 Int2 from = new(x0 + bx + 1, y + by + 1), to = new(x0 + bx + 4, y + by + 4);
                 if (x0 == 70) w.PaintIndustry(from, to, IndustryKind.Manufacturing);
-                else w.PaintZone(from, to, bx == 5 && by == -5 ? ZoneType.Commercial : ZoneType.Residential);
+                else if (bx == 5 && by == -5) w.PaintZone(from, to, ZoneType.Commercial);
+                else PaintHomes(w, from, to);
             }
         }
         w.Budget.Money = 150_000;

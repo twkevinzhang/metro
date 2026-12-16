@@ -35,6 +35,13 @@ public static class CommerceSpecs
     /// <summary>By chance, so that rivals do not all shrink on the same day: the first to go leaves its customers to the rest.</summary>
     public const double ShrinkChance = 0.25;
 
+    /// <summary>A corner shop serves homes this many cells around it, as a park does.</summary>
+    public const int CornerShopRadius = 5;
+    /// <summary>People who must live in its reach before a corner shop grows.</summary>
+    public const int ResidentsForLevel2 = 300, ResidentsForLevel3 = 600;
+    /// <summary>The most that land for homes is worth without a corner shop nearby: just short of $$$ and of what the third level asks for.</summary>
+    public const float NoShopLandValue = 0.70f;
+
     /// <summary>Customers a day a mall of this level needs to do well.</summary>
     public static int CustomersNeeded(int level) => (int)(Specs.Capacity(ZoneType.Commercial, level) * CustomersPerJob);
 

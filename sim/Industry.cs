@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, Electronics = 3, Headquarters = 4 }
 
 /// <summary>Why no firm will move onto a prepared cell.</summary>
-public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers }
+public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
 
 /// <summary>What drives a firm out; four such days in a row and it closes. Customers: what closed a mall.</summary>
 public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax, Customers }

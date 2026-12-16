@@ -165,6 +165,16 @@ public class FootfallTests
     }
 
     [Fact]
+    public void ThoseTurnedAwayYesterday_AreCountedForOneNewcomerOnly()
+    {
+        var w = MallTown.Create(homes: 12, factories: 12, malls: [(34, 1)]);
+        w.RunTo(2, 0); // one tiny mall for a whole town: nearly everybody stayed at home
+        ZoneShops(w, 36, 60);
+        w.Prebuild(100);
+        Assert.InRange(w.Malls().Sum(b => CommerceSpecs.CustomersNeeded(b.Level)), w.Population * 0.30 * 0.5, w.Population * 0.30 * 1.2);
+    }
+
+    [Fact]
     public void Upgrade_LooksAtTheNextLevel()
     {
         var w = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);

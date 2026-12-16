@@ -162,6 +162,7 @@ public sealed partial class SimWorld
         RecomputeUtilities();
         KeepShopTimes();
         UpdateDemand();
+        if (CoverHomes()) RevalueLand();
         Grow();
         MoveIn();
         MatchJobs();
@@ -233,9 +234,10 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
-            // a mall asks for customers on the spot, not for demand in the city at large
+            // shops ask who would come to this very spot, not for demand in the city at large
             var mall = z == ZoneType.Commercial && !LowDensity[i];
-            var demand = mall ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
+            var corner = z == ZoneType.Commercial && LowDensity[i];
+            var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
             if (road < 0 || !_powerReach[road] || !_waterReach[road]) continue;
@@ -245,8 +247,10 @@ public sealed partial class SimWorld
             if (Rng.NextDouble() > demand * 0.12) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
+            if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
-            if (mall) MallResized(b, 0);
+            if (mall) MallGrew(b);
+            if (corner) Mark(b, CommerceSpecs.CornerShopRadius, _shopPlanned);
         }
 
         foreach (var b in Buildings)
@@ -257,7 +261,7 @@ public sealed partial class SimWorld
             _waterSpare -= extra;
             _sewerSpare -= extra;
             b.Level++;
-            if (b.IsMall) MallResized(b, b.Level - 1);
+            if (b.IsMall) MallGrew(b);
             (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
             CityVersion++;
         }
@@ -300,8 +304,13 @@ public sealed partial class SimWorld
         {
             if (ExpectedCustomers(Grid.Index(b.Cell), b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
         }
+        else if (b.IsCornerShop)
+        {
+            if (ResidentsServed(b) < (b.Level == 1 ? CommerceSpecs.ResidentsForLevel2 : CommerceSpecs.ResidentsForLevel3)) need |= UpgradeNeed.Homes;
+        }
         else if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
-        if (b.LandValue < 0.45f + 0.15f * b.Level) need |= UpgradeNeed.LandValue;
+        var land = 0.45f + 0.15f * b.Level;
+        if (b.LandValue < land) need |= b.Zone == ZoneType.Residential && !_shopNear[Grid.Index(b.Cell)] && MeritOf(b) >= land ? UpgradeNeed.Shop : UpgradeNeed.LandValue;
         if (!b.Powered || _powerSpare < extra) need |= UpgradeNeed.Power;
         if (!b.Watered || _waterSpare < extra) need |= UpgradeNeed.Water;
         if (!b.Sewered || _sewerSpare < extra) need |= UpgradeNeed.Sewage;

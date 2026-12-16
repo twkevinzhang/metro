@@ -59,7 +59,10 @@ public sealed partial class SimWorld
             if (b is { Kind: BuildingKind.Zoned }) Revalue(b);
     }
 
-    private void Revalue(Building b) => b.LandValue = Math.Clamp(b.OwnValue + LandLift(Grid.Index(b.Cell)), 0.1f, 1f);
+    private void Revalue(Building b) => b.LandValue = Math.Min(MeritOf(b), LandCeiling(b.Zone, Grid.Index(b.Cell)));
+
+    /// <summary>What the land under a building would be worth with every shop it needs.</summary>
+    private float MeritOf(Building b) => Math.Clamp(b.OwnValue + LandLift(Grid.Index(b.Cell)), 0.1f, 1f);
 
     /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road does not open.</summary>
     private void RecomputePlaceLift()
@@ -127,6 +130,7 @@ public sealed partial class SimWorld
             }
         }
         RecomputePlaceLift();
+        CoverHomes();
         RevalueLand();
         var pop = Math.Max(1, People.AliveCount);
         ElementaryCover = Math.Min(1f, seatsE / (pop * Specs.ElementaryShare));

@@ -159,7 +159,7 @@ public sealed partial class SimWorld
             sum += b.OwnValue;
             n++;
         }
-        return Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f);
+        return Math.Min(Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f), LandCeiling(Zones[cell], cell));
     }
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>

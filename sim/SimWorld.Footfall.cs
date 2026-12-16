@@ -137,6 +137,24 @@ public sealed partial class SimWorld
         Array.Fill(_estimates, float.NaN);
     }
 
+    /// <summary>A mall opened or went up a level. Those turned away elsewhere whom it now has room for are no longer waiting for the next one.</summary>
+    private void MallGrew(Building mall)
+    {
+        MallResized(mall, mall.Level - 1);
+        if (mall.AccessCell < 0) return;
+        var block = BlockOf(mall.AccessCell);
+        var room = CommerceSpecs.CustomersNeeded(mall.Level) - (mall.Level > 1 ? CommerceSpecs.CustomersNeeded(mall.Level - 1) : 0);
+        foreach (var (home, _) in _homeBlocks)
+            for (var k = 0; k < 2 && room > 0; k++)
+            {
+                ref var waiting = ref _turnedYesterday[home + k * BlockCount];
+                if (waiting == 0 || CommerceSpecs.Pull(mall.Capacity, ShopMinutes(home, block, k == 1)) <= 0) continue;
+                var taken = Math.Min(waiting, room);
+                waiting -= taken;
+                room -= taken;
+            }
+    }
+
     /// <summary>Customers a day that a mall of this level on this cell could count on, with all the malls there are. 0 where nobody can get to or nothing is known yet.</summary>
     /// <param name="instead">A mall that this one would take the place of, as when it grows.</param>
     public float ExpectedCustomers(int cell, int level, Building? instead = null)
