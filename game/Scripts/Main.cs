@@ -121,6 +121,8 @@ public partial class Main : Node3D
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
+        var jump = Array.Find(args, a => a.StartsWith("--jump="));
+        if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -289,8 +291,16 @@ public partial class Main : Node3D
         }
     }
 
+    private bool _jumped;
+
     public override void _Process(double delta)
     {
+        // time is jumping behind the curtain: the city is drawn again once it has arrived
+        if (Host.SkipProgress is not null)
+        {
+            _jumped = true;
+            return;
+        }
         double hour = 6;
         _sceneryTimer -= delta;
         var refreshScenery = _sceneryTimer <= 0;
@@ -367,6 +377,9 @@ public partial class Main : Node3D
             _frameMat.SetShaderParameter("size_m", new Vector2(side, side));
         }
         _hud.Refresh(_data, delta);
+        // not a sound for each thing built on the way
+        if (_jumped) _data.Events.RemoveAll(e => e != SimEvent.Bankrupt);
+        _jumped = false;
         Sounds((float)delta, nearWater, built);
         if (_probing) _frameSplit = $"lock={tLock:0.0} sync={tSync - tLock:0.0} unlock={tIn - tSync:0.0} veh={tVeh - tIn:0.0} rest={sw.Elapsed.TotalMilliseconds - tVeh:0.0}";
     }
@@ -1201,9 +1214,10 @@ public partial class Main : Node3D
             var from = Now();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await Button(_hud.JumpGoPoint, MouseButton.Left);
-            var ran = Host.SkipProgress is not null;
+            var ran = _hud.Jumping && !_hud.JumpOpen;
+            await Wait(0.05);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump-run.png"));
-            while (Host.SkipProgress is not null && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
+            while (_hud.Jumping && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
             await Wait(0.3);
             GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
             Settings.SetTimeJump(could);

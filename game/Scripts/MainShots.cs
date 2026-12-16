@@ -147,6 +147,46 @@ public partial class Main
         GetTree().Quit();
     }
 
+    /// <summary>Three days ahead by the player's own hand: what is on screen before, behind the curtain, and on arrival.</summary>
+    private async Task JumpShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(1);
+        NewCity(true);
+        var could = Settings.TimeJump;
+        Settings.SetTimeJump(true);
+        await Wait(3);
+        void Shoot(string name) => GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        (long tick, int pop, long money, int cars) Now()
+        {
+            (long, int, long, int) at = default;
+            Host.ReadLocked(w => at = (w.Clock.Tick, w.Population, w.Budget.Money, w.Traffic.Count));
+            return at;
+        }
+        Shoot("jump-before");
+        await Button(_hud.DoorPoint("open.jump"), MouseButton.Left);
+        await Wait(0.3);
+        // 1h 3h 6h 12h 24h 2d 3d 5d 7d and tomorrow morning: the third from the right
+        await Button(_hud.JumpSliderPoint(7 / 9f), MouseButton.Left);
+        await Wait(0.3);
+        Shoot("jump-panel");
+        var before = Now();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Button(_hud.JumpGoPoint, MouseButton.Left);
+        for (var i = 0; _hud.Jumping && clock.Elapsed.TotalSeconds < 120; i++)
+        {
+            if (i is 2 or 12) Shoot(i == 2 ? "jump-load" : "jump-load-later");
+            await Wait(0.1);
+        }
+        var took = clock.Elapsed.TotalSeconds;
+        var after = Now();
+        Shoot("jump-after");
+        GD.Print($"PLAYTEST-JUMP days={(after.tick - before.tick) / (double)SimClock.TicksPerDay:0.00} in={took:0.0}s pop={before.pop}->{after.pop} money={before.money}->{after.money} cars={before.cars}->{after.cars} running={!Host.SkipProgress.HasValue} speed={Host.Speed}");
+        Settings.SetTimeJump(could);
+        GetTree().Quit();
+    }
+
     private async Task ShopShots(string dir)
     {
         Directory.CreateDirectory(dir);

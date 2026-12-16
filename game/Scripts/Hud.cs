@@ -95,6 +95,7 @@ public partial class Hud : CanvasLayer
         _cost.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
         _cost.AddThemeConstantOverride("outline_size", 6);
         root.AddChild(_cost);
+        BuildCurtain(root);
     }
 
     public override void _ExitTree() => Settings.Changed -= ApplyTexts;
