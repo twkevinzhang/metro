@@ -81,9 +81,10 @@ internal sealed partial class ZonedLot
     /// <summary>Company headquarters: glass on a stone base, the firm's lit sign round the top.</summary>
     private Color Headquarters(int level)
     {
+        if (level == 3) return HeadquartersTower();
         var band = Brand(IndustryKind.Headquarters);
         var glass = Palette.Glass(H(12));
-        var h = level switch { 1 => Mix(3, 11, 15), 2 => Mix(3, 30, 44), _ => Mix(3, 78, 120) };
+        var h = level == 1 ? Mix(3, 11, 15) : Mix(3, 30, 44);
         var w = level == 1 ? 17f : 16f;
         B(0, 0, 0, 20, 4.6f, 19, Stone, StShop, MConcrete);
         B(0, 4.6f, -0.5f, w, h, 15, glass, level == 2 ? StStrips : StCurtain, MConcrete);
@@ -95,10 +96,88 @@ internal sealed partial class ZonedLot
         if (!_dark)
             foreach (var (x, z, sw, sd) in new[] { (0f, 7.4f, 9f, 0.2f), (0f, -8.4f, 9f, 0.2f), (w / 2 + 0.4f, -0.5f, 0.2f, 8f), (-w / 2 - 0.4f, -0.5f, 0.2f, 8f) })
                 Glow(true, x, top + 1.2f, z, sw, 1.8f, sd, Palette.Industry(IndustryKind.Headquarters).Lightened(0.35f).SrgbToLinear(), 0.8f);
-        if (level == 3) Beacon(4, top + 3.6f, -2, 7);
         Canopy(0, 3.6f, 10.4f, 7, 2f, band, false);
         Tree(-8.4f, 10.3f, 0.75f, 240);
         Tree(8.4f, 10.3f, 0.75f, 246);
+        return Plaza;
+    }
+
+    /// <summary>
+    /// The crown of the skyline: a tall glass hall on a plaza, a tower climbing from it in setbacks with planted terraces,
+    /// a landing pad on the last one and a blade of glass cut off at a slant beside it.
+    /// </summary>
+    private Color HeadquartersTower()
+    {
+        var band = Brand(IndustryKind.Headquarters);
+        var glow = Palette.Industry(IndustryKind.Headquarters).Lightened(0.35f).SrgbToLinear();
+        var glass = Palette.Glass(H(12));
+        var pale = glass.Lerp(White, 0.25f);
+        var side = Chance(2, 0.5f) ? 1f : -1f;
+        float h = Mix(3, 88, 126), hall = 10.5f, y1 = h * 0.4f, y2 = h * 0.74f;
+
+        // the hall: glass behind a row of columns, under a slab that carries the tower
+        B(0, 0, -2.6f, 18.6f, hall, 16, pale, StCurtain, MConcrete, 1.12f);
+        foreach (var x in new[] { -9.6f, -4.8f, 4.8f, 9.6f }) B(x, 0, 6.2f, 0.9f, hall, 0.9f, White, StPlain, MConcrete);
+        B(0, hall, -2f, 21, 1.2f, 18.4f, White, StPlain, MConcrete);
+        B(0, hall + 0.35f, -2f, 21.2f, 0.45f, 18.6f, band, StPlain, MPaint);
+
+        // three tiers, each a step further back, with white piers up the corners
+        void Tier(float x, float z, float w, float d, float from, float to, Color c)
+        {
+            B(x, from, z, w, to - from, d, c, StCurtain, MConcrete);
+            foreach (var sx in new[] { -1f, 1f })
+            foreach (var sz in new[] { -1f, 1f })
+                B(x + sx * (w / 2 - 0.35f), from, z + sz * (d / 2 - 0.35f), 1.1f, to - from + 1.2f, 1.1f, White, StPlain, MConcrete);
+            B(x, to - 0.9f, z, w + 0.5f, 0.9f, d + 0.5f, band, StPlain, MPaint);
+        }
+        Tier(0, -2.2f, 18.4f, 16, hall + 1.2f, y1, glass);
+        Tier(0, -3f, 15.6f, 13.2f, y1, y2, pale);
+        Hedge(0, 5f, 15, 0.9f, 0.9f, y1);
+        Tree(-6.8f, 4.4f, 0.42f, 250, y1);
+        Tree(6.8f, 4.4f, 0.42f, 254, y1);
+
+        // the blade, its roof falling away to one side, and the firm's sign on it
+        float bx = side * 3.7f, bw = 7.6f;
+        Tier(bx, -3f, bw, 12.4f, y2, h, glass);
+        // turned a quarter, so its width lies along Z
+        Roof(Part.Shed, true, bx, h, -3f, 12.4f, 9, bw, glass.Darkened(0.35f), Half, pale);
+        Beacon(bx - bw / 2 + 0.6f, h + 8.2f, -3, 7);
+        if (!_dark)
+        {
+            foreach (var z in new[] { 3.35f, -9.35f }) Glow(true, bx, h - 5.6f, z, bw - 2, 3, 0.2f, glow, 0.9f);
+            foreach (var sx in new[] { -1f, 1f }) Glow(true, bx + sx * (bw / 2 + 0.1f), h - 5.6f, -3f, 0.2f, 3, 7, glow, 0.9f);
+            foreach (var x in new[] { -9.3f, 9.3f }) Glow(false, x, hall - 0.5f, 7.25f, 2.4f, 0.12f, 0.12f, glow, 0.8f);
+        }
+
+        // the landing pad
+        float px = -side * 3.9f, pz = -3f, py = y2 + 1.6f;
+        Cyl(true, px, y2, pz, 1.2f, 1.6f, Steel);
+        Cyl(true, px, py, pz, 4.2f, 0.5f, Dark);
+        Cyl(true, px, py + 0.5f, pz, 3.5f, 0.05f, Yellow);
+        Cyl(true, px, py + 0.55f, pz, 3.1f, 0.05f, Dark);
+        foreach (var x in new[] { -1f, 1f }) B(px + x, py + 0.6f, pz, 0.45f, 0.05f, 3f, White, StPlain, MPaint);
+        B(px, py + 0.6f, pz, 2, 0.05f, 0.45f, White, StPlain, MPaint);
+        if (!_dark)
+            for (var i = 0; i < 8; i++)
+            {
+                var a = Mathf.Tau * i / 8;
+                Glow(false, px + 3.9f * Mathf.Cos(a), py + 0.5f, pz + 3.9f * Mathf.Sin(a), 0.25f, 0.2f, 0.25f, Yellow, 1);
+            }
+
+        // the plaza: paving, a round pool with a steel needle, trees in planters and the company's flags
+        Slab(0, 9.4f, 23, 5, Paving);
+        Cyl(false, -side * 6, 0, 9.4f, 1.9f, 0.5f, Stone);
+        Cyl(false, -side * 6, 0.5f, 9.4f, 1.6f, 0.04f, Lin(0.25f, 0.55f, 0.7f));
+        Roof(Part.Pyramid, false, -side * 6, 0.5f, 9.4f, 0.9f, 5.5f, 0.9f, Steel);
+        for (var i = 0; i < 3; i++)
+        {
+            var x = side * (4.6f + i * 1.9f);
+            Cyl(false, x, 0, 10.6f, 0.07f, 7.5f, Steel);
+            D(x + 0.75f, 6.1f, 10.6f, 1.4f, 1.1f, 0.06f, i == 1 ? White : band, StPlain, MPaint);
+        }
+        Tree(-side * 10.2f, 10.2f, 0.75f, 240);
+        Tree(side * 10.6f, 9f, 0.7f, 246);
+        Canopy(0, 4f, 7.6f, 6, 3f, band, false);
         return Plaza;
     }
 }
