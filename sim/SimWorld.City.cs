@@ -442,7 +442,7 @@ public sealed partial class SimWorld
         {
             if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Occupants == 0 || b.AccessCell < 0) continue;
             // a park's lorries are the malls' orders; it only drives out on its own when there is no mall to serve
-            if (b.Industry == IndustryKind.Logistics && _commercial.Count > 0) continue;
+            if (b.Industry == IndustryKind.Logistics && _malls.Count > 0) continue;
             if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level) continue;
             var dest = b.Industry != IndustryKind.Logistics && NearestPark(b.AccessCell) is >= 0 and var park ? Buildings[park]!.AccessCell
                 // a firm that cannot reach any gate still tries, and the failed delivery counts against its site

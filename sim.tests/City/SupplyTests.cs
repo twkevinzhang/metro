@@ -90,7 +90,7 @@ public class SupplyTests
         Assert.Equal((0, 0), (b.Stock, b.OnTheWay));
     }
 
-    [Fact] public void NearPark_BeatsJammedOutside()
+    [Fact] public void NearPark_SuppliesMoreThanOutside()
     {
         var w = MallTown.Create(malls: [(110, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
@@ -108,7 +108,8 @@ public class SupplyTests
         foreach (var m in w.Malls()) m.Stock = 0;
         var most = 0;
         w.RunUntil(() => { most = Math.Max(most, park.DeliveriesToday); return w.Clock.Day >= 2; }, 3 * MallTown.Day);
-        Assert.InRange(most, 1, IndustrySpecs.DeliveriesPerLevel);
+        Assert.Equal(IndustrySpecs.DeliveriesPerLevel, most);
+        Assert.True(w.Malls().Sum(m => m.OutsideLoadsToday + m.RecentOutsideLoads.Sum()) > 0, "the overflow went outside");
         Assert.All(w.Malls(), m => Assert.True(m.Stock > 0));
     }
 
@@ -126,16 +127,44 @@ public class SupplyTests
         Assert.Contains(park.AccessCell, seen);
     }
 
+    [Fact] public void LogisticsPark_DrivesToGate_WhenOnlyCornerShopsStand()
+    {
+        var w = MallTown.Create(malls: []);
+        var shop = MallTown.Grow(w, new(46, MallTown.Y - 1), ZoneType.Commercial, 1, low: true);
+        Assert.True(shop.IsCornerShop);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        var seen = new List<int>();
+        for (var i = 0; i < MallTown.Day / 2; i++)
+        {
+            w.Step();
+            seen.AddRange(w.FreightDestinations);
+        }
+        // factories only ever go to the park, so any other destination is the park's own lorry heading for a gate
+        Assert.Contains(seen, d => d != park.AccessCell && d != shop.AccessCell);
+        Assert.DoesNotContain(shop.AccessCell, seen);
+    }
+
     [Fact] public void ParkDemolishedMidTrip_StillDelivers_ButIsNotScored()
     {
         var w = MallTown.Create(malls: [(110, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
-        var m = w.At(110); m.Stock = 0;
+        var m = w.At(110);
+        Assert.True(w.RunUntil(() => park.Occupants > 0, MallTown.Day), "the park is staffed");
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);   // no outside lorry can come: only the park's lorry can restock
+        m.Stock = 0;
         Assert.True(w.RunUntil(() => m.OnTheWay > 0 && park.DeliveriesToday > 0, MallTown.Day));
+        var oldId = park.Id;
+        var onTheWay = m.OnTheWay;
+        Assert.Equal(0, m.ParkLoadsToday);
         w.Bulldoze(park.Cell, park.Cell);
         var again = MallTown.GrowIndustry(w, park.Cell, IndustryKind.Logistics, 1);
-        w.RunUntil(() => m.Stock > 0, MallTown.Day);
+        Assert.Equal(oldId, again.Id);   // the number is reused, only the seed tells them apart
+        Assert.Equal((0, 0, 1f), (again.DeliveriesToday, again.FreightTripsToday, again.LastDeliveryRatio));
+        Assert.True(w.RunUntil(() => m.ParkLoadsToday + m.RecentParkLoads.Sum() > 0, MallTown.Day), "the lorry arrived");
         Assert.True(m.Stock > 0);
-        Assert.Equal(0, again.FreightTripsToday);
+        Assert.True(m.OnTheWay < onTheWay);
+        Assert.Equal(0, m.OutsideLoadsToday + m.RecentOutsideLoads.Sum());
+        Assert.Equal((0, 0, 0f, 1f), (again.DeliveriesToday, again.FreightTripsToday, again.FreightActualToday, again.LastDeliveryRatio));
     }
 }
