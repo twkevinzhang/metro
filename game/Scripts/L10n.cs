@@ -452,6 +452,7 @@ public static class L10n
         ["supply.empty"] = ("空手而回", "Left empty-handed"),
         ["supply.deliveries"] = ("今日送貨", "Deliveries today"),
         ["tip.unstocked.park"] = ("貨常常晚到，附近蓋物流園區", "Goods arrive late: build a logistics park nearby"),
+        ["tip.unstocked.cut"] = ("沒有貨車到得了：接上高速公路或蓋物流園區", "No lorry can reach it: connect the motorway or build a logistics park"),
         ["tip.unstocked.road"] = ("貨車塞在路上", "Lorries are stuck in traffic"),
         ["bubble.Unstocked"] = ("缺貨", "Out of stock"),
         ["card.attendance"] = ("到班率", "Staff turning up"),
