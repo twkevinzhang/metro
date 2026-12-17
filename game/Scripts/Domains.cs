@@ -266,11 +266,16 @@ public partial class Domains : Node3D
                 _ => (0f, default(Color)),
             };
             if (value > 0) _tall.Add((b, value, color));
-            // a mall with nothing on the shelves has a sign beside its column
-            if (value > 0 && key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(top(b) + new Vector3(Mathf.Min(b.Size * 8f, 14f), 0, 0));
         }
         if (full == 0) foreach (var t in _tall) full = Math.Max(full, t.value);
-        foreach (var (b, value, color) in _tall) Bar(CivicRenderer.Center(b.Cell, b.Size), LotBarSide, LotBarTop * Mathf.Min(1, value / full), color, b.Size);
+        foreach (var (b, value, color) in _tall)
+        {
+            var foot = CivicRenderer.Center(b.Cell, b.Size);
+            var height = LotBarTop * Mathf.Min(1, value / full);
+            Bar(foot, LotBarSide, height, color, b.Size);
+            // a mall with nothing on the shelves has a sign beside the top of its column
+            if (key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(foot + new Vector3(LotBarSide, Mathf.Max(height, 1.5f), 0));
+        }
     }
 
     /// <summary>The rate a building pays. Red from where firms of its kind stay away, or where people and shops clearly do.</summary>
