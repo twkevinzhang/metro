@@ -12,6 +12,7 @@ public sealed class HudData
     public int Population, Jobs, Employed, Cars, Day, Loans;
     public double Hour;
     public float DemandR, DemandC, DemandI;
+    public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public int TaxR, TaxC;
     public readonly int[] TaxI = new int[IndustrySpecs.Kinds];
     public long Tick;
@@ -133,6 +134,7 @@ public sealed class HudData
         DemandR = w.DemandR;
         DemandC = w.DemandC;
         DemandI = w.DemandI;
+        foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         TaxR = w.Budget.TaxR;
         TaxC = w.Budget.TaxC;
         w.Budget.IndustryTax.CopyTo(TaxI, 0);

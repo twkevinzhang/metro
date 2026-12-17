@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
@@ -13,6 +14,7 @@ public partial class Hud : CanvasLayer
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private PanelContainer _settings = null!;
     private PanelContainer _bankrupt = null!, _start = null!;
+    private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!;
@@ -210,6 +212,28 @@ public partial class Hud : CanvasLayer
 
     private static string Fmt(long v) => v.ToString("#,0");
 
+    private static readonly (string key, Color color)[] DemandRows =
+    [
+        ("ZoneR", Palette.ZoneR), ("ZoneC", Palette.ZoneC),
+        (IndustryPanel.KeyOf(IndustryKind.Manufacturing), Palette.Industry(IndustryKind.Manufacturing)),
+        (IndustryPanel.KeyOf(IndustryKind.Logistics), Palette.Industry(IndustryKind.Logistics)),
+        (IndustryPanel.KeyOf(IndustryKind.Electronics), Palette.Industry(IndustryKind.Electronics)),
+        (IndustryPanel.KeyOf(IndustryKind.Headquarters), Palette.Industry(IndustryKind.Headquarters)),
+    ];
+    private readonly float[] _demandNow = new float[6];
+
+    /// <summary>Who wants to come: residents, shops and each kind of firm, above the line keen, below it staying away.</summary>
+    private void UpdateDemand(HudData d)
+    {
+        _demandNow[0] = d.DemandR;
+        _demandNow[1] = d.DemandC;
+        for (var k = 1; k <= 4; k++) _demandNow[k + 1] = d.DemandKind[k];
+        if (!_demand.Set(_demandNow, DemandRows)) return;
+        var lines = new string[DemandRows.Length];
+        for (var i = 0; i < lines.Length; i++) lines[i] = $"{L10n.T(DemandRows[i].key)}  {_demandNow[i] * 100:+0;-0;0}%";
+        _demand.TooltipText = string.Join("\n", lines);
+    }
+
     // ---------- layout ----------
     private void BuildTopLeft(Control root)
     {
@@ -231,6 +255,10 @@ public partial class Hud : CanvasLayer
         var town = Door(row, "open.people", () => Toggle(Domain.People));
         Both(NewIcon(town, "people", 22), _pop = NewLabel(town, 20), "pop");
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
+        row.AddChild(new VSeparator());
+        var wants = Door(row, "open.demand", () => Toggle(Domain.Industry));
+        _demand = new DemandBars { CustomMinimumSize = new Vector2(84, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        wants.AddChild(_demand);
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
@@ -1137,6 +1165,7 @@ public partial class Hud : CanvasLayer
         _delta.AddThemeColorOverride("font_color", net >= 0 ? Palette.Good : Palette.Bad);
         _pop.Text = Fmt(d.Population);
         _jobs.Text = Fmt(d.Jobs);
+        UpdateDemand(d);
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{d.Day}  {h:00}:{m:00}";
@@ -1338,27 +1367,32 @@ public partial class Leader : Control
 
 public partial class DemandBars : Control
 {
-    private float _r, _c, _i;
+    private float[] _values = [];
+    private Color[] _colors = [];
 
-    public void Set(float r, float c, float i)
+    /// <summary>New heights, each from -1 to 1; false when nothing moved enough to redraw.</summary>
+    public bool Set(float[] values, (string key, Color color)[] rows)
     {
-        if (Mathf.IsEqualApprox(r, _r) && Mathf.IsEqualApprox(c, _c) && Mathf.IsEqualApprox(i, _i)) return;
-        (_r, _c, _i) = (r, c, i);
+        if (_values.Length == values.Length && !values.Where((v, i) => Mathf.Abs(v - _values[i]) > 0.005f).Any()) return false;
+        _values = (float[])values.Clone();
+        _colors = rows.Select(r => r.color).ToArray();
         QueueRedraw();
+        return true;
     }
 
     public override void _Draw()
     {
-        var mid = Size.Y / 2;
-        DrawLine(new Vector2(0, mid), new Vector2(Size.X, mid), new Color(1, 1, 1, 0.25f), 1);
-        var vals = new[] { _r, _c, _i };
-        var cols = new[] { Palette.ZoneR, Palette.ZoneC, Palette.ZoneI };
-        var w = Size.X / 3;
-        for (var k = 0; k < 3; k++)
+        var mid = Mathf.Round(Size.Y / 2);
+        DrawLine(new Vector2(0, mid), new Vector2(Size.X, mid), new Color(1, 1, 1, 0.3f), 1);
+        if (_values.Length == 0) return;
+        var w = Size.X / _values.Length;
+        for (var k = 0; k < _values.Length; k++)
         {
-            var v = Mathf.Clamp(vals[k], -1, 1) * (mid - 2);
-            var rect = v >= 0 ? new Rect2(k * w + 5, mid - v, w - 10, v) : new Rect2(k * w + 5, mid, w - 10, -v);
-            DrawRect(rect, cols[k]);
+            var v = Mathf.Clamp(_values[k], -1, 1) * (mid - 1);
+            if (Mathf.Abs(v) < 1) v = v < 0 ? -1 : 1;
+            var x = k * w + 2;
+            var rect = v >= 0 ? new Rect2(x, mid - v, w - 4, v) : new Rect2(x, mid, w - 4, -v);
+            DrawRect(rect, v >= 0 ? _colors[k] : _colors[k].Darkened(0.35f));
         }
     }
 }
