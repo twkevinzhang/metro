@@ -2,7 +2,7 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--no-parks|--keep-parks] [--park-day=N] [--no-build]
+// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--signals] [--no-parks|--keep-parks] [--park-day=N] [--no-build]
 // The supply scenarios print one `supply:` line a day: lorries, empty-handed customers, malls out of stock. supply-jam picks its target mall and builds the park on day 15 (--park-day=N moves both; --no-build picks the same target on the same day but builds nothing, for a control); --leap-from jumps instead of stepping.
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
@@ -18,6 +18,7 @@ if (Option("load") is { } load)
 }
 else w = Scenarios.Create(scenario, size);
 if (scenario is "supply-cut" || args.Contains("--no-parks") || (scenario == "supply-jam" && !args.Contains("--keep-parks"))) Scenarios.WithoutParks(w);
+w.Traffic.FixedSignals = args.Contains("--signals");
 var parkDay = int.Parse(Option("park-day") ?? "15");
 var buildPark = !args.Contains("--no-build");
 var leapFrom = int.Parse(Option("leap-from") ?? "-1");

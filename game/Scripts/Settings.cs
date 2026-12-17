@@ -24,6 +24,9 @@ public static class Settings
     /// <summary>The clock can be clicked to jump ahead in time.</summary>
     public static bool TimeJump { get; private set; }
 
+    /// <summary>Junctions keep to fixed traffic lights, which are drawn; off, they give green to whoever waits and show no lights.</summary>
+    public static bool Signals { get; private set; } = true;
+
     public static event Action? Changed;
 
     public static void Load()
@@ -37,6 +40,8 @@ public static class Settings
         if (lang.VariantType == Variant.Type.Int) Language = Mathf.Clamp(lang.AsInt32(), 0, 1);
         var jump = cfg.GetValue("game", "time_jump", false);
         TimeJump = jump.VariantType == Variant.Type.Bool && jump.AsBool();
+        var signals = cfg.GetValue("game", "signals", true);
+        Signals = signals.VariantType != Variant.Type.Bool || signals.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
         Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
@@ -66,6 +71,12 @@ public static class Settings
         Save();
     }
 
+    public static void SetSignals(bool on)
+    {
+        Signals = on;
+        Save();
+    }
+
     public static void SetLanguage(int l)
     {
         Language = Mathf.Clamp(l, 0, 1);
@@ -80,6 +91,7 @@ public static class Settings
         cfg.SetValue("audio", "volume", Volume);
         cfg.SetValue("ui", "language", Language);
         cfg.SetValue("game", "time_jump", TimeJump);
+        cfg.SetValue("game", "signals", Signals);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

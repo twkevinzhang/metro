@@ -325,10 +325,11 @@ public partial class Main : Node3D
                 _bubbles.Invalidate();
                 Domains.Invalidate();
             }
+            w.Traffic.FixedSignals = Settings.Signals;
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _signals.Sync(w);
-            _signals.Visible = _roads.Visible && (!Domains.ClayOn || _roads.Overlay);
+            _signals.Visible = Settings.Signals && _roads.Visible && (!Domains.ClayOn || _roads.Overlay);
             _buildings.Sync(w);
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);

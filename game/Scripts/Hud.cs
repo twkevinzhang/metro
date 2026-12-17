@@ -855,6 +855,15 @@ public partial class Hud : CanvasLayer
         };
         _allowJump = jump;
 
+        var signals = new CheckBox { ButtonPressed = Settings.Signals, FocusMode = Control.FocusModeEnum.None };
+        signals.AddThemeFontSizeOverride("font_size", 16);
+        signals.AddThemeConstantOverride("h_separation", 10);
+        signals.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        signals.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(signals);
+        Localized(() => (signals.Text, signals.TooltipText) = (L10n.T("signals.on"), L10n.T("signals.on.d")));
+        signals.Toggled += Settings.SetSignals;
+
         var q = new HBoxContainer();
         q.AddThemeConstantOverride("separation", 10);
         col.AddChild(q);
