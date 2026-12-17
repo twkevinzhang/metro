@@ -291,4 +291,49 @@ public class SolidTrafficTests
         }
         Assert.True(greens > 1000 && crossings > 200, $"{greens} {crossings}");
     }
+
+    /// <summary>With fixed lights a car waits out its red even when nobody comes the other way; only one too close to stop goes on as it turns.</summary>
+    [Fact]
+    public void Fixed_lights_hold_cars_on_an_empty_red()
+    {
+        var roads = new RoadNetwork();
+        Line(roads, O, O + 8, O + 16, O + 8, 2);
+        Line(roads, O + 8, O, O + 8, O + 16, 2);
+        var junction = Grid.Index(O + 8, O + 8);
+        var s = Streets(roads);
+        s.FixedSignals = true;
+        int arrived = 0, sent = 0;
+        s.OnArrive = _ => arrived++;
+        var crossing = new HashSet<Car>();
+        var longestWait = 0f;
+        for (var i = 0; s.Now < 600; i++)
+        {
+            if (i % 105 == 0 && s.Now < 400 && ++sent > 0) s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 15, O + 8), SimWorld.KindCar, i, s.Now);
+            s.Step();
+            foreach (var c in s.Cars)
+            {
+                longestWait = Math.Max(longestWait, c.Still);
+                if (c.Crossing && c.Leg.Cell == junction && crossing.Add(c))
+                    Assert.True(SolidTraffic.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now) || SolidTraffic.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now - 3), $"crossed on red at {s.Now:0.0}");
+            }
+        }
+        Assert.Equal(sent, arrived);
+        Assert.Equal(sent, crossing.Count);
+        Assert.True(longestWait > 5, $"nobody waited: {longestWait:0.0}s");
+    }
+
+    /// <summary>Fixed lights never show green both ways, and a rush hour still gets everybody to work.</summary>
+    [Fact]
+    public void Fixed_lights_never_lock_up()
+    {
+        var roads = Town(true);
+        var s = Streets(roads);
+        s.FixedSignals = true;
+        var cells = Enumerable.Range(0, Grid.CellCount).Where(roads.IsIntersection).ToArray();
+        var mean = Rush(s, roads, 1, 800, 6000, out var arrived);
+        Assert.Equal(800, arrived);
+        Assert.InRange(mean, 10, 400);
+        foreach (var cell in cells)
+            Assert.False((s.Light(cell, 0) || s.Light(cell, 2)) && (s.Light(cell, 1) || s.Light(cell, 3)), "both streets have green");
+    }
 }
