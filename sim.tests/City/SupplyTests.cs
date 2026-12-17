@@ -78,16 +78,42 @@ public class SupplyTests
         Assert.True(m.Stock < 30);
     }
 
-    [Fact] public void DemolishedMall_GetsNoGoods_AndNewBuildingInheritsNothing()
+    [Fact] public void DemolishedMall_GetsNoGoods_AndNewMallInheritsNothing()
     {
         var w = MallTown.Create(malls: [(46, 3)]);
         var m = w.At(46); m.Stock = 0;
         Assert.True(w.RunUntil(() => w.DeliveriesOut > 0, MallTown.Day));
+        var id = w.BuildingOn(m.Cell)!.Id;
         w.Bulldoze(m.Cell, m.Cell);
-        var b = MallTown.Grow(w, m.Cell, ZoneType.Residential, 1);
-        b.Stock = 0;   // the fixture fills every new building; only what the old mall left behind is in question
+        var b = MallTown.Grow(w, m.Cell, ZoneType.Commercial, 3);   // takes the freed number: a stale load would find a mall to land in
+        Assert.Equal(id, b.Id);
+        b.Stock = CommerceSpecs.StockCap(b.Level);   // full, so it orders nothing itself
         w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day);
-        Assert.Equal((0, 0), (b.Stock, b.OnTheWay));
+        Assert.Equal((0, 0, 0), (b.OnTheWay, b.OutsideLoadsToday, b.ParkLoadsToday));
+    }
+
+    [Fact] public void MallRezonedToShop_VoidsLoadsOnTheWay_AndBackToMallStartsFull()
+    {
+        var w = MallTown.Create(malls: [(46, 1)]);
+        var m = w.At(46); m.Stock = 0;
+        Assert.True(w.RunUntil(() => w.DeliveriesOut > 0 && m.OnTheWay > 0, MallTown.Day));
+        w.PaintZone(m.Cell, m.Cell, ZoneType.Commercial, low: true);
+        Assert.False(m.IsMall);
+        w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day);
+        w.PaintZone(m.Cell, m.Cell, ZoneType.Commercial, low: false);
+        Assert.True(m.IsMall);
+        Assert.Equal((CommerceSpecs.StockCap(m.Level), 0), (m.Stock, m.OnTheWay));
+    }
+
+    [Fact] public void ShopRezonedToMall_StartsFull()
+    {
+        var w = MallTown.Create();
+        var shop = MallTown.Grow(w, new(46, MallTown.Y - 1), ZoneType.Commercial, 1, low: true);
+        Assert.False(shop.IsMall);
+        shop.Stock = 0;
+        w.PaintZone(shop.Cell, shop.Cell, ZoneType.Commercial, low: false);
+        Assert.True(shop.IsMall);
+        Assert.Equal((CommerceSpecs.StockCap(shop.Level), 0), (shop.Stock, shop.OnTheWay));
     }
 
     [Fact] public void NearPark_SuppliesMoreThanOutside()
@@ -162,7 +188,7 @@ public class SupplyTests
             if (m.ParkLoadsToday + m.ParkLoadsYesterday() > last) { last = m.ParkLoadsToday + m.ParkLoadsYesterday(); landed++; }
             return landed >= 3 || w.Clock.Day >= 4;
         }, 5 * MallTown.Day);
-        Assert.True(park.DeliveriesToday + park.ServedMalls.Count > 0 || m.ParkLoadsYesterday() + m.ParkLoadsToday > 0, "the park served the mall");
+        Assert.True(landed >= 3, $"the park served the mall {landed} times");
         Assert.True(w.DeliveriesOut <= 3, "nothing stays on the way for ever");
         Assert.True(m.OnTheWay <= CommerceSpecs.LoadSize(m.Level) * 2);
         Assert.True(m.Stock > 0);

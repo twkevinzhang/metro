@@ -157,7 +157,14 @@ public sealed partial class SimWorld
                 var bld = Buildings[id]!;
                 if (bld.Kind != BuildingKind.Zoned) continue;
                 if (bld.Zone != zone) Demolish(id);
-                else if (zone != ZoneType.Industrial && bld.Level == 1) bld.Low = low;
+                else if (zone != ZoneType.Industrial && bld.Level == 1 && bld.Low != low)
+                {
+                    var wasMall = bld.IsMall;
+                    bld.Low = low;
+                    // a shop that becomes a mall opens full, like any new one; a mall that stops being one gets no more goods
+                    if (wasMall && !bld.IsMall) VoidDeliveries(id);
+                    else if (!wasMall && bld.IsMall) { bld.Stock = CommerceSpecs.StockCap(bld.Level); bld.OnTheWay = 0; }
+                }
             }
             Zones[i] = zone;
             LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
