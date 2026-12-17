@@ -602,6 +602,15 @@ public partial class Main
         Host.ReadLocked(w => day = w.Clock.Day + 1);
         GD.Print($"loaded day {day}");
         Shoot("5-loaded");
+        _hud.OpenSaves();
+        await Wait(0.5);
+        await Button(_hud.NewCityPoint, MouseButton.Left);
+        await Wait(0.5);
+        Shoot("6-new-warn");
+        await Button(_hud.NewConfirmPoint, MouseButton.Left);
+        await Wait(1.5);
+        Host.ReadLocked(w => GD.Print($"new city population {w.Population}"));
+        Shoot("7-new-city");
         GetTree().Quit();
     }
 }

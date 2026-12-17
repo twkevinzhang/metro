@@ -406,6 +406,8 @@ public static class L10n
         ["jump.7d"] = ("7 天後", "In 7 days"),
         ["save"] = ("存檔", "Save"),
         ["load"] = ("讀檔", "Load"),
+        ["newCity.warn"] = ("沒存檔的話，目前的進度會被清空", "Anything not saved will be lost"),
+        ["newCity.go"] = ("開新城市", "New city"),
         ["deleteSave"] = ("刪除存檔", "Delete save"),
         ["deleteSave.d"] = ("按兩次才會刪除", "Press twice to delete"),
         ["new"] = ("新城市", "New city"),

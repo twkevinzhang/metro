@@ -9,7 +9,9 @@ public partial class Hud
 {
     private PanelContainer _saves = null!;
     private VBoxContainer _saveRows = null!;
-    private Button _saveButton = null!, _startLoad = null!;
+    private Button _saveButton = null!, _startLoad = null!, _newCity = null!, _newConfirm = null!;
+    private ScrollContainer _saveScroll = null!;
+    private VBoxContainer _newWarn = null!;
     /// <summary>The list was opened from the start screen, which comes back if it is closed.</summary>
     private bool _savesFromStart;
 
@@ -20,11 +22,48 @@ public partial class Hud
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 8);
         _saves.AddChild(col);
-        var head = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        var head = new HBoxContainer();
         col.AddChild(head);
+        _newCity = NewButton(head, "plus", px: 22);
+        _newCity.Pressed += AskNewCity;
+        Tip(_newCity, "new");
+        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         var close = NewButton(head, "cross", px: 22);
         close.Pressed += CloseSaves;
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(470, 0) };
+
+        // starting over throws away whatever has not been saved: say so and wait for a yes
+        _newWarn = new VBoxContainer { Visible = false, CustomMinimumSize = new Vector2(470, 0) };
+        _newWarn.AddThemeConstantOverride("separation", 18);
+        col.AddChild(_newWarn);
+        var warn = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        warn.AddThemeConstantOverride("separation", 10);
+        _newWarn.AddChild(warn);
+        NewIcon(warn, "broken", 26, Palette.Bad);
+        var text = NewLabel(warn, 18, Palette.Bad.Lightened(0.35f));
+        text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        text.CustomMinimumSize = new Vector2(380, 0);
+        Localized(() => text.Text = L10n.T("newCity.warn"));
+        var answers = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        answers.AddThemeConstantOverride("separation", 16);
+        _newWarn.AddChild(answers);
+        var cancel = NewButton(answers, "cross", px: 22);
+        cancel.ExpandIcon = false;
+        cancel.IconAlignment = HorizontalAlignment.Left;
+        cancel.Icon = Icons.Texture("cross", 22);
+        Localized(() => cancel.Text = " " + L10n.T("ask.no"));
+        cancel.Pressed += ShowSaveList;
+        _newConfirm = NewButton(answers, "plus", Palette.Good, px: 22);
+        _newConfirm.ExpandIcon = false;
+        _newConfirm.IconAlignment = HorizontalAlignment.Left;
+        _newConfirm.Icon = Icons.Texture("plus", 22, Palette.Good);
+        Localized(() => _newConfirm.Text = " " + L10n.T("newCity.go"));
+        _newConfirm.Pressed += () =>
+        {
+            _saves.Visible = false;
+            _main.NewCity(false);
+        };
+
+        var scroll = _saveScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(470, 0) };
         col.AddChild(scroll);
         _saveRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _saveRows.AddThemeConstantOverride("separation", 8);
@@ -35,8 +74,30 @@ public partial class Hud
     {
         _savesFromStart = fromStart;
         _start.Visible = false;
-        FillSaves();
+        ShowSaveList();
         _saves.Visible = true;
+    }
+
+    private void ShowSaveList()
+    {
+        _newWarn.Visible = false;
+        _saveScroll.Visible = true;
+        _newCity.Visible = true;
+        FillSaves();
+    }
+
+    /// <summary>From the start screen there is no city to lose, so a new one starts at once.</summary>
+    private void AskNewCity()
+    {
+        if (_savesFromStart)
+        {
+            _saves.Visible = false;
+            _main.NewCity(false);
+            return;
+        }
+        _saveScroll.Visible = false;
+        _newCity.Visible = false;
+        _newWarn.Visible = true;
     }
 
     private void CloseSaves()
@@ -130,6 +191,8 @@ public partial class Hud
     internal Vector2 SaveButtonPoint => _saveButton.GetGlobalRect().GetCenter();
     internal Vector2 StartLoadPoint => _startLoad.GetGlobalRect().GetCenter();
     internal void ShowStart() => _start.Visible = true;
+    internal Vector2 NewCityPoint => _newCity.GetGlobalRect().GetCenter();
+    internal Vector2 NewConfirmPoint => _newConfirm.GetGlobalRect().GetCenter();
 
     /// <summary>The save button glows for a moment once the save is written.</summary>
     public void Saved()
