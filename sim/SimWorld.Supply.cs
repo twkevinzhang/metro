@@ -115,7 +115,7 @@ public sealed partial class SimWorld
         // the park may be gone, or its number reused by another building: then nobody is scored
         else if (Buildings.ElementAtOrDefault(d.Park) is { Industry: IndustryKind.Logistics } park && park.Seed == d.ParkSeed)
         {
-            NoteFreightDone(park, failed, travel);
+            NoteFreightDone(park, failed, travel > 0 ? travel : d.Free);
             park.LastDeliveryRatio = ratio;
             if (!failed) park.ServedMalls.Add(d.Mall);
         }
