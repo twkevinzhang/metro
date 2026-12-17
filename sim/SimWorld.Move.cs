@@ -83,6 +83,7 @@ public sealed partial class SimWorld
             BuildingAt[i] = id;
         }
         var oldAccess = b.AccessCell;
+        if (b.IsMall) VoidDeliveries(id);
         b.Cell = to;
         b.AccessCell = FindAccess(b);
         if (station)

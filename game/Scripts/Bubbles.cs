@@ -11,7 +11,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -36,6 +36,7 @@ public partial class Bubbles : Node3D
         Problem.Empty => ("empty", new Color(0.85f, 0.35f, 0.55f)),
         // a mall that is about to shrink for want of customers, or closed for it
         Problem.Quiet => ("bag", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Unstocked => ("box", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
         Problem.Fire => ("fire", new Color(0.95f, 0.4f, 0.1f)),
         Problem.Health => ("clinic", new Color(0.1f, 0.65f, 0.55f)),
@@ -53,6 +54,7 @@ public partial class Bubbles : Node3D
         if (!b.Sewered) m |= 1 << (int)Problem.Sewage;
         if (b.TrashPile) m |= 1 << (int)Problem.Trash;
         if (b.WeakDays >= 2) m |= 1 << (int)Problem.Quiet;
+        if (b.IsMall && b.Stock == 0) m |= 1 << (int)Problem.Unstocked;
         if (w.NeedsServices && b.Occupants > 0)
         {
             if (w.PoliceAt(b.Cell) == 0) m |= 1 << (int)Problem.Crime;

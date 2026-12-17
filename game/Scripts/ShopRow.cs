@@ -14,9 +14,9 @@ public partial class ShopRow : VBoxContainer
     /// <summary>The order on the card: the metro first.</summary>
     private static readonly ShopMode[] Order = [ShopMode.Metro, ShopMode.Bus, ShopMode.Car];
 
-    private HBoxContainer _customers = null!, _modes = null!, _tax = null!;
-    private ProgressBar _bar = null!;
-    private Label _count = null!, _taxText = null!;
+    private HBoxContainer _customers = null!, _modes = null!, _tax = null!, _stock = null!, _sources = null!, _empty = null!;
+    private ProgressBar _bar = null!, _stockBar = null!;
+    private Label _count = null!, _taxText = null!, _stockText = null!, _outside = null!, _city = null!, _emptyText = null!;
     private readonly Label[] _share = new Label[3];
 
     public override void _Ready()
@@ -47,6 +47,23 @@ public partial class ShopRow : VBoxContainer
             _share[(int)mode].CustomMinimumSize = new Vector2(42, 0);
         }
 
+        // what is on the shelves, where the goods came from, and who went home with nothing
+        _stock = Row();
+        Hud.NewIcon(_stock, "box", 20);
+        _stockText = Hud.NewLabel(_stock, 17);
+        _stockText.CustomMinimumSize = new Vector2(78, 0);
+        _stockBar = Hud.NewBar(_stock, 96);
+        _sources = Row(5);
+        Hud.NewIcon(_sources, "truck", 18);
+        _outside = Hud.NewLabel(_sources, 15);
+        _outside.CustomMinimumSize = new Vector2(42, 0);
+        Hud.NewIcon(_sources, "zoneI", 18);
+        _city = Hud.NewLabel(_sources, 15);
+        _city.CustomMinimumSize = new Vector2(42, 0);
+        _empty = Row();
+        Hud.NewIcon(_empty, "empty", 20, Palette.Bad.Lightened(0.3f));
+        _emptyText = Hud.NewLabel(_empty, 17, Palette.Bad.Lightened(0.3f));
+
         _tax = Row();
         Hud.NewIcon(_tax, "coin", 18, new Color(1f, 0.82f, 0.3f));
         _taxText = Hud.NewLabel(_tax, 16, Palette.Good.Lightened(0.25f));
@@ -66,6 +83,9 @@ public partial class ShopRow : VBoxContainer
         _customers.TooltipText = L10n.T("card.customers");
         _modes.TooltipText = L10n.T("card.modes");
         _tax.TooltipText = L10n.T("card.tax");
+        _stock.TooltipText = L10n.T(s.Stock == 0 ? "bubble.Unstocked" : "supply.stock");
+        _sources.TooltipText = $"{L10n.T("supply.outside")} / {L10n.T("supply.park")}";
+        _empty.TooltipText = L10n.T("supply.empty");
         // a mall without a full day behind it has nothing to show yet
         _customers.Visible = s.Mall && s.Customers >= 0;
         if (_customers.Visible)
@@ -81,6 +101,25 @@ public partial class ShopRow : VBoxContainer
             var shares = Shares(s.ArrivedBy);
             for (var i = 0; i < shares.Length; i++) _share[i].Text = $"{shares[i]}%";
         }
+        _stock.Visible = s.Mall;
+        if (_stock.Visible)
+        {
+            _stockText.Text = $"{s.Stock} / {s.StockCap}";
+            var fill = s.StockCap > 0 ? s.Stock / (float)s.StockCap : 0;
+            _stockBar.Value = fill;
+            var tone = Domains.Grade(Mathf.Clamp(fill / CommerceSpecs.ReorderShare, 0, 1));
+            ((StyleBoxFlat)_stockBar.GetThemeStylebox("fill")).BgColor = tone;
+            _stockText.AddThemeColorOverride("font_color", s.Stock == 0 ? Palette.Bad.Lightened(0.3f) : Colors.White);
+        }
+        _sources.Visible = s.Mall && s.HasLoads;
+        if (_sources.Visible)
+        {
+            var outside = Mathf.RoundToInt(s.OutsideShare * 100);
+            _outside.Text = $"{outside}%";
+            _city.Text = $"{100 - outside}%";
+        }
+        _empty.Visible = s.Mall && s.EmptyYesterday > 0;
+        _emptyText.Text = s.EmptyYesterday.ToString();
         _taxText.Text = "+" + s.Tax.ToString("#,0");
     }
 }

@@ -59,6 +59,11 @@ public sealed class Building
     public int FreightTripsToday;
     /// <summary>Industry: how much longer than on empty streets its lorries took over the last full day (1 = none went out).</summary>
     public float FreightRatio = 1f;
+    /// <summary>Logistics: restocking lorries sent to malls today, and how much longer than on empty streets the last one took.</summary>
+    public int DeliveriesToday;
+    public float LastDeliveryRatio = 1f;
+    /// <summary>Logistics: the malls it delivered to today (not saved).</summary>
+    public readonly HashSet<int> ServedMalls = [];
     /// <summary>Industry: what made the last full day a bad one, or None.</summary>
     public ExitReason Exit;
     /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>
@@ -89,6 +94,17 @@ public sealed class Building
     public bool IsCornerShop => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && Low;
     /// <summary>Malls: customers who came today so far, and those who set out for it today, still on their way included.</summary>
     public int CustomersToday, CustomersBound;
+    /// <summary>Malls: shares on the shelves; each customer takes one.</summary>
+    public int Stock;
+    /// <summary>Malls: shares ordered and still on their way.</summary>
+    public int OnTheWay;
+    /// <summary>Malls: customers sent home empty-handed today.</summary>
+    public int EmptyToday;
+    /// <summary>Malls: customers sent home empty-handed yesterday.</summary>
+    public int EmptyYesterday;
+    /// <summary>Malls: lorries that arrived today from outside the map and from logistics parks, and the same for the last full days, newest first, three at most.</summary>
+    public int OutsideLoadsToday, ParkLoadsToday;
+    public int[] RecentOutsideLoads = [], RecentParkLoads = [];
     /// <summary>Malls: today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
     public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
     /// <summary>Malls: customers on each of the last full days it was open, newest first, three at most.</summary>

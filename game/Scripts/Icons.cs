@@ -29,6 +29,7 @@ public static class Icons
         ["play1"] = $"<path fill='#fff' d='M7 4l12 8-12 8z'/>",
         ["play2"] = $"<path fill='#fff' d='M3 5l9 7-9 7zM12 5l9 7-9 7z'/>",
         ["play3"] = $"<path fill='#fff' d='M1 5l7 7-7 7zM8.5 5l7 7-7 7zM16 5l7 7-7 7z'/>",
+        ["box"] = $"<path {S} d='M3 7.500l9-4.500 9 4.500v9l-9 4.500-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9M7.500 5.300l9 4.500'/>",
         ["bag"] = $"<path {S} d='M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 017 0v4'/>",
         ["coin"] = $"<circle {S} cx='12' cy='12' r='9'/><path {S} d='M15 8.5c-1-1-5-1.5-5.5.8S15 11 15 13.5 10 17 9 15.5M12 6v12'/>",
         ["people"] = $"<circle {S} cx='9' cy='8' r='3.2'/><path {S} d='M3 20c0-4 3-6 6-6s6 2 6 6'/><circle {S} cx='17' cy='9' r='2.4'/><path {S} d='M16 14c3 0 5 2 5 5'/>",
