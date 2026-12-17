@@ -46,11 +46,14 @@ public partial class Main : Node3D
     private string _frameSplit = "";
     private bool _probing;
 
-    private static string SavePath => ProjectSettings.GlobalizePath("user://city.json");
+    public SaveSlots Saves { get; private set; } = null!;
+    private bool _saving;
 
     public override void _Ready()
     {
         Settings.Load();
+        Saves = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
+        Saves.Adopt(ProjectSettings.GlobalizePath("user://city.json"));
         Rig = Add(new CameraRig());
         _dayNight = Add(new DayNight());
         _scenery = Add(new Scenery());
@@ -121,6 +124,8 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var saves = Array.Find(args, a => a.StartsWith("--saves="));
+        if (saves is not null) _ = SaveShots(saves["--saves=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
@@ -173,30 +178,46 @@ public partial class Main : Node3D
         SetSpeed(GameSpeed.Normal);
     }
 
-    public void SaveCity()
+    /// <summary>Adds a save, with a picture of the city as it looks without the panels.</summary>
+    public async void SaveCity()
     {
+        if (_saving) return;
+        _saving = true;
         try
         {
-            using var f = File.Create(SavePath);
-            Host.ReadLocked(w => SaveGame.Save(w, f));
+            _hud.Visible = false;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var img = GetViewport().GetTexture().GetImage();
+            _hud.Visible = true;
+            img.Resize(320, Math.Max(1, 320 * img.GetHeight() / img.GetWidth()), Image.Interpolation.Bilinear);
+            var png = img.SavePngToBuffer();
+            Host.ReadLocked(w => Saves.Add(w, DateTime.Now, png));
+            _hud.Saved();
         }
         catch (Exception e)
         {
             GD.PushError($"save failed: {e.Message}");
         }
+        finally
+        {
+            _hud.Visible = true;
+            _saving = false;
+        }
     }
 
-    public void LoadCity()
+    /// <summary>Plays the save <paramref name="id"/>, or the newest one; with none at all a paused game starts a fresh city.</summary>
+    public void LoadCity(string? id = null)
     {
-        if (!File.Exists(SavePath))
+        id ??= Saves.List().FirstOrDefault()?.Id;
+        if (id is null)
         {
             if (Host.Speed == GameSpeed.Paused) NewCity(false);
             return;
         }
         try
         {
-            using var f = File.OpenRead(SavePath);
-            Host.Replace(SaveGame.Load(f));
+            Host.Replace(Saves.Load(id));
+            _hud.HideStart();
             LeaveCity();
             SetSpeed(GameSpeed.Normal);
         }

@@ -1,0 +1,140 @@
+using System;
+using Godot;
+using OpenCity.Sim;
+
+namespace OpenCity.Game;
+
+/// <summary>The list of saves: newest on top, a click plays one, the bin asks twice before it deletes.</summary>
+public partial class Hud
+{
+    private PanelContainer _saves = null!;
+    private VBoxContainer _saveRows = null!;
+    private Button _saveButton = null!, _startLoad = null!;
+    /// <summary>The list was opened from the start screen, which comes back if it is closed.</summary>
+    private bool _savesFromStart;
+
+    private void BuildSaves(Control root)
+    {
+        _saves = NewPanel(root, 0.94f);
+        _saves.Visible = false;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 8);
+        _saves.AddChild(col);
+        var head = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        col.AddChild(head);
+        var close = NewButton(head, "cross", px: 22);
+        close.Pressed += CloseSaves;
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(470, 0) };
+        col.AddChild(scroll);
+        _saveRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _saveRows.AddThemeConstantOverride("separation", 8);
+        scroll.AddChild(_saveRows);
+    }
+
+    public void OpenSaves(bool fromStart = false)
+    {
+        _savesFromStart = fromStart;
+        _start.Visible = false;
+        FillSaves();
+        _saves.Visible = true;
+    }
+
+    private void CloseSaves()
+    {
+        _saves.Visible = false;
+        if (_savesFromStart) _start.Visible = true;
+    }
+
+    private void FillSaves()
+    {
+        foreach (var c in _saveRows.GetChildren()) c.QueueFree();
+        var list = _main.Saves.List();
+        foreach (var s in list) SaveRow(s);
+        // room for three rows before it scrolls
+        var scroll = (ScrollContainer)_saveRows.GetParent();
+        scroll.CustomMinimumSize = new Vector2(470, Math.Min(list.Count, 3) * 128);
+        _startLoad.Disabled = list.Count == 0;
+    }
+
+    private void SaveRow(SaveSlots.Slot s)
+    {
+        var row = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.04f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 8, ContentMarginBottom = 8 };
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = new Color(1, 1, 1, 0.14f);
+        row.AddThemeStyleboxOverride("panel", normal);
+        row.MouseEntered += () => row.AddThemeStyleboxOverride("panel", hover);
+        row.MouseExited += () => row.AddThemeStyleboxOverride("panel", normal);
+        row.GuiInput += e =>
+        {
+            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+            _saves.Visible = false;
+            _main.LoadCity(s.Id);
+        };
+        _saveRows.AddChild(row);
+
+        var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        line.AddThemeConstantOverride("separation", 14);
+        row.AddChild(line);
+        var pic = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(160, 100),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        if (s.Thumbnail is { } path && Image.LoadFromFile(path) is { } img && !img.IsEmpty()) pic.Texture = ImageTexture.CreateFromImage(img);
+        else pic.Texture = Icons.Texture("star", 96, new Color(1, 1, 1, 0.25f));
+        line.AddChild(pic);
+
+        var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        info.AddThemeConstantOverride("separation", 4);
+        line.AddChild(info);
+        Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm"), new Color(0.8f, 0.85f, 0.92f), 17);
+        Fact(info, "sun", s.Day.ToString(), new Color(1f, 0.85f, 0.4f));
+        Fact(info, "people", Fmt(s.Population), new Color(0.8f, 0.85f, 0.92f));
+        Fact(info, "coin", Fmt(s.Money), new Color(1f, 0.82f, 0.3f));
+
+        var bin = NewButton(line, "garbage", px: 22);
+        bin.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        var armed = false;
+        bin.Pressed += () =>
+        {
+            if (!armed)
+            {
+                armed = true;
+                bin.Icon = Icons.Texture("garbage", 44, Palette.Bad);
+                bin.AddThemeStyleboxOverride("normal", new StyleBoxFlat { BgColor = new Color(Palette.Bad, 0.25f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 8, ContentMarginBottom = 8 });
+                return;
+            }
+            _main.Saves.Delete(s.Id);
+            FillSaves();
+        };
+        Tip(bin, "deleteSave");
+    }
+
+    private static void Fact(Control parent, string icon, string text, Color tint, int size = 15)
+    {
+        var r = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        r.AddThemeConstantOverride("separation", 6);
+        parent.AddChild(r);
+        NewIcon(r, icon, 16, tint);
+        var l = NewLabel(r, size);
+        l.Text = text;
+        l.MouseFilter = Control.MouseFilterEnum.Ignore;
+    }
+
+    /// <summary>Where a row and its bin are, for the automated tour.</summary>
+    internal Vector2 SaveRowPoint(int i) => ((Control)_saveRows.GetChild(i)).GetGlobalRect().Position + new Vector2(90, 60);
+    internal Vector2 SaveBinPoint(int i) => ((Control)_saveRows.GetChild(i)).FindChildren("*", "Button", true, false)[0] is Control b ? b.GetGlobalRect().GetCenter() : default;
+    internal Vector2 SaveButtonPoint => _saveButton.GetGlobalRect().GetCenter();
+    internal Vector2 StartLoadPoint => _startLoad.GetGlobalRect().GetCenter();
+    internal void ShowStart() => _start.Visible = true;
+
+    /// <summary>The save button glows for a moment once the save is written.</summary>
+    public void Saved()
+    {
+        _saveButton.Modulate = Palette.Good.Lightened(0.3f);
+        CreateTween().TweenProperty(_saveButton, "modulate", Colors.White, 0.8f);
+    }
+}
