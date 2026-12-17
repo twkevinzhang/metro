@@ -2,7 +2,8 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce] [--save=FILE] [--load=FILE]
+// usage: [days] [size] [--scenario=demo|village|boom|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--no-parks|--keep-parks] [--park-day=N]
+// The supply scenarios print one `supply:` line a day: lorries, empty-handed customers, malls out of stock. supply-jam builds its park on day 15 (--park-day=N moves it); --leap-from jumps instead of stepping.
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
 var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
@@ -16,6 +17,20 @@ if (Option("load") is { } load)
     w = SaveGame.Load(f);
 }
 else w = Scenarios.Create(scenario, size);
+if (scenario is "supply-cut" || args.Contains("--no-parks") || scenario == "supply-jam" && !args.Contains("--keep-parks")) Scenarios.WithoutParks(w);
+var parkDay = int.Parse(Option("park-day") ?? "15");
+var leapFrom = int.Parse(Option("leap-from") ?? "-1");
+var leapDays = int.Parse(Option("leap-days") ?? "3");
+long leapTo = 0;
+var gateRatios = typeof(SimWorld).GetField("_gateRatio", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+var emptyTotal = new Dictionary<int, int>();
+var levelDrops = 0;
+var lastLevel = new Dictionary<int, int>();
+var wentOut = 0;
+// empty-handed customers per mall per day, to see what a park does for the malls around it
+var emptyByDay = new Dictionary<int, Dictionary<int, int>>();
+var focus = -1;
+var focusNear = new HashSet<int>();
 Console.WriteLine($"roads={w.Roads.RoadCellCount} money={w.Budget.Money}");
 var sw = new Stopwatch();
 var peak = 0;
@@ -27,6 +42,20 @@ int metroFrom = 0, metroDay = 0;
 int crimeSamples = 0, crimesIn = 0, crimesOut = 0, crimesPeak = 0, visitorPeak = 0;
 for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
 {
+    if (scenario == "supply-cut" && w.Clock.Day == 5)
+    {
+        Scenarios.CutGates(w);
+        Console.WriteLine($"       cut: gates reachable from malls = {w.Buildings.Count(b => b is { IsMall: true, Abandoned: false } && w.GateFor(b.AccessCell, b.Id, true) >= 0)}/{w.Buildings.Count(b => b is { IsMall: true, Abandoned: false })}");
+    }
+    if (scenario == "supply-jam" && w.Clock.Day == parkDay)
+    {
+        var worst = w.Buildings.Where(b => b is { IsMall: true, Abandoned: false }).OrderByDescending(b => emptyTotal.GetValueOrDefault(b!.Id)).First()!;
+        focus = worst.Id;
+        foreach (var m in w.Buildings.Where(b => b is { IsMall: true, Abandoned: false })) if (m!.Cell.ManhattanTo(worst.Cell) <= 15) focusNear.Add(m.Id);
+        var ok = Scenarios.BuildParkNear(w, worst, 2);
+        Console.WriteLine($"       park: next to mall {worst.Id} at {worst.Cell} (level {worst.Level}, {emptyTotal.GetValueOrDefault(worst.Id)} empty so far) built={ok}");
+    }
+    if (leapFrom >= 0 && w.Clock.Day == leapFrom) leapTo = w.Clock.Tick + leapDays * 72000L;
     if (scenario.StartsWith("metro-") && w.Clock.Day >= Scenarios.MetroAfterDays && w.Metro.Lines.Count == 0) Scenarios.BuildMetro(w, scenario == "metro-good");
     if (scenario is "mall-station" or "mall-none" && w.Clock.Day == Scenarios.MetroAfterDays)
     {
@@ -61,6 +90,12 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
         sw.Restart();
         for (var i = 0; i < 50; i++)
         {
+            if (leapTo > 0)
+            {
+                if (w.Clock.Tick >= leapTo) leapTo = 0;
+                if (leapTo > 0 && w.Clock.Tick >= leapTo - SimHost.ArrivalTicks) w.EndLeap();
+                else if (leapTo > 0) w.BeginLeap();
+            }
             w.Step();
             peak = Math.Max(peak, w.Traffic.Count);
         }
@@ -113,11 +148,38 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
     static string Levels(List<Building?> of) => string.Join('/', Enumerable.Range(1, 3).Select(l => of.Count(b => b!.Level == l)));
     Console.WriteLine($"       shops: malls={Levels(malls)} jobs={malls.Sum(b => b!.Capacity)} customers={malls.Sum(b => b!.RecentCustomers.FirstOrDefault())}/{malls.Sum(b => CommerceSpecs.CustomersNeeded(b!.Level))} closed={closed.Count} corner={w.Buildings.Count(b => b is { IsCornerShop: true, Abandoned: false })} " +
                       $"uncovered={w.Buildings.Count(b => b is { Zone: ZoneType.Residential, Abandoned: false } && !w.ShopNear(b.Cell))} metroDay={metroDay} tax={malls.Sum(b => b!.TaxPaid)}{(scenario == "mall-station" ? $" | station {Plot(Scenarios.StationPlot)} | edge {Plot(Scenarios.EdgePlot)}" : "")}");
+    var live = w.Buildings.Where(b => b is { IsMall: true }).Select(b => b!).ToList();
+    var open = live.Where(b => !b.Abandoned).ToList();
+    foreach (var b in open)
+    {
+        emptyTotal[b.Id] = emptyTotal.GetValueOrDefault(b.Id) + b.EmptyYesterday;
+        if (!emptyByDay.TryGetValue(b.Id, out var series)) emptyByDay[b.Id] = series = [];
+        series[w.Clock.Day] = b.EmptyYesterday;
+        if (lastLevel.TryGetValue(b.Id, out var was) && b.Level < was) levelDrops++;
+        lastLevel[b.Id] = b.Level;
+    }
+    var parksNow = w.Buildings.Where(b => b is { Industry: IndustryKind.Logistics, Abandoned: false }).Select(b => b!).ToList();
+    var ratios = ((Dictionary<int, float>)gateRatios.GetValue(w)!).Values.ToList();
+    var outLoads = open.Sum(b => b.RecentOutsideLoads.FirstOrDefault());
+    var parkLoads = open.Sum(b => b.RecentParkLoads.FirstOrDefault());
+    var closedNow = live.Count(b => b.Abandoned);
+    wentOut = Math.Max(wentOut, closedNow);
+    Console.WriteLine($"       supply: day={w.Clock.Day} empty={open.Sum(b => b.EmptyYesterday)} customers={open.Sum(b => b.RecentCustomers.FirstOrDefault())} noStock={open.Count(b => b.Stock <= 0)}/{open.Count} lowStock={open.Count(b => b.Stock < CommerceSpecs.StockCap(b.Level) / 2)} " +
+                      $"outLoads={outLoads} parkLoads={parkLoads} lorriesOut={w.DeliveriesOut} outRatio={(ratios.Count > 0 ? ratios.Average() : 0):F2}(max {(ratios.Count > 0 ? ratios.Max() : 0):F2}) " +
+                      $"parks={parksNow.Count} lvl={parksNow.Sum(b => b.Level)} cap={parksNow.Sum(b => b.Level * IndustrySpecs.DeliveriesPerLevel)} parkRatio={(parksNow.Count > 0 ? parksNow.Average(b => b.LastDeliveryRatio) : 0):F2} " +
+                      $"levels={Levels(open.Cast<Building?>().ToList())} closedNow={closedNow} closedPeak={wentOut} levelDrops={levelDrops} gateless={open.Count(b => w.GateFor(b.AccessCell, b.Id, true) < 0)} gates={w.Gates.Count} logiDemand={w.IndustryDemand(IndustryKind.Logistics):F2} logiCells={Enumerable.Range(0, Grid.CellCount).Count(i => w.Industry[i] == IndustryKind.Logistics)} logiLvls={string.Join('/', parksNow.Select(b => b.Level))}");
     peak = 0;
     Console.Out.Flush();
     metroWaitingPeak = 0;
     worstSecondMs = dayMs = 0;
     crimeSamples = crimesIn = crimesOut = crimesPeak = visitorPeak = 0;
+}
+if (focus >= 0)
+{
+    int[] Days(IEnumerable<int> ids) => Enumerable.Range(1, w.Clock.Day).Select(day => ids.Sum(id => emptyByDay.TryGetValue(id, out var sr) && sr.TryGetValue(day, out var n) ? n : 0)).ToArray();
+    Console.WriteLine($"focus mall {focus}: empty per day (day 1..{w.Clock.Day}) = {string.Join(' ', Days([focus]))}");
+    Console.WriteLine($"malls within 15 cells ({focusNear.Count}): {string.Join(' ', Days(focusNear))}");
+    Console.WriteLine($"all malls: {string.Join(' ', Days(emptyByDay.Keys))}");
 }
 if (Option("save") is { } save)
 {
