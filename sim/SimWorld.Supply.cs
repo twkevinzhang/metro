@@ -55,6 +55,9 @@ public sealed partial class SimWorld
         var load = CommerceSpecs.LoadSize(mall.Level);
         var delivery = new Delivery { Id = _nextDeliveryId++, Mall = mall.Id, Load = load, Dest = mall.AccessCell };
         var owner = DeliveryOwnerBase - delivery.Id;
+        // registered before the lorry sets out: a trip to the cell it starts from arrives inside Spawn
+        _deliveries[delivery.Id] = delivery;
+        mall.OnTheWay += load;
         if (park is not null && parkEstimate <= gateEstimate)
         {
             delivery.Park = park.Id;
@@ -70,8 +73,6 @@ public sealed partial class SimWorld
             delivery.Free = FreeSeconds(gate, mall.AccessCell);
             EnterCity(gate, mall.AccessCell, owner, KindTruck);
         }
-        _deliveries[delivery.Id] = delivery;
-        mall.OnTheWay += load;
         return true;
     }
 
@@ -106,7 +107,7 @@ public sealed partial class SimWorld
             }
             mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
         }
-        var ratio = failed ? IndustrySpecs.FreightAwful : travel / d.Free;
+        var ratio = failed ? IndustrySpecs.FreightAwful : travel > 0 ? travel / d.Free : 1f;
         if (d.Park < 0)
         {
             if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;

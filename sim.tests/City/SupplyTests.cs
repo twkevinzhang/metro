@@ -148,6 +148,27 @@ public class SupplyTests
         Assert.All(w.Malls(), m => Assert.True(m.Stock > 0));
     }
 
+    [Fact] public void ParkSharingMallAccessCell_StillDelivers_AndMallOrdersAgain()
+    {
+        var w = MallTown.Create(malls: [(110, 3)]);
+        var m = w.At(110);
+        var park = MallTown.GrowIndustry(w, new(m.Cell.X, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        Assert.Equal(m.AccessCell, park.AccessCell);
+        m.Stock = 0;
+        var landed = 0;
+        var last = 0;
+        w.RunUntil(() =>
+        {
+            if (m.ParkLoadsToday + m.ParkLoadsYesterday() > last) { last = m.ParkLoadsToday + m.ParkLoadsYesterday(); landed++; }
+            return landed >= 3 || w.Clock.Day >= 4;
+        }, 5 * MallTown.Day);
+        Assert.True(park.DeliveriesToday + park.ServedMalls.Count > 0 || m.ParkLoadsYesterday() + m.ParkLoadsToday > 0, "the park served the mall");
+        Assert.True(w.DeliveriesOut <= 3, "nothing stays on the way for ever");
+        Assert.True(m.OnTheWay <= CommerceSpecs.LoadSize(m.Level) * 2);
+        Assert.True(m.Stock > 0);
+        Assert.NotEqual(0f, park.LastDeliveryRatio);
+    }
+
     [Fact] public void Factories_ShipToPark_NotToShops()
     {
         var w = MallTown.Create(malls: [(46, 3)]);
