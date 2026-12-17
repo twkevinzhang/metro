@@ -28,7 +28,9 @@ public partial class StatusCard : PanelContainer
         (UpgradeNeed.Water, "water"), (UpgradeNeed.Sewage, "sewage"), (UpgradeNeed.Trash, "garbage"),
     ];
     private readonly Control[] _missing = new Control[Missing.Length];
-    private Control _growRow = null!;
+    private Control _growRow = null!, _deliveryRow = null!;
+    private Label _delivery = null!, _served = null!;
+    private ProgressBar _deliveryBar = null!;
     private ShopRow _shop = null!;
 
     private Button _close = null!;
@@ -117,6 +119,16 @@ public partial class StatusCard : PanelContainer
         _freightIcon = Hud.NewIcon(freight, "truck", 20);
         _freight = Hud.NewLabel(freight, 17);
 
+        // a logistics park: lorries sent against what it can send, and the malls they went to
+        var delivery = Row();
+        _deliveryRow = delivery;
+        Hud.NewIcon(delivery, "truck", 20);
+        _delivery = Hud.NewLabel(delivery, 17);
+        _delivery.CustomMinimumSize = new Vector2(78, 0);
+        _deliveryBar = Hud.NewBar(delivery, 96);
+        Hud.NewIcon(delivery, "zoneC", 18, Palette.ZoneC);
+        _served = Hud.NewLabel(delivery, 16);
+
         var bar = Row();
         _barRow = bar;
         _barIcon = Hud.NewIcon(bar, "people", 20);
@@ -204,6 +216,8 @@ public partial class StatusCard : PanelContainer
             if (s.Fire <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.FireStation)));
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
+        if (s.Mall && s.EmptyYesterday > 0 && s.EmptyYesterday * 5 >= Math.Max(0, s.Customers))
+            return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
         if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
@@ -283,6 +297,7 @@ public partial class StatusCard : PanelContainer
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
+        Hint(_deliveryRow, "supply.deliveries");
         Hint(_exitRow, s.Vacant ? "card.block" : s.Abandoned ? "card.closed" : "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
@@ -300,6 +315,13 @@ public partial class StatusCard : PanelContainer
             _freight.Text = $"{Math.Max(1, s.FreightRatio):0.0}×";
             _freight.AddThemeColorOverride("font_color", tone);
             _freightIcon.Texture = Icons.Texture("truck", 40, tone);
+        }
+        _deliveryRow.Visible = firm && s.Industry == IndustryKind.Logistics && !s.Vacant && !s.Abandoned;
+        if (_deliveryRow.Visible)
+        {
+            _delivery.Text = $"{s.Deliveries} / {s.DeliveryCap}";
+            Fill(_deliveryBar, s.DeliveryCap > 0 ? Mathf.Min(1, s.Deliveries / (float)s.DeliveryCap) : 0, s.Deliveries >= s.DeliveryCap ? Palette.Power : Palette.Good);
+            _served.Text = s.ServedMalls.ToString();
         }
         _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : (firm || s.Exit == ExitReason.Customers) && s.Exit != ExitReason.None;
         if (_exitRow.Visible) _exit.Text = L10n.T(s.Vacant ? "block." + s.Block : "exit." + s.Exit);

@@ -32,6 +32,8 @@ public static class IndustrySpecs
     public const float CommuteGood = 30f, CommuteAwful = 75f;
     /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets.</summary>
     public const float FreightGood = 1.5f, FreightAwful = 4f;
+    /// <summary>Lorries a logistics park can send out to malls in one day, for each level.</summary>
+    public const int DeliveriesPerLevel = 8;
     /// <summary>Speed lorries would make on an empty two-lane street, in metres per second.</summary>
     public const float FreeFlowSpeed = 11f;
     /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>

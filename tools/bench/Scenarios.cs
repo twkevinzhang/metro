@@ -15,6 +15,8 @@ internal static class Scenarios
         "outside-good" or "outside-idle" => Works(),
         "outside-bad" => Dormitory(),
         "gate-road" => Boom(),
+        "supply-small" => Village(),
+        "supply-jam" or "supply-cut" => BoomLarge(),
         _ => throw new ArgumentException($"unknown scenario {name}"),
     };
 
@@ -119,6 +121,60 @@ internal static class Scenarios
         for (var i = 0; i < Grid.CellCount; i++)
             if (w.Zones[i] == ZoneType.Commercial && (lowToo || !w.LowDensity[i])) w.PaintZone(Grid.FromIndex(i), Grid.FromIndex(i), ZoneType.None);
         return w;
+    }
+
+    /// <summary>Every logistics block goes back to factories: the city has no logistics park.</summary>
+    public static void WithoutParks(SimWorld w)
+    {
+        var cells = Enumerable.Range(0, Grid.CellCount).Where(i => w.Industry[i] == IndustryKind.Logistics).Select(Grid.FromIndex).ToList();
+        foreach (var c in cells) w.PaintIndustry(c, c, IndustryKind.Manufacturing);
+    }
+
+    /// <summary>Cuts the street that joins the town to the highway, which is the only way out of the map for a town without gates of its own.</summary>
+    public static void CutGates(SimWorld w)
+    {
+        var y = Grid.Size / 2;
+        w.Bulldoze(new(SimWorld.StreetEndX, y), new(SimWorld.StreetEndX + 1, y));
+    }
+
+    /// <summary>A logistics block on the free ground nearest to a mall, beside a road and near enough the highway for firms to come; false when there is none.</summary>
+    public static bool BuildParkNear(SimWorld w, Building mall, int blocks = 1)
+    {
+        var done = 0;
+        var tried = new List<Int2>();
+        var near = mall.Cell;
+        var candidates = new List<(int Dist, Int2 At)>();
+        for (var x = 12; x < Grid.Size - 5; x++)
+        for (var y = 2; y < Grid.Size - 5; y++)
+            if (Free(w, x, y)) candidates.Add((Math.Abs(x + 2 - near.X) + Math.Abs(y + 2 - near.Y), new(x, y)));
+        foreach (var (_, at) in candidates.OrderBy(c => c.Dist))
+        {
+            if (tried.Any(t => Math.Abs(t.X - at.X) < 4 && Math.Abs(t.Y - at.Y) < 4)) continue;
+            tried.Add(at);
+            Int2 to = new(at.X + 3, at.Y + 3);
+            w.PaintIndustry(at, to, IndustryKind.Logistics);
+            var got = 0;
+            foreach (var c in new[] { at, to, new Int2(at.X, to.Y), new Int2(to.X, at.Y) })
+                if (w.Industry[Grid.Index(c)] == IndustryKind.Logistics) got++;
+            if (got == 4 && ++done >= blocks) return true;
+        }
+        return done > 0;
+    }
+
+    private static bool Free(SimWorld w, int x, int y)
+    {
+        var touchesRoad = false;
+        for (var dx = -1; dx <= 4; dx++)
+        for (var dy = -1; dy <= 4; dy++)
+        {
+            Int2 c = new(x + dx, y + dy);
+            if (!Grid.InBounds(c)) return false;
+            var inside = dx is >= 0 and <= 3 && dy is >= 0 and <= 3;
+            var road = w.Roads.IsRoad(c);
+            if (inside && (road || w.Water[Grid.Index(c)] || w.HighwayDistance(Grid.Index(c)) > IndustrySpecs.LogisticsHighwayCells)) return false;
+            if (!inside && road && (dx is >= 0 and <= 3 || dy is >= 0 and <= 3)) touchesRoad = true;
+        }
+        return touchesRoad;
     }
 
     /// <summary>The cheap way out of a jam: one small road from the factories to the edge.</summary>

@@ -157,6 +157,7 @@ public class FootfallTests
         ZoneShops(w, 70, 80);
         for (var day = 0; day < 10; day++)
         {
+            foreach (var m in w.Malls()) m.Stock = 1_000_000; // no lorries yet: shelves would run dry
             Run(w, Day);
             Assert.True(w.Malls().Sum(b => CommerceSpecs.CustomersNeeded(b.Level)) <= w.Population * 0.30 * 1.2);
             Assert.DoesNotContain(w.Buildings, b => b is { Exit: ExitReason.Customers });

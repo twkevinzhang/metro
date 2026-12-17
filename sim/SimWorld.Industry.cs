@@ -6,8 +6,6 @@ public sealed partial class SimWorld
     /// <summary>Owner id of a lorry: this minus the number of its round.</summary>
     internal const int FreightOwnerBase = -500_000_000;
     private const int RoundWrap = 90_000_000;
-    /// <summary>Customers one lorry calls on before it is done.</summary>
-    public const int LorryStops = 5;
     /// <summary>Seconds to pull out, get over a junction and pull in again, on every leg.</summary>
     private const float LegSeconds = 12f;
 
@@ -95,17 +93,11 @@ public sealed partial class SimWorld
         : b.FreightRatio >= IndustrySpecs.FreightAwful ? ExitReason.Freight
         : ExitReason.None;
 
-    /// <summary>Sends a lorry to a customer, and on to the others nearest to that one. A trip out of town is a single one.</summary>
+    /// <summary>Sends the firm's one lorry to a logistics park or out of town (§20); the next leaves once it is back.</summary>
     private void SendLorry(Building b, int dest)
     {
         var round = new Round { From = b, At = b.AccessCell, Started = Clock.PhysicsSeconds };
         round.Stops.Enqueue(dest);
-        if (!IsGate(dest))
-        {
-            var first = Grid.FromIndex(dest);
-            foreach (var cell in _commercial.Select(id => Buildings[id]?.AccessCell ?? -1).Where(c => c >= 0 && c != dest && ComponentOf(c) == ComponentOf(dest))
-                         .Distinct().OrderBy(c => Grid.FromIndex(c).ManhattanTo(first)).Take(LorryStops - 1)) round.Stops.Enqueue(cell);
-        }
         var id = _nextRound;
         _nextRound = (_nextRound + 1) % RoundWrap;
         _rounds[id] = round;
@@ -144,9 +136,20 @@ public sealed partial class SimWorld
 
     private static void CountRound(Building b, float free, float took)
     {
-        b.FreightMean = b.FreightMean <= 0 ? free : b.FreightMean + (free - b.FreightMean) * 0.05f;
+        NoteFreightSent(b, free);
         b.FreightTripsToday++;
         b.FreightActualToday += took;
+    }
+
+    /// <summary>A lorry sets out from a firm: what a trip like it takes on empty streets feeds the firm's average.</summary>
+    private static void NoteFreightSent(Building firm, float free) =>
+        firm.FreightMean = firm.FreightMean <= 0 ? free : firm.FreightMean + (free - firm.FreightMean) * 0.05f;
+
+    /// <summary>A lorry of the firm has ended its trip; one that never got through counts as the worst a trip can be.</summary>
+    private static void NoteFreightDone(Building firm, bool failed, float travel)
+    {
+        firm.FreightTripsToday++;
+        firm.FreightActualToday += failed ? firm.FreightMean * IndustrySpecs.FreightAwful : travel;
     }
 
     /// <summary>A worker's trip in: every workplace keeps its own, and each kind of industry its total.</summary>

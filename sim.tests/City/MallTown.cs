@@ -38,9 +38,23 @@ internal static class MallTown
         w.PaintZone(cell, cell, zone, low);
         var b = w.Build(cell);
         b.Level = (byte)level;
+        b.Stock = 1_000_000;
         Fix(w, b);
         return b;
     }
+
+    /// <summary>Puts up one building of a kind of industry, whatever the demand, and fixes its size.</summary>
+    public static Building GrowIndustry(SimWorld w, Int2 cell, IndustryKind kind, int level)
+    {
+        Assert.True(w.PaintIndustry(cell, cell, kind));
+        var b = w.Build(cell);
+        b.Level = (byte)level;
+        Fix(w, b);
+        return b;
+    }
+
+    public static int ParkLoadsYesterday(this Building m) => m.RecentParkLoads.FirstOrDefault();
+    public static int OutsideLoadsYesterday(this Building m) => m.RecentOutsideLoads.FirstOrDefault();
 
     /// <summary>Land of the other density: what stands on it neither grows nor changes by itself.</summary>
     public static void Fix(SimWorld w, Building b) => w.LowDensity[Grid.Index(b.Cell)] = !b.Low;
@@ -55,6 +69,17 @@ internal static class MallTown
     public static void RunTo(this SimWorld w, int day, int hour)
     {
         while (w.Clock.Day < day || w.Clock.HourOfDay < hour) w.Step();
+    }
+
+    /// <summary>Steps until the condition holds; false when it never does within the ticks.</summary>
+    public static bool RunUntil(this SimWorld w, Func<bool> done, int maxTicks)
+    {
+        for (var i = 0; i < maxTicks; i++)
+        {
+            if (done()) return true;
+            w.Step();
+        }
+        return done();
     }
 
     public static IEnumerable<Building> Malls(this SimWorld w) => w.Buildings.Where(b => b is { IsMall: true, Abandoned: false })!;

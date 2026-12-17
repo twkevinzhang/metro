@@ -113,10 +113,24 @@ public static class SaveGame
         /// <summary>Null in saves made before buildings knew their density: what stands on low-density land and is still small was built that way.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Low { get; set; }
+        /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Deliveries { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? DeliveryRatio { get; set; }
     }
 
     public sealed class MallData
     {
+        /// <summary>Shares on the shelves; null in saves made before malls were supplied: such a mall loads full. Lorries on their way are not saved.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Stock { get; set; }
+        /// <summary>Customers sent home empty-handed: today so far, yesterday.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Empty { get; set; }
+        /// <summary>Lorries that arrived: from outside today, from parks today, from outside over the last 3 days, from parks over the last 3 days. Omitted when all zero.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Loads { get; set; }
         /// <summary>Customers on the last full days, newest first.</summary>
         public int[] Recent { get; set; } = [];
         /// <summary>Customers by <see cref="ShopMode"/>, today so far and yesterday.</summary>
@@ -148,6 +162,14 @@ public static class SaveGame
         if (d.Version != FormatVersion) throw new InvalidDataException($"save version {d.Version}");
         return SimWorld.Restore(d);
     }
+
+    private static int[]? SaveLoads(Building b)
+    {
+        int[] loads = [b.OutsideLoadsToday, b.ParkLoadsToday, .. Pad3(b.RecentOutsideLoads), .. Pad3(b.RecentParkLoads)];
+        return loads.All(n => n == 0) ? null : loads;
+    }
+
+    private static IEnumerable<int> Pad3(int[] recent) => recent.Take(3).Concat(Enumerable.Repeat(0, 3)).Take(3);
 
     internal static Data Capture(SimWorld w)
     {
@@ -197,7 +219,9 @@ public static class SaveGame
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
-                Mall = b.IsMall ? new() { Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
+                Deliveries = b.DeliveriesToday,
+                DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
+                Mall = b.IsMall ? new() { Stock = b.Stock, Empty = [b.EmptyToday, b.EmptyYesterday], Loads = SaveLoads(b), Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
             });
         }
         for (var r = 0; r < p.Capacity; r++)
