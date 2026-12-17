@@ -108,6 +108,9 @@ public sealed partial class Traffic
         _streets.Rebuild();
     }
 
+    /// <inheritdoc cref="SolidTraffic.FixedSignals"/>
+    public bool FixedSignals { get => _streets.FixedSignals; set => _streets.FixedSignals = value; }
+
     /// <summary>Whether whoever comes here in this direction has green.</summary>
     public bool IsGreen(int cell, int dir) => _streets.Light(cell, dir);
 

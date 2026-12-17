@@ -81,6 +81,29 @@ public sealed class SolidTraffic
     public SolidTraffic(RoadNetwork roads, float[] speed, Func<byte, Pathfinder> paths) => (_roads, _speed, _paths) = (roads, speed, paths);
 
     public double Now { get; set; }
+
+    /// <summary>Seconds of a fixed light's round: each street has half of it green.</summary>
+    public const double SignalCycle = 40;
+    /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
+    public bool FixedSignals { get; set; }
+
+    /// <summary>Under fixed lights, whether the street running in this direction has green; junctions start their rounds apart.</summary>
+    public static bool GreenAt(int cell, int dir, double now) => (dir & 1) == GreenAxis(cell, now);
+
+    /// <summary>Under fixed lights, the first moment from <paramref name="t"/> on when the street running in this direction has green.</summary>
+    public static double NextGreen(int cell, int dir, double t)
+    {
+        var into = (t + Offset(cell) - (dir & 1) * SignalCycle / 2) % SignalCycle;
+        if (into < 0) into += SignalCycle;
+        return into < SignalCycle / 2 ? t : t + SignalCycle - into;
+    }
+
+    private static uint Offset(int cell) => (uint)cell * 2654435761u % (uint)SignalCycle;
+
+    private static int GreenAxis(int cell, double now)
+    {
+        return (now + Offset(cell)) % SignalCycle < SignalCycle / 2 ? 0 : 1;
+    }
     public IReadOnlyList<Car> Cars => _bodies.All;
     /// <summary>Vehicles still in their lots because the street before them is full.</summary>
     public int Waiting { get; private set; }
@@ -202,7 +225,7 @@ public sealed class SolidTraffic
     private int Going(int cell) => _junctions.TryGetValue(cell, out var j) && j.Approach >= 0 ? RoadNetwork.LinkDir(j.Approach) : 0;
 
     /// <summary>Whether whoever comes into a junction in this direction has green: the street whose turn it is, once the other has cleared it.</summary>
-    public bool Light(int cell, int dir) =>
+    public bool Light(int cell, int dir) => FixedSignals ? GreenAt(cell, dir, Now) :
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1));
 
     /// <summary>How far down a link the line is at which they stop before the junction.</summary>
@@ -612,9 +635,23 @@ public sealed class SolidTraffic
                     Grant(j, by);
                     j.Heads.RemoveAt(i);
                 }
+            if (FixedSignals)
+            {
+                // red: whoever was let in but can still stop before the line waits for the next green
+                var axis = GreenAxis(j.Cell, Now);
+                for (var i = j.Inside.Count - 1; i >= 0; i--)
+                    if (j.Inside[i] is { Crossing: false } held && (RoadNetwork.LinkDir(held.Leg.End) & 1) != axis && StopAt(held.Leg, held.HalfL) - 0.5f - held.Along > held.Forward * held.Forward / (2 * Brake))
+                    {
+                        held.Granted = false;
+                        j.Inside.RemoveAt(i);
+                    }
+                j.Heads.RemoveAll(h => (RoadNetwork.LinkDir(h.Leg.End) & 1) != axis);
+                if (j.Heads.Count == 0) continue;
+                if (!j.Heads.Exists(h => h.Leg.End == j.Approach)) (j.Approach, j.Since) = (j.Heads[0].Leg.End, 0);
+            }
             if (j.Heads.Count == 0) continue;
             var others = j.Heads.Exists(h => h.Leg.End != j.Approach);
-            if (!j.Heads.Exists(h => h.Leg.End == j.Approach) || others && j.Since > GreenMost)
+            if (!FixedSignals && (!j.Heads.Exists(h => h.Leg.End == j.Approach) || others && j.Since > GreenMost))
             {
                 // the next approach round the clock that has somebody who can go
                 for (var k = 1; k <= 4; k++)
