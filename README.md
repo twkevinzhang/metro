@@ -21,7 +21,7 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 | Scroll wheel / pinch | Zoom |
 | Right-click / Esc | Cancel / return to the inspect tool |
 | Space, 1, 2, 3 | Pause and game speed |
-| F5 / F9 | Save / load |
+| F5 / F9 | New save / load the newest save |
 
 Buildings need a street beside them, except parks and the amusement park. With the inspect tool, clicking a building shows its name and details; clicking empty land shows what the plot is for, its land value, whether water, power and services reach it and why nobody has moved in. A service building's card has a button that opens the map of its field and one that moves the building for a fifth of its price (a metro station costs its full price plus new tunnels).
 

@@ -406,6 +406,8 @@ public static class L10n
         ["jump.7d"] = ("7 天後", "In 7 days"),
         ["save"] = ("存檔", "Save"),
         ["load"] = ("讀檔", "Load"),
+        ["deleteSave"] = ("刪除存檔", "Delete save"),
+        ["deleteSave.d"] = ("按兩次才會刪除", "Press twice to delete"),
         ["new"] = ("新城市", "New city"),
         ["demo"] = ("示範城市", "Demo city"),
         ["pan"] = ("兩指平移靈敏度", "Two-finger pan speed"),

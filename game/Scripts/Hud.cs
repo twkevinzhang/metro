@@ -91,6 +91,7 @@ public partial class Hud : CanvasLayer
         BuildLine(root);
         BuildBankrupt(root);
         BuildStart(root);
+        BuildSaves(root);
 
         _cost = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
         _cost.AddThemeFontSizeOverride("font_size", 18);
@@ -335,10 +336,10 @@ public partial class Hud : CanvasLayer
         p.AddChild(row);
         var gear = NewButton(row, "gear", toggle: true);
         gear.Toggled += on => _settings.Visible = on;
-        var save = NewButton(row, "save");
+        var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = NewButton(row, "load");
-        load.Pressed += () => _main.LoadCity();
+        load.Pressed += () => { if (_saves.Visible) CloseSaves(); else OpenSaves(); };
         Tip(gear, "gear");
         Tip(save, "save");
         Tip(load, "load");
@@ -1137,12 +1138,17 @@ public partial class Hud : CanvasLayer
         var demo = NewButton(row, "star", new Color(1f, 0.85f, 0.4f), px: 72);
         demo.Pressed += () => { _start.Visible = false; _main.NewCity(true); };
         Tip(demo, "demo");
-        var load = NewButton(row, "load", px: 72);
-        load.Pressed += () => { _start.Visible = false; _main.LoadCity(); };
+        var load = _startLoad = NewButton(row, "load", px: 72);
+        load.Pressed += () => OpenSaves(fromStart: true);
+        load.Disabled = _main.Saves.List().Count == 0;
         Tip(load, "load");
     }
 
-    public void HideStart() => _start.Visible = false;
+    public void HideStart()
+    {
+        _start.Visible = false;
+        _saves.Visible = false;
+    }
 
     /// <summary>Moves the open metro line's train slider, as the player would (for the automated tour).</summary>
     internal void AskTrains(int count) => _lineBuses.Value = count;
@@ -1311,7 +1317,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _settings, _line, _bankrupt, _start, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -1347,6 +1353,7 @@ public partial class Hud : CanvasLayer
         _pay.Position = (vp - _pay.Size) / 2;
         _warn.Position = new Vector2((vp.X - _warn.Size.X) / 2, m);
         _start.Position = (vp - _start.Size) / 2;
+        _saves.Position = (vp - _saves.Size) / 2;
     }
 
     public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;

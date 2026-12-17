@@ -559,4 +559,49 @@ public partial class Main
         Domains.Set(Domain.None);
         Tools.SetTool(Tool.Inspect);
     }
+
+    /// <summary>Saves twice into a folder of its own, then opens the list, arms and fires a delete and plays the save that is left.</summary>
+    private async Task SaveShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Saves = new SaveSlots(Path.Combine(dir, "slots"));
+        void Shoot(string name)
+        {
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1.5);
+        await Button(_hud.SaveButtonPoint, MouseButton.Left);
+        await Wait(1);
+        Host.ReadLocked(w => { for (var i = 0; i < 72000; i++) w.Step(); });
+        _buildings.Invalidate();
+        await Wait(1.5);
+        Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.F5 });
+        await Wait(1);
+        GD.Print($"saves after two: {Saves.List().Count}");
+        _hud.ShowStart();
+        await Wait(0.5);
+        Shoot("1-start");
+        await Button(_hud.StartLoadPoint, MouseButton.Left);
+        await Wait(1);
+        Shoot("2-list");
+        await Button(_hud.SaveBinPoint(0), MouseButton.Left);
+        await Wait(0.5);
+        Shoot("3-armed");
+        GD.Print($"saves after one bin press: {Saves.List().Count}");
+        await Button(_hud.SaveBinPoint(0), MouseButton.Left);
+        await Wait(0.5);
+        Shoot("4-deleted");
+        var left = Saves.List();
+        GD.Print($"saves after second bin press: {left.Count}, day {left[0].Day}");
+        await Button(_hud.SaveRowPoint(0), MouseButton.Left);
+        await Wait(1.5);
+        var day = 0;
+        Host.ReadLocked(w => day = w.Clock.Day + 1);
+        GD.Print($"loaded day {day}");
+        Shoot("5-loaded");
+        GetTree().Quit();
+    }
 }
