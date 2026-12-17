@@ -90,10 +90,19 @@ public sealed class SolidTraffic
     /// <summary>Under fixed lights, whether the street running in this direction has green; junctions start their rounds apart.</summary>
     public static bool GreenAt(int cell, int dir, double now) => (dir & 1) == GreenAxis(cell, now);
 
+    /// <summary>Under fixed lights, the first moment from <paramref name="t"/> on when the street running in this direction has green.</summary>
+    public static double NextGreen(int cell, int dir, double t)
+    {
+        var into = (t + Offset(cell) - (dir & 1) * SignalCycle / 2) % SignalCycle;
+        if (into < 0) into += SignalCycle;
+        return into < SignalCycle / 2 ? t : t + SignalCycle - into;
+    }
+
+    private static uint Offset(int cell) => (uint)cell * 2654435761u % (uint)SignalCycle;
+
     private static int GreenAxis(int cell, double now)
     {
-        var offset = (uint)cell * 2654435761u % (uint)SignalCycle;
-        return (now + offset) % SignalCycle < SignalCycle / 2 ? 0 : 1;
+        return (now + Offset(cell)) % SignalCycle < SignalCycle / 2 ? 0 : 1;
     }
     public IReadOnlyList<Car> Cars => _bodies.All;
     /// <summary>Vehicles still in their lots because the street before them is full.</summary>

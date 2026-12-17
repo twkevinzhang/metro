@@ -161,6 +161,20 @@ public sealed partial class Traffic
             }
         }
         // buses on a lane of their own pass the queue
+        if (junction && !t.HasTurn && FixedSignals)
+        {
+            // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
+            var dir = RoadNetwork.LinkDir(t.Link);
+            var own = OwnLane(t.Link, t.Kind);
+            var turn = SolidTraffic.NextGreen(t.Cell, dir, own ? at : Math.Max(at, _nextOut[t.Link]));
+            if (!own) _nextOut[t.Link] = turn + Headway / LanesOpen(t.Link);
+            t.HasTurn = true;
+            if (turn > at)
+            {
+                Plan(t, turn);
+                return;
+            }
+        }
         if (junction && !t.HasTurn && !OwnLane(t.Link, t.Kind))
         {
             var shared = at - _crossed[t.Cell * 2 + 1 - axis] < Shares;
@@ -209,7 +223,8 @@ public sealed partial class Traffic
             takes += RoadNetwork.LinkLength / _roads.SpeedLimit(t.Road[t.Links]);
             t.Cell = RoadNetwork.LinkTo(t.Road[t.Links++]);
         } while (t.Cell != t.Dest && t.Links < t.Road.Length);
-        if (t.Cell != t.Dest && _roads.IsIntersection(t.Cell)) takes += RedLight;
+        // under fixed lights the wait is reckoned at the junction itself
+        if (t.Cell != t.Dest && _roads.IsIntersection(t.Cell) && !FixedSignals) takes += RedLight;
         t.Drives = Math.Max(0.1, takes);
         Plan(t, at + Math.Max(0, takes));
     }

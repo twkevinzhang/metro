@@ -157,4 +157,34 @@ public class TrafficTests
         foreach (var d in places) w.Traffic.Paths.NextLink(places[0], d);
         Assert.Equal(built, w.Traffic.Paths.TreesBuilt);
     }
+
+    /// <summary>Mean seconds of trips over a crossing, one every 7.3 s, driven or estimated, under fixed lights or not.</summary>
+    private static double OverACrossing(bool leap, bool fixedSignals)
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.PlaceRoad(new(10, 10), new(30, 10), 2);
+        w.PlaceRoad(new(20, 5), new(20, 15), 2);
+        w.Traffic.FixedSignals = fixedSignals;
+        var took = new List<float>();
+        w.Traffic.OnArrive = (_, failed, t) => took.Add(failed ? float.PositiveInfinity : t);
+        if (leap) w.Traffic.BeginLeap(0);
+        var sent = 0;
+        for (var now = 0.0; took.Count < 20; now += 0.2)
+        {
+            Assert.True(now < 2000, $"{took.Count} arrived");
+            if (sent < 20 && sent * 7.3 <= now) w.Traffic.Spawn(Grid.Index(10, 10), Grid.Index(30, 10), sent++, SimWorld.KindCar, now);
+            w.Traffic.Step(now, 0.2f);
+        }
+        Assert.All(took, t => Assert.True(float.IsFinite(t)));
+        return took.Average();
+    }
+
+    /// <summary>Under fixed lights an estimated trip waits out its red as a driven one does, where the actuated light lets it straight through.</summary>
+    [Fact]
+    public void FixedLights_EstimatedTripsWaitAtRedsToo()
+    {
+        double real = OverACrossing(false, true), estimated = OverACrossing(true, true), actuated = OverACrossing(true, false);
+        Assert.InRange(estimated / real, 0.8, 1.25);
+        Assert.True(estimated > actuated + 3, $"fixed {estimated:F1} s, actuated {actuated:F1} s, driven {real:F1} s");
+    }
 }
