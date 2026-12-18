@@ -28,6 +28,8 @@ public sealed class Car : RigidBody
     internal Leg? Then;
     internal int ThenLane;
     internal float NoRoom, Back;
+    /// <summary>How it was steering when it fell asleep: what it then sees ahead lies along that curve.</summary>
+    internal float SleepBend;
     internal float Left => Leg.Length - Along;
 }
 
@@ -128,6 +130,7 @@ public sealed class SolidTraffic
             if (on < 0)
             {
                 _bodies.All.Remove(there);
+                _gone.Add((there.X, there.Y));
                 _onLeg[there.Leg.End].Remove(there);
                 _bodies.Index();
                 OnLost?.Invoke(there);
@@ -161,8 +164,10 @@ public sealed class SolidTraffic
         if (_version != _roads.Version) Rebuild();
         if (_steps % 5 == 0) Depart();
         Direct();
-        foreach (var c in _bodies.All) Drive(c);
-        foreach (var c in _bodies.All) (c.Vx, c.Vy, c.W) = (c.NextVx, c.NextVy, c.NextW);
+        Wake();
+        foreach (var c in _bodies.All)
+            if (!c.Asleep) Drive(c);
+        foreach (var c in _bodies.All) (c.Vx, c.Vy, c.W) = c.Asleep ? (0, 0, 0) : (c.NextVx, c.NextVy, c.NextW);
         _bodies.Step(StepSeconds);
         var gone = false;
         for (var i = _bodies.All.Count - 1; i >= 0; i--)
@@ -200,6 +205,7 @@ public sealed class SolidTraffic
 
     private void Remove(Car c, int i)
     {
+        _gone.Add((c.X, c.Y));
         _bodies.All.RemoveAt(i);
         _onLeg[c.Leg.End].Remove(c);
         if (c.Standing) _standing.Remove(c.Owner);
@@ -249,6 +255,7 @@ public sealed class SolidTraffic
     /// <summary>Sends vehicles somewhere else from where they are; -1 leaves them as they are.</summary>
     public void Redirect(Func<Car, int, int> pick)
     {
+        foreach (var c in _bodies.All) c.Asleep = false;
         foreach (var c in Parked)
             if (pick(c, c.Origin) is >= 0 and var to) c.Dest = to;
         foreach (var c in _bodies.All)
@@ -265,6 +272,7 @@ public sealed class SolidTraffic
         var lost = new List<Car>();
         foreach (var c in _bodies.All)
         {
+            c.Asleep = false;
             if (c.Pull == Pull.In && _roads.LinkExists(LinkOf(c))) continue;
             c.Around = -1;
             // whoever is crossing counts as already on the road beyond
@@ -340,6 +348,7 @@ public sealed class SolidTraffic
     private void Aim(Car c)
     {
         var leg = c.Leg;
+        c.Asleep = false;
         c.Arrive = float.PositiveInfinity;
         for (var i = LinkAt(leg, c.Along); i < leg.Links.Length; i++)
             if (RoadNetwork.LinkTo(leg.Links[i]) == c.Dest)
@@ -449,7 +458,7 @@ public sealed class SolidTraffic
         Curve(way, From(cell, dir, at - r, c.Lat), From(cell, dir, at, c.Lat), From(cell, dir, at, c.Lat + c.Side * r));
         way.Add(From(cell, dir, at, c.Side * Inside(c)));
         Follow(c, way);
-        c.Pull = Pull.In;
+        (c.Pull, c.Asleep) = (Pull.In, false);
         c.Walked = 1;
         _onLeg[c.Leg.End].Remove(c);
         return true;
@@ -764,7 +773,7 @@ public sealed class SolidTraffic
         Curve(way, (ax, ay), (mx, my), (bx, by));
         way.Add((bx + v.X * (c.Enter - end), by + v.Y * (c.Enter - end)));
         Follow(c, way);
-        c.Granted = true;
+        (c.Granted, c.Asleep) = (true, false);
         c.Walked = Math.Max(0, c.Along - StopAt(c.Leg, c.HalfL));
         j.Inside.Add(c);
     }
@@ -825,6 +834,13 @@ public sealed class SolidTraffic
     /// <summary>Brings the place along the way up to date with where the body has come to.</summary>
     private void Progress(Car c)
     {
+        if (c.Asleep)
+        {
+            c.Still += StepSeconds;
+            var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
+            _speed[at] = LinkSpeed(at) + (0.3f - LinkSpeed(at)) * 0.01f;
+            return;
+        }
         Point(c, 0, out var x, out var y, out var h);
         var on = Math.Clamp((c.X - x) * MathF.Cos(h) + (c.Y - y) * MathF.Sin(h), -2, Math.Max(0, c.Forward) * StepSeconds * 1.5f + 0.02f);
         // knocked off its way: pick it up again where that is nearest
@@ -956,12 +972,58 @@ public sealed class SolidTraffic
         if (c.Back > 0) c.Back -= StepSeconds;
         else if (c.Still > 8 && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % 150 == 0) c.Back = 1.5f + c.Seed % 3 * 0.5f;
         if (c.Back > 0 && Behind(c)) (want, bend) = (-2, -bend);
+        // stands, is held where it stands, and nothing about it changes until something moves near it
+        if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
+            && c is { Pull: Pull.None, Crossing: false, Granted: false, Standing: false, Around: < 0 })
+        {
+            (c.Asleep, c.SleepBend, c.NextVx, c.NextVy, c.NextW) = (true, bend, 0, 0, 0);
+            return;
+        }
 
         var push = Math.Clamp(want - forward, -Grip * StepSeconds, Engine * StepSeconds);
         var slide = Math.Clamp(-side, -Grip * StepSeconds, Grip * StepSeconds);
         c.NextVx = c.Vx + c.C * push - c.S * slide;
         c.NextVy = c.Vy + c.S * push + c.C * slide;
         c.NextW = c.W + Math.Clamp(forward * bend - c.W, -8 * StepSeconds, 8 * StepSeconds);
+    }
+
+    /// <summary>Below this a vehicle that wants to go no faster stands, and may sleep.</summary>
+    private const float Settled = 0.02f;
+    private readonly List<(float x, float y)> _gone = [];
+
+    /// <summary>Sleepers wake when anybody moves, or is put down, or goes, where they would have looked ahead.</summary>
+    private void Wake()
+    {
+        foreach (var (x, y) in _gone)
+            foreach (var o in _bodies.Near(x, y, Sight))
+                o.Asleep = false;
+        _gone.Clear();
+        foreach (var b in _bodies.All)
+        {
+            if (b.Asleep) continue;
+            // a nudge does not count; a creep does, once it adds up
+            float mx = b.X - b.SeenX, my = b.Y - b.SeenY;
+            if (!b.Fresh && b.Vx * b.Vx + b.Vy * b.Vy < Stir * Stir && Math.Abs(b.W) < Stir && mx * mx + my * my < Stir * Stir) continue;
+            (b.SeenX, b.SeenY) = (b.X, b.Y);
+            b.Fresh = false;
+            foreach (var o in _bodies.Near(b.X, b.Y, Sight))
+                if (o.Asleep && Sees(o, b)) o.Asleep = false;
+        }
+    }
+
+    /// <summary>Further than any sleeper looks ahead: half a bus, nine metres, and half a bus beyond.</summary>
+    private const float Sight = 21;
+    /// <summary>Metres a second, or metres since it was last seen to move, from which somebody awake is seen to move.</summary>
+    private const float Stir = 0.05f;
+
+    /// <summary>Whether a sleeper would find somebody in its way, if it looked again: as <see cref="Ahead"/> does, standing.</summary>
+    private static bool Sees(Car c, Car o)
+    {
+        if (o.Off && c.Off) return false;
+        float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S;
+        if (along <= 0 || along > c.HalfL + 9 + o.HalfL) return false;
+        float ac = Math.Abs(c.C * o.C + c.S * o.S), sin = Math.Abs(c.C * o.S - c.S * o.C);
+        return Math.Abs(-dx * c.S + dy * c.C - c.SleepBend * along * along / 2) <= c.HalfW + sin * o.HalfL + ac * o.HalfW + 0.15f;
     }
 
     /// <summary>Whether there is room to back off.</summary>

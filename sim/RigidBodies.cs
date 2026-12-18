@@ -8,6 +8,15 @@ public class RigidBody
     internal int Next;
     /// <summary>Off the street, in a building: there is room there for everybody.</summary>
     internal bool Off;
+    /// <summary>
+    /// Stands still and would go on standing: it is not moved and pairs of sleepers are not looked at, until something
+    /// pushes it or its owner wakes it.
+    /// </summary>
+    internal bool Asleep;
+    /// <summary>Has just been put down: whoever sleeps nearby must look again.</summary>
+    internal bool Fresh;
+    /// <summary>Where it was when it was last seen to move.</summary>
+    internal float SeenX, SeenY;
 
     public float Forward => Vx * C + Vy * S;
 
@@ -31,6 +40,8 @@ public sealed class RigidBodies<T> where T : RigidBody
     /// <summary>Boxes about to touch are already held apart, so that a fast one does not sink in between two steps.</summary>
     private const float Margin = 1f;
     private const int Iterations = 6;
+    /// <summary>Metres a second, or radians, below which a body counts as standing.</summary>
+    public const float Still = 1e-3f;
     private const int Side = (int)(Grid.Size * Grid.CellMeters / CellSize) + 3;
 
     private struct Contact
@@ -58,6 +69,7 @@ public sealed class RigidBodies<T> where T : RigidBody
 
     public void Add(T b)
     {
+        (b.Asleep, b.Fresh) = (false, true);
         All.Add(b);
         Enter(All.Count - 1);
     }
@@ -106,12 +118,19 @@ public sealed class RigidBodies<T> where T : RigidBody
         for (var i = 0; i < All.Count; i++)
         {
             var b = All[i];
+            // two sleepers are left as they lie; a sleeper beside somebody awake is met from that side only
+            if (b.Asleep) continue;
             foreach (var o in Near(b.X, b.Y, CellSize))
-                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, _contacts);
+                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.Asleep || o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, _contacts);
         }
         Solve(dt);
         foreach (var b in All)
         {
+            if (b.Asleep)
+            {
+                if (Math.Abs(b.Vx) + Math.Abs(b.Vy) + Math.Abs(b.W) < Still) continue;
+                b.Asleep = false;
+            }
             b.X += b.Vx * dt;
             b.Y += b.Vy * dt;
             b.H += b.W * dt;
@@ -121,6 +140,8 @@ public sealed class RigidBodies<T> where T : RigidBody
         {
             // sides that sank into each other are eased apart
             var push = Math.Max(0, c.Depth - Slop) * 0.3f / (c.A.InvM + c.B.InvM);
+            if (push * c.A.InvM > Still * dt) c.A.Asleep = false;
+            if (push * c.B.InvM > Still * dt) c.B.Asleep = false;
             c.A.X -= c.Nx * push * c.A.InvM; c.A.Y -= c.Ny * push * c.A.InvM;
             c.B.X += c.Nx * push * c.B.InvM; c.B.Y += c.Ny * push * c.B.InvM;
         }
