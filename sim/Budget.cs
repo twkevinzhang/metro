@@ -15,6 +15,8 @@ public sealed class Budget
     public long LastIncome, LastExpense;
     /// <summary>Amusement park tickets sold over the last full day (part of <see cref="LastIncome"/>).</summary>
     public long LastTickets;
+    /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
+    public long PaidToday;
 
     /// <summary>A debt that paid for one construction: the same sum every day until it is gone.</summary>
     public sealed class Bond
@@ -77,6 +79,14 @@ public sealed class Budget
         return true;
     }
 
+    /// <summary>Each hour pays in a 24th of yesterday's result, so the purse moves all day; midnight settles the difference.</summary>
+    public void PayHour()
+    {
+        var share = (LastIncome - LastExpense) / 24;
+        Money += share;
+        PaidToday += share;
+    }
+
     /// <summary>Applies one day's books; returns true if this settle made the city bankrupt.</summary>
     public bool Settle(long income, long expense)
     {
@@ -84,7 +94,8 @@ public sealed class Budget
         LastExpense = expense + (long)Math.Round(Loans * Specs.LoanAmount * Specs.LoanDailyInterest) + BondDaily;
         foreach (var b in Bonds) b.DaysLeft--;
         Bonds.RemoveAll(b => b.DaysLeft <= 0);
-        Money += LastIncome - LastExpense;
+        Money += LastIncome - LastExpense - PaidToday;
+        PaidToday = 0;
         DailyHistory.Add(Money);
         if (DailyHistory.Count > 365) DailyHistory.RemoveAt(0);
         NegativeDays = Money < 0 ? NegativeDays + 1 : 0;

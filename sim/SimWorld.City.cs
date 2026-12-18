@@ -485,6 +485,7 @@ public sealed partial class SimWorld
             StartTrip(r, p.Job[r], p.Home[r], p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
         if (minute % 30 == 0) DispatchGarbageTrucks();
+        if (minute % 60 == 0 && minute != 0) Budget.PayHour();
         SafetyMinute(minute);
         EmergencyMinute(minute);
         LeisureMinute(minute, now);
