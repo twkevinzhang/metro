@@ -5,7 +5,7 @@ public class RigidBody
 {
     public float X, Y, H, C = 1, S, Vx, Vy, W, HalfL, HalfW, InvM, InvI;
     internal float NextVx, NextVy, NextW;
-    internal int Next;
+    internal int Next, Slot;
     /// <summary>Off the street, in a building: there is room there for everybody.</summary>
     internal bool Off;
     /// <summary>
@@ -115,13 +115,20 @@ public sealed class RigidBodies<T> where T : RigidBody
     public void Step(float dt)
     {
         _contacts.Clear();
-        for (var i = 0; i < All.Count; i++)
+        var n = All.Count;
+        if (n < Parallel)
+            Touching(0, n, _contacts);
+        else
         {
-            var b = All[i];
-            // two sleepers are left as they lie; a sleeper beside somebody awake is met from that side only
-            if (b.Asleep) continue;
-            foreach (var o in Near(b.X, b.Y, CellSize))
-                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.Asleep || o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, _contacts);
+            // found side by side, then put together in the order one pass would have found them: the solver depends on it
+            var parts = (n + Parallel / 2 - 1) / (Parallel / 2);
+            while (_found.Count < parts) _found.Add([]);
+            System.Threading.Tasks.Parallel.For(0, parts, k =>
+            {
+                _found[k].Clear();
+                Touching(k * n / parts, (k + 1) * n / parts, _found[k]);
+            });
+            for (var k = 0; k < parts; k++) _contacts.AddRange(_found[k]);
         }
         Solve(dt);
         foreach (var b in All)
@@ -148,18 +155,86 @@ public sealed class RigidBodies<T> where T : RigidBody
         Index();
     }
 
+    /// <summary>Bodies from which the search for contacts, and the driving, is shared out over the cores.</summary>
+    public const int Parallel = 256;
+    private readonly List<List<Contact>> _found = [];
+
+    private void Touching(int from, int to, List<Contact> into)
+    {
+        for (var i = from; i < to; i++)
+        {
+            var b = All[i];
+            // two sleepers are left as they lie; a sleeper beside somebody awake is met from that side only
+            if (b.Asleep) continue;
+            foreach (var o in Near(b.X, b.Y, CellSize))
+                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.Asleep || o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, into);
+        }
+    }
+
+    private readonly List<int> _root = [];
+    private readonly Dictionary<int, List<int>> _groups = [];
+    private readonly List<List<int>> _batches = [];
+
+    /// <summary>
+    /// Contacts that share no body cannot push each other: each heap of bodies that touch is solved on its own, all of them side by side,
+    /// each in the order one pass over all contacts would have taken.
+    /// </summary>
     private void Solve(float dt)
     {
+        if (_contacts.Count < Parallel)
+        {
+            Solve(dt, null);
+            return;
+        }
+        for (var i = 0; i < All.Count; i++) All[i].Slot = i;
+        _root.Clear();
+        for (var i = 0; i < All.Count; i++) _root.Add(i);
+        foreach (var c in _contacts) _root[Find(c.A.Slot)] = Find(c.B.Slot);
+        foreach (var g in _groups.Values) g.Clear();
         for (var i = 0; i < _contacts.Count; i++)
         {
+            var r = Find(_contacts[i].A.Slot);
+            if (!_groups.TryGetValue(r, out var g)) _groups[r] = g = [];
+            g.Add(i);
+        }
+        // whole heaps into a few batches of about the same size
+        var cores = Math.Max(1, Environment.ProcessorCount);
+        while (_batches.Count < cores) _batches.Add([]);
+        foreach (var b in _batches) b.Clear();
+        var share = _contacts.Count / cores + 1;
+        var k = 0;
+        foreach (var g in _groups.Values)
+        {
+            if (g.Count == 0) continue;
+            _batches[k].AddRange(g);
+            if (_batches[k].Count >= share && k < cores - 1) k++;
+        }
+        System.Threading.Tasks.Parallel.For(0, k + 1, b => Solve(dt, _batches[b]));
+        // heaps that came apart leave their roots behind
+        if (_groups.Count > 4 * _contacts.Count) _groups.Clear();
+
+        int Find(int i)
+        {
+            while (_root[i] != i) i = _root[i] = _root[_root[i]];
+            return i;
+        }
+    }
+
+    private void Solve(float dt, List<int>? only)
+    {
+        var n = only?.Count ?? _contacts.Count;
+        for (var j = 0; j < n; j++)
+        {
+            var i = only?[j] ?? j;
             var c = _contacts[i];
             var (vn, _) = Relative(c);
             c.Bounce = c.Depth < 0 ? c.Depth / dt : vn < -1 ? -Restitution * vn : 0;
             _contacts[i] = c;
         }
         for (var k = 0; k < Iterations; k++)
-        for (var i = 0; i < _contacts.Count; i++)
+        for (var j = 0; j < n; j++)
         {
+            var i = only?[j] ?? j;
             var c = _contacts[i];
             float ax = c.X - c.A.X, ay = c.Y - c.A.Y, bx = c.X - c.B.X, by = c.Y - c.B.Y;
             var (vn, _) = Relative(c);

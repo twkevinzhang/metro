@@ -17,6 +17,8 @@ public sealed class Car : RigidBody
     /// <summary>Set once the junction ahead has let it in: the way across, and what follows.</summary>
     internal bool Granted, Crossing;
     internal (float x, float y)[] Way = [];
+    /// <summary>Length of each piece of <see cref="Way"/>, ending at the point of the same index.</summary>
+    internal float[] Pieces = [];
     /// <summary>Between the street and a building, or turning round in the street: <see cref="Way"/> leads there.</summary>
     internal Pull Pull;
     /// <summary>Side of the street it goes in at: 1 right, -1 left, 0 it just stops.</summary>
@@ -30,6 +32,10 @@ public sealed class Car : RigidBody
     internal float NoRoom, Back;
     /// <summary>How it was steering when it fell asleep: what it then sees ahead lies along that curve.</summary>
     internal float SleepBend;
+    /// <summary>How far it has come along its way this step; worked out for everybody before anybody's trip moves on.</summary>
+    internal float Moved;
+    /// <summary>Was seen to move this step: sleepers that would see it wake.</summary>
+    internal bool Stirred;
     internal float Left => Leg.Length - Along;
 }
 
@@ -80,7 +86,11 @@ public sealed class SolidTraffic
 
     /// <param name="speed">Per link, how fast traffic has lately been there; 0 where nobody was.</param>
     /// <param name="paths">The way each kind of vehicle goes.</param>
-    public SolidTraffic(RoadNetwork roads, float[] speed, Func<byte, Pathfinder> paths) => (_roads, _speed, _paths) = (roads, speed, paths);
+    public SolidTraffic(RoadNetwork roads, float[] speed, Func<byte, Pathfinder> paths)
+    {
+        (_roads, _speed, _paths) = (roads, speed, paths);
+        (_drive, _measure, _stir, _rouse) = (Drive, Measure, Stirs, Rouses);
+    }
 
     public double Now { get; set; }
 
@@ -165,10 +175,11 @@ public sealed class SolidTraffic
         if (_steps % 5 == 0) Depart();
         Direct();
         Wake();
-        foreach (var c in _bodies.All)
-            if (!c.Asleep) Drive(c);
+        // each driver only looks at where the others are and sets his own controls: who drives on which core changes nothing
+        Awake(_drive);
         foreach (var c in _bodies.All) (c.Vx, c.Vy, c.W) = c.Asleep ? (0, 0, 0) : (c.NextVx, c.NextVy, c.NextW);
         _bodies.Step(StepSeconds);
+        Awake(_measure);
         var gone = false;
         for (var i = _bodies.All.Count - 1; i >= 0; i--)
         {
@@ -440,8 +451,9 @@ public sealed class SolidTraffic
     private static void Follow(Car c, List<(float x, float y)> way)
     {
         c.Way = [.. way];
+        c.Pieces = new float[c.Way.Length];
         c.WayLength = 0;
-        for (var i = 1; i < c.Way.Length; i++) c.WayLength += Far(c.Way[i - 1], c.Way[i]);
+        for (var i = 1; i < c.Way.Length; i++) c.WayLength += c.Pieces[i] = Far(c.Way[i - 1], c.Way[i]);
         c.Walked = 0;
     }
 
@@ -595,18 +607,22 @@ public sealed class SolidTraffic
 
     // ---- junctions ----
 
+    private readonly Action<Car> _drive, _measure, _stir, _rouse;
+    private readonly Car?[] _firsts = new Car?[RoadNetwork.MaxLanes];
+
     private void Direct()
     {
         foreach (var j in _junctions.Values) j.Heads.Clear();
         foreach (var (end, list) in _onLeg)
         {
             if (list.Count == 0) continue;
+            Array.Clear(_firsts);
+            foreach (var c in list)
+                // who is still coming out of a building gives way, so it does not count yet
+                if (c.Lane is >= 0 and < RoadNetwork.MaxLanes && !c.Granted && c.Pull == Pull.None && (_firsts[c.Lane] is not { } f || c.Left < f.Left)) _firsts[c.Lane] = c;
             for (var l = 0; l < RoadNetwork.MaxLanes; l++)
             {
-                Car? first = null;
-                foreach (var c in list)
-                    // who is still coming out of a building gives way, so it does not count yet
-                    if (c.Lane == l && !c.Granted && c.Pull == Pull.None && (first is null || c.Left < first.Left)) first = c;
+                var first = _firsts[l];
                 if (first is null || first.Arrive < float.PositiveInfinity) continue;
                 // nobody who is still half in this lane may stand before it
                 if (list.Exists(o => o != first && !o.Crossing && o.Pull == Pull.None && o.Left < first.Left && Math.Abs(o.Lat - first.Lat) < o.HalfW + first.HalfW && !o.Granted)) continue;
@@ -792,7 +808,7 @@ public sealed class SolidTraffic
             {
                 for (var i = 1; i < c.Way.Length; i++)
                 {
-                    var l = Far(c.Way[i - 1], c.Way[i]);
+                    var l = c.Pieces[i];
                     if (at > l) { at -= l; continue; }
                     var t = l > 0 ? at / l : 0;
                     (x, y) = (c.Way[i - 1].x + (c.Way[i].x - c.Way[i - 1].x) * t, c.Way[i - 1].y + (c.Way[i].y - c.Way[i - 1].y) * t);
@@ -831,16 +847,9 @@ public sealed class SolidTraffic
         y += MathF.Sin(h) * over;
     }
 
-    /// <summary>Brings the place along the way up to date with where the body has come to.</summary>
-    private void Progress(Car c)
+    /// <summary>Where along its way the body has come to: it depends on nothing but the vehicle itself.</summary>
+    private void Measure(Car c)
     {
-        if (c.Asleep)
-        {
-            c.Still += StepSeconds;
-            var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
-            _speed[at] = LinkSpeed(at) + (0.3f - LinkSpeed(at)) * 0.01f;
-            return;
-        }
         Point(c, 0, out var x, out var y, out var h);
         var on = Math.Clamp((c.X - x) * MathF.Cos(h) + (c.Y - y) * MathF.Sin(h), -2, Math.Max(0, c.Forward) * StepSeconds * 1.5f + 0.02f);
         // knocked off its way: pick it up again where that is nearest
@@ -852,6 +861,37 @@ public sealed class SolidTraffic
                 var d = Far((x, y), (c.X, c.Y));
                 if (d < off - 0.05f) (off, on) = (d, t);
             }
+        c.Moved = on;
+    }
+
+    /// <summary>Runs over everybody awake, shared out over the cores when there are many.</summary>
+    private void Awake(Action<Car> act)
+    {
+        var all = _bodies.All;
+        if (all.Count < RigidBodies<Car>.Parallel)
+        {
+            foreach (var c in all)
+                if (!c.Asleep) act(c);
+            return;
+        }
+        Parallel.For(0, (all.Count + 127) / 128, k =>
+        {
+            for (var i = k * 128; i < Math.Min(all.Count, k * 128 + 128); i++)
+                if (!all[i].Asleep) act(all[i]);
+        });
+    }
+
+    /// <summary>Brings the place along the way up to date with where the body has come to.</summary>
+    private void Progress(Car c)
+    {
+        if (c.Asleep)
+        {
+            c.Still += StepSeconds;
+            var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
+            _speed[at] = LinkSpeed(at) + (0.3f - LinkSpeed(at)) * 0.01f;
+            return;
+        }
+        var on = c.Moved;
         c.Still = c.Forward > 0.3f ? Math.Max(0, c.Still - 5 * StepSeconds) : c.Still + StepSeconds;
         if (c.Pull != Pull.None)
         {
@@ -976,7 +1016,7 @@ public sealed class SolidTraffic
         if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
             && c is { Pull: Pull.None, Crossing: false, Granted: false, Standing: false, Around: < 0 })
         {
-            (c.Asleep, c.SleepBend, c.NextVx, c.NextVy, c.NextW) = (true, bend, 0, 0, 0);
+            (c.Asleep, c.Stirred, c.SleepBend, c.NextVx, c.NextVy, c.NextW) = (true, false, bend, 0, 0, 0);
             return;
         }
 
@@ -998,17 +1038,24 @@ public sealed class SolidTraffic
             foreach (var o in _bodies.Near(x, y, Sight))
                 o.Asleep = false;
         _gone.Clear();
-        foreach (var b in _bodies.All)
-        {
-            if (b.Asleep) continue;
-            // a nudge does not count; a creep does, once it adds up
-            float mx = b.X - b.SeenX, my = b.Y - b.SeenY;
-            if (!b.Fresh && b.Vx * b.Vx + b.Vy * b.Vy < Stir * Stir && Math.Abs(b.W) < Stir && mx * mx + my * my < Stir * Stir) continue;
-            (b.SeenX, b.SeenY) = (b.X, b.Y);
-            b.Fresh = false;
-            foreach (var o in _bodies.Near(b.X, b.Y, Sight))
-                if (o.Asleep && Sees(o, b)) o.Asleep = false;
-        }
+        // first who moves, then whom they wake: waking only ever sets, so the order it happens in changes nothing
+        Awake(_stir);
+        Awake(_rouse);
+    }
+
+    private void Stirs(Car b)
+    {
+        // a nudge does not count; a creep does, once it adds up
+        float mx = b.X - b.SeenX, my = b.Y - b.SeenY;
+        b.Stirred = b.Fresh || b.Vx * b.Vx + b.Vy * b.Vy >= Stir * Stir || Math.Abs(b.W) >= Stir || mx * mx + my * my >= Stir * Stir;
+        if (b.Stirred) (b.SeenX, b.SeenY, b.Fresh) = (b.X, b.Y, false);
+    }
+
+    private void Rouses(Car b)
+    {
+        if (!b.Stirred) return;
+        foreach (var o in _bodies.Near(b.X, b.Y, Sight))
+            if (o.Asleep && Sees(o, b)) o.Asleep = false;
     }
 
     /// <summary>Further than any sleeper looks ahead: half a bus, nine metres, and half a bus beyond.</summary>
