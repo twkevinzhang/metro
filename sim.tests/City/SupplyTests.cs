@@ -161,10 +161,12 @@ public class SupplyTests
     {
         var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+        // staffed from the start: with the city growing at its pace, the outsiders' quota may be spent before the park's turn
+        for (var k = 0; k < park.Capacity; k++) w.NewResident(Residents.Outside, park.Id);
         foreach (var m in w.Malls()) m.Stock = 0;
         var most = 0;
         w.RunUntil(() => { most = Math.Max(most, park.DeliveriesToday); return w.Clock.Day >= 2; }, 3 * MallTown.Day);
-        Assert.Equal(IndustrySpecs.DeliveriesPerLevel, most);
+        Assert.Equal(IndustrySpecs.DeliveriesPerLevel * park.Level, most);
         Assert.True(w.Malls().Sum(m => m.OutsideLoadsToday + m.RecentOutsideLoads.Sum()) > 0, "the overflow went outside");
         Assert.All(w.Malls(), m => Assert.True(m.Stock > 0));
     }

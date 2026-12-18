@@ -269,7 +269,7 @@ public partial class Hud : CanvasLayer
         _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
         _clock = NewLabel(watch, 18);
         Both(_dayIcon, _clock, "clock");
-        _clock.CustomMinimumSize = new Vector2(96, 0);
+        _clock.CustomMinimumSize = new Vector2(140, 0);
         var names = new[] { "pause", "play1", "play2", "play3" };
         var group = new ButtonGroup();
         for (var i = 0; i < 4; i++)
@@ -1188,7 +1188,7 @@ public partial class Hud : CanvasLayer
         UpdateDemand(d);
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
-        _clock.Text = $"{d.Day}  {h:00}:{m:00}";
+        _clock.Text = $"{L10n.Date(d.Day)}  {h:00}:{m:00}";
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();

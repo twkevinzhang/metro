@@ -80,7 +80,7 @@ public sealed partial class SimWorld
         {
             if (PortalOf(line) is not (>= 0 and var portal)) continue;
             var reached = Metro.Served.Where(s => !IsPortal(s) && float.IsFinite(Metro.Plan(portal, s, out _))).Select(s => Buildings[s]!.Cell).ToArray();
-            var budget = Math.Min(HiresPerOutsideLine, left);
+            var budget = Math.Min(HiresPerOutsideLine * GrowthPace, left);
             foreach (var id in _vacant)
             {
                 if (budget <= 0) break;

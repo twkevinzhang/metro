@@ -246,7 +246,7 @@ public sealed partial class SimWorld
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             if (_powerSpare < load || _waterSpare < load) continue;
-            if (Rng.NextDouble() > demand * 0.12) continue;
+            if (Rng.NextDouble() > demand * 0.12 * GrowthPace) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
             if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
@@ -257,7 +257,7 @@ public sealed partial class SimWorld
 
         foreach (var b in Buildings)
         {
-            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > 0.03) continue;
+            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > 0.03 * GrowthPace) continue;
             var extra = b.LoadPerLevel;
             _powerSpare -= extra;
             _waterSpare -= extra;
@@ -330,7 +330,7 @@ public sealed partial class SimWorld
             if (b is null || b.Zone != ZoneType.Residential || b.Abandoned || !b.HasUtilities) continue;
             var room = b.Capacity - b.Occupants;
             if (room <= 0) continue;
-            var n = Math.Min(room, Math.Max(1, b.Capacity / 6));
+            var n = Math.Min(room, Math.Max(1, b.Capacity * GrowthPace / 6));
             var comp = ComponentOf(b.AccessCell);
             var linked = LeadsOutside(comp);
             for (var k = 0; k < n; k++)
@@ -363,8 +363,10 @@ public sealed partial class SimWorld
     }
 
     private const double WorkerShare = 0.55;
+    /// <summary>One day on the sky clock reads as a month (§21), so the city grows this many times faster than it once did each day.</summary>
+    public const int GrowthPace = 3;
 
-    private int NewResident(int home, int job, bool worker = true)
+    internal int NewResident(int home, int job, bool worker = true)
     {
         var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111), worker);
         if (home >= 0) Buildings[home]!.Occupants++;
@@ -424,7 +426,7 @@ public sealed partial class SimWorld
         // Commuters from outside fill what locals leave open.
         if (Unemployed > Population / 20) return;
         var left = OutsiderLimit - ExternalWorkers;
-        var budget = Math.Min(40, left);
+        var budget = Math.Min(40 * GrowthPace, left);
         foreach (var id in _vacant)
         {
             var j = Buildings[id]!;

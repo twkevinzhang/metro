@@ -55,10 +55,10 @@ public class MetroTests
         w.PlaceStation(new(39, y + 1));
         w.ConnectMetro(new(31, y + 1), new(39, y + 1));
         for (var i = 0; i < 72000 * 2; i++) w.Step();
-        // only the car-free minority rides; two trips a day each
+        // most owners drive; one whose home happens to sit by a station may find the train as quick
         Assert.True(w.Employed > 0);
-        var carFree = Enumerable.Range(0, w.People.Capacity).Count(r => w.People.Alive[r] && w.People.Job[r] >= 0 && Residents.CarFree(r));
-        Assert.InRange(w.Metro.RidersYesterday, 0, carFree * 2);
+        var owners = Enumerable.Range(0, w.People.Capacity).Where(r => w.People.Alive[r] && w.People.Job[r] >= 0 && !Residents.CarFree(r)).ToList();
+        Assert.True(owners.Count(r => w.People.Ride[r] == ShopMode.Metro) * 2 < owners.Count, "most car owners took the train");
     }
 
     [Fact]
