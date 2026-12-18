@@ -9,6 +9,7 @@ internal static class Scenarios
         "village" => Village(),
         "boom" => Boom(),
         "boom-large" => BoomLarge(),
+        "boom-half" => BoomHalf(),
         "metro-good" or "metro-bad" => Boom(),
         "mall-station" or "mall-rival" => Boom(),
         "no-commerce" or "mall-none" => WithoutCommerce(Boom(), lowToo: name == "no-commerce"),
@@ -268,6 +269,20 @@ internal static class Scenarios
                 else PaintHomes(w, from, to);
             }
         }
+        w.Budget.Money = 150_000;
+        return w;
+    }
+
+    /// <summary>The boom town with half its homes and half its factories left empty: about five thousand people on the one street.</summary>
+    private static SimWorld BoomHalf()
+    {
+        var w = Boom();
+        var y = Grid.Size / 2;
+        w.Budget.Money = 50_000_000;
+        foreach (var x0 in new[] { 28, 70 })
+            for (var by = 0; by < 10; by += 5)
+            for (var bx = 0; bx < 20; bx += 5)
+                w.PaintZone(new(x0 + bx + 1, y + by + 1), new(x0 + bx + 4, y + by + 4), ZoneType.None);
         w.Budget.Money = 150_000;
         return w;
     }
