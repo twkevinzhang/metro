@@ -149,15 +149,13 @@ public class CornerShopTests
     }
 
     [Fact]
-    public void RepaintedMall_StaysAMall()
+    public void RepaintedMall_MakesWayForTheNewDensity()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(32, 3)]);
         var mall = w.At(32);
         w.PaintZone(mall.Cell, mall.Cell, ZoneType.Commercial, low: true);
-        w.RunTo(3, 0);
-        Assert.True(mall.IsMall);
-        Assert.True(mall.RecentCustomers[0] > 0);
-        Assert.False(w.ShopNear(new(31, Y - 1)));
+        Assert.Null(w.BuildingOn(mall.Cell));
+        Assert.True(w.LowDensity[Grid.Index(mall.Cell)]);
     }
 
     [Fact]

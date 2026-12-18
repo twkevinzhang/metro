@@ -1461,10 +1461,12 @@ public partial class Main : Node3D
         // painting another zone over a grown building replaces it
         NewCity(true);
         await Wait(0.5);
-        foreach (var (from, tool, low) in new[] { (ZoneType.Residential, Tool.ZoneC, true), (ZoneType.Commercial, Tool.ZoneR, false), (ZoneType.Residential, Tool.IndM, false) })
+        foreach (var (from, tool, low) in new[] { (ZoneType.Residential, Tool.ZoneC, true), (ZoneType.Commercial, Tool.ZoneR, false), (ZoneType.Residential, Tool.IndM, false), (ZoneType.Residential, Tool.ZoneR, true) })
         {
             Building? old = null;
-            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2));
+            // the same zone at the other density: a grown building that is still the dense kind
+            var same = tool == Tool.ZoneR && from == ZoneType.Residential;
+            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2 && (!same || b.Low != low)));
             var at = old!.Cell;
             Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
             Rig.Distance = 500;
@@ -1480,7 +1482,7 @@ public partial class Main : Node3D
             await Wait(0.4);
             string now = "";
             Host.ReadLocked(w => now = $"{w.Zones[Grid.Index(at)]}/{(w.BuildingAt[Grid.Index(at)] == old.Id && w.Buildings[old.Id] == old ? "kept" : "gone")}");
-            GD.Print($"PLAYTEST-SWAP {from}->{tool} size={old.Size} lvl={old.Level} now={now}");
+            GD.Print($"PLAYTEST-SWAP {from}->{tool}{(low ? ".low" : "")} size={old.Size} lvl={old.Level} now={now}");
         }
     }
 

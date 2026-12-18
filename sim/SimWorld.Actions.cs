@@ -144,7 +144,7 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The land takes the new density at once, and so do buildings still at level 1; grown ones keep theirs and stop growing.</summary>
+    /// <summary>Zoned buildings of another zone or density are torn down; hand-placed ones, roads and water are left alone.</summary>
     public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
         foreach (var c in Rect(a, b))
@@ -163,15 +163,8 @@ public sealed partial class SimWorld
         {
             var bld = Buildings[id]!;
             if (bld.Kind != BuildingKind.Zoned) return;
-            if (bld.Zone != zone) Demolish(id);
-            else if (zone != ZoneType.Industrial && bld.Level == 1 && bld.Low != low)
-            {
-                var wasMall = bld.IsMall;
-                bld.Low = low;
-                // a shop that becomes a mall opens full, like any new one; a mall that stops being one gets no more goods
-                if (wasMall && !bld.IsMall) VoidDeliveries(id);
-                else if (!wasMall && bld.IsMall) { bld.Stock = CommerceSpecs.StockCap(bld.Level); bld.OnTheWay = 0; }
-            }
+            // another zone or another density: what stands there makes way for what was asked for
+            if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
         }
         Zones[i] = zone;
         LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
