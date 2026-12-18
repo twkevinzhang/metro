@@ -1342,13 +1342,69 @@ public partial class Main : Node3D
         Host.ReadLocked(w => w.Budget.Bankrupt = true);
         await Wait(0.5);
         GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
+        await BulldozeCheck();
         await ShopCheck(dir);
         GetTree().Quit();
     }
 
+    /// <summary>Tearing down a park asks first; pressing the confirm button with the mouse removes it.</summary>
+    private async Task BulldozeCheck()
+    {
+        _hud.AnswerPay(false);
+        if (Asking) _hud.Answer(false);
+        NewCity(false);
+        await Wait(0.5);
+        var park = new Int2(60, 60);
+        Host.ReadLocked(w => { w.Budget.Money = 1_000_000; w.PlaceUtility(park, BuildingKind.LargePark); });
+        Rig.Target = new Vector3(park.X * 24, 0, park.Y * 24);
+        Rig.Distance = 700;
+        Rig.Pitch = Mathf.DegToRad(80);
+        await Wait(0.5);
+        Tools.SetTool(Tool.Bulldoze);
+        await Mouse(park, false);
+        await Mouse(park, true);
+        await Mouse(park, false);
+        await Wait(0.3);
+        var asked = Asking;
+        await Button(_hud.AskYesPoint(), MouseButton.Left);
+        await Wait(0.5);
+        var gone = false;
+        Host.ReadLocked(w => gone = w.BuildingOn(park) is null);
+        GD.Print($"PLAYTEST-BULLDOZE asked={asked} closed={!Asking} gone={gone}");
+
+        // painting another zone over a grown building replaces it
+        NewCity(true);
+        await Wait(0.5);
+        foreach (var (from, tool, low) in new[] { (ZoneType.Residential, Tool.ZoneC, true), (ZoneType.Commercial, Tool.ZoneR, false), (ZoneType.Residential, Tool.IndM, false) })
+        {
+            Building? old = null;
+            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2));
+            var at = old!.Cell;
+            Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
+            Rig.Distance = 500;
+            Rig.Pitch = Mathf.DegToRad(80);
+            await Wait(0.4);
+            Tools.SetTool(tool);
+            Tools.SetLowDensity(low);
+            var far = at + new Int2(old.Size - 1, old.Size - 1);
+            await Mouse(at, false);
+            await Mouse(at, true);
+            await Mouse(far, null);
+            await Mouse(far, false);
+            await Wait(0.4);
+            string now = "";
+            Host.ReadLocked(w => now = $"{w.Zones[Grid.Index(at)]}/{(w.BuildingAt[Grid.Index(at)] == old.Id && w.Buildings[old.Id] == old ? "kept" : "gone")}");
+            GD.Print($"PLAYTEST-SWAP {from}->{tool} size={old.Size} lvl={old.Level} now={now}");
+        }
+    }
+
+    /// <summary>Injected mouse events are in window pixels; the UI and the camera work in the stretched viewport's.</summary>
+    private Vector2 ToWindow(Vector2 at) => GetViewport().GetFinalTransform() * at;
+
     /// <summary>Press and release a mouse button at a point of the screen.</summary>
     private async Task Button(Vector2 at, MouseButton button)
     {
+        at = ToWindow(at);
         Input.WarpMouse(at);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
         await Wait(0.12);
@@ -1363,7 +1419,7 @@ public partial class Main : Node3D
     private async Task Mouse(Int2 cell, bool? press)
     {
         var world = new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters);
-        var screen = Rig.Camera.UnprojectPosition(world);
+        var screen = ToWindow(Rig.Camera.UnprojectPosition(world));
         Input.WarpMouse(screen);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = screen, GlobalPosition = screen });
         await Wait(0.12);

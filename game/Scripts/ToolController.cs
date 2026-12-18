@@ -55,6 +55,8 @@ public partial class ToolController : Node3D
     {
         BuildingKind.ElementarySchool => Specs.ElementaryRadius,
         BuildingKind.HighSchool => Specs.HighSchoolRadius,
+        // its students come from the whole city, so the whole map lights up
+        BuildingKind.University => Grid.Size * 3 / 2,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         // the others do nothing to the places around but make them better or worse to live in
@@ -421,11 +423,11 @@ public partial class ToolController : Node3D
             });
             if (worth > 0)
             {
-                var tool = Tool;
+                var (tool, tear) = (Tool, cmd);
                 var list = names.Count > 3 ? string.Join("、", names.GetRange(0, 3)) + "…" : string.Join("、", names);
                 _main.Ask("ask.bulldoze", $"{list}\n{string.Format(L10n.T("ask.bulldoze.d"), worth.ToString("#,0"))}", () =>
                 {
-                    _main.Host.Enqueue(cmd);
+                    _main.Host.Enqueue(tear);
                     Committed?.Invoke(tool);
                 });
                 cmd = null;
