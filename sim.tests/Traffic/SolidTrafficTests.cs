@@ -173,6 +173,37 @@ public class SolidTrafficTests
         Assert.Equal(0, arrived);
     }
 
+    /// <summary>
+    /// Cars and lorries from every side into every other, over one crossing of two narrow streets: they turn where they can
+    /// steer, without swinging into whoever waits on the street they turn into, and all of them get through.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    public void A_narrow_crossing_never_locks_up(int seed, bool lights)
+    {
+        var roads = new RoadNetwork();
+        Line(roads, O - 15, O, O + 15, O, 2);
+        Line(roads, O, O - 15, O, O + 15, 2);
+        var s = Streets(roads);
+        s.FixedSignals = lights;
+        int[] ends = [Grid.Index(O - 13, O), Grid.Index(O + 13, O), Grid.Index(O, O - 13), Grid.Index(O, O + 13)];
+        var rng = new Random(seed);
+        var there = 0;
+        s.OnArrive = _ => there++;
+        for (var n = 0; n < 400; n++)
+        {
+            var a = rng.Next(4);
+            var b = rng.Next(3);
+            s.Send(ends[a], ends[b >= a ? b + 1 : b], n % 3 == 0 ? SimWorld.KindTruck : SimWorld.KindCar, n, s.Now);
+            for (var i = 0; i < 8; i++) s.Step();
+        }
+        for (var i = 0; i < 27000 && there < 400; i++) s.Step();
+        Assert.True(there == 400, $"{there} of 400 got through; {s.Cars.Count(c => c.Still > 60)} stand still");
+    }
+
     /// <summary>However bad the jam, the crossing itself is kept clear for the others.</summary>
     [Fact]
     public void Nobody_stops_on_a_junction()
