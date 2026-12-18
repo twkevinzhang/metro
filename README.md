@@ -19,6 +19,7 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 | Right-drag / Q E | Rotate the view |
 | Middle-drag / WASD / arrow keys | Pan |
 | Scroll wheel / pinch | Zoom |
+| R | Turn copied zoning a quarter turn while laying it down |
 | Right-click / Esc | Cancel / return to the inspect tool |
 | Space, 1, 2, 3 | Pause and game speed |
 | F5 / F9 | New save / load the newest save |
@@ -38,6 +39,8 @@ Metro: place stations, then with the metro line tool click stations in order (cl
 Buses use the orange bus menu of the toolbar. Bus stop: click a road cell to place a stop, click it again to remove it; a stop on the way of existing lines joins them. Bus line: click stops in order; click the first stop again to close a loop, or right-click (or Enter) to finish as a back-and-forth line; Esc discards it. Bus lane: drag along a road to reserve the kerb lane for buses (needs at least two lanes each way); drag starting on a bus lane to remove it. With the inspect tool, click a stop or a route to open its line panel: people waiting at each stop as bars, number of buses, riders per day, peak load, minutes between buses, daily cost. Click again to step to the next line sharing that road.
 
 A new map has a river in the east and a highway along the west edge. Roads may cross the river (bridges cost five times as much); nothing else can be built on water. The highway is fixed: connect streets to it, but it cannot be removed or built alongside. Any road you take to the edge of the map becomes another way in and out, with room for as many cars a minute as its lanes allow. The dim button after the zone tools switches zoning to low density (small buildings in three levels, more tax per head); press it again for high density. The level of a building decides how many people it holds and the land value how much tax each of them pays: 70% at $, 100% at $$ and 130% at $$$.
+
+Copy zoning: the last toolbar button. Drag over a block to pick up its zoning (homes, shops and the four kinds of industry, with their density), then click anywhere to lay copies down, as many as you like; R turns it. Only zoning is copied: cells with a road, water or a hand-placed building are skipped on both ends, buildings of another zone are cleared as with the zone tools, and new industrial land is paid for as usual.
 
 Toolbar buttons for things you place (power, water, sewage, waste, schools, parks, police/fire/clinic, metro station, bus stop) open a tray of cards, each with a picture of the model, its name, price and upkeep. Hover any button for a tip. Settings has a language switch (繁體中文 / English).
 

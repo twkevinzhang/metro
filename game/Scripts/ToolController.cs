@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -55,6 +55,8 @@ public partial class ToolController : Node3D
     {
         BuildingKind.ElementarySchool => Specs.ElementaryRadius,
         BuildingKind.HighSchool => Specs.HighSchoolRadius,
+        // its students come from the whole city, so the whole map lights up
+        BuildingKind.University => Grid.Size * 3 / 2,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         // the others do nothing to the places around but make them better or worse to live in
@@ -153,8 +155,35 @@ public partial class ToolController : Node3D
         Take(Tool.Move, _main.Domains.Current, false);
     }
 
+    /// <summary>Zoning picked up with <see cref="Tool.CopyZones"/>, offsets from its top-left corner; null while the area is still being chosen.</summary>
+    private List<ZoneCell>? _copied;
+    internal bool HoldingZones => _copied is not null;
+
+    /// <summary>Where the copied zoning goes when the pointer is at <paramref name="h"/>: centred on it.</summary>
+    private Int2 PasteAt(Int2 h)
+    {
+        int w = 0, d = 0;
+        foreach (var z in _copied!) (w, d) = (Math.Max(w, z.Offset.X), Math.Max(d, z.Offset.Y));
+        return new Int2(h.X - w / 2, h.Y - d / 2);
+    }
+
+    /// <summary>A quarter turn clockwise.</summary>
+    internal void TurnCopied()
+    {
+        if (_copied is null) return;
+        var depth = 0;
+        foreach (var z in _copied) depth = Math.Max(depth, z.Offset.Y);
+        for (var i = 0; i < _copied.Count; i++)
+        {
+            var z = _copied[i];
+            _copied[i] = z with { Offset = new Int2(depth - z.Offset.Y, z.Offset.X) };
+        }
+        _lastPreviewEnd = null;
+    }
+
     private void Take(Tool t, Domain d, bool choosing)
     {
+        _copied = null;
         Tool = t;
         Browsing = d;
         Choosing = choosing;
@@ -190,6 +219,9 @@ public partial class ToolController : Node3D
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Enter or Key.KpEnter } when _lineStops.Count > 0:
                 FinishLine(false);
+                break;
+            case InputEventKey { Pressed: true, Keycode: Key.R, Echo: false } when Tool == Tool.CopyZones:
+                TurnCopied();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
                 if (_dragStart is not null) _dragStart = null;
@@ -371,6 +403,23 @@ public partial class ToolController : Node3D
             CommitMove(h);
             return;
         }
+        if (Tool == Tool.CopyZones)
+        {
+            // the first drag picks the zoning up, every click after it lays a copy down
+            if (_copied is null)
+            {
+                List<ZoneCell> got = [];
+                _main.Host.ReadLocked(w => got = w.CopyZones(a, h));
+                if (got.Count > 0) _copied = got;
+            }
+            else
+            {
+                _main.Host.Enqueue(new PasteZones(PasteAt(h), _copied.ToArray()));
+                Committed?.Invoke(Tool);
+            }
+            _lastPreviewEnd = null;
+            return;
+        }
         if (Tool is Tool.Road2 or Tool.Road4 or Tool.Road6)
         {
             RoadLegs(a, h, _legs);
@@ -421,11 +470,11 @@ public partial class ToolController : Node3D
             });
             if (worth > 0)
             {
-                var tool = Tool;
+                var (tool, tear) = (Tool, cmd);
                 var list = names.Count > 3 ? string.Join("、", names.GetRange(0, 3)) + "…" : string.Join("、", names);
                 _main.Ask("ask.bulldoze", $"{list}\n{string.Format(L10n.T("ask.bulldoze.d"), worth.ToString("#,0"))}", () =>
                 {
-                    _main.Host.Enqueue(cmd);
+                    _main.Host.Enqueue(tear);
                     Committed?.Invoke(tool);
                 });
                 cmd = null;
@@ -536,7 +585,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -557,6 +606,7 @@ public partial class ToolController : Node3D
         Color col;
         long cost = 0;
         float height = 0.6f;
+        List<Color>? tints = null;
         var blocked = false;
         PreviewRoadless = false;
         switch (Tool)
@@ -701,6 +751,29 @@ public partial class ToolController : Node3D
                 });
                 break;
             }
+            case Tool.CopyZones when _copied is null:
+                Rect(a, h, cells);
+                col = new Color(1, 1, 1, 0.3f);
+                height = 0.4f;
+                break;
+            case Tool.CopyZones:
+            {
+                col = new Color(1, 1, 1, 0.3f);
+                tints = [];
+                var at = PasteAt(h);
+                _main.Host.ReadLocked(w =>
+                {
+                    foreach (var z in _copied!)
+                    {
+                        var c = at + z.Offset;
+                        if (!Grid.InBounds(c)) continue;
+                        cells.Add(c);
+                        tints.Add(w.CanZone(c) ? ZoneTint(z) : new Color(1f, 0.2f, 0.2f, 0.55f));
+                    }
+                    cost = w.QuotePasteZones(at, _copied!);
+                });
+                break;
+            }
             case Tool.BusLine:
                 cells.Add(h);
                 col = new Color(1, 1, 1, 0.3f);
@@ -729,7 +802,7 @@ public partial class ToolController : Node3D
             var c = cells[i];
             var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters);
             _ghost.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, height, 1)), pos));
-            _ghost.SetInstanceColor(i, col);
+            _ghost.SetInstanceColor(i, tints is not null && PreviewAffordable && !blocked ? tints[i] : col);
         }
         for (var i = 0; i < _unserved.Count; i++)
         {
@@ -737,6 +810,20 @@ public partial class ToolController : Node3D
             _ghost.SetInstanceTransform(cells.Count + i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, 1.5f, 1)), pos));
             _ghost.SetInstanceColor(cells.Count + i, Unserved);
         }
+    }
+
+    /// <summary>The colour a cell of copied zoning has under the pointer, as its own zone tool would paint it.</summary>
+    private Color ZoneTint(ZoneCell z)
+    {
+        if (z.Industry != IndustryKind.None)
+        {
+            var ind = new Color(Palette.Industry(z.Industry), 0.5f);
+            return _main.Domains.ClayOn ? new Color(ind.Darkened(0.2f), 0.8f) : ind;
+        }
+        var col = z.Zone == ZoneType.Residential ? Palette.ZoneR : Palette.ZoneC;
+        if (z.Low) col = col.Lerp(Colors.White, 0.45f);
+        col.A = z.Low ? 0.3f : 0.45f;
+        return _main.Domains.ClayOn ? new Color(col.Darkened(z.Low ? 0.1f : 0.25f), z.Low ? 0.6f : 0.8f) : col;
     }
 
     private static void Rect(Int2 a, Int2 b, List<Int2> into)

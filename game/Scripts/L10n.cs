@@ -79,6 +79,8 @@ public static class L10n
         ["BusLane"] = ("公車專用道", "Bus lane"),
         ["BusLane.d"] = ("沿四線以上道路拖曳，每格 $20", "Drag along a road of four lanes or more, $20 a cell"),
         ["Bulldoze"] = ("拆除", "Bulldoze"),
+        ["CopyZones"] = ("複製分區", "Copy zoning"),
+        ["CopyZones.d"] = ("拖曳框選要複製的分區，再點地圖貼上；R 旋轉", "Drag over the zoning to copy, then click to lay it down; R turns it"),
         ["Bulldoze.d"] = ("拖曳框選要拆的道路、分區與建築", "Drag over the roads, zones and buildings to remove"),
 
         ["PowerPlant"] = ("火力發電廠", "Power station"),

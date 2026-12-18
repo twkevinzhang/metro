@@ -436,6 +436,7 @@ public partial class Hud : CanvasLayer
         Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
+        Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
 
@@ -931,6 +932,9 @@ public partial class Hud : CanvasLayer
     private Label _askTitle = null!, _askDetail = null!, _askLeft = null!;
     private Action? _askYes, _askNo;
     private double _askTime;
+    private Button _askYesButton = null!;
+
+    public Vector2 AskYesPoint() => _askYesButton.GetGlobalRect().GetCenter();
 
     private void BuildAsk(Control root)
     {
@@ -949,7 +953,8 @@ public partial class Hud : CanvasLayer
         _askLeft = NewLabel(row, 16, new Color(1f, 0.8f, 0.4f));
         _askLeft.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         AskButton(row, "ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => Answer(false);
-        AskButton(row, "ask.yes", new Color(0.25f, 0.5f, 0.95f)).Pressed += () => Answer(true);
+        _askYesButton = AskButton(row, "ask.yes", new Color(0.25f, 0.5f, 0.95f));
+        _askYesButton.Pressed += () => Answer(true);
     }
 
     private Button AskButton(Control row, string key, Color bg)

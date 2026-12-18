@@ -54,25 +54,15 @@ public class DensityTests
     }
 
     [Fact]
-    public void RepaintingDensity_ChangesSmallBuildings_AndLeavesGrownOnesAlone()
+    public void RepaintingDensity_TearsDownWhatStands_WhateverItsLevel()
     {
         var w = Town(low: false);
         w.Prebuild(60);
         var homes = Of(w, ZoneType.Residential).Take(3).ToList();
         (homes[0].Level, homes[1].Level, homes[2].Level) = (1, 2, 3);
         w.PaintZone(new(30, Y - 1), new(37, Y - 1), ZoneType.Residential, low: true);
-        Assert.Equal(new[] { true, false, false }, homes.Select(b => b.Low));
-        Assert.Equal(new[] { 8, 40, 160 }, homes.Select(b => b.Capacity));
-        // land and building disagree: it stays as it is
-        for (var i = 0; i < 3; i++) w.Buildings[homes[i].Id]!.LandValue = 1;
-        Thrive(w, 72000 * 3);
-        Assert.Equal(2, homes[1].Level);
-
-        var ms = new MemoryStream();
-        SaveGame.Save(w, ms);
-        ms.Position = 0;
-        var l = SaveGame.Load(ms);
-        Assert.Equal(homes.Select(b => (b.Low, b.Capacity)), homes.Select(b => (l.Buildings[b.Id]!.Low, l.Buildings[b.Id]!.Capacity)));
+        Assert.All(homes, b => Assert.Null(w.Buildings[b.Id] == b ? b : null));
+        Assert.All(homes, b => Assert.True(w.LowDensity[Grid.Index(b.Cell)]));
     }
 
     [Fact]
