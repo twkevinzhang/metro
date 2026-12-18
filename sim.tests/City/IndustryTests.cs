@@ -62,7 +62,8 @@ public class IndustryTests
         w.PaintIndustry(new(80, 80), new(89, 89), IndustryKind.Headquarters);
         var after = w.Budget.Money;
         Ticks(w, Day);
-        Assert.Equal(after - 100 * 15, w.Budget.Money);
+        // the day starts at 06:00, so the hours after midnight already pay a share of the next day's books
+        Assert.Equal(after - 100 * 15, w.Budget.Money - w.Budget.PaidToday);
     }
 
     [Fact]
