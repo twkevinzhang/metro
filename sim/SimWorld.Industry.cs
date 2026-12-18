@@ -21,8 +21,16 @@ public sealed partial class SimWorld
 
     private readonly Dictionary<int, Round> _rounds = [];
     private int _nextRound;
-    /// <summary>Firms whose one lorry is out.</summary>
-    private readonly HashSet<int> _lorryOut = [];
+    /// <summary>Lorries each firm has out.</summary>
+    private readonly Dictionary<int, int> _lorryOut = [];
+
+    internal int LorriesOut(int firm) => _lorryOut.GetValueOrDefault(firm);
+
+    private void LorryBack(int firm)
+    {
+        if (LorriesOut(firm) <= 1) _lorryOut.Remove(firm);
+        else _lorryOut[firm]--;
+    }
 
     private int[]? _highwayDistance;
     private readonly float[] _commuteSum = new float[IndustrySpecs.Kinds], _commuteYesterday = new float[IndustrySpecs.Kinds], _freightYesterday = [1, 1, 1, 1, 1];
@@ -93,7 +101,7 @@ public sealed partial class SimWorld
         : b.FreightRatio >= IndustrySpecs.FreightAwful ? ExitReason.Freight
         : ExitReason.None;
 
-    /// <summary>Sends the firm's one lorry to a logistics park or out of town (§20); the next leaves once it is back.</summary>
+    /// <summary>Sends one of the firm's lorries to a logistics park or out of town (§20).</summary>
     private void SendLorry(Building b, int dest)
     {
         var round = new Round { From = b, At = b.AccessCell, Started = Clock.PhysicsSeconds };
@@ -101,7 +109,7 @@ public sealed partial class SimWorld
         var id = _nextRound;
         _nextRound = (_nextRound + 1) % RoundWrap;
         _rounds[id] = round;
-        _lorryOut.Add(b.Id);
+        _lorryOut[b.Id] = LorriesOut(b.Id) + 1;
         DriveOn(id, round);
     }
 
@@ -120,13 +128,13 @@ public sealed partial class SimWorld
         var b = round.From;
         if (Buildings.ElementAtOrDefault(b.Id) != b || b.Abandoned)
         {
-            _lorryOut.Remove(b.Id);
+            LorryBack(b.Id);
             return;
         }
         round.Took = failed ? round.Free * IndustrySpecs.FreightAwful : round.Took + travel;
         if (failed || round.Stops.Count == 0)
         {
-            _lorryOut.Remove(b.Id);
+            LorryBack(b.Id);
             CountRound(b, round.Free, round.Took);
             return;
         }
