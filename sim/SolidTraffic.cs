@@ -27,6 +27,8 @@ public sealed class Car : RigidBody
     internal bool Standing;
     internal int Around = -1;
     internal float WayLength, Walked, Enter;
+    /// <summary>Where along its street the way over the junction begins, and how much of that way lies beyond the junction.</summary>
+    internal float WayFrom, Tail;
     internal Leg? Then;
     internal int ThenLane;
     internal float NoRoom, Back;
@@ -648,14 +650,14 @@ public sealed class SolidTraffic
                 if (!Choose(j, j.Heads[i])) j.Heads.RemoveAt(i);
             // whoever has been pushed over the line stands in everybody's way until he is gone
             for (var i = j.Heads.Count - 1; i >= 0; i--)
-                if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + 1.5f && RoomFor(over, over.Then!, over.ThenLane))
+                if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + 1.5f && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
                 {
                     Grant(j, over);
                     j.Heads.RemoveAt(i);
                 }
-            // somebody inside is held up by one who waits for him to be gone
+            // somebody inside is held up by one who waits for him to be gone; neither goes where the other is going
             for (var i = j.Heads.Count - 1; i >= 0; i--)
-                if (j.Heads[i] is var by && j.Inside.Exists(o => o.Crossing && o.Still > 10 && Touching(o, by)) && RoomFor(by, by.Then!, by.ThenLane))
+                if (j.Heads[i] is var by && j.Inside.Exists(o => o.Crossing && o.Still > 10 && Touching(o, by)) && !j.Inside.Exists(o => InWay(o, by)) && RoomFor(by, by.Then!, by.ThenLane))
                 {
                     Grant(j, by);
                     j.Heads.RemoveAt(i);
@@ -688,10 +690,10 @@ public sealed class SolidTraffic
                 }
             }
             foreach (var h in j.Heads)
-                if (h.Leg.End == j.Approach && !j.Inside.Exists(o => Cuts(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                if (h.Leg.End == j.Approach && !j.Inside.Exists(o => InWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
             // those who come the other way go too, unless that keeps anybody here waiting
             foreach (var h in j.Heads)
-                if (Facing(h.Leg.End, j.Approach) && !j.Heads.Exists(o => o.Leg.End == j.Approach && Cuts(o, h)) && !j.Inside.Exists(o => Cuts(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                if (Facing(h.Leg.End, j.Approach) && !j.Heads.Exists(o => o.Leg.End == j.Approach && Cuts(o, h)) && !j.Inside.Exists(o => InWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
         }
     }
 
@@ -700,6 +702,9 @@ public sealed class SolidTraffic
         float dx = b.X - a.X, dy = b.Y - a.Y, cos = Math.Abs(a.C * b.C + a.S * b.S), sin = Math.Abs(a.C * b.S - a.S * b.C);
         return Math.Abs(dx * a.C + dy * a.S) < a.HalfL + cos * b.HalfL + sin * b.HalfW + 1 && Math.Abs(-dx * a.S + dy * a.C) < a.HalfW + sin * b.HalfL + cos * b.HalfW + 0.4f;
     }
+
+    /// <summary>Whether somebody let in earlier is in the way of one about to go: not if he was knocked back behind it.</summary>
+    private static bool InWay(Car inside, Car c) => Cuts(inside, c) && (inside.X - c.X) * c.C + (inside.Y - c.Y) * c.S > -c.HalfL;
 
     private static bool Facing(int a, int b) => ((RoadNetwork.LinkDir(a) ^ 2) & 3) == RoadNetwork.LinkDir(b);
 
@@ -785,14 +790,34 @@ public sealed class SolidTraffic
         if (((d0 ^ d1) & 1) == 1) (mx, my) = u.X != 0 ? (bx, ay) : (ax, by);
         else (mx, my) = ((ax + bx) / 2, (ay + by) / 2);
         if (((d0 + 2) & 3) == d1) (mx, my) = (mx + u.X * 8, my + u.Y * 8);
+        (c.WayFrom, c.Tail) = (StopAt(c.Leg, c.HalfL) - 0.5f, 0);
+        if (((d0 ^ d1) & 1) == 1)
+        {
+            // a corner it can steer round: from where it stands at the line, and as far again beyond the corner
+            float near = Far((ax, ay), (mx, my)), after = Far((mx, my), (bx, by));
+            var arm = Math.Clamp(Arm * Turning(c) + 0.3f, near, near + 0.5f + c.HalfL);
+            var beyond = Math.Max(after, arm);
+            (ax, ay, bx, by) = (mx - u.X * arm, my - u.Y * arm, mx + v.X * beyond, my + v.Y * beyond);
+            c.WayFrom -= arm - near;
+            c.Tail = beyond - after;
+            c.Enter += c.Tail;
+        }
         var way = new List<(float x, float y)> { (ax - u.X * (c.HalfL + 1), ay - u.Y * (c.HalfL + 1)) };
         Curve(way, (ax, ay), (mx, my), (bx, by));
-        way.Add((bx + v.X * (c.Enter - end), by + v.Y * (c.Enter - end)));
+        way.Add((bx + v.X * c.HalfL, by + v.Y * c.HalfL));
         Follow(c, way);
         (c.Granted, c.Asleep) = (true, false);
-        c.Walked = Math.Max(0, c.Along - StopAt(c.Leg, c.HalfL));
+        c.Walked = Math.Max(0, c.Along - c.WayFrom);
         j.Inside.Add(c);
     }
+
+    /// <summary>The tightest circle a vehicle can drive round.</summary>
+    private static float Turning(Car c) => c.HalfL * 1.2f + 1f;
+    /// <summary>
+    /// A corner drawn by <see cref="Curve"/> with both arms this many turning circles long, and a little more, is no tighter
+    /// than the vehicle can steer; a tighter one swings it wide into whoever waits on the street it turns into.
+    /// </summary>
+    private const float Arm = 1.42f;
 
     private static float Far((float x, float y) a, (float x, float y) b) => MathF.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
 
@@ -911,7 +936,8 @@ public sealed class SolidTraffic
         if (c.Crossing)
         {
             c.Walked = Math.Max(0, c.Walked + on);
-            if (c.Walked < c.WayLength) return;
+            // out of the junction once all of it is: the rest of a wide corner it drives on the street
+            if (c.Walked < c.WayLength - c.Tail) return;
             _junctions[c.Leg.Cell].Inside.Remove(c);
             _onLeg[c.Leg.End].Remove(c);
             c.Lane = c.ThenLane;
@@ -931,9 +957,10 @@ public sealed class SolidTraffic
         }
         var link = c.Leg.Links[LinkAt(c.Leg, c.Along)];
         _speed[link] = LinkSpeed(link) + (Math.Max(0.3f, c.Forward) - LinkSpeed(link)) * 0.01f;
-        if (c.Granted && c.Along >= StopAt(c.Leg, c.HalfL) - 0.5f)
+        if (c.Granted && c.Along >= c.WayFrom)
         {
             c.Crossing = true;
+            c.Walked = c.Along - c.WayFrom;
             return;
         }
         // change lanes one at a time, when there is a gap
@@ -980,7 +1007,7 @@ public sealed class SolidTraffic
         Point(c, look, out var px, out var py, out _);
         float dx = px - c.X, dy = py - c.Y, d2 = Math.Max(1, dx * dx + dy * dy);
         // the tightest circle a vehicle of this length can turn; a car can just turn back in a street
-        var tightest = 1 / (c.HalfL * 1.2f + 1f);
+        var tightest = 1 / Turning(c);
         var bend = Math.Clamp(2 * (-dx * c.S + dy * c.C) / d2, -tightest, tightest);
         if (dx * c.C + dy * c.S < 0)
         {
@@ -1038,6 +1065,9 @@ public sealed class SolidTraffic
             foreach (var o in _bodies.Near(x, y, Sight))
                 o.Asleep = false;
         _gone.Clear();
+        // what held a sleeper may have gone without being seen to go: now and then it looks again
+        foreach (var b in _bodies.All)
+            if (b.Asleep && (_steps + (uint)b.Seed) % LookAgain == 0) b.Asleep = false;
         // first who moves, then whom they wake: waking only ever sets, so the order it happens in changes nothing
         Awake(_stir);
         Awake(_rouse);
@@ -1058,6 +1088,8 @@ public sealed class SolidTraffic
             if (o.Asleep && Sees(o, b)) o.Asleep = false;
     }
 
+    /// <summary>Steps between two looks of a sleeper, whatever happens round it.</summary>
+    private const int LookAgain = 30;
     /// <summary>Further than any sleeper looks ahead: half a bus, nine metres, and half a bus beyond.</summary>
     private const float Sight = 21;
     /// <summary>Metres a second, or metres since it was last seen to move, from which somebody awake is seen to move.</summary>
