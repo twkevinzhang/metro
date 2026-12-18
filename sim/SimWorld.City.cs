@@ -366,7 +366,7 @@ public sealed partial class SimWorld
     /// <summary>One day on the sky clock reads as a month (§21), so the city grows this many times faster than it once did each day.</summary>
     public const int GrowthPace = 3;
 
-    private int NewResident(int home, int job, bool worker = true)
+    internal int NewResident(int home, int job, bool worker = true)
     {
         var r = People.Add(home, job, (short)Rng.Next(390, 511), (short)Rng.Next(990, 1111), worker);
         if (home >= 0) Buildings[home]!.Occupants++;
