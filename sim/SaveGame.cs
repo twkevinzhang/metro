@@ -48,6 +48,8 @@ public static class SaveGame
         /// <summary>Yesterday's income sets how much the city may borrow; 0 in older saves until the first midnight.</summary>
         public long LastIncome { get; set; }
         public long LastExpense { get; set; }
+        /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
+        public long PaidToday { get; set; }
     }
 
     public sealed class IndustryData
@@ -201,6 +203,7 @@ public static class SaveGame
             IndustryTraffic = w.CaptureIndustry(),
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
+            PaidToday = w.Budget.PaidToday,
         };
         var p = w.People;
         // people on their way to work resume at home and do not set out again today, so nobody is waiting for them

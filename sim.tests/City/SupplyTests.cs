@@ -221,6 +221,23 @@ public class SupplyTests
         Assert.DoesNotContain(shop.AccessCell, seen);
     }
 
+    [Fact] public void LogisticsPark_DrivesToGate_EvenWithMallsToServe()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 3);
+        var seen = new List<int>();
+        var most = 0;
+        for (var i = 0; i < MallTown.Day / 2; i++)
+        {
+            w.Step();
+            seen.AddRange(w.FreightDestinations);
+            most = Math.Max(most, w.LorriesOut(park.Id));
+        }
+        Assert.Contains(seen, d => d != park.AccessCell && d != w.At(46).AccessCell);
+        Assert.True(most > 1, $"a big park runs a fleet, saw {most} out at once");
+        Assert.True(most <= IndustrySpecs.Lorries(IndustryKind.Logistics, 3));
+    }
+
     [Fact] public void ParkDemolishedMidTrip_StillDelivers_ButIsNotScored()
     {
         var w = MallTown.Create(malls: [(110, 3)]);
