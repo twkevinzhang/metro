@@ -67,7 +67,7 @@ public partial class Hud
         _jumpTo.SetValueNoSignal(at);
         _jumpName.Text = L10n.T("jump." + _jumpKey);
         var (day, time) = JumpCurtain.Moment(_jumpGoal);
-        _jumpWhen.Text = $"{day}  {time}";
+        _jumpWhen.Text = $"{L10n.Date(day)}  {time}";
     }
 
     /// <summary>For the automated playtest.</summary>

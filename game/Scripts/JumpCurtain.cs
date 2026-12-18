@@ -50,7 +50,7 @@ public partial class JumpCurtain : Control
     public void Jump(long now, long goal)
     {
         (int day, string time) a = Moment(now), b = Moment(goal);
-        (_from.Text, _to.Text) = a.day == b.day ? (a.time, b.time) : ($"{a.day}", $"{b.day}");
+        (_from.Text, _to.Text) = a.day == b.day ? (a.time, b.time) : (L10n.Date(a.day), L10n.Date(b.day));
         _bar.Value = 0;
         (_goal, _frames, _arrived) = (goal, 0, 0);
         Modulate = Colors.White;

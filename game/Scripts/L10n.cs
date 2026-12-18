@@ -7,9 +7,12 @@ public static class L10n
 {
     private static readonly string[] MonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    /// <summary>The sim's day as the month it stands for (§21): day 0 is January of year 1.</summary>
-    public static string Date(int day) =>
-        Settings.Language == 0 ? $"{day / 12 + 1}年{day % 12 + 1}月" : $"{MonthNames[day % 12]} Y{day / 12 + 1}";
+    /// <summary>The day as shown (counted from 1) read as the month it stands for (§21): day 1 is January of year 1.</summary>
+    public static string Date(int day)
+    {
+        var m = System.Math.Max(0, day - 1);
+        return Settings.Language == 0 ? $"{m / 12 + 1}年{m % 12 + 1}月" : $"{MonthNames[m % 12]} Y{m / 12 + 1}";
+    }
 
     public static string T(string key) => Text.TryGetValue(key, out var t) ? (Settings.Language == 0 ? t.zh : t.en) : key;
 
