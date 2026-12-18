@@ -436,6 +436,7 @@ public partial class Hud : CanvasLayer
         Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
+        Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
 

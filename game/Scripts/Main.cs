@@ -100,7 +100,7 @@ public partial class Main : Node3D
         Tools.Committed += t => _audio.Play(t switch
         {
             Tool.Bulldoze => Sfx.Bulldoze,
-            Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Sfx.Zone,
+            Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones => Sfx.Zone,
             Tool.BusLine or Tool.MetroLine => Sfx.Transit,
             _ => Sfx.Click,
         });
@@ -130,6 +130,8 @@ public partial class Main : Node3D
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
+        var copy = Array.Find(args, a => a.StartsWith("--copytest="));
+        if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
         if (play is not null) _ = Playtest(play["--playtest=".Length..]);
     }
@@ -1343,8 +1345,92 @@ public partial class Main : Node3D
         await Wait(0.5);
         GD.Print($"PLAYTEST-PAY2 bondAffordable={bondAffordable} opened={opened},{openedAgain} afterNewCity={afterNewCity} afterBankrupt={Asking}");
         await BulldozeCheck();
+        await CopyCheck(dir);
         await ShopCheck(dir);
         GetTree().Quit();
+    }
+
+    private async Task CopyOnly(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        await Wait(1);
+        await CopyCheck(dir);
+        GetTree().Quit();
+    }
+
+    /// <summary>A block zoned as a ring of shops round homes is picked up with the toolbar button and laid down twice, the second time turned.</summary>
+    private async Task CopyCheck(string dir)
+    {
+        if (Asking) _hud.Answer(false);
+        NewCity(true);
+        await Wait(0.5);
+        // a block of the demo town with nothing hand-placed in it, rezoned as shops all round and homes inside
+        var x0 = SimWorld.StreetEndX + 1;
+        var y0 = Grid.Size / 2 - 20;
+        Int2 lo = default, hi = default;
+        Host.ReadLocked(w =>
+        {
+            for (var k = 0; k < 64 && lo == default; k++)
+            {
+                var c = new Int2(x0 + 1 + k % 8 * 5, y0 + 1 + k / 8 * 5);
+                var free = true;
+                for (var y = 0; y < 4; y++)
+                for (var x = 0; x < 4; x++)
+                    free &= w.CanZone(c + new Int2(x, y));
+                if (free) lo = c;
+            }
+            hi = lo + new Int2(3, 3);
+            w.PaintZone(lo, hi, ZoneType.Commercial, low: true);
+            w.PaintZone(lo + new Int2(1, 1), lo + new Int2(2, 2), ZoneType.Residential);
+        });
+        Rig.Target = new Vector3((x0 + 34) * 24, 0, (lo.Y + 6) * 24);
+        Rig.Distance = 1100;
+        Rig.Pitch = Mathf.DegToRad(80);
+        Rig.Yaw = 0;
+        await Wait(0.5);
+        await Button(_hud.ToolPoint(Tool.CopyZones), MouseButton.Left);
+        var picked = Tools.Tool;
+        await Mouse(lo, false);
+        await Mouse(lo, true);
+        await Mouse(hi, null);
+        await Mouse(hi, false);
+        await Wait(0.2);
+        var holding = Tools.HoldingZones;
+        // laid down twice on open land east of the town, the second time a quarter turn round
+        Int2 a = new(x0 + 48, lo.Y), b = new(x0 + 48, lo.Y + 8);
+        await Mouse(a + new Int2(1, 1), false);
+        await Mouse(a + new Int2(1, 1), true);
+        await Mouse(a + new Int2(1, 1), false);
+        Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.R, PhysicalKeycode = Key.R });
+        Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.R, PhysicalKeycode = Key.R });
+        await Mouse(b + new Int2(1, 1), false);
+        await Wait(0.3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "copy-paste.png"));
+        await Mouse(b + new Int2(1, 1), true);
+        await Mouse(b + new Int2(1, 1), false);
+        await Wait(0.5);
+        var same = 0;
+        var turned = 0;
+        Host.ReadLocked(w =>
+        {
+            for (var y = 0; y < 4; y++)
+            for (var x = 0; x < 4; x++)
+            {
+                var src = Grid.Index(lo.X + x, lo.Y + y);
+                var one = Grid.Index(a.X + x, a.Y + y);
+                // a quarter turn clockwise: (x, y) goes to (3 - y, x)
+                var two = Grid.Index(b.X + 3 - y, b.Y + x);
+                if (w.Zones[src] != ZoneType.None && w.Zones[one] == w.Zones[src] && w.LowDensity[one] == w.LowDensity[src]) same++;
+                if (w.Zones[src] != ZoneType.None && w.Zones[two] == w.Zones[src] && w.LowDensity[two] == w.LowDensity[src]) turned++;
+            }
+        });
+        Domains.Set(Domain.Shops);
+        await Wait(0.5);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "copy-result.png"));
+        Domains.Set(Domain.None);
+        GD.Print($"PLAYTEST-COPY tool={picked} holding={holding} same={same}/16 turned={turned}/16 after={Tools.Tool}");
+        Tools.PutDown();
     }
 
     /// <summary>Tearing down a park asks first; pressing the confirm button with the mouse removes it.</summary>

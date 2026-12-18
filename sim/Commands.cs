@@ -27,6 +27,14 @@ public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone, bool Low = false) 
     public void Apply(SimWorld w) => w.PaintZone(A, B, Zone, Low);
 }
 
+/// <summary>One cell of copied zoning, placed relative to the corner it is pasted at.</summary>
+public readonly record struct ZoneCell(Int2 Offset, ZoneType Zone, bool Low, IndustryKind Industry);
+
+public sealed record PasteZones(Int2 At, ZoneCell[] Cells) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PasteZones(At, Cells);
+}
+
 public sealed record PaintIndustry(Int2 A, Int2 B, IndustryKind Kind) : ISimCommand
 {
     public void Apply(SimWorld w) => w.PaintIndustry(A, B, Kind);
