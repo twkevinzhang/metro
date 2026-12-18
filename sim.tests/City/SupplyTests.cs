@@ -92,28 +92,23 @@ public class SupplyTests
         Assert.Equal((0, 0, 0), (b.OnTheWay, b.OutsideLoadsToday, b.ParkLoadsToday));
     }
 
-    [Fact] public void MallRezonedToShop_VoidsLoadsOnTheWay_AndBackToMallStartsFull()
+    [Fact] public void MallRezonedToShop_IsTornDown_AndItsLoadsOnTheWayAreVoided()
     {
         var w = MallTown.Create(malls: [(46, 1)]);
         var m = w.At(46); m.Stock = 0;
         Assert.True(w.RunUntil(() => w.DeliveriesOut > 0 && m.OnTheWay > 0, MallTown.Day));
         w.PaintZone(m.Cell, m.Cell, ZoneType.Commercial, low: true);
-        Assert.False(m.IsMall);
-        w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day);
-        w.PaintZone(m.Cell, m.Cell, ZoneType.Commercial, low: false);
-        Assert.True(m.IsMall);
-        Assert.Equal((CommerceSpecs.StockCap(m.Level), 0), (m.Stock, m.OnTheWay));
+        Assert.Null(w.BuildingOn(m.Cell));
+        Assert.True(w.RunUntil(() => w.DeliveriesOut == 0, MallTown.Day));
     }
 
-    [Fact] public void ShopRezonedToMall_StartsFull()
+    [Fact] public void ShopRezonedToMall_IsTornDown()
     {
         var w = MallTown.Create();
         var shop = MallTown.Grow(w, new(46, MallTown.Y - 1), ZoneType.Commercial, 1, low: true);
-        Assert.False(shop.IsMall);
-        shop.Stock = 0;
         w.PaintZone(shop.Cell, shop.Cell, ZoneType.Commercial, low: false);
-        Assert.True(shop.IsMall);
-        Assert.Equal((CommerceSpecs.StockCap(shop.Level), 0), (shop.Stock, shop.OnTheWay));
+        Assert.Null(w.BuildingOn(shop.Cell));
+        Assert.False(w.LowDensity[Grid.Index(shop.Cell)]);
     }
 
     [Fact] public void NearPark_SuppliesMoreThanOutside()

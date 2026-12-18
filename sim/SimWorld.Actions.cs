@@ -144,34 +144,82 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The land takes the new density at once, and so do buildings still at level 1; grown ones keep theirs and stop growing.</summary>
+    /// <summary>Zoned buildings of another zone or density are torn down; hand-placed ones, roads and water are left alone.</summary>
     public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
             if (Roads.Lanes[i] > 0 || Water[i]) continue;
-            var id = BuildingAt[i];
-            if (id >= 0)
-            {
-                var bld = Buildings[id]!;
-                if (bld.Kind != BuildingKind.Zoned) continue;
-                if (bld.Zone != zone) Demolish(id);
-                else if (zone != ZoneType.Industrial && bld.Level == 1 && bld.Low != low)
-                {
-                    var wasMall = bld.IsMall;
-                    bld.Low = low;
-                    // a shop that becomes a mall opens full, like any new one; a mall that stops being one gets no more goods
-                    if (wasMall && !bld.IsMall) VoidDeliveries(id);
-                    else if (!wasMall && bld.IsMall) { bld.Stock = CommerceSpecs.StockCap(bld.Level); bld.OnTheWay = 0; }
-                }
-            }
-            Zones[i] = zone;
-            LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
-            // painting plain industry is the free path old callers use: it means factories, and leaves prepared land as it is
-            Industry[i] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[i] != IndustryKind.None ? Industry[i] : IndustryKind.Manufacturing;
+            PaintZoneCell(i, zone, low);
         }
         CityVersion++;
+    }
+
+    private void PaintZoneCell(int i, ZoneType zone, bool low)
+    {
+        var id = BuildingAt[i];
+        if (id >= 0)
+        {
+            var bld = Buildings[id]!;
+            if (bld.Kind != BuildingKind.Zoned) return;
+            // another zone or another density: what stands there makes way for what was asked for
+            if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
+        }
+        Zones[i] = zone;
+        LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
+        // painting plain industry is the free path old callers use: it means factories, and leaves prepared land as it is
+        Industry[i] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[i] != IndustryKind.None ? Industry[i] : IndustryKind.Manufacturing;
+    }
+
+    /// <summary>The zoning of a rectangle, cell by cell from its top-left corner; unzoned land, roads and hand-placed buildings are left out.</summary>
+    public List<ZoneCell> CopyZones(Int2 a, Int2 b)
+    {
+        var origin = new Int2(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y));
+        var cells = new List<ZoneCell>();
+        foreach (var c in Rect(a, b))
+        {
+            if (!Grid.InBounds(c)) continue;
+            var i = Grid.Index(c);
+            if (Zones[i] == ZoneType.None || !CanZone(c)) continue;
+            cells.Add(new ZoneCell(new Int2(c.X - origin.X, c.Y - origin.Y), Zones[i], LowDensity[i], Industry[i]));
+        }
+        return cells;
+    }
+
+    /// <summary>Whether zoning may go on a cell: land, no road, nothing hand-placed on it.</summary>
+    public bool CanZone(Int2 c) => Grid.InBounds(c) && IndustryCanTake(Grid.Index(c));
+
+    /// <summary>What pasting costs: the industrial land prepared afresh. Homes and shops are zoned for nothing.</summary>
+    public long QuotePasteZones(Int2 at, IReadOnlyList<ZoneCell> cells)
+    {
+        long cost = 0;
+        foreach (var z in cells)
+        {
+            var c = at + z.Offset;
+            if (z.Industry != IndustryKind.None && CanZone(c) && Industry[Grid.Index(c)] != z.Industry) cost += IndustrySpecs.PrepCost(z.Industry);
+        }
+        return cost;
+    }
+
+    /// <summary>Lays a copied zoning down with its top-left corner at <paramref name="at"/>, as if each cell were painted by hand; cells that cannot take zoning are skipped.</summary>
+    public bool PasteZones(Int2 at, IReadOnlyList<ZoneCell> cells)
+    {
+        if (!Budget.TrySpend(QuotePasteZones(at, cells)))
+        {
+            Emit(SimEvent.NotEnoughMoney);
+            return false;
+        }
+        foreach (var z in cells)
+        {
+            var c = at + z.Offset;
+            if (!CanZone(c)) continue;
+            var i = Grid.Index(c);
+            if (z.Industry != IndustryKind.None) PrepareIndustryCell(i, z.Industry);
+            else PaintZoneCell(i, z.Zone, z.Low);
+        }
+        CityVersion++;
+        return true;
     }
 
     private bool IndustryCanTake(int i) =>
@@ -205,14 +253,19 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (!IndustryCanTake(i) || Industry[i] == kind) continue;
-            if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-            Zones[i] = ZoneType.Industrial;
-            LowDensity[i] = false;
-            Industry[i] = kind;
+            if (IndustryCanTake(i)) PrepareIndustryCell(i, kind);
         }
         CityVersion++;
         return true;
+    }
+
+    private void PrepareIndustryCell(int i, IndustryKind kind)
+    {
+        if (Industry[i] == kind) return;
+        if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
+        Zones[i] = ZoneType.Industrial;
+        LowDensity[i] = false;
+        Industry[i] = kind;
     }
 
     /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
