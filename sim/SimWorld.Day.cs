@@ -46,7 +46,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
-                fullDay = b.IsMall && CloseTheTill(b);
+                fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);

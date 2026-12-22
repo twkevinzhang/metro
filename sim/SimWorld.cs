@@ -60,6 +60,10 @@ public sealed partial class SimWorld
         _shopTimes = new ShopTimes(Roads);
         _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
         _industryDemand = new IndustryDemand(seed);
+        var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
+        _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
+        _restocking = new Restocking(View, mallStates);
+        _cornerShops = new CornerShops(View, BuildingAt);
         _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
     }
 

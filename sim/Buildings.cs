@@ -138,8 +138,7 @@ public static class Specs
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
         ZoneType.Residential => HomeSpecs.Capacity(level, low),
-        ZoneType.Commercial when low => level switch { 1 => 4, 2 => 8, _ => 14 },
-        ZoneType.Commercial => level switch { 1 => 4, 2 => 20, _ => 80 },
+        ZoneType.Commercial => ShopSpecs.Capacity(level, low),
         ZoneType.Industrial => level switch { 1 => 10, 2 => 40, _ => 120 },
         _ => 0,
     };

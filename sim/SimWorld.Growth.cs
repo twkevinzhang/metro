@@ -22,10 +22,10 @@ public sealed partial class SimWorld
             if (Rng.NextDouble() > demand * LandSpecs.BuildChance * GrowthPace) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
-            if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
+            if (corner && _cornerShops.BlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
-            if (mall) MallGrew(b);
-            if (corner) Reach.Mark(b.Cell, b.Size, CommerceSpecs.CornerShopRadius, _shopPlanned);
+            if (mall) _malls.Grew(b.Id);
+            if (corner) _cornerShops.Plan(b.Lot);
         }
 
         foreach (var b in Buildings)
@@ -33,7 +33,7 @@ public sealed partial class SimWorld
             if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > LandSpecs.UpgradeChance * GrowthPace) continue;
             _grid.Reserve(b.LoadPerLevel);
             b.Level++;
-            if (b.IsMall) MallGrew(b);
+            if (b.IsMall) _malls.Grew(b.Id);
             (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
             CityVersion++;
         }
@@ -68,7 +68,7 @@ public sealed partial class SimWorld
         }
         else if (b.IsCornerShop)
         {
-            if (ResidentsServed(b) < (b.Level == 1 ? CommerceSpecs.ResidentsForLevel2 : CommerceSpecs.ResidentsForLevel3)) need |= UpgradeNeed.Homes;
+            if (_cornerShops.LacksHomes(b.Lot, b.Level)) need |= UpgradeNeed.Homes;
         }
         else need |= UpgradeRules.Lacks(b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone));
         need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
