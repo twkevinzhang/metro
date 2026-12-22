@@ -1,0 +1,58 @@
+namespace OpenCity.Sim;
+
+/// <summary>
+/// Schools and parks, police, fire brigade and clinics, and the people who visit the parks. The four know nothing of each
+/// other; what one needs of another is handed on here.
+/// </summary>
+public sealed class CivicServices
+{
+    /// <param name="states">What the services keep about each building, by its number.</param>
+    /// <param name="buildingAt">By cell: the number of the building on it, or -1.</param>
+    /// <param name="streets">Dice of crimes, patrols and park visitors, who take turns at them.</param>
+    /// <param name="emergencies">Dice of fires and calls.</param>
+    /// <param name="send">Told of everything the services want done.</param>
+    public CivicServices(IBuildings buildings, IReadOnlyList<CivicState?> states, int[] buildingAt, RoadNetwork roads, RoadComponents components,
+        ITravelTimes drives, SimClock clock, Random streets, Random emergencies, Action<ServiceOrder> send)
+    {
+        var map = new CityMap(buildings, buildingAt, roads, components);
+        Coverage = new Coverage(map, states);
+        Safety = new Safety(map, states, clock, streets, send);
+        Emergency = new Emergency(map, states, drives, clock, emergencies, send);
+        Visitors = new Visitors(map, states, clock, streets, send);
+    }
+
+    public Coverage Coverage { get; }
+    public Safety Safety { get; }
+    public Emergency Emergency { get; }
+    public Visitors Visitors { get; }
+
+    /// <summary>Whether a city is big enough to miss its police, fire brigade and clinics.</summary>
+    public static bool IsTown(int population) => population >= CivicSpecs.ServicesFromPopulation;
+
+    /// <summary>First half of looking the services over: where they reach and what they do to the land. The land has to be valued by it before <see cref="Assess"/>.</summary>
+    public void Survey(int heads) => Coverage.Survey(heads);
+
+    /// <summary>Second half: schooling, crime, fire risk and health of every building.</summary>
+    /// <param name="conditions">By building number.</param>
+    public void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions)
+    {
+        Coverage.Educate();
+        Safety.Assess(people, conditions, Coverage.Police);
+        AssessEmergency(people.Population, conditions);
+    }
+
+    /// <summary>Fire risk and health alone, due every <see cref="Emergency.AssessMinutes"/>.</summary>
+    public void AssessEmergency(int population, ReadOnlySpan<Conditions> conditions) =>
+        Emergency.Assess(IsTown(population), conditions, Safety.Blight, Coverage.ParkBonus, Coverage.Fire, Coverage.Clinic);
+
+    /// <summary>Park visitors' minute; the other services have their own.</summary>
+    public void VisitorsMinute(int minute) => Visitors.Minute(minute, Coverage.Parks);
+
+    /// <summary>Land value a building of a town loses to crime, fire risk and (homes only) poor health.</summary>
+    public static float LandGap(CivicState state, ZoneType zone)
+    {
+        var gap = state.Crime * CivicSpecs.CrimeLandValue + state.FireRisk * CivicSpecs.FireLandValue;
+        if (zone == ZoneType.Residential) gap += (1 - state.Health) * CivicSpecs.HealthLandValue;
+        return gap;
+    }
+}

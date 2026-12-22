@@ -20,12 +20,7 @@ public sealed partial class SimWorld
             if (b.Kind != BuildingKind.Zoned)
             {
                 expense += Specs.UtilityUpkeep(b.Kind);
-                if (Specs.IsPark(b.Kind))
-                {
-                    if (b.Kind == BuildingKind.AmusementPark) tickets += (long)b.VisitorsToday * Specs.AmusementTicket;
-                    b.VisitorsYesterday = b.VisitorsToday;
-                    b.VisitorsToday = 0;
-                }
+                if (Specs.IsPark(b.Kind)) tickets += CloseParkDay(b);
                 continue;
             }
             if (b.Abandoned)
