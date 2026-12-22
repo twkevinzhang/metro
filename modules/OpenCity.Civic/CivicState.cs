@@ -1,0 +1,18 @@
+namespace OpenCity.Sim;
+
+/// <summary>What public services make of life in a building.</summary>
+public sealed class CivicState
+{
+    /// <summary>Homes: schooling its residents get, 0..1.</summary>
+    public float Education;
+    /// <summary>Parks: people who came today so far, and over the last full day.</summary>
+    public int VisitorsToday, VisitorsYesterday;
+    /// <summary>Zoned buildings: how crime-ridden the place is, 0..1.</summary>
+    public float Crime;
+    /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>
+    public float CrimeHeat;
+    /// <summary>Zoned buildings: how likely a fire is here, 0..1.</summary>
+    public float FireRisk;
+    /// <summary>Homes: how healthy life is here, 0..1.</summary>
+    public float Health = 1f;
+}

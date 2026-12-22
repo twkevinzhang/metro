@@ -18,6 +18,8 @@ public sealed partial class SimWorld
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
+    /// <summary>The same buildings, the way the modules see them.</summary>
+    internal IBuildings View { get; }
     public List<SimEvent> Events { get; } = [];
 
     public float DemandR { get; private set; }
@@ -47,6 +49,7 @@ public sealed partial class SimWorld
         Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
+        View = new BuildingView(Buildings);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
         _lastDay = Clock.Day;
