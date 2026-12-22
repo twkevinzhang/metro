@@ -81,6 +81,43 @@ public class LeapTests
         Assert.True(rush.Where(float.IsFinite).Average() > alone * 1.5f, got);
     }
 
+    /// <summary>Cars that get over a crossing of two four-lane streets in ten minutes, with more waiting on every side than it takes; a third each go straight on, right and left if they turn at all.</summary>
+    private static int Crossed(bool leap, bool turning)
+    {
+        var w = SimWorld.CreateEmpty(1);
+        w.PlaceRoad(new(30, 50), new(70, 50), 4);
+        w.PlaceRoad(new(50, 30), new(50, 70), 4);
+        int[] ends = [Grid.Index(30, 50), Grid.Index(50, 30), Grid.Index(70, 50), Grid.Index(50, 70)];
+        foreach (var e in ends) w.Traffic.Exits[e] = true;
+        var rng = new Random(5);
+        var under = new int[4];
+        int sent = 0, over = 0;
+        var now = 0.0;
+        w.Traffic.OnArrive = (o, failed, _) =>
+        {
+            under[o % 4]--;
+            if (!failed && now > 300) over++;
+        };
+        if (leap) w.Traffic.BeginLeap(0);
+        while (now < 900)
+        {
+            for (var a = 0; a < 4; a++)
+                for (; under[a] < 120; under[a]++) w.Traffic.Spawn(ends[a], ends[(a + (turning ? 1 + rng.Next(3) : 2)) % 4], sent++ * 4 + a, SimWorld.KindCar, now);
+            now += 0.2;
+            w.Traffic.Step(now, 0.2f);
+        }
+        return over;
+    }
+
+    /// <summary>Turning cars leave by one lane and hold up the other side: a crossing takes far fewer of them, estimated or not.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void AFullCrossing_LetsAboutAsManyOverAsARealOne(bool turning)
+    {
+        int estimated = Crossed(leap: true, turning), real = Crossed(leap: false, turning);
+        Assert.True(estimated / (float)real is > 0.6f and < 1.6f, $"estimated {estimated}, real {real}");
+    }
+
     /// <summary>Whoever is under way when the leap begins arrives once, with the time already lost counted.</summary>
     [Fact]
     public void JourneysUnderWay_AreFinished_NotForgotten()

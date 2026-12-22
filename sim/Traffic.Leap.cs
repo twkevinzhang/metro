@@ -6,18 +6,18 @@ namespace OpenCity.Sim;
 /// </summary>
 public sealed partial class Traffic
 {
-    /// <summary>Seconds of green each car takes to get over the stop line, per lane.</summary>
-    private const double Headway = 2.2;
+    /// <summary>Seconds of green each car takes to get over the stop line, per lane; and round a corner. Measured on the solid vehicles at one crossing.</summary>
+    private const double Headway = 1.15, TurnHeadway = 2.25;
     /// <summary>How long a street still counts as one that is crossed after somebody came across.</summary>
-    private const double Shares = 20;
+    private const double Shares = 8;
     /// <summary>After this long without getting on, an estimated trip counts as failed: an estimate cannot tell how a deadlock would end.</summary>
     private const double GridlockSeconds = 180;
     /// <summary>Seconds a lane needs for each car that starts out on it.</summary>
     private const double SetOff = 1.1;
     /// <summary>What a red light costs on average where nobody queues.</summary>
     private const double RedLight = 2.5;
-    /// <summary>Share of the time a street has green when nobody crosses it, and when somebody does.</summary>
-    private const double GreenAlone = 0.78, GreenShared = 0.5;
+    /// <summary>Share of the time a street has green when somebody crosses it: less than half, since the junction must clear at every change.</summary>
+    private const double GreenShared = 0.3;
     /// <summary>How much of a link's speed is taken from the last one to leave it.</summary>
     private const float SpeedWeight = 0.2f;
 
@@ -33,6 +33,8 @@ public sealed partial class Traffic
         public double Start, Entered, Drives, BlockedSince = -1;
         /// <summary>Its turn at the junction has come, rather than it having just driven up.</summary>
         public bool HasTurn;
+        /// <summary>Stands in the queue before the junction, its turn yet to come.</summary>
+        public bool InLine;
         /// <summary>Stands at the end of its link and cannot leave it, with everyone in its lane behind it.</summary>
         public bool Holds;
         /// <summary>Counts its events: an older one no longer holds.</summary>
@@ -43,6 +45,8 @@ public sealed partial class Traffic
     private readonly List<Trip> _trips = [];
     private readonly int[] _load = new int[LinkSlots];
     private readonly double[] _nextOut = new double[LinkSlots], _lastOut = new double[LinkSlots], _nextIn = new double[LinkSlots];
+    /// <summary>Per link: who queues before the junction. Only the first has a time to go, and looks again when that comes: what others do meanwhile puts off everybody behind it as well.</summary>
+    private readonly Queue<Trip>?[] _line = new Queue<Trip>?[LinkSlots];
     private readonly Queue<(Trip trip, int stamp)>?[] _waiting = new Queue<(Trip, int)>?[LinkSlots];
     private readonly Queue<(Trip trip, int stamp)>?[] _behind = new Queue<(Trip, int)>?[LinkSlots];
     /// <summary>Per link: lanes whose first car cannot leave.</summary>
@@ -160,31 +164,30 @@ public sealed partial class Traffic
                 return;
             }
         }
-        // buses on a lane of their own pass the queue
-        if (junction && !t.HasTurn && FixedSignals)
+        if (junction && !t.HasTurn)
         {
-            // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
-            var dir = RoadNetwork.LinkDir(t.Link);
+            // buses on a lane of their own pass the queue
             var own = OwnLane(t.Link, t.Kind);
-            var turn = _streets.NextGreen(t.Cell, dir, own ? at : Math.Max(at, _nextOut[t.Link]));
-            if (!own) _nextOut[t.Link] = turn + Headway / LanesOpen(t.Link);
-            t.HasTurn = true;
+            if (!own && !t.InLine)
+            {
+                t.InLine = true;
+                var line = _line[t.Link] ??= new();
+                line.Enqueue(t);
+                if (line.Peek() != t) return;
+            }
+            var turn = own ? at : Math.Max(at, _nextOut[t.Link]);
+            // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
+            if (FixedSignals) turn = _streets.NextGreen(t.Cell, RoadNetwork.LinkDir(t.Link), turn);
             if (turn > at)
             {
                 Plan(t, turn);
                 return;
             }
-        }
-        if (junction && !t.HasTurn && !OwnLane(t.Link, t.Kind))
-        {
-            var shared = at - _crossed[t.Cell * 2 + 1 - axis] < Shares;
-            var turn = Math.Max(at, _nextOut[t.Link]);
-            _nextOut[t.Link] = turn + Headway / ((shared ? GreenShared : GreenAlone) * LanesOpen(t.Link));
             t.HasTurn = true;
-            if (turn > at)
+            if (!own)
             {
-                Plan(t, turn);
-                return;
+                _nextOut[t.Link] = at + Clears(t.Link, next) / Green(t.Cell, axis, at);
+                LeaveLine(t, at);
             }
         }
         if (t.Link >= 0 && !t.Holds && !OwnLane(t.Link, t.Kind) && _held[t.Link] >= LanesOpen(t.Link))
@@ -202,7 +205,11 @@ public sealed partial class Traffic
             Wait(t, _waiting[_stretch[next][^1]] ??= new(), at);
             return;
         }
-        if (junction) _crossed[t.Cell * 2 + axis] = at;
+        if (junction)
+        {
+            _crossed[t.Cell * 2 + axis] = at;
+            if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + TurnHeadway / Green(t.Cell, axis, at);
+        }
         Leave(t, at);
         Enter(t, next, at, 0);
     }
@@ -268,12 +275,39 @@ public sealed partial class Traffic
 
     private bool OwnLane(int link, byte kind) => kind == SimWorld.KindBus && _roads.BusLaneActive(link);
 
+    /// <summary>The next in the queue is up as soon as this one is out of its way.</summary>
+    private void LeaveLine(Trip t, double at)
+    {
+        if (!t.InLine) return;
+        t.InLine = false;
+        var line = _line[t.Link]!;
+        if (line.Peek() != t) return;
+        while (line.Count > 0 && !line.Peek().InLine) line.Dequeue();
+        if (line.Count > 0) Plan(line.Peek(), Math.Max(at, _nextOut[t.Link]));
+    }
+
+    /// <summary>Share of the time a street has green. Fixed lights are reckoned with where the queue moves.</summary>
+    private double Green(int cell, int axis, double at) => !FixedSignals && at - _crossed[cell * 2 + 1 - axis] < Shares ? GreenShared : 1;
+
+    /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
+    private double Clears(int link, int next) => ((RoadNetwork.LinkDir(link) ^ RoadNetwork.LinkDir(next)) & 1) == 0 ? Headway / LanesOpen(link) : TurnHeadway;
+
+    /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
+    private int Oncoming(int link, int next)
+    {
+        var dir = RoadNetwork.LinkDir(link);
+        if (((RoadNetwork.LinkDir(next) - dir) & 3) != 3 || Grid.Neighbor(RoadNetwork.LinkTo(link), dir) is not (>= 0 and var beyond)) return -1;
+        var facing = RoadNetwork.LinkId(beyond, (dir + 2) & 3);
+        return _roads.LinkExists(facing) ? facing : -1;
+    }
+
     private int LanesOpen(int link) => _roads.LanesForward(link) - (_roads.BusLaneActive(link) ? 1 : 0);
 
     /// <summary>Off its link: what the drive was like is remembered, and whoever waits to come in there may.</summary>
     private void Leave(Trip t, double at)
     {
         if (t.Link < 0) return;
+        LeaveLine(t, at);
         _load[t.Link]--;
         _lastOut[t.Link] = at;
         // the whole stretch counts as slowed down alike
@@ -309,6 +343,7 @@ public sealed partial class Traffic
     {
         _trips.Clear();
         _moves.Clear();
+        foreach (var q in _line) q?.Clear();
         foreach (var q in _waiting) q?.Clear();
         foreach (var q in _behind) q?.Clear();
     }
