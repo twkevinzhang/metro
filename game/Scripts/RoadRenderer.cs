@@ -163,7 +163,7 @@ public partial class RoadRenderer : Node3D
 
     private ulong Signature(SimWorld w, int cx, int cy)
     {
-        ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL);
+        ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL) ^ (Settings.Signals ? 8UL : 0UL);
         var r = w.Roads;
         for (var y = cy * Chunk - 1; y <= cy * Chunk + Chunk; y++)
         for (var x = cx * Chunk - 1; x <= cx * Chunk + Chunk; x++)
@@ -320,13 +320,15 @@ public partial class RoadRenderer : Node3D
                 for (var k = 1; k < r.Lanes[i]; k++) Dashed(cx, cz, d, start, -hw + k * 3.5f);
             }
 
-            if (intersection && r.Lanes[i] <= 4)
+            if (intersection && r.PaintedStopLine(i) is { } line)
             {
                 for (var s = -hw + 0.4f; s < hw - 0.3f; s += 1.1f)
                     Arm(cx, cz, d, hw + 1.0f, hw + 3.6f, s, s + 0.55f, 0.04f, White);
+                // where there are traffic lights, the light on the road is the stop line (SignalRenderer)
+                if (Settings.Signals) continue;
                 // stop bar on the incoming half (right-hand traffic)
                 var (lo, hi) = oneWay >= 0 ? (-hw, hw) : (-hw, 0f);
-                Arm(cx, cz, d, hw + 4.0f, hw + 4.5f, lo, hi, 0.04f, White);
+                Arm(cx, cz, d, line - 0.25f, line + 0.25f, lo, hi, 0.04f, White);
             }
         }
 

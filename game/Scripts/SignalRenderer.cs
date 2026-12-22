@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Traffic lights at every junction: a post with an arm at each stop line, and the line itself lit in the same colour.</summary>
+/// <summary>Traffic lights at every junction: a post with an arm where the traffic stops, and the stop line itself lit in the same colour.</summary>
 public partial class SignalRenderer : Node3D
 {
     private const float ArmHeight = 5.8f, RedAt = 5.55f, GreenAt = 4.35f;
@@ -81,7 +81,7 @@ public partial class SignalRenderer : Node3D
             {
                 var from = Grid.Neighbor(cell, (dir + 2) & 3);
                 if (from < 0 || RoadNetwork.LinkId(from, dir) is var link && !r.LinkExists(link)) continue;
-                var at = w.Traffic.StopLine(link);
+                var at = w.Traffic.LightAt(link);
                 float inner = r.Lateral(link, 0) - RoadNetwork.LaneWidth / 2, outer = r.Lateral(link, r.LanesForward(link) - 1) + RoadNetwork.LaneWidth / 2;
                 var side = outer + 1.2f;
                 r.Place(link, at, side, out var x, out var z, out _);
@@ -91,6 +91,13 @@ public partial class SignalRenderer : Node3D
                 var reach = side - (inner + outer) / 2;
                 posts.Add(new(turned, foot));
                 arms.Add(new(turned.ScaledLocal(new(1, 1, reach)), foot));
+                if (r.PaintedStopLine(cell) is { } line)
+                {
+                    // painted within the junction's own cell, which may be narrower than the road that leads there
+                    at = Grid.CellMeters - line;
+                    var half = r.Lanes[cell] * RoadNetwork.LaneWidth / 2;
+                    (inner, outer) = (Math.Max(inner, -half), Math.Min(outer, half));
+                }
                 r.Place(link, at, inner, out x, out z, out _);
                 heads.Add(new Head
                 {

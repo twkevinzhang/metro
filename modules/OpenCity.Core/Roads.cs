@@ -169,6 +169,9 @@ public sealed class RoadNetwork
 
     public const float LaneWidth = 3.5f;
 
+    /// <summary>Metres from the middle of a junction to the middle of the stop lines painted there; wide junctions have none.</summary>
+    public float? PaintedStopLine(int cell) => Lanes[cell] <= 4 ? Lanes[cell] * LaneWidth / 2 + 4.25f : null;
+
     /// <summary>Metres a lane's middle lies to the right of the centre line; lane 0 is the innermost.</summary>
     public float Lateral(int link, int lane)
     {

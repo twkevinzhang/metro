@@ -320,6 +320,36 @@ public class SolidTrafficTests
         Assert.True(greens > 1000 && crossings > 200, $"{greens} {crossings}");
     }
 
+    /// <summary>Whoever waits for green stands behind the line painted on the road, not on the crosswalk beyond it.</summary>
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(4, 4)]
+    [InlineData(4, 2)]
+    [InlineData(2, 4)]
+    public void They_wait_behind_the_painted_line(byte lanes, byte crossing)
+    {
+        var roads = new RoadNetwork();
+        Line(roads, O, O + 8, O + 16, O + 8, lanes);
+        Line(roads, O + 8, O, O + 8, O + 16, crossing);
+        var junction = Grid.Index(O + 8, O + 8);
+        var line = (O + 8.5f) * Grid.CellMeters - roads.PaintedStopLine(junction)!.Value;
+        var s = Streets(roads);
+        s.FixedSignals = true;
+        var waited = new HashSet<Car>();
+        for (var i = 0; s.Now < 300; i++)
+        {
+            if (i % 60 == 0) s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 15, O + 8), i % 180 == 0 ? VehicleKinds.Truck : VehicleKinds.Car, i, s.Now);
+            s.Step();
+            foreach (var c in s.Cars)
+                if (c is { Crossing: false, Granted: false, Still: > 2 } && c.Leg.Cell == junction)
+                {
+                    waited.Add(c);
+                    Assert.True(c.X + c.HalfL < line, $"{c.X + c.HalfL - line:0.00} m over the line at {s.Now:0.0}");
+                }
+        }
+        Assert.True(waited.Count > 10, $"only {waited.Count} waited");
+    }
+
     /// <summary>With fixed lights a car waits out its red even when nobody comes the other way; only one too close to stop goes on as it turns.</summary>
     [Fact]
     public void Fixed_lights_hold_cars_on_an_empty_red()

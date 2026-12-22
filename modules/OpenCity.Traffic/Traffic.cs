@@ -145,8 +145,8 @@ public sealed partial class Traffic
     /// <summary>Whether whoever comes here in this direction has green.</summary>
     public bool IsGreen(int cell, int dir) => _streets.Light(cell, dir);
 
-    /// <inheritdoc cref="SolidTraffic.StopLine"/>
-    public float StopLine(int link) => _streets.StopLine(link);
+    /// <inheritdoc cref="SolidTraffic.LightAt"/>
+    public float LightAt(int link) => _streets.LightAt(link);
 
     /// <summary>Says what stands on a cell from now on.</summary>
     public void SetLot(int cell, LotKind lot) => _streets.Lots[cell] = lot;

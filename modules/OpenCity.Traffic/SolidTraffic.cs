@@ -82,8 +82,8 @@ public sealed class SolidTraffic
     /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round.</summary>
     private const int DepartSteps = 5, TurnSteps = 5;
 
-    /// <summary>Metres between the line they stop at and the edge of the road that crosses there.</summary>
-    private const float LineSetback = 1.5f;
+    /// <summary>Metres they stay clear of the edge of the road that crosses, and of the middle of the painted line before it.</summary>
+    private const float LineSetback = 1.5f, BehindLine = 0.75f;
     /// <summary>A driver asks to be let into a junction this many metres before he would have to brake for it.</summary>
     private const float AskAhead = 6f;
     /// <summary>Metres past his place at the line from which a driver counts as pushed into the junction, and is let through first.</summary>
@@ -301,8 +301,8 @@ public sealed class SolidTraffic
     public bool Light(int cell, int dir) => FixedSignals ? GreenAt(cell, dir, Now) :
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1));
 
-    /// <summary>How far down a link the line is at which they stop before the junction.</summary>
-    public float StopLine(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - LineSetback;
+    /// <summary>How far down a link its traffic light stands.</summary>
+    public float LightAt(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - LineSetback;
 
     /// <summary>Whether a vehicle that stands at its stop is this owner's.</summary>
     public bool Stands(int owner) => _standing.ContainsKey(owner);
@@ -403,8 +403,9 @@ public sealed class SolidTraffic
         return half;
     }
 
-    /// <summary>Where the middle of a vehicle comes to rest before the junction ahead.</summary>
-    private float StopAt(Leg leg, float halfL) => leg.Length - HalfAcross(leg.Cell, RoadNetwork.LinkDir(leg.End)) - LineSetback - halfL;
+    /// <summary>Where the middle of a vehicle comes to rest before the junction ahead: its front behind the painted line, and clear of the road that crosses.</summary>
+    private float StopAt(Leg leg, float halfL) =>
+        leg.Length - Math.Max(HalfAcross(leg.Cell, RoadNetwork.LinkDir(leg.End)) + LineSetback, _roads.IsIntersection(leg.Cell) && _roads.PaintedStopLine(leg.Cell) is { } line ? line + BehindLine : 0) - halfL;
 
     private void Join(Car c, Leg leg, float along)
     {
