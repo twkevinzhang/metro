@@ -1,4 +1,10 @@
 <Solution>
+  <Folder Name="/modules.tests/">
+    <Project Path="modules.tests/OpenCity.Core.Tests/OpenCity.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/">
+    <Project Path="modules/OpenCity.Core/OpenCity.Core.csproj" />
+  </Folder>
   <Folder Name="/sim.tests/">
     <Project Path="sim.tests/OpenCity.Sim.Tests.csproj" />
   </Folder>

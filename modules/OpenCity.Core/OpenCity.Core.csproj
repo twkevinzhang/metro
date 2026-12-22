@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>OpenCity.Sim</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenCity.Sim" />
+    <InternalsVisibleTo Include="OpenCity.Sim.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Core.Tests" />
+  </ItemGroup>
+
+</Project>

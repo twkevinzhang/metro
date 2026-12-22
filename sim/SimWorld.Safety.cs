@@ -300,7 +300,7 @@ public sealed partial class SimWorld
             foreach (var e in _crimes)
             {
                 if (BuildingOn(e.Cell) is not { AccessCell: >= 0 } b || ComponentOf(b.AccessCell) != comp) continue;
-                if (!InReach(station, e.Cell, Specs.ServiceRadius) || Chased(b.AccessCell)) continue;
+                if (!Reach.Covers(station.Cell, station.Size, e.Cell, Specs.ServiceRadius) || Chased(b.AccessCell)) continue;
                 var d = e.Cell.ManhattanTo(here);
                 if (d < best) { best = d; dest = b.AccessCell; }
             }
@@ -312,9 +312,9 @@ public sealed partial class SimWorld
         for (var k = 0; k < 16 && dest < 0; k++)
         {
             var c = new Int2(station.Cell.X - Specs.ServiceRadius + rng.Next(side), station.Cell.Y - Specs.ServiceRadius + rng.Next(side));
-            if (!Grid.InBounds(c) || !InReach(station, c, Specs.ServiceRadius)) continue;
+            if (!Grid.InBounds(c) || !Reach.Covers(station.Cell, station.Size, c, Specs.ServiceRadius)) continue;
             var i = Grid.Index(c);
-            if (i != from && Roads.Lanes[i] > 0 && !Roads.Highway[i] && _component[i] == comp) dest = i;
+            if (i != from && Roads.Lanes[i] > 0 && !Roads.Highway[i] && _components.Of(i) == comp) dest = i;
         }
         if (dest < 0) dest = station.AccessCell;
         if (dest == from && !car.Chasing) return;

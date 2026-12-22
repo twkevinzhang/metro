@@ -73,7 +73,7 @@ public sealed partial class SimWorld
         for (var dx = -radius; dx < park.Size + radius; dx++)
         {
             var c = new Int2(park.Cell.X + dx, park.Cell.Y + dy);
-            if (InReach(park, c, radius) && BuildingOn(c) is { Zone: ZoneType.Residential, Abandoned: false } home) n += home.Occupants;
+            if (Reach.Covers(park.Cell, park.Size, c, radius) && BuildingOn(c) is { Zone: ZoneType.Residential, Abandoned: false } home) n += home.Occupants;
         }
         return n;
     }
@@ -89,7 +89,7 @@ public sealed partial class SimWorld
         {
             var at = (start + k) % (side * side);
             var c = new Int2(park.Cell.X - radius + at % side, park.Cell.Y - radius + at / side);
-            if (!InReach(park, c, radius)) continue;
+            if (!Reach.Covers(park.Cell, park.Size, c, radius)) continue;
             if (BuildingOn(c) is { Zone: ZoneType.Residential, Abandoned: false, Occupants: > 0, AccessCell: >= 0 } home && ComponentOf(home.AccessCell) == comp)
                 return home;
         }

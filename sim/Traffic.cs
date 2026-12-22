@@ -33,7 +33,7 @@ public sealed partial class Traffic
     {
         _roads = roads;
         Paths = new Pathfinder(roads, LinkSpeed);
-        BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? 1.3f : 1f));
+        BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f));
         _streets = new SolidTraffic(roads, _linkSpeedEma, PathsFor) { Exits = Exits, OnArrive = Arrived, OnLost = c => OnArrive?.Invoke(c.Owner, true, (float)(_now - c.Started)) };
     }
 

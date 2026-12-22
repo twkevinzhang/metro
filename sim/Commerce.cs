@@ -1,8 +1,5 @@
 namespace OpenCity.Sim;
 
-/// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>
-public enum ShopMode : byte { Car, Bus, Metro }
-
 public static class CommerceSpecs
 {
     /// <summary>Side of the square blocks that travel times to the shops are kept for.</summary>

@@ -1,22 +1,5 @@
 namespace OpenCity.Sim;
 
-public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industrial = 3 }
-
-public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
-    ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
-    PoliceStation = 11, FireStation = 12, Clinic = 13,
-    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18,
-}
-
-/// <summary>What a building still lacks to grow a level.</summary>
-[Flags]
-public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128,
-    /// <summary>Homes: the land would be good enough if there were a corner shop nearby.</summary>
-    Shop = 256,
-    /// <summary>Corner shops: too few people live around.</summary>
-    Homes = 512,
-}
-
 public sealed class Building
 {
     public int Id;
@@ -142,7 +125,7 @@ public static class Specs
     public const double BondInterest = 0.15;
     /// <summary>All bonds together may owe at most this many times yesterday's income.</summary>
     public const int BondCapIncomeMultiple = 15;
-    public const float CommuteFailMinutes = 90f;
+    public const float CommuteFailMinutes = Shared.CommuteFailMinutes;
     public const int SewagePlantCost = 12_000;
     public const int SewagePlantUpkeep = 180;
     public const int GarbageDumpCost = 10_000;

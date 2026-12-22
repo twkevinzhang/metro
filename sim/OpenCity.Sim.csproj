@@ -10,4 +10,8 @@
     <InternalsVisibleTo Include="OpenCity.Sim.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\modules\OpenCity.Core\OpenCity.Core.csproj" />
+  </ItemGroup>
+
 </Project>

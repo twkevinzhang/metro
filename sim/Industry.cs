@@ -1,13 +1,7 @@
 namespace OpenCity.Sim;
 
-/// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
-public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, Electronics = 3, Headquarters = 4 }
-
 /// <summary>Why no firm will move onto a prepared cell.</summary>
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
-
-/// <summary>What drives a firm out; four such days in a row and it closes. Customers: what closed a mall.</summary>
-public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax, Customers }
 
 public static class IndustrySpecs
 {
@@ -31,11 +25,11 @@ public static class IndustrySpecs
     /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>
     public const float CommuteGood = 30f, CommuteAwful = 75f;
     /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets.</summary>
-    public const float FreightGood = 1.5f, FreightAwful = 4f;
+    public const float FreightGood = 1.5f, FreightAwful = Shared.FreightAwful;
     /// <summary>Lorries a logistics park can send out to malls in one day, for each level.</summary>
     public const int DeliveriesPerLevel = 8;
     /// <summary>Speed lorries would make on an empty two-lane street, in metres per second.</summary>
-    public const float FreeFlowSpeed = 11f;
+    public const float FreeFlowSpeed = Shared.FreeFlowSpeed;
     /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>
     public static float CommuteWeight(IndustryKind k) => k switch { IndustryKind.Logistics => 0.1f, IndustryKind.Electronics => 0.7f, IndustryKind.Headquarters => 1f, _ => 0.3f };
     /// <summary>Days from one boom of a kind's market to the next.</summary>

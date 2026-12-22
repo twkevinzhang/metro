@@ -2,7 +2,7 @@ namespace OpenCity.Sim;
 
 public sealed partial class SimWorld
 {
-    private readonly int[] _component = new int[Grid.CellCount];
+    private readonly RoadComponents _components;
     private readonly bool[] _powerReach = new bool[Grid.CellCount];
     private readonly bool[] _waterReach = new bool[Grid.CellCount];
     private readonly bool[] _sewerReach = new bool[Grid.CellCount];
@@ -23,7 +23,7 @@ public sealed partial class SimWorld
         _highwayDistance = null;
         var gates = _gates.ToArray();
         FindGates();
-        ComputeComponents();
+        _components.Recompute();
         GatesAfterRoadsChanged(gates);
         Traffic.OnRoadsChanged();
         foreach (var b in Buildings)
@@ -34,32 +34,7 @@ public sealed partial class SimWorld
         CityVersion++;
     }
 
-    private void ComputeComponents()
-    {
-        Array.Fill(_component, -1);
-        var next = 0;
-        var stack = new Stack<int>();
-        for (var c = 0; c < Grid.CellCount; c++)
-        {
-            if (Roads.Lanes[c] == 0 || _component[c] >= 0) continue;
-            _component[c] = next;
-            stack.Push(c);
-            while (stack.Count > 0)
-            {
-                var u = stack.Pop();
-                for (var d = 0; d < 4; d++)
-                {
-                    var n = Grid.Neighbor(u, d);
-                    if (n < 0 || Roads.Lanes[n] == 0 || _component[n] >= 0) continue;
-                    _component[n] = next;
-                    stack.Push(n);
-                }
-            }
-            next++;
-        }
-    }
-
-    public int ComponentOf(int roadCell) => roadCell < 0 ? -1 : _component[roadCell];
+    public int ComponentOf(int roadCell) => _components.Of(roadCell);
 
     internal int FindAccess(Building b) => AccessFor(b.Cell, b.Size);
 
@@ -252,7 +227,7 @@ public sealed partial class SimWorld
             if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
             if (mall) MallGrew(b);
-            if (corner) Mark(b, CommerceSpecs.CornerShopRadius, _shopPlanned);
+            if (corner) Reach.Mark(b.Cell, b.Size, CommerceSpecs.CornerShopRadius, _shopPlanned);
         }
 
         foreach (var b in Buildings)
