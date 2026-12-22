@@ -300,7 +300,7 @@ public sealed partial class SimWorld
             Industry[i] = IndustryKind.None;
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
-        foreach (var c in cells) BuildingAt[Grid.Index(c)] = b.Id;
+        foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
         b.AccessCell = FindAccess(b);
         RecomputeUtilities();
         RecomputeCivic();
@@ -339,7 +339,7 @@ public sealed partial class SimWorld
         if (b.IsMall) ForgetMall(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)
-            BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = -1;
+            Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), -1);
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
         if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) RemoveMetroStation(b);

@@ -6,10 +6,7 @@ public sealed partial class SimWorld
     internal void AfterRoadsChanged()
     {
         _highwayDistance = null;
-        var gates = _gates.ToArray();
-        FindGates();
         _components.Recompute();
-        GatesAfterRoadsChanged(gates);
         Traffic.OnRoadsChanged();
         foreach (var b in Buildings)
             if (b is not null) b.AccessCell = FindAccess(b);
@@ -66,7 +63,7 @@ public sealed partial class SimWorld
         EmergencyMinute(minute);
         LeisureMinute(minute);
         ShopTimesMinute(minute);
-        ThroughTraffic(minute);
+        Traffic.PassThrough(minute, now);
         BusMinute(minute);
         MetroMinute();
         ShoppingMinute(minute, now);

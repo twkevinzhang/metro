@@ -47,7 +47,7 @@ public sealed partial class SimWorld
     {
         var i = Grid.Index(cell);
         var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
-        BuildingAt[i] = b.Id;
+        Occupy(i, b.Id);
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
         else b.Low = LowDensity[i];
         Revalue(b);

@@ -224,7 +224,7 @@ public sealed partial class SimWorld
             if (link < 0) continue;
             output.Add(Traffic.ViewAt(link, 0, KindBus, bus.Color, bus.Id));
         }
-        SnapshotOutside(output);
+        Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
     }
 
     // ---- lines and buses ----
@@ -246,15 +246,6 @@ public sealed partial class SimWorld
     private static TripOwner OwnerOf(BusVehicle bus) => new(TripPurpose.Bus, bus.Id);
 
     private BusVehicle? BusOf(int owner) => TripOwner.Of(owner) is { Purpose: TripPurpose.Bus } o ? _buses.GetValueOrDefault(o.Id) : null;
-
-    /// <summary>Buses drive into their depot and nowhere else; everybody else to whatever building there is.</summary>
-    private bool HasLot(int road, int lot, byte kind, int owner)
-    {
-        if (BuildingAt[lot] is not (>= 0 and var id)) return false;
-        if (kind != KindBus) return true;
-        return Buildings[id]!.Kind == BuildingKind.BusDepot && BusOf(owner) is { } bus
-            && (bus.Home ? bus.Heading : bus.Fresh ? bus.AtCell : -1) == road;
-    }
 
     /// <summary>Lines that are short of buses, for want of a depot or because one could not get through, get them as soon as they can.</summary>
     private void FillLines()

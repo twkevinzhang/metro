@@ -28,7 +28,7 @@ public sealed partial class Traffic
         public int Links;
         /// <summary>The last link of that stretch, -1 before it sets off; and the cell where it leaves it.</summary>
         public int Link, Cell;
-        public int Dest, Owner, Seed, Index;
+        public int Dest, Owner, Seed, Index, DepotCell;
         public byte Kind;
         public double Start, Entered, Drives, BlockedSince = -1;
         /// <summary>Its turn at the junction has come, rather than it having just driven up.</summary>
@@ -81,9 +81,9 @@ public sealed partial class Traffic
             // a bus at its stop sets off from there when the time comes
             if (c.Standing) continue;
             var link = SolidTraffic.LinkOf(c);
-            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed), link, now, c.Along % RoadNetwork.LinkLength);
+            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell), link, now, c.Along % RoadNetwork.LinkLength);
         }
-        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed), now);
+        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell), now);
         _streets.Remove(_ => true);
     }
 
@@ -97,7 +97,7 @@ public sealed partial class Traffic
         // who came first stands at the front, the others further and further back
         var trips = _trips.OrderBy(t => t.Entered).ThenBy(t => t.Index).Select(t => (trip: t, at: t.Link < 0 ? t.Cell : QueuesAt(t))).ToArray();
         ForgetTrips();
-        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed);
+        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed, t.DepotCell);
 
         int QueuesAt(Trip t)
         {
@@ -116,9 +116,9 @@ public sealed partial class Traffic
         return RoadNetwork.LinkFrom(t.Road[i]);
     }
 
-    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed)
+    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed, int depotCell)
     {
-        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count };
+        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count, DepotCell = depotCell };
         _trips.Add(t);
         return t;
     }
@@ -139,7 +139,7 @@ public sealed partial class Traffic
     {
         if (t.Cell == t.Dest)
         {
-            Done(t, false, at);
+            Done(t, TripOutcome.Arrived, at);
             return;
         }
         // whoever stands further back rolls up a little whenever one gets away in front
@@ -147,7 +147,7 @@ public sealed partial class Traffic
         var next = PathsFor(t.Kind).NextLink(t.Cell, t.Dest);
         if (next < 0 || (t.BlockedSince >= 0 && at >= t.BlockedSince + GridlockSeconds))
         {
-            Done(t, true, at);
+            Done(t, next < 0 ? TripOutcome.NoRoute : TripOutcome.GaveUp, at);
             return;
         }
         var junction = t.Link >= 0 && _roads.IsIntersection(t.Cell);
@@ -273,7 +273,7 @@ public sealed partial class Traffic
     private int Fits(int link, bool outOfJunction) =>
         _stretch[link].Length * 4 - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretch[link][^1])) ? 1 : 0) - (outOfJunction ? 2 : 0);
 
-    private bool OwnLane(int link, byte kind) => kind == SimWorld.KindBus && _roads.BusLaneActive(link);
+    private bool OwnLane(int link, byte kind) => kind == VehicleKinds.Bus && _roads.BusLaneActive(link);
 
     /// <summary>The next in the queue is up as soon as this one is out of its way.</summary>
     private void LeaveLine(Trip t, double at)
@@ -324,11 +324,11 @@ public sealed partial class Traffic
         LetOn(_behind[t.Link], at + Headway);
     }
 
-    private void Done(Trip t, bool failed, double at)
+    private void Done(Trip t, TripOutcome outcome, double at)
     {
         Leave(t, at);
         Drop(t);
-        OnArrive?.Invoke(t.Owner, failed, (float)(at - t.Start));
+        Report(t.Owner, outcome, (float)(at - t.Start));
     }
 
     private void Drop(Trip t)

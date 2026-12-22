@@ -31,7 +31,7 @@ public sealed partial class SimWorld
     public int Employed { get; private set; }
     public int Unemployed { get; private set; }
     public int ExternalWorkers { get; private set; }
-    public int OutsideCell { get; private set; } = -1;
+    public int OutsideCell { get => Traffic.HighwayEnd; private set => Traffic.HighwayEnd = value; }
     /// <summary>Bumps whenever buildings or zones change (for renderers).</summary>
     public int CityVersion { get; private set; }
 
@@ -51,7 +51,7 @@ public sealed partial class SimWorld
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
         _components = new RoadComponents(Roads);
-        Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
+        Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
     }
 
@@ -113,7 +113,7 @@ public sealed partial class SimWorld
             w.Buildings[b.Id] = b;
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
-                w.BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = b.Id;
+                w.Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), b.Id);
         }
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
@@ -190,7 +190,7 @@ public sealed partial class SimWorld
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();
-        StepGates();
+        Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
