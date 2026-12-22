@@ -23,8 +23,6 @@ public sealed class SimHost
 
     public SimWorld World { get; private set; }
     public GameSpeed Speed { get; set; } = GameSpeed.Normal;
-    /// <summary>Measured ms spent per real second simulating (load indicator).</summary>
-    public double LastPumpMs { get; private set; }
     /// <summary>Last exception swallowed by the loop (the city keeps running).</summary>
     public Exception? LastError { get; private set; }
     public Action<Exception>? OnError { get; set; }
@@ -173,9 +171,7 @@ public sealed class SimHost
         while (_running)
         {
             var now = sw.Elapsed.TotalSeconds;
-            var t0 = sw.Elapsed.TotalMilliseconds;
             Pump(now - last);
-            LastPumpMs = sw.Elapsed.TotalMilliseconds - t0;
             last = now;
             if (SkipProgress is null) Thread.Sleep(8);
             else while (Volatile.Read(ref _readers) > 0 && _running) Thread.Yield();

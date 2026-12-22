@@ -1,139 +1,65 @@
+using System.Runtime.InteropServices;
+
 namespace OpenCity.Sim;
 
-/// <summary>Malls order restocking lorries once stock runs low; for now they come from outside the map through a gate.</summary>
+/// <summary>Finds out where malls could get their goods from, sends the lorries that <see cref="Restocking"/> orders, and tells the parks how theirs did.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value (and above the freight base) are restocking lorries (owner = base - delivery id).</summary>
-    internal const int DeliveryOwnerBase = -400_000_000;
+    private readonly Restocking _restocking;
+    private readonly List<Offer> _parkOffers = [];
 
-    private sealed class Delivery
-    {
-        public int Id, Mall, Gate, Load, Dest, ParkSeed;
-        /// <summary>The source building of a lorry from inside the city; -1 for one from outside.</summary>
-        public int Park = -1;
-        /// <summary>Seconds the trip takes on an empty road.</summary>
-        public float Free;
-        /// <summary>The mall is gone or closed: the lorry only drives off and is forgotten.</summary>
-        public bool Void;
-    }
+    public int DeliveriesOut => _restocking.Out.Count;
 
-    private readonly Dictionary<int, Delivery> _deliveries = [];
-    private int _nextDeliveryId;
-    /// <summary>How much longer than empty roads the last lorry from each gate took.</summary>
-    private readonly Dictionary<int, float> _gateRatio = [];
+    /// <summary>For tests: the restocking lorries on the road, by the id of their trip.</summary>
+    internal IReadOnlyCollection<int> DeliveryIds => _restocking.Out;
 
-    public int DeliveriesOut => _deliveries.Count;
+    /// <inheritdoc cref="Restocking.GateRatios"/>
+    public IReadOnlyCollection<float> GateRatios => _restocking.GateRatios;
 
     private void RestockMalls()
     {
+        // one after the other, each with fresh offers: a lorry that has just left makes the next one wait longer at the gate
         foreach (var b in Buildings)
-        {
-            if (b is not { IsMall: true } mall || !IsOpen(mall)) continue;
-            if (mall.Stock + mall.OnTheWay < CommerceSpecs.StockCap(mall.Level) * CommerceSpecs.ReorderShare) Order(mall);
-        }
+            if (b is { IsMall: true } mall && _restocking.IsDue(mall.Id)) Restock(mall);
     }
 
-    /// <summary>Picks the quickest source for one lorry and sends it; false when none can reach the mall.</summary>
-    private bool Order(Building mall)
+    private void Restock(Building mall)
     {
-        var gateEstimate = float.PositiveInfinity;
+        // the gate first, then every park in the order of the buildings: looking up a drive settles it until the next refresh
         var gate = GateFor(mall.AccessCell, mall.Id, inbound: true);
-        if (gate >= 0)
-            gateEstimate = (Traffic.Paths.TravelSeconds(gate, mall.AccessCell) + GateWait(gate)) * _gateRatio.GetValueOrDefault(gate, 1f);
-
-        Building? park = null;
-        var parkEstimate = float.PositiveInfinity;
+        var outside = Offer.FromOutside(gate, gate >= 0 ? Traffic.Paths.TravelSeconds(gate, mall.AccessCell) + GateWait(gate) : float.PositiveInfinity);
+        _parkOffers.Clear();
         foreach (var p in Buildings)
         {
-            if (p is not { Industry: IndustryKind.Logistics } || !IsOpen(p) || p.DeliveriesToday >= p.Level * IndustrySpecs.DeliveriesPerLevel) continue;
-            var estimate = Traffic.Paths.TravelSeconds(p.AccessCell, mall.AccessCell) * p.LastDeliveryRatio;
-            if (estimate >= parkEstimate) continue;
-            (park, parkEstimate) = (p, estimate);
+            if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || p.DeliveriesToday >= p.Level * IndustrySpecs.DeliveriesPerLevel) continue;
+            _parkOffers.Add(new(p.Id, p.Seed, p.AccessCell, Traffic.Paths.TravelSeconds(p.AccessCell, mall.AccessCell) * p.LastDeliveryRatio));
         }
-        if (!float.IsFinite(Math.Min(gateEstimate, parkEstimate))) return false;
-
-        var load = CommerceSpecs.LoadSize(mall.Level);
-        var delivery = new Delivery { Id = _nextDeliveryId++, Mall = mall.Id, Load = load, Dest = mall.AccessCell };
-        var owner = DeliveryOwnerBase - delivery.Id;
-        // registered before the lorry sets out: a trip to the cell it starts from arrives inside Spawn
-        _deliveries[delivery.Id] = delivery;
-        mall.OnTheWay += load;
-        if (park is not null && parkEstimate <= gateEstimate)
+        if (_restocking.Order(mall.Id, outside, CollectionsMarshal.AsSpan(_parkOffers)) is not { } load) return;
+        if (load.Park >= 0)
         {
-            delivery.Park = park.Id;
-            delivery.ParkSeed = park.Seed;
-            delivery.Free = FreeSeconds(park.AccessCell, mall.AccessCell);
+            var park = Buildings[load.Park]!;
             park.DeliveriesToday++;
-            NoteFreightSent(park, delivery.Free);
-            Traffic.Spawn(park.AccessCell, mall.AccessCell, owner, KindTruck, Clock.PhysicsSeconds);
+            NoteFreightSent(park, load.Free);
         }
-        else
-        {
-            delivery.Gate = gate;
-            delivery.Free = FreeSeconds(gate, mall.AccessCell);
-            EnterCity(gate, mall.AccessCell, owner, KindTruck);
-        }
-        return true;
+        Dispatch(load.Trip);
     }
-
-    /// <summary>The open logistics park a lorry from this cell reaches soonest, whatever its load; -1 when none can be reached.</summary>
-    private int NearestPark(int cell)
-    {
-        var best = float.PositiveInfinity;
-        var found = -1;
-        foreach (var p in Buildings)
-        {
-            if (p is not { Industry: IndustryKind.Logistics } || !IsOpen(p)) continue;
-            var time = Traffic.Paths.TravelSeconds(cell, p.AccessCell);
-            if (time >= best) continue;
-            (best, found) = (time, p.Id);
-        }
-        return found;
-    }
-
-    private static float FreeSeconds(int from, int to) =>
-        Math.Max(1, Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))) * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed;
 
     private void OnDeliveryArrive(int id, bool failed, float travel)
     {
-        if (!_deliveries.Remove(id, out var d) || d.Void) return;
-        if (Buildings.ElementAtOrDefault(d.Mall) is { IsMall: true } mall)
-        {
-            if (!failed)
-            {
-                mall.Stock = Math.Min(CommerceSpecs.StockCap(mall.Level), mall.Stock + d.Load);
-                if (d.Park < 0) mall.OutsideLoadsToday++;
-                else mall.ParkLoadsToday++;
-            }
-            mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
-        }
-        var ratio = failed ? IndustrySpecs.FreightAwful : travel > 0 ? travel / d.Free : 1f;
-        if (d.Park < 0)
-        {
-            if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;
-        }
+        if (_restocking.Finish(id, failed, travel) is not { } trip) return;
         // the park may be gone, or its number reused by another building: then nobody is scored
-        else if (Buildings.ElementAtOrDefault(d.Park) is { Industry: IndustryKind.Logistics } park && park.Seed == d.ParkSeed)
-        {
-            NoteFreightDone(park, failed, travel > 0 ? travel : d.Free);
-            park.LastDeliveryRatio = ratio;
-            if (!failed) park.ServedMalls.Add(d.Mall);
-        }
+        if (Buildings.ElementAtOrDefault(trip.Park) is not { Industry: IndustryKind.Logistics } park || park.Seed != trip.Seed) return;
+        NoteFreightDone(park, trip.Failed, trip.Seconds);
+        park.LastDeliveryRatio = trip.Ratio;
+        if (!trip.Failed) park.ServedMalls.Add(trip.Mall);
     }
 
     /// <summary>The lorries bound for a mall that is gone or closed turn round for where they came from.</summary>
     private void VoidDeliveries(int mallId)
     {
-        var mine = new Dictionary<int, Delivery>();
-        foreach (var d in _deliveries.Values)
-            if (d.Mall == mallId && !d.Void)
-            {
-                d.Void = true;
-                mine[DeliveryOwnerBase - d.Id] = d;
-            }
-        if (mine.Count == 0) return;
-        Traffic.Redirect(mine.Values.Select(d => d.Dest).Distinct().ToArray(),
-            (at, owner) => mine.TryGetValue(owner, out var d) ? d.Park < 0 ? GateFor(at, owner, inbound: false) : Buildings.ElementAtOrDefault(d.Park)?.AccessCell ?? -1 : -1);
-        if (Buildings.ElementAtOrDefault(mallId) is { } mall) mall.OnTheWay = 0;
+        var loads = _restocking.Cancel(mallId);
+        if (loads.Count == 0) return;
+        Traffic.Redirect(loads.Select(l => l.Dest).Distinct().ToArray(),
+            loads.ToDictionary(l => l.Lorry, l => l.Park < 0 ? Traffic.NearestGate : Buildings.ElementAtOrDefault(l.Park)?.AccessCell ?? -1));
     }
 }

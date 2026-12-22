@@ -1,0 +1,195 @@
+namespace OpenCity.Sim;
+
+/// <summary>Roads occupy grid cells. Directed links connect neighbouring road cells (center to center, 24 m).</summary>
+public sealed class RoadNetwork
+{
+    public const int MaxLanes = 6;
+    public const float LinkLength = Grid.CellMeters;
+
+    public readonly byte[] Lanes = new byte[Grid.CellCount];
+    /// <summary>-1 = two-way, otherwise the Dir4 of allowed travel.</summary>
+    public readonly sbyte[] OneWay = new sbyte[Grid.CellCount];
+
+    /// <summary>Outermost lane reserved for buses (only takes effect with two or more lanes in a direction).</summary>
+    public readonly bool[] BusLane = new bool[Grid.CellCount];
+
+    /// <summary>Part of the highway to the outside world: fast, free to keep, and not the city's to change.</summary>
+    public readonly bool[] Highway = new bool[Grid.CellCount];
+
+    public const float HighwaySpeed = 25f;
+    /// <summary>Speed limits of the city's streets by how many lanes they have, in metres per second.</summary>
+    private const float SixLaneSpeed = 17f, FourLaneSpeed = 14f, TwoLaneSpeed = 11f;
+
+    public RoadNetwork() => Array.Fill(OneWay, (sbyte)-1);
+
+    public bool BusLaneActive(int link)
+    {
+        if (!LinkExists(link)) return false;
+        int from = link >> 2, to = LinkTo(link);
+        // a link leaving a junction follows the road it runs onto
+        var cell = IsIntersection(from) && !IsIntersection(to) ? to : from;
+        return BusLane[cell] && LanesForward(link) >= 2;
+    }
+
+    /// <summary>
+    /// Lanes of the road a link belongs to. A junction cell stores the lane count of whichever road was drawn last,
+    /// so it does not count: otherwise a side street drawn across an avenue would pinch the avenue to one lane.
+    /// </summary>
+    private int LinkLanes(int from, int to)
+    {
+        bool fi = IsIntersection(from), ti = IsIntersection(to);
+        if (fi == ti) return Math.Min(Lanes[from], Lanes[to]);
+        return fi ? Lanes[to] : Lanes[from];
+    }
+
+    public int Version { get; private set; }
+    public int RoadCellCount { get; private set; }
+
+    public bool IsRoad(int cell) => cell >= 0 && Lanes[cell] > 0;
+    public bool IsRoad(Int2 c) => Grid.InBounds(c) && Lanes[Grid.Index(c)] > 0;
+
+    public static int LinkId(int cell, int dir) => cell * 4 + dir;
+    public static int LinkFrom(int link) => link >> 2;
+    public static int LinkDir(int link) => link & 3;
+    public static int LinkTo(int link) => Grid.Neighbor(link >> 2, link & 3);
+
+    public bool LinkExists(int link)
+    {
+        var from = link >> 2;
+        if (Lanes[from] == 0) return false;
+        var to = LinkTo(link);
+        if (to < 0 || Lanes[to] == 0) return false;
+        var opp = (sbyte)((Dir4)(link & 3)).Opposite();
+        return OneWay[from] != opp && OneWay[to] != opp;
+    }
+
+    public int LanesForward(int link)
+    {
+        var from = link >> 2;
+        var to = LinkTo(link);
+        var l = LinkLanes(from, to);
+        var d = (sbyte)(link & 3);
+        var oneWay = OneWay[from] == d || OneWay[to] == d;
+        return oneWay ? l : Math.Max(1, l / 2);
+    }
+
+    /// <summary>Speed limit in m/s by road class.</summary>
+    public float SpeedLimit(int link)
+    {
+        var to = LinkTo(link);
+        if (Highway[link >> 2] && Highway[to]) return HighwaySpeed;
+        var l = LinkLanes(link >> 2, to);
+        return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
+    }
+
+    public int NeighborCount(int cell)
+    {
+        var n = 0;
+        for (var d = 0; d < 4; d++)
+            if (IsRoad(Grid.Neighbor(cell, d))) n++;
+        return n;
+    }
+
+    public bool IsIntersection(int cell) => Lanes[cell] > 0 && NeighborCount(cell) >= 3;
+
+    /// <summary>A corner: exactly two road neighbours at right angles. Drawn and driven as a quarter-circle.</summary>
+    public bool IsBend(int cell, out int dirA, out int dirB)
+    {
+        dirA = dirB = -1;
+        if (cell < 0 || Lanes[cell] == 0) return false;
+        var n = 0;
+        for (var d = 0; d < 4; d++)
+        {
+            if (!IsRoad(Grid.Neighbor(cell, d))) continue;
+            if (n == 0) dirA = d; else dirB = d;
+            n++;
+        }
+        return n == 2 && ((dirA ^ dirB) & 1) == 1;
+    }
+
+    /// <summary>
+    /// World position of a point on a link, <paramref name="lateral"/> metres right of the centre line.
+    /// Links run cell centre to cell centre; where either end is a bend, that half follows a quarter-circle
+    /// around the cell's inner corner instead of turning on the spot.
+    /// </summary>
+    public void Place(int link, float pos, float lateral, out float x, out float z, out float heading)
+    {
+        const float half = LinkLength / 2;
+        int fromCell = LinkFrom(link), d = LinkDir(link);
+        var from = Grid.FromIndex(fromCell);
+        var off = Dirs.Offsets[d];
+        float cx = (from.X + 0.5f) * Grid.CellMeters, cz = (from.Y + 0.5f) * Grid.CellMeters;
+
+        // (bend cell centre, direction driven into it, direction driven out of it, progress 0..1 through the bend)
+        int inDir = -1, outDir = -1;
+        float bx = 0, bz = 0, t = 0;
+        if (pos > half && IsBend(LinkTo(link), out var a, out var b) && (a == ((d + 2) & 3) || b == ((d + 2) & 3)))
+        {
+            inDir = d;
+            outDir = a == ((d + 2) & 3) ? b : a;
+            bx = cx + off.X * LinkLength;
+            bz = cz + off.Y * LinkLength;
+            t = (pos - half) / half * 0.5f;
+        }
+        else if (pos <= half && IsBend(fromCell, out a, out b) && (a == d || b == d))
+        {
+            outDir = d;
+            inDir = ((a == d ? b : a) + 2) & 3;
+            bx = cx;
+            bz = cz;
+            t = 0.5f + pos / half * 0.5f;
+        }
+        if (inDir < 0)
+        {
+            x = cx + off.X * pos - off.Y * lateral;
+            z = cz + off.Y * pos + off.X * lateral;
+            heading = d * MathF.PI / 2;
+            return;
+        }
+        Int2 i = Dirs.Offsets[inDir], o = Dirs.Offsets[outDir];
+        var right = outDir == ((inDir + 1) & 3);
+        var radius = half + (right ? -lateral : lateral);
+        var theta = t * MathF.PI / 2;
+        float sin = MathF.Sin(theta), cos = MathF.Cos(theta);
+        // centre of the arc: the cell corner between the side driven in through and the side driven out through
+        float kx = bx + (o.X - i.X) * half, kz = bz + (o.Y - i.Y) * half;
+        x = kx + (-o.X * cos + i.X * sin) * radius;
+        z = kz + (-o.Y * cos + i.Y * sin) * radius;
+        heading = MathF.Atan2(o.Y * sin + i.Y * cos, o.X * sin + i.X * cos);
+    }
+
+    /// <summary>The link a road runs on into: straight on, or round the bend. -1 when it ends.</summary>
+    public int Onward(int link)
+    {
+        int to = LinkTo(link), d = LinkDir(link);
+        if (IsBend(to, out var a, out var b)) d = a == ((d + 2) & 3) ? b : a;
+        var on = LinkId(to, d);
+        return LinkExists(on) ? on : -1;
+    }
+
+    public const float LaneWidth = 3.5f;
+
+    /// <summary>Metres a lane's middle lies to the right of the centre line; lane 0 is the innermost.</summary>
+    public float Lateral(int link, int lane)
+    {
+        var d = LinkDir(link);
+        var oneWay = OneWay[LinkFrom(link)] == d || OneWay[LinkTo(link)] == d;
+        return oneWay ? (lane - (LanesForward(link) - 1) / 2f) * LaneWidth : LaneWidth / 2 + lane * LaneWidth;
+    }
+
+    internal void Set(int cell, byte lanes)
+    {
+        if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
+        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; }
+        Lanes[cell] = lanes;
+        Version++;
+    }
+
+    internal void SetOneWay(int cell, sbyte dir)
+    {
+        OneWay[cell] = dir;
+        Version++;
+    }
+
+    internal void Touch() => Version++;
+}

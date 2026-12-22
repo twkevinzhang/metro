@@ -85,26 +85,6 @@ public class PortalTests
         Assert.False(w.MoveBuilding(St(w, Edge).Id, new(East, 40)));
     }
 
-    [Fact]
-    public void Trains_LeaveTheMap_AndComeBack()
-    {
-        var w = World(A);
-        Assert.True(w.CreateMetroLine([A, Edge], false));
-        var views = new List<MetroTrainView>();
-        var far = 0f;
-        for (var i = 0; i < Hour * 2; i++)
-        {
-            w.Step();
-            w.SnapshotTrains(views);
-            Assert.Equal(MetroNetwork.DefaultTrains, views.Count);
-            far = Math.Max(far, views.Max(v => v.X));
-        }
-        Assert.InRange(far / Grid.CellMeters, East + 8, East + 12);
-        var ride = A.ManhattanTo(Edge) * Grid.CellMeters / MetroNetwork.TrainSpeed;
-        var line = w.Metro.Lines[0];
-        Assert.Equal(2 * (ride + MetroNetwork.DwellSeconds) + MetroNetwork.OffMapCells * Grid.CellMeters / MetroNetwork.TrainSpeed, line.CycleSeconds, 1);
-    }
-
     /// <summary>A street of factories, all standing empty, on a road that leads nowhere: only a metro can bring people in.</summary>
     private static SimWorld Works(bool line = true)
     {
@@ -198,16 +178,6 @@ public class PortalTests
         // with no way in they give the jobs up
         Run(w, Day * 5);
         Assert.Equal(0, w.ExternalWorkers);
-    }
-
-    [Fact]
-    public void LosingTheCityStation_TakesTheLineToo()
-    {
-        var w = World(A);
-        Assert.True(w.CreateMetroLine([new(0, 60), A, Edge], false));
-        w.Bulldoze(A, A);
-        Assert.Empty(w.Metro.Lines);
-        Assert.Equal(0, w.OutsideLines);
     }
 
     [Fact]

@@ -1,0 +1,126 @@
+namespace OpenCity.Sim;
+
+/// <summary>Where a mall could get a load from.</summary>
+/// <param name="Park">The logistics park's building number; -1 for goods from beyond the edge of the map.</param>
+/// <param name="Seed">Tells the park from a later building under the same number.</param>
+/// <param name="Cell">The road cell the lorry would start from: the park's, or a gate. -1 when there is none.</param>
+/// <param name="Seconds">What the trip to the mall takes just now, any wait at the gate included. A park's is already made longer by how its last one went.</param>
+public readonly record struct Offer(int Park, int Seed, int Cell, float Seconds)
+{
+    /// <summary>From outside, by way of this gate; -1 when none leads to the mall.</summary>
+    public static Offer FromOutside(int gate, float seconds) => new(-1, 0, gate, seconds);
+}
+
+/// <summary>A load that has been ordered, for somebody to send.</summary>
+/// <param name="Park">The park whose lorry it is, -1 for one from outside.</param>
+/// <param name="Free">Seconds the trip takes on an empty road.</param>
+public readonly record struct Shipment(TripRequest Trip, int Park, float Free);
+
+/// <summary>How a park's lorry did on its way to a mall. The park may be gone by now: compare the seed.</summary>
+/// <param name="Seconds">What the trip took; what it should have where that is not known.</param>
+/// <param name="Ratio">How much longer that is than on an empty road.</param>
+public readonly record struct ParkTrip(int Park, int Seed, int Mall, bool Failed, float Seconds, float Ratio);
+
+/// <summary>A load nobody wants any more, still on the road.</summary>
+/// <param name="Dest">The road cell it is bound for.</param>
+/// <param name="Park">The park it came from, -1 for one from outside.</param>
+public readonly record struct VoidLoad(TripOwner Lorry, int Dest, int Park);
+
+/// <summary>Malls order lorries once stock runs low, from a logistics park or from outside, whichever is quicker.</summary>
+/// <param name="states">What is kept about each mall, by building number.</param>
+public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> states)
+{
+    private sealed class Delivery
+    {
+        public int Mall, Gate, Load, Dest, ParkSeed;
+        /// <summary>The source building of a lorry from inside the city; -1 for one from outside.</summary>
+        public int Park = -1;
+        /// <summary>Seconds the trip takes on an empty road.</summary>
+        public float Free;
+        /// <summary>The mall is gone or closed: the lorry only drives off and is forgotten.</summary>
+        public bool Void;
+    }
+
+    private readonly Dictionary<int, Delivery> _deliveries = [];
+    private int _nextId;
+    /// <summary>How much longer than empty roads the last lorry from each gate took.</summary>
+    private readonly Dictionary<int, float> _gateRatio = [];
+
+    /// <summary>The loads on the road, by the id of their <see cref="TripOwner"/>.</summary>
+    public IReadOnlyCollection<int> Out => _deliveries.Keys;
+
+    /// <summary>How much longer than on empty roads the last lorry took, for each gate that one has come through.</summary>
+    public IReadOnlyCollection<float> GateRatios => _gateRatio.Values;
+
+    /// <summary>Whether an open mall is short of goods, those on their way included.</summary>
+    public bool IsDue(int mall) => ShopRules.IsOpen(buildings, mall)
+        && states[mall]!.Stock + states[mall]!.OnTheWay < ShopSpecs.StockCap(buildings.Level(mall)) * ShopSpecs.ReorderShare;
+
+    /// <summary>
+    /// Picks the quickest source for one load, a park before a gate and the first park when they are equal; null when none can reach the mall.
+    /// It is on the books by the time this returns, so the lorry may arrive the moment it is sent.
+    /// </summary>
+    /// <param name="parks">Those with a lorry left for today.</param>
+    public Shipment? Order(int mall, in Offer outside, ReadOnlySpan<Offer> parks)
+    {
+        var gateEstimate = outside.Cell >= 0 ? outside.Seconds * _gateRatio.GetValueOrDefault(outside.Cell, 1f) : float.PositiveInfinity;
+        Offer? park = null;
+        var parkEstimate = float.PositiveInfinity;
+        foreach (var p in parks)
+        {
+            if (p.Seconds >= parkEstimate) continue;
+            (park, parkEstimate) = (p, p.Seconds);
+        }
+        if (!float.IsFinite(Math.Min(gateEstimate, parkEstimate))) return null;
+
+        var load = ShopSpecs.LoadSize(buildings.Level(mall));
+        var delivery = new Delivery { Mall = mall, Load = load, Dest = buildings.Lot(mall).AccessCell };
+        var id = _nextId++;
+        _deliveries[id] = delivery;
+        states[mall]!.OnTheWay += load;
+        var inside = park is not null && parkEstimate <= gateEstimate;
+        var from = inside ? park!.Value : outside;
+        if (inside) (delivery.Park, delivery.ParkSeed) = (from.Park, from.Seed);
+        else delivery.Gate = from.Cell;
+        delivery.Free = FreeSeconds(from.Cell, delivery.Dest);
+        return new(new TripRequest(new(TripPurpose.Delivery, id), VehicleKinds.Truck, from.Cell, delivery.Dest, FromOutside: !inside), delivery.Park, delivery.Free);
+    }
+
+    private static float FreeSeconds(int from, int to) =>
+        Math.Max(1, Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))) * Grid.CellMeters / Shared.FreeFlowSpeed;
+
+    /// <summary>A lorry is at its mall, or failed to get there. Returns what the park it came from has to know, null for one from outside or one that was called off.</summary>
+    public ParkTrip? Finish(int id, bool failed, float travel)
+    {
+        if (!_deliveries.Remove(id, out var d) || d.Void) return null;
+        if (buildings.Exists(d.Mall) && ShopRules.IsMall(buildings.Lot(d.Mall)))
+        {
+            var mall = states[d.Mall]!;
+            if (!failed)
+            {
+                mall.Stock = Math.Min(ShopSpecs.StockCap(buildings.Level(d.Mall)), mall.Stock + d.Load);
+                if (d.Park < 0) mall.OutsideLoadsToday++;
+                else mall.ParkLoadsToday++;
+            }
+            mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
+        }
+        var ratio = failed ? Shared.FreightAwful : travel > 0 ? travel / d.Free : 1f;
+        if (d.Park >= 0) return new(d.Park, d.ParkSeed, d.Mall, failed, travel > 0 ? travel : d.Free, ratio);
+        if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;
+        return null;
+    }
+
+    /// <summary>A mall is gone or closed: its loads on the road are of no use any more, and somebody has to turn them round. Nothing else comes of them.</summary>
+    public List<VoidLoad> Cancel(int mall)
+    {
+        var mine = new List<VoidLoad>();
+        foreach (var (id, d) in _deliveries)
+        {
+            if (d.Mall != mall || d.Void) continue;
+            d.Void = true;
+            mine.Add(new(new(TripPurpose.Delivery, id), d.Dest, d.Park));
+        }
+        if (mine.Count > 0 && buildings.Exists(mall)) states[mall]!.OnTheWay = 0;
+        return mine;
+    }
+}

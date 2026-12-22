@@ -1,0 +1,67 @@
+namespace OpenCity.Sim.Tests;
+
+public class TaxTests
+{
+    private static readonly TaxBase Home = new(ZoneType.Residential, IndustryKind.None, Low: false, Occupants: 1000, Arrivals: 0, LandTier: 2, Education: 0, JobFactor: 1, Trade: 1);
+    private static readonly TaxBase Mall = Home with { Zone = ZoneType.Commercial, Arrivals = 1000 };
+    private static readonly TaxBase Firm = Mall with { Zone = ZoneType.Industrial, Industry = IndustryKind.Electronics, JobFactor = 2.2f };
+
+    [Fact]
+    public void Pressure_IsNothingAtTheUsualRate_AndGrowsByThePoint()
+    {
+        Assert.Equal(0f, TaxRules.Pressure(9));
+        Assert.Equal(0.04f, TaxRules.Pressure(10));
+        Assert.Equal(11 * 0.04f, TaxRules.Pressure(20));
+        Assert.Equal(-9 * 0.04f, TaxRules.Pressure(0));
+    }
+
+    [Fact]
+    public void ANewCity_ChargesTheUsualRate()
+    {
+        var b = new Budget();
+        Assert.Equal((9, 9, 9), (b.TaxR, b.TaxC, b.TaxI));
+    }
+
+    [Fact]
+    public void Homes_PayForWhoLivesThere_Workplaces_ForWhoCame()
+    {
+        var b = new Budget();
+        Assert.Equal(2_250, b.TaxOf(Home)); // 1000 × 0.25 × 9
+        Assert.Equal(3_150, b.TaxOf(Mall)); // 1000 × 0.35 × 9
+        Assert.Equal(b.TaxOf(Mall with { Occupants = 400, Arrivals = 400 }), b.TaxOf(Mall with { Arrivals = 400 }));
+        // somebody who came in the morning and lost the job since does not count
+        Assert.Equal(b.TaxOf(Mall with { Occupants = 400, Arrivals = 400 }), b.TaxOf(Mall with { Occupants = 400 }));
+    }
+
+    [Fact]
+    public void EachPaysAtItsOwnRate()
+    {
+        var b = new Budget();
+        b.SetTax(ZoneType.Residential, 10);
+        b.SetIndustryTax(IndustryKind.Electronics, 20);
+        Assert.Equal(2_500, b.TaxOf(Home));
+        Assert.Equal(3_150, b.TaxOf(Mall));
+        Assert.Equal(15_400, b.TaxOf(Firm), 1.0); // 1000 × 0.35 × 20 × 2.2
+    }
+
+    [Theory]
+    [InlineData(1, 0.7)]
+    [InlineData(2, 1)]
+    [InlineData(3, 1.3)]
+    public void BetterLand_PaysMore(int tier, double factor)
+    {
+        var b = new Budget();
+        foreach (var it in new[] { Home, Mall, Firm }) Assert.Equal(b.TaxOf(it) * factor, b.TaxOf(it with { LandTier = tier }), 1.0);
+    }
+
+    [Fact]
+    public void LowDensity_Schooling_AndCustomers_AddToTheTax()
+    {
+        var b = new Budget();
+        Assert.Equal(2_250 * 1.4, b.TaxOf(Home with { Low = true }), 1.0);
+        Assert.Equal(3_150 * 1.4, b.TaxOf(Mall with { Low = true }), 1.0);
+        Assert.Equal(2_250 * 1.3, b.TaxOf(Home with { Education = 1 }), 1.0);
+        Assert.Equal(3_150 * 1.2, b.TaxOf(Mall with { Education = 1 }), 1.0);
+        Assert.Equal(3_150 * 1.5, b.TaxOf(Mall with { Trade = 1.5f }), 1.0);
+    }
+}

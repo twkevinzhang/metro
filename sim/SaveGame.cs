@@ -165,14 +165,6 @@ public static class SaveGame
         return SimWorld.Restore(d);
     }
 
-    private static int[]? SaveLoads(Building b)
-    {
-        int[] loads = [b.OutsideLoadsToday, b.ParkLoadsToday, .. Pad3(b.RecentOutsideLoads), .. Pad3(b.RecentParkLoads)];
-        return loads.All(n => n == 0) ? null : loads;
-    }
-
-    private static IEnumerable<int> Pad3(int[] recent) => recent.Take(3).Concat(Enumerable.Repeat(0, 3)).Take(3);
-
     internal static Data Capture(SimWorld w)
     {
         var d = new Data
@@ -190,9 +182,9 @@ public static class SaveGame
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
-            Metro = w.Metro.Lines.Select(l => new MetroLineData { Stations = [.. l.Stations], Loop = l.Loop, Trains = l.Trains, Color = l.Color }).ToList(),
+            Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
             BusStops = [.. w.Buses.Stops.Keys],
-            BusLines = w.Buses.Lines.Select(l => new BusLineData { Stops = [.. l.Stops], Loop = l.Loop, Buses = l.Buses, Color = l.Color }).ToList(),
+            BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
@@ -205,11 +197,7 @@ public static class SaveGame
             LastExpense = w.Budget.LastExpense,
             PaidToday = w.Budget.PaidToday,
         };
-        var p = w.People;
-        // people on their way to work resume at home and do not set out again today, so nobody is waiting for them
-        var travelling = new Dictionary<int, int>();
-        for (var r = 0; r < p.Capacity; r++)
-            if (p.Alive[r] && p.State[r] == ResidentState.ToWork && p.Job[r] >= 0) travelling[p.Job[r]] = travelling.GetValueOrDefault(p.Job[r]) + 1;
+        var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
@@ -224,25 +212,14 @@ public static class SaveGame
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
-                Mall = b.IsMall ? new() { Stock = b.Stock, Empty = [b.EmptyToday, b.EmptyYesterday], Loads = SaveLoads(b), Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
+                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays } : null,
             });
         }
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r]) continue;
-            // travellers are saved as being at their trip's origin
-            var st = p.State[r] switch
-            {
-                ResidentState.ToWork => ResidentState.Home,
-                ResidentState.ToHome => ResidentState.Work,
-                ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop => ResidentState.Home,
-                var x => x,
-            };
+        foreach (var r in w.Life.Capture())
             d.Residents.Add(new ResidentData
             {
-                Home = p.Home[r], Job = p.Job[r], WorkMinute = p.WorkMinute[r], HomeMinute = p.HomeMinute[r], Worker = p.Worker[r], State = (byte)st, Drive = (byte)MathF.Round(p.LastDrive[r]),
+                Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive),
             });
-        }
         return d;
     }
 }

@@ -7,25 +7,24 @@ public sealed partial class SimWorld
     public const int HighwayX = 10;
     /// <summary>Where the street that leads into the city from the highway stops on a new map.</summary>
     public const int StreetEndX = 13;
+    /// <summary>Lanes of the highway, and of that street.</summary>
+    private const byte HighwayLanes = 6, FirstStreetLanes = 4;
     public const int BridgeCostFactor = 5;
     public const int BridgeUpkeepFactor = 3;
     public const int WaterViewRadius = 3;
-    public const float WaterViewBonus = 0.08f;
-    public const float LowDensityTaxFactor = 1.4f;
 
     public bool[] Water { get; } = new bool[Grid.CellCount];
     /// <summary>Zoned cells limited to small buildings (level 1).</summary>
-    public bool[] LowDensity { get; } = new bool[Grid.CellCount];
+    public bool[] LowDensity => _land.Low;
     /// <summary>Kind of industry each industrial cell is prepared for; None elsewhere.</summary>
-    public IndustryKind[] Industry { get; } = new IndustryKind[Grid.CellCount];
+    public IndustryKind[] Industry => _land.Industry;
     public bool HasWater { get; private set; }
     /// <summary>Second gate to the outside world (the highway's far end), or -1.</summary>
-    public int OutsideCell2 { get; private set; } = -1;
+    public int OutsideCell2 { get => Traffic.HighwayEnd2; private set => Traffic.HighwayEnd2 = value; }
     /// <summary>Vehicles that only pass through on the highway, counted as they enter today.</summary>
-    public int ThroughToday { get; private set; }
+    public int ThroughToday => Traffic.ThroughToday;
 
     private readonly bool[] _waterView = new bool[Grid.CellCount];
-    private readonly Random _throughRng = new(12345);
 
     public bool IsWater(Int2 c) => Grid.InBounds(c) && Water[Grid.Index(c)];
     /// <summary>Within sight of the river: homes and shops there are worth more.</summary>
@@ -71,29 +70,11 @@ public sealed partial class SimWorld
         for (var y = 0; y < Grid.Size; y++)
         {
             var i = Grid.Index(HighwayX, y);
-            Roads.Set(i, 6);
+            Roads.Set(i, HighwayLanes);
             Roads.Highway[i] = true;
         }
-        for (var x = HighwayX + 1; x <= StreetEndX; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), 4);
+        for (var x = HighwayX + 1; x <= StreetEndX; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), FirstStreetLanes);
         OutsideCell = Grid.Index(HighwayX, 0);
         OutsideCell2 = Grid.Index(HighwayX, Grid.Size - 1);
-    }
-
-    /// <summary>Cars and lorries that drive the highway end to end without stopping: busy by day, thin at night.</summary>
-    private void ThroughTraffic(int minute)
-    {
-        if (OutsideCell < 0 || OutsideCell2 < 0) return;
-        var hour = minute / 60f;
-        var rate = hour is >= 6 and < 21 ? (hour is >= 7 and < 9 or >= 17 and < 19 ? 3f : 2f) : 0.5f;
-        for (var dir = 0; dir < 2; dir++)
-        {
-            var n = (int)rate + (_throughRng.NextDouble() < rate - (int)rate ? 1 : 0);
-            for (var k = 0; k < n; k++)
-            {
-                var (from, to) = dir == 0 ? (OutsideCell, OutsideCell2) : (OutsideCell2, OutsideCell);
-                EnterCity(from, to, -1, _throughRng.NextDouble() < 0.35 ? KindTruck : KindCar);
-                ThroughToday++;
-            }
-        }
     }
 }

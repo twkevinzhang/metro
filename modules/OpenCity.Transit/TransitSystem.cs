@@ -1,0 +1,84 @@
+namespace OpenCity.Sim;
+
+/// <summary>The quickest ride of each kind between two places, in physics seconds door to door; +inf where there is none.</summary>
+public readonly record struct TransitQuote(float Metro, RidePlan ByMetro, float Bus, RidePlan ByBus, float Both, RidePlan ByBoth);
+
+/// <summary>
+/// Buses, the metro, and the passengers who change between them. The city's clock drives <see cref="Metro"/> and <see cref="Buses"/>
+/// one after the other; whatever they need done elsewhere goes to the one receiver given here.
+/// </summary>
+public sealed class TransitSystem
+{
+    /// <summary>A bus stop this close to a station (Manhattan cells) is its interchange.</summary>
+    public const int TransferCells = 2;
+
+    private readonly StationMap _stations;
+    private readonly TransferPlanner _transfers;
+    private readonly Action<TransitEvent> _report;
+
+    public TransitSystem(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report)
+    {
+        _report = report;
+        _stations = new StationMap(buildings);
+        Metro = new MetroService(roads, buildings, _stations, Pass);
+        Buses = new BusService(roads, buildings, Pass);
+        _transfers = new TransferPlanner(_stations, Metro.Network, Buses.Network);
+    }
+
+    public BusService Buses { get; }
+    public MetroService Metro { get; }
+
+    /// <summary>Whether people can change between buses that stop here and the metro.</summary>
+    public bool IsInterchange(Int2 stop) => _transfers.IsInterchange(stop);
+
+    public TransitQuote Quote(int from, int to)
+    {
+        var metro = Metro.Seconds(from, to, out var byMetro);
+        var bus = Buses.Seconds(from, to, out var byBus);
+        var both = _transfers.Seconds(from, to, out var byBoth);
+        return new(metro, byMetro, bus, byBus, both, byBoth);
+    }
+
+    /// <summary>A passenger sets out. Exactly one <see cref="RideArrived"/> or <see cref="Stranded"/> will follow.</summary>
+    public void Board(int token, int from, int to, RidePlan plan, double now)
+    {
+        if (plan.BusIn1 < 0) Metro.SetOut(new MetroRider { Token = token, From = from, DestStation = plan.Station2, DestCell = to, Start = now, Onward = AfterMetro(plan) }, plan.Station1, now);
+        else Buses.SetOut(new BusRider { Token = token, DestStop = plan.BusIn2, DestCell = to, Start = now, Onward = plan.Station1 >= 0 ? plan : null }, plan.BusIn1, now + Walk.Seconds(from, plan.BusIn1));
+    }
+
+    private static RidePlan? AfterMetro(RidePlan plan) => plan.BusOut1 >= 0 ? plan : null;
+
+    private void Pass(TransitEvent e)
+    {
+        switch (e)
+        {
+            case ToMetro change: ChangeToMetro(change); break;
+            case ToBus change: ChangeToBus(change); break;
+            default: _report(e); break;
+        }
+    }
+
+    /// <summary>Off the bus at an interchange: walk over to the station. A station that has gone means driving on from the stop.</summary>
+    private void ChangeToMetro(ToMetro c)
+    {
+        if (_stations.Station(c.Plan.Station1) is not { } s)
+        {
+            _report(new Stranded(c.Token, c.Stop, c.To, c.Start));
+            return;
+        }
+        Buses.TransfersToday++;
+        Metro.SetOut(new MetroRider { Token = c.Token, From = c.Stop, DestStation = c.Plan.Station2, DestCell = c.To, Start = c.Start, Onward = AfterMetro(c.Plan) }, s.Id, c.Now);
+    }
+
+    /// <summary>A stop that has gone means driving on from the station.</summary>
+    private void ChangeToBus(ToBus c)
+    {
+        if (!Buses.Network.Stops.ContainsKey(c.Plan.BusOut1))
+        {
+            _report(new Stranded(c.Token, c.DriveFrom, c.To, c.Start));
+            return;
+        }
+        Buses.TransfersToday++;
+        Buses.SetOut(new BusRider { Token = c.Token, DestStop = c.Plan.BusOut2, DestCell = c.To, Start = c.Start }, c.Plan.BusOut1, c.Now + Walk.Seconds(c.Plan.BusOut1, _stations.Cell(c.Station)));
+    }
+}

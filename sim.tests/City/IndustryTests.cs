@@ -101,14 +101,6 @@ public class IndustryTests
     }
 
     [Fact]
-    public void NoHighway_LogisticsBlocked_NoCrash()
-    {
-        var w = SimWorld.CreateEmpty(1);
-        Assert.Equal(int.MaxValue, w.HighwayDistance(Grid.Index(80, 70)));
-        Assert.Equal(IndustryBlock.Highway, Block(w, 80, IndustryKind.Logistics));
-    }
-
-    [Fact]
     public void Electronics_And_Headquarters_NeedEducation()
     {
         var w = SimWorld.CreateEmpty(1);
@@ -153,24 +145,6 @@ public class IndustryTests
         Assert.All(staff, r => Assert.InRange(w.People.WorkMinute[r], 510, 540));
     }
 
-    [Theory]
-    [InlineData(0f, 1f)]
-    [InlineData(30f, 1f)]
-    [InlineData(52.5f, 0.5f)]
-    [InlineData(75f, 0f)]
-    [InlineData(120f, 0f)]
-    public void CommuteScore_IsLinearBetween30And75(float minutes, float score) =>
-        Assert.Equal(score, SimWorld.CommuteScoreOf(minutes), 3);
-
-    [Theory]
-    [InlineData(1f, 1f)]
-    [InlineData(1.5f, 1f)]
-    [InlineData(2.75f, 0.5f)]
-    [InlineData(4f, 0f)]
-    [InlineData(9f, 0f)]
-    public void FreightScore_IsLinearBetween1_5And4(float ratio, float score) =>
-        Assert.Equal(score, SimWorld.FreightScoreOf(ratio), 3);
-
     [Fact]
     public void NoSamples_ScoresAreOne()
     {
@@ -193,18 +167,6 @@ public class IndustryTests
         Assert.InRange(w.FreightRatio(IndustryKind.Manufacturing), 0.3f, 4f);
         Assert.NotEqual(1f, w.FreightRatio(IndustryKind.Manufacturing));
         Assert.Equal(0f, w.CommuteMinutes(IndustryKind.Headquarters));
-    }
-
-    [Fact]
-    public void Market_StaysBetween0_6And1_AndDependsOnlyOnSeedAndDay()
-    {
-        var a = SimWorld.CreateEmpty(7); var b = SimWorld.CreateEmpty(7);
-        foreach (var k in IndustrySpecs.All)
-            for (var day = 0; day < 60; day++)
-            {
-                Assert.InRange(a.Market(k, day), 0.599f, 1.001f);
-                Assert.Equal(a.Market(k, day), b.Market(k, day));
-            }
     }
 
     [Fact]

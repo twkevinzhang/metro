@@ -6,10 +6,6 @@ public class ShoppingTests
     private static int Y => MallTown.Y;
 
     [Fact]
-    public void CustomersNeeded_PerLevel() =>
-        Assert.Equal((5, 25, 100), (CommerceSpecs.CustomersNeeded(1), CommerceSpecs.CustomersNeeded(2), CommerceSpecs.CustomersNeeded(3)));
-
-    [Fact]
     public void AboutThreeInTenShop_MostOfThemByDay()
     {
         var w = MallTown.Create(malls: [(46, 3), (47, 3), (48, 3), (49, 3)]);

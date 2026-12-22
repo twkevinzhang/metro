@@ -83,7 +83,7 @@ public class FootfallTests
         while (w.Clock.MinuteOfDay != p.WorkMinute[r] - 1) w.Step();
         while (w.Clock.Tick % SimClock.TicksPerGameMinute != SimClock.TicksPerGameMinute - 1) w.Step();
         var drive = Math.Max(w.Traffic.Paths.TravelSeconds(from, to), p.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
-        var choice = w.ChooseTrip(from, to, from, to, carFree, drive, MetroNetwork.ParkingSeconds);
+        var choice = w.ChooseTrip(from, to, from, to, carFree, drive, TripChooser.ParkingSeconds);
         Assert.Equal(expected, choice.Mode);
         w.Step();
         Assert.Equal(ResidentState.ToWork, p.State[r]);

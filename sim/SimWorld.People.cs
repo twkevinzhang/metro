@@ -1,30 +1,29 @@
 namespace OpenCity.Sim;
 
+/// <summary>What the people of the city ask of the rest of it; what they do and why is up to <see cref="ResidentLife"/>.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>
-    /// Per building id: how many people are inside right now, and how many who live there look for work.
-    /// People on the road are nowhere.
-    /// </summary>
-    public void CountPeople(ref int[] inside, ref int[] jobless)
+    internal ResidentLife Life { get; }
+
+    private ResidentLife NewResidentLife() => new(People, View, new StateView<StaffState>(Buildings, b => b.StaffState), _components, Clock, Rng, OnResident);
+
+    private void OnResident(ResidentEvent e)
     {
-        if (inside.Length < Buildings.Count) inside = new int[Buildings.Count];
-        if (jobless.Length < Buildings.Count) jobless = new int[Buildings.Count];
-        Array.Clear(inside);
-        Array.Clear(jobless);
-        var p = People;
-        for (var r = 0; r < p.Capacity; r++)
+        switch (e)
         {
-            if (!p.Alive[r]) continue;
-            if (p.Home[r] >= 0 && p.Worker[r] && p.Job[r] == Residents.None) jobless[p.Home[r]]++;
-            var at = p.State[r] switch
-            {
-                ResidentState.Home => p.Home[r],
-                ResidentState.Work => p.Job[r],
-                ResidentState.Shop => p.ShopAt[r],
-                _ => -1,
-            };
-            if (at >= 0) inside[at]++;
+            case SetsOut trip: StartTrip(trip); break;
+            case WantsToShop who: SendShopping(who); break;
+            case ReachedMall visit: ArriveAtMall(visit); break;
+            case MissedMall missed: _malls.Miss(missed.Mall); break;
+            case Commuted trip: CountJobCommute(Buildings[trip.Job]!, trip.Minutes); break;
         }
     }
+
+    /// <inheritdoc cref="ResidentLife.CountByBuilding"/>
+    public void CountPeople(ref int[] inside, ref int[] jobless) => Life.CountByBuilding(ref inside, ref jobless);
+
+    /// <summary>For tests: somebody new, who is given working hours of their own.</summary>
+    internal int NewResident(int home, int job, bool worker = true) => Life.Add(home, job, worker);
+
+    private void EvictOccupants(Building b) => Life.Evict(b.Id);
 }

@@ -1,0 +1,1212 @@
+namespace OpenCity.Sim;
+
+/// <summary>A vehicle on the road. There is no other record of its trip: where it stands, the trip stands.</summary>
+public sealed class Car : RigidBody
+{
+    public int Seed, Owner, Origin, Dest, Lane;
+    public byte Kind;
+    /// <summary>No road led on any more: it is on its way back to where it came from.</summary>
+    public bool TurnedBack;
+    public double Started;
+    /// <summary>For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</summary>
+    internal int DepotCell = -1;
+    /// <summary>Why its trip is lost, once it is.</summary>
+    internal TripOutcome Lost;
+    /// <summary>Seconds since it last got on.</summary>
+    public float Still;
+
+    internal Leg Leg = null!;
+    internal float Along, Lat, Arrive;
+    internal int Want;
+    /// <summary>Set once the junction ahead has let it in: the way across, and what follows.</summary>
+    internal bool Granted, Crossing;
+    internal (float x, float y)[] Way = [];
+    /// <summary>Length of each piece of <see cref="Way"/>, ending at the point of the same index.</summary>
+    internal float[] Pieces = [];
+    /// <summary>Between the street and a building, or turning round in the street: <see cref="Way"/> leads there.</summary>
+    internal Pull Pull;
+    /// <summary>Side of the street it goes in at: 1 right, -1 left, 0 it just stops.</summary>
+    internal int Side;
+    /// <summary>Stands at its stop until it is sent on; and the link it then wants to turn round to.</summary>
+    internal bool Standing;
+    internal int Around = -1;
+    internal float WayLength, Walked, Enter;
+    /// <summary>Where along its street the way over the junction begins, and how much of that way lies beyond the junction.</summary>
+    internal float WayFrom, Tail;
+    internal Leg? Then;
+    internal int ThenLane;
+    internal float NoRoom, Back;
+    /// <summary>How it was steering when it fell asleep: what it then sees ahead lies along that curve.</summary>
+    internal float SleepBend;
+    /// <summary>How far it has come along its way this step; worked out for everybody before anybody's trip moves on.</summary>
+    internal float Moved;
+    /// <summary>Was seen to move this step: sleepers that would see it wake.</summary>
+    internal bool Stirred;
+    internal float Left => Leg.Length - Along;
+}
+
+internal enum Pull : byte { None, Out, In }
+
+/// <summary>A stretch of road without a choice: from where a vehicle comes onto it to the next junction or dead end.</summary>
+internal sealed class Leg
+{
+    public int[] Links = [];
+    public float Length;
+    /// <summary>The last link; every leg that runs into the same junction the same way shares it.</summary>
+    public int End;
+    public int Cell;
+}
+
+/// <summary>
+/// Traffic made of solid vehicles and nothing else. Each is driven by somebody who keeps to a lane, brakes for what is ahead
+/// and does not enter a junction that cannot be left again. Nobody is ever moved or taken off the road: a jam stays until it
+/// dissolves or the streets are changed.
+/// </summary>
+public sealed class SolidTraffic
+{
+    public const float StepSeconds = 1 / 15f;
+    private const float Grip = 8f, Brake = 5f, Engine = 4f, Gap = 1.2f, GreenMost = 25f, Patience = 30f;
+    /// <summary>Speed round a corner, on the way in or out of a building, and of those who come in from beyond the map; metres a second.</summary>
+    private const float CornerSpeed = 7f, LotSpeed = 5f, EntrySpeed = 10f;
+    /// <summary>Seconds of standing after which one gets out at the kerb instead of driving in, and after which a junction takes back its leave to cross.</summary>
+    private const float KerbAfter = 10f, LeaveLapses = 12f;
+    /// <summary>Seconds of standing after which a bus turns round though somebody comes, and after which it drives on instead.</summary>
+    private const float TurnBoldly = 20f, TurnNoMore = 40f;
+    /// <summary>How much of a link's speed is taken from each vehicle at each step, and the least it can be.</summary>
+    private const float SpeedWeight = 0.01f, SpeedLeast = 0.3f;
+    /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
+    internal const float Recovery = 0.5f;
+
+    /// <summary>What vehicles weigh, in tonnes: it decides who gives way when they bump into each other.</summary>
+    private const float CarTonnes = 1.4f, AmbulanceTonnes = 3f, LorryTonnes = 8f, BusTonnes = 13f;
+    /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round.</summary>
+    private const int DepartSteps = 5, TurnSteps = 5;
+
+    /// <summary>Metres between the line they stop at and the edge of the road that crosses there.</summary>
+    private const float LineSetback = 1.5f;
+    /// <summary>A driver asks to be let into a junction this many metres before he would have to brake for it.</summary>
+    private const float AskAhead = 6f;
+    /// <summary>Metres past his place at the line from which a driver counts as pushed into the junction, and is let through first.</summary>
+    private const float PushedOver = 1.5f;
+    /// <summary>Seconds of standing in a junction after which those who touch somebody there and wait for him to go may go themselves.</summary>
+    private const float HeldUpInside = 10f;
+
+    /// <summary>Metres, and seconds of their driving, that those who come the other way have to be off for somebody to cut across them.</summary>
+    private const float OncomingMetres = 3f, OncomingSeconds = 2.5f;
+    /// <summary>Seconds of its driving that a bus on the lane beside has to be behind for somebody to turn across that lane.</summary>
+    private const float BusLaneSeconds = 2f;
+
+    /// <summary>Share of the grip on the road that a driver uses up in a turn: it sets how fast he takes it.</summary>
+    private const float GripInTurns = 0.6f;
+    /// <summary>Metres a second for every metre left that a driver rolls up to where he stops, at most.</summary>
+    private const float RollUp = 2f;
+    /// <summary>Metres, and seconds of his driving, that a driver looks ahead for a bend, and how many radians the road has to turn by there for him to slow down.</summary>
+    private const float BendMetres = 4f, BendSeconds = 1.2f, BendTurn = 0.35f;
+
+    /// <summary>Metres a driver leaves to whoever stands before him.</summary>
+    private const float StandOff = 0.8f;
+    /// <summary>Share of the brakes a driver counts on behind somebody else, and share of the other's speed he keeps to when he is too close already.</summary>
+    private const float BrakeShare = 0.8f, TooCloseShare = 0.8f;
+    /// <summary>Seconds of standing after which one noses past somebody who stands across his way, and the metres a second he does that at.</summary>
+    private const float NoseAfter = 4f, NoseSpeed = 2f;
+    /// <summary>Seconds of standing stuck after which one backs off, steps between two tries, the seconds it lasts, what is added for some so that they do not all do the same, and its speed in metres a second.</summary>
+    private const float BackAfter = 8f, BackSeconds = 1.5f, BackSpread = 0.5f, BackSpeed = 2f;
+    private const int BackSteps = 150;
+    /// <summary>Seconds one backs to get round to what lies beside or behind him.</summary>
+    private const float BackToTurn = 1.5f;
+
+    /// <summary>Metres a second above which a vehicle counts as getting on, and how many times as fast as they came up its seconds of standing then go.</summary>
+    private const float GetsOn = 0.3f, StandingForgotten = 5f;
+    /// <summary>Lanes are changed above this many metres a second, no nearer to the stop line than so many metres, and only into a gap that lasts so many seconds at the speeds of the two.</summary>
+    private const float ChangeSpeed = 0.5f, ChangeBefore = 14f, ChangeSeconds = 1.5f;
+    /// <summary>Metres to the side for every metre driven while changing lanes.</summary>
+    private const float ChangeSlant = 0.2f;
+
+    private sealed class Junction
+    {
+        public int Cell, Approach = -1;
+        public float Since;
+        public readonly List<Car> Inside = [];
+        public readonly List<Car> Heads = [];
+    }
+
+    public static float LengthOf(byte kind) => kind switch { VehicleKinds.Bus => 11f, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => 6.6f, VehicleKinds.Ambulance => 5.4f, _ => 4.4f };
+    public static float WidthOf(byte kind) => kind is VehicleKinds.Bus or VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine ? 2.5f : 1.8f;
+
+    private readonly RoadNetwork _roads;
+    private readonly RigidBodies<Car> _bodies = new();
+    private readonly Dictionary<int, Leg> _legs = [];
+    private readonly Dictionary<int, List<Car>> _onLeg = [];
+    private readonly Dictionary<int, Junction> _junctions = [];
+    private readonly Dictionary<int, List<Car>> _leaving = [];
+    private readonly Dictionary<int, Car> _standing = [];
+    private readonly float[] _speed;
+    private readonly Func<byte, Pathfinder> _paths;
+    private int _version = -1, _seeds;
+    private long _steps;
+
+    /// <param name="speed">Per link, how fast traffic has lately been there; 0 where nobody was.</param>
+    /// <param name="paths">The way each kind of vehicle goes.</param>
+    public SolidTraffic(RoadNetwork roads, float[] speed, Func<byte, Pathfinder> paths)
+    {
+        (_roads, _speed, _paths) = (roads, speed, paths);
+        (_drive, _measure, _stir, _rouse) = (Drive, Measure, Stirs, Rouses);
+    }
+
+    public double Now { get; set; }
+
+    /// <summary>Seconds of a fixed light's round: each street has half of it green.</summary>
+    public double SignalCycle { get; set; } = 40;
+    /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
+    public bool FixedSignals { get; set; }
+
+    /// <inheritdoc cref="SignalTimetable.GreenAt"/>
+    public bool GreenAt(int cell, int dir, double now) => SignalTimetable.GreenAt(cell, dir, now, SignalCycle);
+
+    /// <inheritdoc cref="SignalTimetable.NextGreen"/>
+    public double NextGreen(int cell, int dir, double t) => SignalTimetable.NextGreen(cell, dir, t, SignalCycle);
+
+    public IReadOnlyList<Car> Cars => _bodies.All;
+    /// <summary>Vehicles still in their lots because the street before them is full.</summary>
+    public int Waiting { get; private set; }
+    public Action<Car>? OnArrive { get; set; }
+    /// <summary>Cells where a vehicle that arrives drives on off the map, and one that sets off comes in at speed.</summary>
+    public bool[] Exits { get; init; } = new bool[Grid.CellCount];
+    /// <summary>What stands on each cell.</summary>
+    public LotKind[] Lots { get; } = new LotKind[Grid.CellCount];
+    /// <summary>No road leads to the destination, or the road under the vehicle was torn up.</summary>
+    public Action<Car>? OnLost { get; set; }
+
+    public float LinkSpeed(int link) => _speed[link] > 0 ? _speed[link] : _roads.SpeedLimit(link);
+    public int Overlaps(float scrape) => _bodies.Overlaps(scrape);
+
+    /// <summary>A trip is timed from <paramref name="start"/>; <paramref name="seed"/> keeps the looks of a vehicle already seen.</summary>
+    public void Send(int origin, int dest, byte kind, int owner, double start, int seed = 0, int depotCell = -1)
+    {
+        if (_standing.Remove(owner, out var there))
+        {
+            (there.Standing, there.Origin, there.Dest, there.Started, there.TurnedBack, there.DepotCell) = (false, origin, dest, start, false, depotCell);
+            var on = _paths(kind).NextLink(origin, dest);
+            if (on < 0)
+            {
+                _bodies.All.Remove(there);
+                _gone.Add((there.X, there.Y));
+                _onLeg[there.Leg.End].Remove(there);
+                _bodies.Index();
+                Lose(there, TripOutcome.NoRoute);
+                return;
+            }
+            Aim(there);
+            there.Still = 0;
+            // its way leads back: round the block if that is near, else it turns where it stands
+            if (!_roads.IsIntersection(origin) && Turn(LinkOf(there), on) == 2 && (there.Left > RoundTheBlock || Exits[there.Leg.Cell])) (there.Around, there.Arrive) = (on, there.Along);
+            return;
+        }
+        var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell };
+        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { VehicleKinds.Bus => BusTonnes, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => LorryTonnes, VehicleKinds.Ambulance => AmbulanceTonnes, _ => CarTonnes });
+        if (_paths(kind).NextLink(origin, dest) < 0)
+        {
+            Lose(c, TripOutcome.NoRoute);
+            return;
+        }
+        if (!_leaving.TryGetValue(origin, out var q)) _leaving[origin] = q = [];
+        // whoever is on duty does not wait behind parked cars
+        if (kind is VehicleKinds.Bus or VehicleKinds.Police or VehicleKinds.FireEngine or VehicleKinds.Ambulance) q.Insert(0, c);
+        else q.Add(c);
+        Waiting++;
+    }
+
+    private void Lose(Car c, TripOutcome why)
+    {
+        c.Lost = why;
+        OnLost?.Invoke(c);
+    }
+
+    public void Step()
+    {
+        Now += StepSeconds;
+        _steps++;
+        if (_version != _roads.Version) Rebuild();
+        if (_steps % DepartSteps == 0) Depart();
+        Direct();
+        Wake();
+        // each driver only looks at where the others are and sets his own controls: who drives on which core changes nothing
+        Awake(_drive);
+        foreach (var c in _bodies.All) (c.Vx, c.Vy, c.W) = c.Asleep ? (0, 0, 0) : (c.NextVx, c.NextVy, c.NextW);
+        _bodies.Step(StepSeconds);
+        Awake(_measure);
+        var gone = false;
+        for (var i = _bodies.All.Count - 1; i >= 0; i--)
+        {
+            var c = _bodies.All[i];
+            Progress(c);
+            if (c.Pull == Pull.In ? c.Walked < c.WayLength : c.Pull == Pull.Out || c.Standing || c.Crossing || c.Along < c.Arrive - 1.5f) continue;
+            // who has just left is not to be looked at any more
+            if (gone) _bodies.Index();
+            gone = false;
+            if (c.Around >= 0)
+            {
+                if (_steps % TurnSteps == 0) TurnRound(c);
+                continue;
+            }
+            if (c.Kind == VehicleKinds.Bus && c.Side == 0)
+            {
+                c.Standing = true;
+                _standing[c.Owner] = c;
+                OnArrive?.Invoke(c);
+                continue;
+            }
+            if (c.Pull == Pull.None && c.Side != 0)
+            {
+                if (GoesIn(c)) continue;
+                // no gap in the oncoming traffic: after a while they get out at the kerb, rather than hold up everybody
+                if (c.Still < KerbAfter) continue;
+            }
+            Remove(c, i);
+            gone = true;
+            OnArrive?.Invoke(c);
+        }
+        if (gone) _bodies.Index();
+    }
+
+    private void Remove(Car c, int i)
+    {
+        _gone.Add((c.X, c.Y));
+        _bodies.All.RemoveAt(i);
+        // who turns off into a building has left the street already, and since the streets changed there may be no list of those on it
+        if (c.Pull != Pull.In) _onLeg[c.Leg.End].Remove(c);
+        if (c.Standing) _standing.Remove(c.Owner);
+        if (c.Granted && _junctions.TryGetValue(c.Leg.Cell, out var j)) j.Inside.Remove(c);
+    }
+
+    /// <summary>Roads nobody is on are soon taken for free again.</summary>
+    public void Refresh()
+    {
+        var busy = new HashSet<int>();
+        foreach (var c in _bodies.All) busy.Add(LinkOf(c));
+        for (var l = 0; l < _speed.Length; l++)
+            if (_speed[l] > 0 && !busy.Contains(l)) _speed[l] += (_roads.SpeedLimit(l) - _speed[l]) * Recovery;
+    }
+
+    /// <summary>The link a vehicle is on; while it crosses a junction, the one it makes for.</summary>
+    public static int LinkOf(Car c) => c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)];
+
+    /// <summary>The road cell a vehicle is nearest to.</summary>
+    public static int CellOf(Car c) => !c.Crossing && c.Along % RoadNetwork.LinkLength > RoadNetwork.LinkLength / 2 ? RoadNetwork.LinkTo(LinkOf(c)) : RoadNetwork.LinkFrom(LinkOf(c));
+
+    /// <summary>The direction of the street that has its turn at a junction.</summary>
+    private int Going(int cell) => _junctions.TryGetValue(cell, out var j) && j.Approach >= 0 ? RoadNetwork.LinkDir(j.Approach) : 0;
+
+    /// <summary>Whether whoever comes into a junction in this direction has green: the street whose turn it is, once the other has cleared it.</summary>
+    public bool Light(int cell, int dir) => FixedSignals ? GreenAt(cell, dir, Now) :
+        ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1));
+
+    /// <summary>How far down a link the line is at which they stop before the junction.</summary>
+    public float StopLine(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - LineSetback;
+
+    /// <summary>Whether a vehicle that stands at its stop is this owner's.</summary>
+    public bool Stands(int owner) => _standing.ContainsKey(owner);
+
+    /// <summary>Vehicles still in their lots.</summary>
+    public IEnumerable<Car> Parked => _leaving.Values.SelectMany(q => q);
+
+    /// <summary>Takes vehicles off the road, or out of their lots, without telling anyone.</summary>
+    public void Remove(Predicate<Car> match)
+    {
+        for (var i = _bodies.All.Count - 1; i >= 0; i--)
+            if (match(_bodies.All[i])) Remove(_bodies.All[i], i);
+        foreach (var q in _leaving.Values) Waiting -= q.RemoveAll(match);
+        _bodies.Index();
+    }
+
+    /// <summary>Sends vehicles somewhere else from where they are; -1 leaves them as they are.</summary>
+    public void Redirect(Func<Car, int, int> pick)
+    {
+        foreach (var c in _bodies.All) c.Asleep = false;
+        foreach (var c in Parked)
+            if (pick(c, c.Origin) is >= 0 and var to) c.Dest = to;
+        foreach (var c in _bodies.All)
+            if (pick(c, RoadNetwork.LinkTo(LinkOf(c))) is >= 0 and var to) c.Dest = to;
+    }
+
+    /// <summary>Call when the streets have changed: whoever is on one that is gone goes with it, and whoever can no longer get there turns back.</summary>
+    public void Rebuild()
+    {
+        _version = _roads.Version;
+        _legs.Clear();
+        _junctions.Clear();
+        _onLeg.Clear();
+        var lost = new List<Car>();
+        foreach (var c in _bodies.All)
+        {
+            c.Asleep = false;
+            if (c.Pull == Pull.In && _roads.LinkExists(LinkOf(c))) continue;
+            c.Around = -1;
+            // whoever is crossing counts as already on the road beyond
+            var link = c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)];
+            c.Lost = TripOutcome.RoadGone;
+            if (!_roads.LinkExists(link)) { lost.Add(c); continue; }
+            c.Lost = TripOutcome.NoRoute;
+            var along = c.Crossing ? c.Enter : c.Along - LinkAt(c.Leg, c.Along) * RoadNetwork.LinkLength;
+            if (c.Crossing) c.Lane = c.ThenLane;
+            (c.Granted, c.Crossing, c.Then) = (false, false, null);
+            Join(c, LegFrom(link), along);
+            if (c.Standing || Leads(c)) continue;
+            (c.Dest, c.TurnedBack) = (c.Origin, true);
+            Aim(c);
+            if (!Leads(c)) lost.Add(c);
+        }
+        foreach (var c in lost.ToArray())
+            if (_onLeg.TryGetValue(c.Leg.End, out var list)) list.Remove(c);
+        foreach (var q in _leaving.Values)
+        foreach (var c in q.ToArray())
+        {
+            if (_paths(c.Kind).NextLink(c.Origin, c.Dest) >= 0) continue;
+            q.Remove(c);
+            Waiting--;
+            c.Lost = TripOutcome.NoRoute;
+            lost.Add(c);
+        }
+        foreach (var c in lost) _bodies.All.Remove(c);
+        _bodies.Index();
+        foreach (var c in lost)
+            // a bus at its stop has no trip to lose
+            if (!c.Standing || !_standing.Remove(c.Owner)) OnLost?.Invoke(c);
+    }
+
+    private bool Leads(Car c) => c.Arrive < float.PositiveInfinity || _paths(c.Kind).NextLink(c.Leg.Cell, c.Dest) >= 0;
+
+    // ---- the way ----
+
+    private static int LinkAt(Leg l, float along) => Math.Clamp((int)(along / RoadNetwork.LinkLength), 0, l.Links.Length - 1);
+
+    private Leg LegFrom(int link)
+    {
+        if (_legs.TryGetValue(link, out var leg)) return leg;
+        var links = new List<int> { link };
+        var at = link;
+        while (!_roads.IsIntersection(RoadNetwork.LinkTo(at)) && links.Count < Grid.CellCount)
+        {
+            var on = _roads.Onward(at);
+            if (on < 0 || on == link) break;
+            links.Add(at = on);
+        }
+        return _legs[link] = new Leg { Links = [.. links], Length = links.Count * RoadNetwork.LinkLength, End = at, Cell = RoadNetwork.LinkTo(at) };
+    }
+
+    /// <summary>Half the width of the widest road crossing a given direction at a junction.</summary>
+    private float HalfAcross(int cell, int dir)
+    {
+        float half = RoadNetwork.LaneWidth;
+        for (var d = 0; d < 4; d++)
+            if (((d ^ dir) & 1) == 1 && Grid.Neighbor(cell, d) is >= 0 and var n && _roads.Lanes[n] > 0) half = Math.Max(half, _roads.Lanes[n] * RoadNetwork.LaneWidth / 2);
+        return half;
+    }
+
+    /// <summary>Where the middle of a vehicle comes to rest before the junction ahead.</summary>
+    private float StopAt(Leg leg, float halfL) => leg.Length - HalfAcross(leg.Cell, RoadNetwork.LinkDir(leg.End)) - LineSetback - halfL;
+
+    private void Join(Car c, Leg leg, float along)
+    {
+        (c.Leg, c.Along, c.NoRoom, c.Granted, c.Crossing) = (leg, along, 0, false, false);
+        if (!_onLeg.TryGetValue(leg.End, out var list)) _onLeg[leg.End] = list = [];
+        list.Add(c);
+        Aim(c);
+    }
+
+    /// <summary>Where on this leg it arrives, if at all, and the lane it needs.</summary>
+    private void Aim(Car c)
+    {
+        var leg = c.Leg;
+        c.Asleep = false;
+        c.Arrive = float.PositiveInfinity;
+        for (var i = LinkAt(leg, c.Along); i < leg.Links.Length; i++)
+            if (RoadNetwork.LinkTo(leg.Links[i]) == c.Dest)
+            {
+                c.Side = SideOf(c.Dest, RoadNetwork.LinkDir(leg.Links[i]), c);
+                var middle = (i + 1) * RoadNetwork.LinkLength;
+                c.Arrive = c.Side == 0 ? Math.Min(middle, StopAt(leg, c.HalfL)) : middle - DriveAt - Swing(c);
+                break;
+            }
+        if (c.Arrive < float.PositiveInfinity) c.Want = Kerb(leg.End, c.Kind);
+        else c.Want = LaneFor(c, leg.End, Turn(leg.End, RouteFrom(c)));
+    }
+
+    /// <summary>0 straight on, 1 right, 2 back, 3 left.</summary>
+    private static int Turn(int from, int to) => to < 0 ? 0 : (RoadNetwork.LinkDir(to) - RoadNetwork.LinkDir(from)) & 3;
+
+    /// <summary>The outermost lane a vehicle may use: the bus lane is for buses, and they keep to it.</summary>
+    private int Kerb(int link, byte kind) => _roads.LanesForward(link) - (kind != VehicleKinds.Bus && _roads.BusLaneActive(link) ? 2 : 1);
+
+    private int LaneFor(Car c, int link, int turn)
+    {
+        var kerb = Kerb(link, c.Kind);
+        return turn == 1 || c.Kind == VehicleKinds.Bus && _roads.BusLaneActive(link) ? kerb : turn == 3 ? 0 : Math.Min(c.Lane, kerb);
+    }
+
+    private int RouteFrom(Car c)
+    {
+        var next = _paths(c.Kind).NextLink(c.Leg.Cell, c.Dest);
+        return next >= 0 && Turn(c.Leg.End, next) == 2 ? Other(c, -1) : next;
+    }
+
+    /// <summary>The best way on that is neither back nor the one ruled out; back only from a dead end.</summary>
+    private int Other(Car c, int not)
+    {
+        var link = c.Leg.End;
+        var paths = _paths(c.Kind);
+        var cell = RoadNetwork.LinkTo(link);
+        var best = -1;
+        var least = float.PositiveInfinity;
+        for (var d = 0; d < 4; d++)
+        {
+            var on = RoadNetwork.LinkId(cell, d);
+            if (on == not || Turn(link, on) == 2 || !_roads.LinkExists(on)) continue;
+            var t = paths.LinkCost(on) + paths.TravelSeconds(RoadNetwork.LinkTo(on), c.Dest);
+            if (t < least) (least, best) = (t, on);
+        }
+        if (best >= 0 || not >= 0) return best;
+        var back = RoadNetwork.LinkId(cell, (RoadNetwork.LinkDir(link) + 2) & 3);
+        return _roads.LinkExists(back) ? back : -1;
+    }
+
+    // ---- in and out of the buildings ----
+
+    /// <summary>Metres from the middle of a lot to where they drive in before it, and come out behind it.</summary>
+    private const float DriveAt = 4;
+    /// <summary>A bus whose way leads back drives on to the next junction if it is no further than this.</summary>
+    private const float RoundTheBlock = 150;
+    private const float LotEdge = RoadNetwork.LinkLength / 2;
+
+    /// <summary>Metres a vehicle needs to turn off the road.</summary>
+    private static float Swing(Car c) => 4 + c.HalfL;
+    /// <summary>From the middle of the road to where it is out of sight in the building.</summary>
+    private static float Inside(Car c) => LotEdge + c.HalfL + 6;
+
+    /// <summary>Which side of a street to turn off to: right if there is anything, else left, across the oncoming traffic.</summary>
+    private int SideOf(int cell, int dir, Car c)
+    {
+        if (Exits[cell] || _roads.IsIntersection(cell) || _roads.IsBend(cell, out _, out _)) return 0;
+        return At((dir + 1) & 3) ? 1 : At((dir + 3) & 3) ? -1 : 0;
+        bool At(int d) => Grid.Neighbor(cell, d) is >= 0 and var lot && _roads.Lanes[lot] == 0
+            && (c.Kind != VehicleKinds.Bus ? Lots[lot] != LotKind.None : Lots[lot] == LotKind.BusDepot && c.DepotCell == cell);
+    }
+
+    /// <summary>The point so far on from the middle of a cell in a direction, and so far to the right.</summary>
+    private static (float x, float y) From(int cell, int dir, float on, float right)
+    {
+        Int2 c = Grid.FromIndex(cell), u = Dirs.Offsets[dir];
+        return ((c.X + 0.5f) * Grid.CellMeters + u.X * on - u.Y * right, (c.Y + 0.5f) * Grid.CellMeters + u.Y * on + u.X * right);
+    }
+
+    private static void Curve(List<(float x, float y)> way, (float x, float y) a, (float x, float y) m, (float x, float y) b)
+    {
+        for (var i = 0; i <= 10; i++)
+        {
+            var t = i / 10f;
+            way.Add(((1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * m.x + t * t * b.x, (1 - t) * (1 - t) * a.y + 2 * t * (1 - t) * m.y + t * t * b.y));
+        }
+    }
+
+    private static void Follow(Car c, List<(float x, float y)> way)
+    {
+        c.Way = [.. way];
+        c.Pieces = new float[c.Way.Length];
+        c.WayLength = 0;
+        for (var i = 1; i < c.Way.Length; i++) c.WayLength += c.Pieces[i] = Far(c.Way[i - 1], c.Way[i]);
+        c.Walked = 0;
+    }
+
+    /// <summary>Turns off into the building; false while somebody comes the other way.</summary>
+    private bool GoesIn(Car c)
+    {
+        int cell = c.Dest, link = c.Leg.Links[LinkAt(c.Leg, c.Arrive)], dir = RoadNetwork.LinkDir(link);
+        var middle = (LinkAt(c.Leg, c.Arrive) + 1) * RoadNetwork.LinkLength;
+        var r = Swing(c);
+        // somebody who only came on to the road after the place turns off a bit later
+        var at = Math.Clamp(c.Along + r - middle, -DriveAt - 4, 9);
+        if (c.Side < 0 ? !Clear(cell, dir, at) : Beside(c)) return false;
+        List<(float x, float y)> way = [From(cell, dir, at - r - 1, c.Lat)];
+        Curve(way, From(cell, dir, at - r, c.Lat), From(cell, dir, at, c.Lat), From(cell, dir, at, c.Lat + c.Side * r));
+        way.Add(From(cell, dir, at, c.Side * Inside(c)));
+        Follow(c, way);
+        (c.Pull, c.Asleep) = (Pull.In, false);
+        c.Walked = 1;
+        _onLeg[c.Leg.End].Remove(c);
+        return true;
+    }
+
+    /// <summary>Whether nobody who comes the other way is at a place in the street, or about to be.</summary>
+    private bool Clear(int cell, int dir, float on)
+    {
+        var (x, y) = From(cell, dir, on, 0);
+        Int2 u = Dirs.Offsets[dir];
+        var wide = _roads.Lanes[cell] * RoadNetwork.LaneWidth / 2 + 1;
+        foreach (var o in _bodies.Near(x, y, 60))
+        {
+            if (o.Off || o.C * u.X + o.S * u.Y > -0.5f) continue;
+            float dx = x - o.X, dy = y - o.Y, off = Math.Abs(-dx * u.Y + dy * u.X), ahead = -(dx * u.X + dy * u.Y);
+            if (off < wide && ahead > -o.HalfL - OncomingMetres && ahead < o.HalfL + OncomingMetres + Math.Max(0, o.Forward) * OncomingSeconds) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether a bus on the lane between a vehicle and the kerb is in its way, or about to be.</summary>
+    private bool Beside(Car c)
+    {
+        if (!_roads.BusLaneActive(LinkOf(c))) return false;
+        foreach (var o in _bodies.Near(c.X, c.Y, 40))
+        {
+            if (ReferenceEquals(o, c) || o.Off || o.C * c.C + o.S * c.S < 0.5f) continue;
+            float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S, right = -dx * c.S + dy * c.C;
+            if (right > 1.5f && right < 6 && along < o.HalfL + 2 * c.HalfL + 4 && along > -o.HalfL - c.HalfL - 1 - Math.Max(0, o.Forward) * BusLaneSeconds) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A bus whose way leads back swings round in the street when nobody comes.</summary>
+    private void TurnRound(Car c)
+    {
+        int link = c.Around, cell = RoadNetwork.LinkFrom(link), dir = RoadNetwork.LinkDir(LinkOf(c));
+        // those behind it may be what keeps the other side full: it must not wait for ever
+        if (c.Still > TurnNoMore && !Exits[c.Leg.Cell])
+        {
+            c.Around = -1;
+            Aim(c);
+            return;
+        }
+        if (c.Still < TurnBoldly && !Clear(cell, dir, 5)) return;
+        var lane = Kerb(link, c.Kind);
+        var leg = LegFrom(link);
+        if (!RoomFor(c, leg, lane, true)) return;
+        var on = c.Along - (LinkAt(c.Leg, c.Along) + 1) * RoadNetwork.LinkLength;
+        float lat = _roads.Lateral(link, lane), r = Math.Max(7.5f, Math.Max(lat, c.Lat));
+        List<(float x, float y)> way = [From(cell, dir, on - 1, c.Lat), From(cell, dir, on + 2, c.Lat), From(cell, dir, on + 9, r)];
+        for (var i = 1; i < 10; i++) way.Add(From(cell, dir, on + 9 + r * MathF.Sin(i * MathF.PI / 10), r * MathF.Cos(i * MathF.PI / 10)));
+        way.Add(From(cell, dir, on + 9, -r));
+        way.Add(From(cell, dir, on + 1, -lat));
+        // at least as far as the new road begins
+        var end = Math.Min(on - 6, -2);
+        way.Add(From(cell, dir, end, -lat));
+        Follow(c, way);
+        c.Walked = 1;
+        c.Around = -1;
+        _onLeg[c.Leg.End].Remove(c);
+        (c.Lane, c.Lat, c.Enter, c.Pull) = (lane, lat, -end, Pull.Out);
+        Join(c, leg, c.Enter);
+    }
+
+    private void Depart()
+    {
+        foreach (var (origin, q) in _leaving)
+        {
+            if (q.Count == 0) continue;
+            var c = q[0];
+            var link = _paths(c.Kind).NextLink(origin, c.Dest);
+            if (link < 0) continue;
+            var leg = LegFrom(link);
+            var along = _roads.IsIntersection(origin) ? HalfAcross(origin, RoadNetwork.LinkDir(link)) + 1 + c.HalfL : 1;
+            // from outside they come in on every lane, out of a lot only into the outermost
+            for (var lane = Kerb(link, c.Kind); lane >= (Exits[origin] ? 0 : Kerb(link, c.Kind)); lane--)
+            {
+                if (!Enter(c, leg, lane, along, Exits[origin] ? EntrySpeed : 0)) continue;
+                q.RemoveAt(0);
+                Waiting--;
+                break;
+            }
+        }
+    }
+
+    private bool Enter(Car c, Leg leg, int lane, float along, float speed)
+    {
+        var link = leg.Links[0];
+        var dir = RoadNetwork.LinkDir(link);
+        var side = speed > 0 ? 0 : SideOf(c.Origin, dir, c);
+        var r = Swing(c);
+        // out beyond the middle of the lot on the right, before it on the left; and still short of the line at the next junction
+        var at = side == 0 ? 0 : Math.Min(side * DriveAt, StopAt(leg, c.HalfL) - r);
+        if (side != 0)
+        {
+            along = at + r;
+            if (side < 0 && !Clear(c.Origin, dir, at)) return false;
+            // one at a time
+            if (_onLeg.TryGetValue(leg.End, out var list) && list.Exists(o => o.Pull == Pull.Out && o.Origin == c.Origin && o.Walked < o.HalfL + c.HalfL + 2)) return false;
+        }
+        c.Lane = lane;
+        c.Lat = _roads.Lateral(link, lane);
+        _roads.Place(link, along, c.Lat, out var x, out var y, out var h);
+        c.Stand(x, y, h);
+        (c.HalfL, c.HalfW) = (c.HalfL + 0.5f, c.HalfW + 0.2f);
+        var free = _bodies.Free(c) && RoomFor(c, leg, lane, true);
+        (c.HalfL, c.HalfW) = (c.HalfL - 0.5f, c.HalfW - 0.2f);
+        if (!free) return false;
+        var wide = _roads.Lanes[c.Origin] * RoadNetwork.LaneWidth / 2;
+        foreach (var o in _bodies.Near(x, y, 30))
+        {
+            // nobody is about to run into it from behind, neither in its lane nor in those it crosses on the way there
+            float dx = x - o.X, dy = y - o.Y, ahead = dx * o.C + dy * o.S, right = -dx * o.S + dy * o.C;
+            if (ahead > (side == 0 ? 0 : -o.HalfL - c.HalfL) && ahead < o.HalfL + c.HalfL + 1 + o.Forward * o.Forward / (2 * Brake)
+                && right > (side > 0 ? -wide : -2) && right < (side < 0 ? wide : 2) && !o.Off && o.C * c.C + o.S * c.S > 0.5f) return false;
+            // and it does not run into anybody
+            var before = -(dx * c.C + dy * c.S);
+            if (before > 0 && before < 25 && Math.Abs(dx * c.S - dy * c.C) < 2.5f) speed = Math.Min(speed, o.Forward);
+        }
+        if (side != 0)
+        {
+            List<(float x, float y)> way = [From(c.Origin, dir, at, side * Inside(c))];
+            Curve(way, From(c.Origin, dir, at, c.Lat + side * r), From(c.Origin, dir, at, c.Lat), From(c.Origin, dir, at + r, c.Lat));
+            Follow(c, way);
+            (c.Pull, c.Enter, c.Off) = (Pull.Out, along, true);
+            c.Stand(way[0].x, way[0].y, (dir + (side > 0 ? 3 : 1)) * MathF.PI / 2);
+        }
+        (c.Vx, c.Vy) = (c.C * speed, c.S * speed);
+        _bodies.Add(c);
+        Join(c, leg, along);
+        return true;
+    }
+
+    // ---- junctions ----
+
+    private readonly Action<Car> _drive, _measure, _stir, _rouse;
+    private readonly Car?[] _firsts = new Car?[RoadNetwork.MaxLanes];
+
+    private void Direct()
+    {
+        foreach (var j in _junctions.Values) j.Heads.Clear();
+        foreach (var (end, list) in _onLeg)
+        {
+            if (list.Count == 0) continue;
+            Array.Clear(_firsts);
+            foreach (var c in list)
+                // who is still coming out of a building gives way, so it does not count yet
+                if (c.Lane is >= 0 and < RoadNetwork.MaxLanes && !c.Granted && c.Pull == Pull.None && (_firsts[c.Lane] is not { } f || c.Left < f.Left)) _firsts[c.Lane] = c;
+            for (var l = 0; l < RoadNetwork.MaxLanes; l++)
+            {
+                var first = _firsts[l];
+                if (first is null || first.Arrive < float.PositiveInfinity) continue;
+                // nobody who is still half in this lane may stand before it
+                if (list.Exists(o => o != first && !o.Crossing && o.Pull == Pull.None && o.Left < first.Left && Math.Abs(o.Lat - first.Lat) < o.HalfW + first.HalfW && !o.Granted)) continue;
+                var ahead = StopAt(first.Leg, first.HalfL) - first.Along;
+                if (ahead > first.Forward * first.Forward / (2 * Brake) + AskAhead) continue;
+                var cell = first.Leg.Cell;
+                if (!_junctions.TryGetValue(cell, out var j)) _junctions[cell] = j = new Junction { Cell = cell };
+                j.Heads.Add(first);
+            }
+        }
+        foreach (var j in _junctions.Values)
+        {
+            j.Since += StepSeconds;
+            // let in, but held up before the line: the turn passes to somebody else
+            for (var i = j.Inside.Count - 1; i >= 0; i--)
+                if (j.Inside[i] is { Crossing: false, Still: > LeaveLapses } late)
+                {
+                    late.Granted = false;
+                    j.Inside.RemoveAt(i);
+                }
+            j.Heads.Sort((a, b) => a.Left.CompareTo(b.Left));
+            for (var i = j.Heads.Count - 1; i >= 0; i--)
+                if (!Choose(j, j.Heads[i])) j.Heads.RemoveAt(i);
+            // whoever has been pushed over the line stands in everybody's way until he is gone
+            for (var i = j.Heads.Count - 1; i >= 0; i--)
+                if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + PushedOver && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
+                {
+                    Grant(j, over);
+                    j.Heads.RemoveAt(i);
+                }
+            // somebody inside is held up by one who waits for him to be gone; neither goes where the other is going
+            for (var i = j.Heads.Count - 1; i >= 0; i--)
+                if (j.Heads[i] is var by && j.Inside.Exists(o => o.Crossing && o.Still > HeldUpInside && Touching(o, by)) && !j.Inside.Exists(o => InWay(o, by)) && RoomFor(by, by.Then!, by.ThenLane))
+                {
+                    Grant(j, by);
+                    j.Heads.RemoveAt(i);
+                }
+            if (FixedSignals)
+            {
+                // red: whoever was let in but can still stop before the line waits for the next green
+                var axis = SignalTimetable.GreenAxis(j.Cell, Now, SignalCycle);
+                for (var i = j.Inside.Count - 1; i >= 0; i--)
+                    if (j.Inside[i] is { Crossing: false } held && (RoadNetwork.LinkDir(held.Leg.End) & 1) != axis && StopAt(held.Leg, held.HalfL) - 0.5f - held.Along > held.Forward * held.Forward / (2 * Brake))
+                    {
+                        held.Granted = false;
+                        j.Inside.RemoveAt(i);
+                    }
+                j.Heads.RemoveAll(h => (RoadNetwork.LinkDir(h.Leg.End) & 1) != axis);
+                if (j.Heads.Count == 0) continue;
+                if (!j.Heads.Exists(h => h.Leg.End == j.Approach)) (j.Approach, j.Since) = (j.Heads[0].Leg.End, 0);
+            }
+            if (j.Heads.Count == 0) continue;
+            var others = j.Heads.Exists(h => h.Leg.End != j.Approach);
+            if (!FixedSignals && (!j.Heads.Exists(h => h.Leg.End == j.Approach) || others && j.Since > GreenMost))
+            {
+                // the next approach round the clock that has somebody who can go
+                for (var k = 1; k <= 4; k++)
+                {
+                    var d = ((j.Approach < 0 ? 0 : RoadNetwork.LinkDir(j.Approach)) + k) & 3;
+                    if (j.Heads.Find(h => RoadNetwork.LinkDir(h.Leg.End) == d) is not { } next) continue;
+                    (j.Approach, j.Since) = (next.Leg.End, 0);
+                    break;
+                }
+            }
+            foreach (var h in j.Heads)
+                if (h.Leg.End == j.Approach && !j.Inside.Exists(o => InWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+            // those who come the other way go too, unless that keeps anybody here waiting
+            foreach (var h in j.Heads)
+                if (Facing(h.Leg.End, j.Approach) && !j.Heads.Exists(o => o.Leg.End == j.Approach && Cuts(o, h)) && !j.Inside.Exists(o => InWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+        }
+    }
+
+    private static bool Touching(Car a, Car b)
+    {
+        float dx = b.X - a.X, dy = b.Y - a.Y, cos = Math.Abs(a.C * b.C + a.S * b.S), sin = Math.Abs(a.C * b.S - a.S * b.C);
+        return Math.Abs(dx * a.C + dy * a.S) < a.HalfL + cos * b.HalfL + sin * b.HalfW + 1 && Math.Abs(-dx * a.S + dy * a.C) < a.HalfW + sin * b.HalfL + cos * b.HalfW + 0.4f;
+    }
+
+    /// <summary>Whether somebody let in earlier is in the way of one about to go: not if he was knocked back behind it.</summary>
+    private static bool InWay(Car inside, Car c) => Cuts(inside, c) && (inside.X - c.X) * c.C + (inside.Y - c.Y) * c.S > -c.HalfL;
+
+    private static bool Facing(int a, int b) => ((RoadNetwork.LinkDir(a) ^ 2) & 3) == RoadNetwork.LinkDir(b);
+
+    /// <summary>
+    /// Whether the ways of two vehicles over a junction cross. Side by side: one lies further left but turns further right.
+    /// Face to face: one of them turns left. From the side: always.
+    /// </summary>
+    private static bool Cuts(Car a, Car b)
+    {
+        static int Aim(Car c) => Turn(c.Leg.End, c.Then!.Links[0]) switch { 1 => 2, 0 => 1, _ => 0 };
+        if (a.Then == b.Then && a.ThenLane == b.ThenLane && (a.Leg.End != b.Leg.End || a.Lane != b.Lane)) return true;
+        if (a.Leg.End == b.Leg.End) return a.Lane != b.Lane && Math.Sign(a.Lane - b.Lane) * (Aim(a) - Aim(b)) < 0;
+        return !Facing(a.Leg.End, b.Leg.End) || Aim(a) == 0 || Aim(b) == 0;
+    }
+
+    /// <summary>Picks the way on for the first vehicle of a lane; false while there is no room on it.</summary>
+    private bool Choose(Junction j, Car c)
+    {
+        var next = RouteFrom(c);
+        var kerb = Kerb(c.Leg.End, c.Kind);
+        // in the wrong lane at the line: go where the lane goes and find the way from there
+        var turn = Turn(c.Leg.End, next);
+        if (c.Kind != VehicleKinds.Bus && (turn == 1 && c.Lane < kerb || turn == 3 && c.Lane > 0))
+        {
+            var straight = RoadNetwork.LinkId(j.Cell, RoadNetwork.LinkDir(c.Leg.End));
+            if (_roads.LinkExists(straight)) next = straight;
+        }
+        if (next < 0) return false;
+        if (Fits(c, next)) { c.NoRoom = 0; return true; }
+        c.NoRoom += StepSeconds;
+        // a bus has its route
+        if (c.NoRoom < Patience || c.Kind == VehicleKinds.Bus) return false;
+        var other = Other(c, next);
+        return other >= 0 && Fits(c, other);
+    }
+
+    private bool Fits(Car c, int next)
+    {
+        c.ThenLane = LaneFor(c, next, Turn(c.Leg.End, next));
+        c.Then = LegFrom(next);
+        return RoomFor(c, c.Then, c.ThenLane);
+    }
+
+    /// <summary>Whether a lane has room for one more even if everybody on it, and whoever is on the way to it, has to stop.</summary>
+    private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false)
+    {
+        var link = leg.Links[0];
+        var enter = HalfAcross(RoadNetwork.LinkFrom(link), RoadNetwork.LinkDir(link)) + 0.5f;
+        var room = StopAt(leg, 0) - enter;
+        float taken = 0, behind = enter + 2 * c.HalfL + 1;
+        if (_junctions.TryGetValue(RoadNetwork.LinkFrom(link), out var j))
+            foreach (var o in j.Inside)
+                if (o != c && o.Then == leg && o.ThenLane == lane)
+                {
+                    taken += 2 * o.HalfL + Gap;
+                    behind += 2 * o.HalfL + Gap;
+                }
+        if (_onLeg.TryGetValue(leg.End, out var list))
+            foreach (var o in list)
+            {
+                if (o == c || o.Crossing || o.Lane != lane && o.Want != lane) continue;
+                var rear = leg.Length - o.Left - o.HalfL;
+                if (rear < -5) continue;
+                taken += 2 * o.HalfL + Gap;
+                // somebody who drives off will have made room by then
+                if (!fromLot && rear + o.Forward < behind) return false;
+            }
+        // a lorry longer than the street may still use it when it is empty
+        return taken == 0 || taken + 2 * c.HalfL <= room;
+    }
+
+    private void Grant(Junction j, Car c)
+    {
+        var link = c.Then!.Links[0];
+        int from = c.Leg.End, d0 = RoadNetwork.LinkDir(from), d1 = RoadNetwork.LinkDir(link);
+        c.Enter = HalfAcross(j.Cell, d1) + 0.5f + c.HalfL;
+        float start = StopAt(c.Leg, 0) + 0.5f, end = Math.Max(2, c.Enter - c.HalfL);
+        _roads.Place(from, RoadNetwork.LinkLength - (c.Leg.Length - start), c.Lat, out var ax, out var ay, out _);
+        _roads.Place(link, end, _roads.Lateral(link, c.ThenLane), out var bx, out var by, out _);
+        Int2 u = Dirs.Offsets[d0], v = Dirs.Offsets[d1];
+        float mx, my;
+        // the corner where the two lanes would meet
+        if (((d0 ^ d1) & 1) == 1) (mx, my) = u.X != 0 ? (bx, ay) : (ax, by);
+        else (mx, my) = ((ax + bx) / 2, (ay + by) / 2);
+        if (((d0 + 2) & 3) == d1) (mx, my) = (mx + u.X * 8, my + u.Y * 8);
+        (c.WayFrom, c.Tail) = (StopAt(c.Leg, c.HalfL) - 0.5f, 0);
+        if (((d0 ^ d1) & 1) == 1)
+        {
+            // a corner it can steer round: from where it stands at the line, and as far again beyond the corner
+            float near = Far((ax, ay), (mx, my)), after = Far((mx, my), (bx, by));
+            var arm = Math.Clamp(Arm * Turning(c) + 0.3f, near, near + 0.5f + c.HalfL);
+            var beyond = Math.Max(after, arm);
+            (ax, ay, bx, by) = (mx - u.X * arm, my - u.Y * arm, mx + v.X * beyond, my + v.Y * beyond);
+            c.WayFrom -= arm - near;
+            c.Tail = beyond - after;
+            c.Enter += c.Tail;
+        }
+        var way = new List<(float x, float y)> { (ax - u.X * (c.HalfL + 1), ay - u.Y * (c.HalfL + 1)) };
+        Curve(way, (ax, ay), (mx, my), (bx, by));
+        way.Add((bx + v.X * c.HalfL, by + v.Y * c.HalfL));
+        Follow(c, way);
+        (c.Granted, c.Asleep) = (true, false);
+        c.Walked = Math.Max(0, c.Along - c.WayFrom);
+        j.Inside.Add(c);
+    }
+
+    /// <summary>The tightest circle a vehicle can drive round.</summary>
+    private static float Turning(Car c) => c.HalfL * 1.2f + 1f;
+    /// <summary>
+    /// A corner drawn by <see cref="Curve"/> with both arms this many turning circles long, and a little more, is no tighter
+    /// than the vehicle can steer; a tighter one swings it wide into whoever waits on the street it turns into.
+    /// </summary>
+    private const float Arm = 1.42f;
+
+    private static float Far((float x, float y) a, (float x, float y) b) => MathF.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+
+    // ---- driving ----
+
+    /// <summary>A point of the way <paramref name="on"/> metres ahead of where the vehicle is along it.</summary>
+    private void Point(Car c, float on, out float x, out float y, out float h)
+    {
+        if (c.Crossing || c.Pull != Pull.None)
+        {
+            var at = c.Walked + on;
+            if (at < c.WayLength)
+            {
+                for (var i = 1; i < c.Way.Length; i++)
+                {
+                    var l = c.Pieces[i];
+                    if (at > l) { at -= l; continue; }
+                    var t = l > 0 ? at / l : 0;
+                    (x, y) = (c.Way[i - 1].x + (c.Way[i].x - c.Way[i - 1].x) * t, c.Way[i - 1].y + (c.Way[i].y - c.Way[i - 1].y) * t);
+                    h = MathF.Atan2(c.Way[i].y - c.Way[i - 1].y, c.Way[i].x - c.Way[i - 1].x);
+                    return;
+                }
+            }
+            if (c.Pull == Pull.In)
+            {
+                var (a, b) = (c.Way[^2], c.Way[^1]);
+                h = MathF.Atan2(b.y - a.y, b.x - a.x);
+                (x, y) = (b.x + MathF.Cos(h) * (at - c.WayLength), b.y + MathF.Sin(h) * (at - c.WayLength));
+                return;
+            }
+            if (c.Pull == Pull.Out)
+            {
+                Spot(c.Leg, c.Enter + at - c.WayLength, c.Lat, c.Lane, out x, out y, out h);
+                return;
+            }
+            Spot(c.Then!, c.Enter + at - (at >= c.WayLength ? c.WayLength : 0), float.NaN, c.ThenLane, out x, out y, out h);
+            return;
+        }
+        Spot(c.Leg, c.Along + on, c.Lat, c.Lane, out x, out y, out h);
+    }
+
+    private void Spot(Leg leg, float along, float lat, int lane, out float x, out float y, out float h)
+    {
+        var i = LinkAt(leg, along);
+        var link = leg.Links[i];
+        if (float.IsNaN(lat)) lat = _roads.Lateral(link, lane);
+        var pos = along - i * RoadNetwork.LinkLength;
+        _roads.Place(link, Math.Clamp(pos, 0, RoadNetwork.LinkLength), lat, out x, out y, out h);
+        // the road ends here: straight on
+        var over = pos - Math.Clamp(pos, 0, RoadNetwork.LinkLength);
+        x += MathF.Cos(h) * over;
+        y += MathF.Sin(h) * over;
+    }
+
+    /// <summary>Where along its way the body has come to: it depends on nothing but the vehicle itself.</summary>
+    private void Measure(Car c)
+    {
+        Point(c, 0, out var x, out var y, out var h);
+        var on = Math.Clamp((c.X - x) * MathF.Cos(h) + (c.Y - y) * MathF.Sin(h), -2, Math.Max(0, c.Forward) * StepSeconds * 1.5f + 0.02f);
+        // knocked off its way: pick it up again where that is nearest
+        var off = Far((x + MathF.Cos(h) * on, y + MathF.Sin(h) * on), (c.X, c.Y));
+        if (off > 1.5f)
+            for (var t = -3f; t <= 6; t += 0.5f)
+            {
+                Point(c, t, out x, out y, out _);
+                var d = Far((x, y), (c.X, c.Y));
+                if (d < off - 0.05f) (off, on) = (d, t);
+            }
+        c.Moved = on;
+    }
+
+    /// <summary>Runs over everybody awake, shared out over the cores when there are many.</summary>
+    private void Awake(Action<Car> act)
+    {
+        var all = _bodies.All;
+        if (all.Count < RigidBodies<Car>.Parallel)
+        {
+            foreach (var c in all)
+                if (!c.Asleep) act(c);
+            return;
+        }
+        Parallel.For(0, (all.Count + 127) / 128, k =>
+        {
+            for (var i = k * 128; i < Math.Min(all.Count, k * 128 + 128); i++)
+                if (!all[i].Asleep) act(all[i]);
+        });
+    }
+
+    /// <summary>Brings the place along the way up to date with where the body has come to.</summary>
+    private void Progress(Car c)
+    {
+        if (c.Asleep)
+        {
+            c.Still += StepSeconds;
+            var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
+            _speed[at] = LinkSpeed(at) + (SpeedLeast - LinkSpeed(at)) * SpeedWeight;
+            return;
+        }
+        var on = c.Moved;
+        c.Still = c.Forward > GetsOn ? Math.Max(0, c.Still - StandingForgotten * StepSeconds) : c.Still + StepSeconds;
+        if (c.Pull != Pull.None)
+        {
+            c.Walked = Math.Max(0, c.Walked + on);
+            var deep = Inside(c) - LotEdge;
+            if (c.Pull == Pull.In) c.Off = c.Walked > c.WayLength - deep;
+            else
+            {
+                c.Off &= c.Walked < deep;
+                if (c.Walked < c.WayLength) return;
+                (c.Pull, c.Off) = (Pull.None, false);
+                c.Along = c.Enter + c.Walked - c.WayLength;
+            }
+            return;
+        }
+        if (c.Standing) return;
+        if (c.Crossing)
+        {
+            c.Walked = Math.Max(0, c.Walked + on);
+            // out of the junction once all of it is: the rest of a wide corner it drives on the street
+            if (c.Walked < c.WayLength - c.Tail) return;
+            _junctions[c.Leg.Cell].Inside.Remove(c);
+            _onLeg[c.Leg.End].Remove(c);
+            c.Lane = c.ThenLane;
+            c.Lat = _roads.Lateral(c.Then!.Links[0], c.Lane);
+            Join(c, c.Then, c.Enter + c.Walked - c.WayLength);
+            return;
+        }
+        c.Along += on;
+        if (c.Along < -RoadNetwork.LinkLength / 2 && !c.Granted && Here(c) is >= 0 and var here)
+        {
+            // shoved back out of the street it had come into: it goes on from the one it is in
+            _onLeg[c.Leg.End].Remove(c);
+            c.Lane = Math.Min(c.Lane, Kerb(here, c.Kind));
+            c.Lat = _roads.Lateral(here, c.Lane);
+            Join(c, LegFrom(here), OnLink(c, here));
+            return;
+        }
+        var link = c.Leg.Links[LinkAt(c.Leg, c.Along)];
+        _speed[link] = LinkSpeed(link) + (Math.Max(SpeedLeast, c.Forward) - LinkSpeed(link)) * SpeedWeight;
+        if (c.Granted && c.Along >= c.WayFrom)
+        {
+            c.Crossing = true;
+            c.Walked = c.Along - c.WayFrom;
+            return;
+        }
+        // change lanes one at a time, when there is a gap
+        c.Lane = Math.Min(c.Lane, Kerb(link, c.Kind));
+        if (!c.Granted && c.Lane != c.Want && c.Forward > ChangeSpeed && StopAt(c.Leg, c.HalfL) - c.Along > ChangeBefore && Math.Min(c.Want, Kerb(link, c.Kind)) != c.Lane)
+        {
+            var to = c.Lane + Math.Sign(c.Want - c.Lane);
+            var clear = true;
+            foreach (var o in _onLeg[c.Leg.End])
+            {
+                if (o == c || o.Lane != to) continue;
+                var gap = o.Left - c.Left;
+                var room = o.HalfL + c.HalfL + 1 + Math.Max(0, gap > 0 ? o.Forward - c.Forward : c.Forward - o.Forward) * ChangeSeconds;
+                if (Math.Abs(gap) < room) clear = false;
+            }
+            if (clear) c.Lane = to;
+        }
+        var aim = _roads.Lateral(link, c.Lane);
+        c.Lat += Math.Clamp(aim - c.Lat, -1, 1) * Math.Min(1, ChangeSlant * Math.Max(0, c.Forward) * StepSeconds / Math.Max(0.01f, Math.Min(1, Math.Abs(aim - c.Lat))));
+    }
+
+    /// <summary>The link a vehicle stands on and looks along, or -1.</summary>
+    private int Here(Car c)
+    {
+        int x = (int)(c.X / Grid.CellMeters), y = (int)(c.Y / Grid.CellMeters);
+        if (!Grid.InBounds(new Int2(x, y)) || _roads.Lanes[Grid.Index(x, y)] == 0) return -1;
+        var dir = (int)MathF.Round(c.H / (MathF.PI / 2)) & 3;
+        var cell = Grid.Index(x, y);
+        // links run from middle to middle
+        if (OnLink(c, RoadNetwork.LinkId(cell, dir)) < 0) cell = Grid.Neighbor(cell, (dir + 2) & 3);
+        return cell >= 0 && RoadNetwork.LinkId(cell, dir) is var link && _roads.LinkExists(link) ? link : -1;
+    }
+
+    private static float OnLink(Car c, int link)
+    {
+        Int2 from = Grid.FromIndex(RoadNetwork.LinkFrom(link)), u = Dirs.Offsets[RoadNetwork.LinkDir(link)];
+        return (c.X - (from.X + 0.5f) * Grid.CellMeters) * u.X + (c.Y - (from.Y + 0.5f) * Grid.CellMeters) * u.Y;
+    }
+
+    private void Drive(Car c)
+    {
+        float forward = c.Forward, side = -c.Vx * c.S + c.Vy * c.C;
+        var look = Math.Clamp(2.5f + 0.35f * forward, 3f, 8f);
+        Point(c, look, out var px, out var py, out _);
+        float dx = px - c.X, dy = py - c.Y, d2 = Math.Max(1, dx * dx + dy * dy);
+        // the tightest circle a vehicle of this length can turn; a car can just turn back in a street
+        var tightest = 1 / Turning(c);
+        var bend = Math.Clamp(2 * (-dx * c.S + dy * c.C) / d2, -tightest, tightest);
+        if (dx * c.C + dy * c.S < 0)
+        {
+            bend = bend < 0 ? -tightest : tightest;
+            // what lies beside or behind within the turning circle can only be reached by backing
+            if (c.Back <= 0 && d2 < 4 / (tightest * tightest) && forward < 3) c.Back = BackToTurn;
+        }
+
+        var want = _roads.SpeedLimit(c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)]);
+        if (c.Standing || c.Around >= 0) want = 0;
+        else if (c.Pull != Pull.None) want = Math.Min(want, LotSpeed);
+        else if (!c.Crossing)
+        {
+            var left = float.PositiveInfinity;
+            // in at a building without stopping, if nobody comes the other way
+            if (c.Arrive < float.PositiveInfinity) left = Exits[c.Dest] ? float.PositiveInfinity : c.Arrive - c.Along + (c.Side > 0 ? 4 : 2);
+            else if (!c.Granted) left = StopAt(c.Leg, c.HalfL) - c.Along;
+            left = Math.Max(0, left);
+            want = Math.Min(want, Math.Min(left * RollUp, MathF.Sqrt(2 * Brake * left)));
+        }
+        // slow down in time for a bend of the road
+        Point(c, BendMetres + forward * BendSeconds, out _, out _, out var later);
+        if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > BendTurn) want = Math.Min(want, CornerSpeed);
+        // and for the turn itself
+        want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
+        if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
+        want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
+        // stuck against somebody who stands across: back off a little and try again, not all at the same time
+        if (c.Back > 0) c.Back -= StepSeconds;
+        else if (c.Still > BackAfter && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % BackSteps == 0) c.Back = BackSeconds + c.Seed % 3 * BackSpread;
+        if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);
+        // stands, is held where it stands, and nothing about it changes until something moves near it
+        if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
+            && c is { Pull: Pull.None, Crossing: false, Granted: false, Standing: false, Around: < 0 })
+        {
+            (c.Asleep, c.Stirred, c.SleepBend, c.NextVx, c.NextVy, c.NextW) = (true, false, bend, 0, 0, 0);
+            return;
+        }
+
+        var push = Math.Clamp(want - forward, -Grip * StepSeconds, Engine * StepSeconds);
+        var slide = Math.Clamp(-side, -Grip * StepSeconds, Grip * StepSeconds);
+        c.NextVx = c.Vx + c.C * push - c.S * slide;
+        c.NextVy = c.Vy + c.S * push + c.C * slide;
+        c.NextW = c.W + Math.Clamp(forward * bend - c.W, -8 * StepSeconds, 8 * StepSeconds);
+    }
+
+    /// <summary>Below this a vehicle that wants to go no faster stands, and may sleep.</summary>
+    private const float Settled = 0.02f;
+    private readonly List<(float x, float y)> _gone = [];
+
+    /// <summary>Sleepers wake when anybody moves, or is put down, or goes, where they would have looked ahead.</summary>
+    private void Wake()
+    {
+        foreach (var (x, y) in _gone)
+            foreach (var o in _bodies.Near(x, y, Sight))
+                o.Asleep = false;
+        _gone.Clear();
+        // what held a sleeper may have gone without being seen to go: now and then it looks again
+        foreach (var b in _bodies.All)
+            if (b.Asleep && (_steps + (uint)b.Seed) % LookAgain == 0) b.Asleep = false;
+        // first who moves, then whom they wake: waking only ever sets, so the order it happens in changes nothing
+        Awake(_stir);
+        Awake(_rouse);
+    }
+
+    private void Stirs(Car b)
+    {
+        // a nudge does not count; a creep does, once it adds up
+        float mx = b.X - b.SeenX, my = b.Y - b.SeenY;
+        b.Stirred = b.Fresh || b.Vx * b.Vx + b.Vy * b.Vy >= Stir * Stir || Math.Abs(b.W) >= Stir || mx * mx + my * my >= Stir * Stir;
+        if (b.Stirred) (b.SeenX, b.SeenY, b.Fresh) = (b.X, b.Y, false);
+    }
+
+    private void Rouses(Car b)
+    {
+        if (!b.Stirred) return;
+        foreach (var o in _bodies.Near(b.X, b.Y, Sight))
+            if (o.Asleep && Sees(o, b)) o.Asleep = false;
+    }
+
+    /// <summary>Steps between two looks of a sleeper, whatever happens round it.</summary>
+    private const int LookAgain = 30;
+    /// <summary>Further than any sleeper looks ahead: half a bus, nine metres, and half a bus beyond.</summary>
+    private const float Sight = 21;
+    /// <summary>Metres a second, or metres since it was last seen to move, from which somebody awake is seen to move.</summary>
+    private const float Stir = 0.05f;
+
+    /// <summary>Whether a sleeper would find somebody in its way, if it looked again: as <see cref="Ahead"/> does, standing.</summary>
+    private static bool Sees(Car c, Car o)
+    {
+        if (o.Off && c.Off) return false;
+        float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S;
+        if (along <= 0 || along > c.HalfL + 9 + o.HalfL) return false;
+        float ac = Math.Abs(c.C * o.C + c.S * o.S), sin = Math.Abs(c.C * o.S - c.S * o.C);
+        return Math.Abs(-dx * c.S + dy * c.C - c.SleepBend * along * along / 2) <= c.HalfW + sin * o.HalfL + ac * o.HalfW + 0.15f;
+    }
+
+    /// <summary>Whether there is room to back off.</summary>
+    private bool Behind(Car c)
+    {
+        foreach (var o in _bodies.Near(c.X, c.Y, c.HalfL + 9))
+        {
+            if (ReferenceEquals(o, c) || o.Off && c.Off) continue;
+            float dx = o.X - c.X, dy = o.Y - c.Y, along = -(dx * c.C + dy * c.S);
+            float ac = Math.Abs(c.C * o.C + c.S * o.S), sin = Math.Abs(c.C * o.S - c.S * o.C);
+            if (along > 0 && Math.Abs(-dx * c.S + dy * c.C) < c.HalfW + sin * o.HalfL + ac * o.HalfW && along - c.HalfL - ac * o.HalfL - sin * o.HalfW < 0.6f) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The speed at which the vehicle can still stop behind whatever is in its way.</summary>
+    private float Ahead(Car c, float forward, float bend, out bool wedged)
+    {
+        wedged = false;
+        var limit = float.PositiveInfinity;
+        var reach = forward * forward / (2 * Brake) + c.HalfL + 9;
+        // only what lies before it: at speed that is a long way, and most roads are straight
+        var aside = Math.Min(reach, 12 + Math.Abs(bend) * reach * reach / 2);
+        var far = reach + 12;
+        foreach (var o in _bodies.Along(c.X, c.Y, c.X + c.C * far, c.Y + c.S * far, aside))
+        {
+            if (ReferenceEquals(o, c) || o.Off && c.Off) continue;
+            float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S;
+            if (along <= 0 || along > reach + o.HalfL) continue;
+            float cos = c.C * o.C + c.S * o.S, ac = Math.Abs(cos), sin = Math.Abs(c.C * o.S - c.S * o.C);
+            var across = -dx * c.S + dy * c.C - bend * along * along / 2;
+            if (Math.Abs(across) > c.HalfW + sin * o.HalfL + ac * o.HalfW + 0.15f) continue;
+            // each sees the other ahead: who is further on goes first
+            var its = -(dx * o.C + dy * o.S);
+            if (its > 0 && (its > along + 0.05f || its > along - 0.05f && c.Seed < o.Seed)) continue;
+            // two that block each other's way: whoever has waited a while noses through
+            if (cos < 0.9f && along < c.HalfL + o.HalfL + 2) wedged = true;
+            if (c.Still > NoseAfter && cos < 0.85f)
+            {
+                limit = Math.Min(limit, NoseSpeed);
+                continue;
+            }
+            var gap = along - c.HalfL - ac * o.HalfL - sin * o.HalfW - StandOff;
+            var away = Math.Max(0, o.Vx * c.C + o.Vy * c.S);
+            limit = Math.Min(limit, gap <= 0 ? away * TooCloseShare : MathF.Sqrt(away * away + 2 * Brake * BrakeShare * gap));
+        }
+        return limit;
+    }
+}

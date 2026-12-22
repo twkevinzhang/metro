@@ -14,8 +14,6 @@ public sealed class SaveSlots(string dir)
 
     private sealed record Meta(DateTime SavedAt, int Day, int Population, long Money);
 
-    public string Dir => dir;
-
     private string CityPath(string id) => Path.Combine(dir, id + ".json");
     private string MetaPath(string id) => Path.Combine(dir, id + ".meta");
     private string PicturePath(string id) => Path.Combine(dir, id + ".png");

@@ -1,0 +1,39 @@
+namespace OpenCity.Sim;
+
+/// <summary>The people of the city.</summary>
+/// <param name="Population">Who lives here; decides whether the place is a town.</param>
+/// <param name="Heads">Everybody the services have to look after, commuters from outside included.</param>
+public readonly record struct Headcount(int Population, int Heads, int Employed, int Unemployed);
+
+/// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1.</summary>
+public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution);
+
+/// <summary>Where a service gets to, and how far its staff stretches over the whole population, 0..1.</summary>
+public readonly record struct ServiceReach(bool[] Near, float Cover)
+{
+    public float At(int cell) => Near[cell] ? Cover : 0;
+    public float At(Int2 c) => Grid.InBounds(c) ? At(Grid.Index(c)) : 0;
+}
+
+/// <summary>The city as the services find their way about it.</summary>
+internal sealed class CityMap(IBuildings buildings, int[] buildingAt, RoadNetwork roads, RoadComponents components)
+{
+    public IBuildings Buildings => buildings;
+    public RoadNetwork Roads => roads;
+
+    /// <summary>Every building there is, by number.</summary>
+    public IEnumerable<Lot> Lots()
+    {
+        for (var id = 0; id < buildings.Count; id++)
+            if (buildings.Exists(id)) yield return buildings.Lot(id);
+    }
+
+    public Lot? Find(int id) => buildings.Exists(id) ? buildings.Lot(id) : null;
+
+    public Lot? On(Int2 c) => Grid.InBounds(c) ? Find(buildingAt[Grid.Index(c)]) : null;
+
+    public int ComponentOf(int roadCell) => components.Of(roadCell);
+
+    /// <summary>Whether somebody is in a building that has not been given up.</summary>
+    public bool Alive(int id) => !buildings.Abandoned(id) && buildings.Occupants(id) > 0;
+}

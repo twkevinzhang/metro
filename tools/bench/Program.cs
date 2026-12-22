@@ -3,8 +3,12 @@ using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
 // usage: [days] [size] [--scenario=demo|village|boom|boom-half|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--signals] [--no-parks|--keep-parks] [--park-day=N] [--no-build]
+// `sweep` compares values of the traffic figures instead, see Sweep.cs.
 // The supply scenarios print one `supply:` line a day: lorries, empty-handed customers, malls out of stock. supply-jam picks its target mall and builds the park on day 15 (--park-day=N moves both; --no-build picks the same target on the same day but builds nothing, for a control); --leap-from jumps instead of stepping.
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
+// `check` tells whether a change left the simulation as it was, see Check.cs.
+if (args.FirstOrDefault() == "sweep") return Sweep.Run(args[1..]);
+if (args.FirstOrDefault() == "check") return Check.Run(args[1..]);
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
 var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
 var size = numbers.Length > 1 ? int.Parse(numbers[1]) : 40;
@@ -162,7 +166,7 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
             lastLevel[b.Id] = b.Level;
         }
         var parksNow = w.Buildings.Where(b => b is { Industry: IndustryKind.Logistics, Abandoned: false }).Select(b => b!).ToList();
-        var ratios = ((Dictionary<int, float>)typeof(SimWorld).GetField("_gateRatio", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Values.ToList();
+        var ratios = w.GateRatios.ToList();
         var outLoads = open.Sum(b => b.RecentOutsideLoads.FirstOrDefault());
         var parkLoads = open.Sum(b => b.RecentParkLoads.FirstOrDefault());
         var closedNow = live.Count(b => b.Abandoned);
@@ -202,3 +206,4 @@ if (Option("save") is { } save)
     using var f = File.Create(save);
     SaveGame.Save(w, f);
 }
+return 0;

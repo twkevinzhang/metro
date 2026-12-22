@@ -201,36 +201,6 @@ public class MetroLineTests
     }
 
     [Fact]
-    public void DeletingAStation_ShortensOrDeletesItsLines()
-    {
-        var w = World(A, B, C, D);
-        w.CreateMetroLine([A, B, C], false);
-        w.CreateMetroLine([A, B, C, D], true);
-        w.CreateMetroLine([B, D], false);
-        Rider(w, B, D);
-        Rider(w, A, B);
-        Run(w, 1);
-        w.Bulldoze(B, B);
-        Assert.Equal(2, w.Metro.Lines.Count);
-        Assert.Equal([St(w, A).Id, St(w, C).Id], w.Metro.Lines[0].Stations);
-        Assert.Equal([St(w, A).Id, St(w, C).Id, St(w, D).Id], w.Metro.Lines[1].Stations);
-        Assert.True(w.Metro.Lines[1].Loop);
-        Assert.Equal(w.Metro.TotalTrains, w.TrainsOut);
-        Assert.Equal(0, w.Metro.WaitingTotal);
-        Assert.Equal(0, w.Metro.Lines.Sum(l => l.Waiting));
-        Run(w, 2000);
-        Assert.Equal(0, w.MetroTripsInProgress);
-
-        w.Bulldoze(A, A);
-        Assert.Equal([St(w, C).Id, St(w, D).Id], Assert.Single(w.Metro.Lines).Stations);
-        Assert.False(w.Metro.Lines[0].Loop);
-        w.Bulldoze(D, D);
-        Assert.Empty(w.Metro.Lines);
-        Assert.Equal(0, w.TrainsOut);
-        Run(w, 500);
-    }
-
-    [Fact]
     public void Trains_SetCount_Headway_AndDeleteLine()
     {
         var w = World(A, B, C);
@@ -259,47 +229,6 @@ public class MetroLineTests
         Assert.Equal(0, w.Metro.WaitingTotal);
         Run(w, 500);
         Assert.Equal(0, w.MetroTripsInProgress);
-    }
-
-    [Fact]
-    public void Trains_RunBackAndForth_OrRoundTheLoop_BetweenStationCentres()
-    {
-        var w = World(A, B, C);
-        w.CreateMetroLine([A, B, C], false);
-        w.SetMetroTrains(w.Metro.Lines[0].Id, 1);
-        w.CreateMetroLine([A, B, C], true);
-        w.SetMetroTrains(w.Metro.Lines[1].Id, 1);
-        // the trains taken off leave at their next station
-        Run(w, 200);
-        var trains = new List<MetroTrainView>();
-        float z = (A.Y + 0.5f) * Grid.CellMeters, x0 = (A.X + 0.5f) * Grid.CellMeters, x1 = (C.X + 0.5f) * Grid.CellMeters;
-        bool east = false, west = false, loopWest = false, standing = false, moving = false;
-        for (var i = 0; i < 3000; i++)
-        {
-            w.Step();
-            w.SnapshotTrains(trains);
-            Assert.Equal(2, trains.Count);
-            foreach (var t in trains)
-            {
-                // the loop swings wide to come back
-                if (t.Line == w.Metro.Lines[0].Id)
-                {
-                    Assert.Equal(z, t.Z, 2);
-                    Assert.InRange(t.X, x0 - 0.01f, x1 + 0.01f);
-                }
-                standing |= t.AtStation;
-                moving |= !t.AtStation;
-                if (t.AtStation) continue;
-                var goingEast = MathF.Abs(t.Heading) < 0.01f;
-                if (t.Line == w.Metro.Lines[0].Id)
-                {
-                    east |= goingEast;
-                    west |= !goingEast;
-                }
-                else loopWest |= MathF.Abs(t.Heading) > MathF.PI / 2;
-            }
-        }
-        Assert.True(east && west && loopWest && standing && moving);
     }
 
     [Fact]

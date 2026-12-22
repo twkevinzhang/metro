@@ -541,9 +541,4 @@ public partial class RoadRenderer : Node3D
         horizontal = r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2));
         return true;
     }
-
-    public void SetUnderground(bool on)
-    {
-        foreach (var n in new Node3D[] { _poles, _lamps, _pools, _utilityPoles, _wires }) n.Visible = !on;
-    }
 }

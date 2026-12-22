@@ -13,8 +13,6 @@ public sealed class MeshKit
     /// <summary>Texture coordinates by position, for the few meshes whose shader wants any.</summary>
     public System.Func<Vector3, Vector2>? Map;
 
-    public bool IsEmpty => V.Count == 0;
-
     public void Clear()
     {
         V.Clear();
@@ -61,21 +59,6 @@ public sealed class MeshKit
         if (bottom) Quad(new(x0, y0, z0), new(x1, y0, z0), new(x1, y0, z1), new(x0, y0, z1), Vector3.Down, c);
     }
 
-    /// <summary>Gable roof over x0..x1 / z0..z1 with ridge along X.</summary>
-    public void GableRoof(float x0, float z0, float x1, float z1, float y, float h, Color c)
-    {
-        var zm = (z0 + z1) / 2;
-        var top0 = new Vector3(x0, y + h, zm);
-        var top1 = new Vector3(x1, y + h, zm);
-        var n1 = new Vector3(0, z1 - z0, -2 * h).Normalized() * -1;
-        n1 = new Vector3(0, Mathf.Abs(n1.Y), -Mathf.Abs(n1.Z));
-        var n2 = new Vector3(0, n1.Y, -n1.Z);
-        Quad(new(x0, y, z0), new(x1, y, z0), top1, top0, n1, c);
-        Quad(new(x0, y, z1), new(x1, y, z1), top1, top0, n2, c);
-        Tri(new(x0, y, z0), new(x0, y, z1), top0, Vector3.Left, c);
-        Tri(new(x1, y, z0), new(x1, y, z1), top1, Vector3.Right, c);
-    }
-
     /// <summary>Vertical prism with n sides (cylinder / cone when r1 != r0).</summary>
     public void Prism(Vector3 baseCenter, float r0, float r1, float h, int sides, Color c, bool cap = true)
     {
@@ -109,9 +92,6 @@ public sealed class MeshKit
     /// <summary>Rotate what was added since <paramref name="from"/> about Y (degrees) and move it to <paramref name="at"/>.</summary>
     public void Place(int from, Vector3 at, float yawDeg = 0) =>
         Transform(from, new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDeg)), at));
-
-    /// <summary>Recolour everything added since <paramref name="from"/>.</summary>
-    public void Tint(int from, Color c) { for (var i = from; i < C.Count; i++) C[i] = c; }
 
     /// <summary>Quad with a normal per corner (smooth shading); winding follows the normals.</summary>
     public void SQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Color col)

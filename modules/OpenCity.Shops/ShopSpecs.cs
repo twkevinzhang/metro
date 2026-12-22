@@ -1,0 +1,52 @@
+namespace OpenCity.Sim;
+
+/// <summary>The figures malls and corner shops go by.</summary>
+public static class ShopSpecs
+{
+    /// <summary>Nobody goes shopping further away than this (game minutes, one way).</summary>
+    public const float MaxTripMinutes = 45f;
+    /// <summary>Added to every trip before malls are compared, so that one next door does not take everybody.</summary>
+    public const float NearnessMinutes = 5f;
+    /// <summary>The share of the city that goes shopping on a day, for estimates.</summary>
+    public const float ShopperShare = 0.30f;
+    /// <summary>Customers a day that each job in a mall lives off.</summary>
+    public const float CustomersPerJob = 1.25f;
+    /// <summary>A mall with this many times the customers it needs is full.</summary>
+    public const float FullRate = 1.5f;
+
+    /// <summary>Shoppers without a mall that make a city of nobody as keen on malls as can be, and how many more it takes for each resident.</summary>
+    public const float KeenShoppers = 30f, KeenShoppersPerResident = 0.1f;
+
+    /// <summary>Below this share of the customers it needs a mall has a weak day; after so many in a row it may shrink, each day with this chance.</summary>
+    public const float WeakRate = 0.5f;
+    public const int WeakDaysToShrink = 4;
+    /// <summary>By chance, so that rivals do not all shrink on the same day: the first to go leaves its customers to the rest.</summary>
+    public const double ShrinkChance = 0.25;
+
+    /// <summary>A mall orders more once its stock and what is on the way fall below this share of its cap.</summary>
+    public const float ReorderShare = 0.5f;
+    /// <summary>Lorries it takes to fill an empty mall.</summary>
+    public const int LoadsPerCap = 4;
+
+    /// <summary>A corner shop serves homes this many cells around it, as a park does.</summary>
+    public const int CornerShopRadius = 5;
+    /// <summary>People who must live in its reach before a corner shop grows.</summary>
+    public const int ResidentsForLevel2 = 300, ResidentsForLevel3 = 600;
+
+    /// <summary>Jobs in a corner shop (low) or a mall.</summary>
+    public static int Capacity(int level, bool low = false) => low
+        ? level switch { 1 => 4, 2 => 8, _ => 14 }
+        : level switch { 1 => 4, 2 => 20, _ => 80 };
+
+    /// <summary>Customers a day a mall of this level needs to do well.</summary>
+    public static int CustomersNeeded(int level) => (int)(Capacity(level) * CustomersPerJob);
+
+    /// <summary>Shares a mall of this level holds when full: a day's customers it needs.</summary>
+    public static int StockCap(int level) => CustomersNeeded(level);
+
+    /// <summary>Shares a lorry brings to a mall of this level.</summary>
+    public static int LoadSize(int level) => Math.Max(1, StockCap(level) / LoadsPerCap);
+
+    /// <summary>How strongly a mall with so many jobs draws people this many game minutes away.</summary>
+    public static float Pull(int capacity, float minutes) => minutes > MaxTripMinutes ? 0 : capacity / ((minutes + NearnessMinutes) * (minutes + NearnessMinutes));
+}

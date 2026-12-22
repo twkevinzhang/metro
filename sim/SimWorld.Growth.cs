@@ -1,0 +1,89 @@
+namespace OpenCity.Sim;
+
+/// <summary>Buildings go up, grow a level and are given up.</summary>
+public sealed partial class SimWorld
+{
+    private void Grow()
+    {
+        for (var i = 0; i < Grid.CellCount; i++)
+        {
+            var z = Zones[i];
+            if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
+            // shops ask who would come to this very spot, not for demand in the city at large
+            var mall = z == ZoneType.Commercial && !LowDensity[i];
+            var corner = z == ZoneType.Commercial && LowDensity[i];
+            var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
+            if (demand <= 0) continue;
+            var road = AdjacentRoad(i);
+            if (road < 0) continue;
+            // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
+            var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
+            if (!_grid.CanServe(road, load)) continue;
+            if (Rng.NextDouble() > demand * LandSpecs.BuildChance * GrowthPace) continue;
+            if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
+            if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
+            if (corner && _cornerShops.BlockAt(i) != IndustryBlock.None) continue;
+            var b = Build(Grid.FromIndex(i));
+            if (mall) _malls.Grew(b.Id);
+            if (corner) _cornerShops.Plan(b.Lot);
+        }
+
+        foreach (var b in Buildings)
+        {
+            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > LandSpecs.UpgradeChance * GrowthPace) continue;
+            _grid.Reserve(b.LoadPerLevel);
+            b.Level++;
+            if (b.IsMall) _malls.Grew(b.Id);
+            (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
+            CityVersion++;
+        }
+    }
+
+    /// <summary>Puts the smallest building its zone allows on an empty cell beside a street.</summary>
+    internal Building Build(Int2 cell)
+    {
+        var i = Grid.Index(cell);
+        var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
+        Occupy(i, b.Id);
+        if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
+        else b.Low = LowDensity[i];
+        Revalue(b);
+        var road = b.AccessCell = AdjacentRoad(i);
+        _grid.Connect(b.UtilityState, road, b.LoadPerLevel);
+        return b;
+    }
+
+    /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
+    public bool CanGrow(Building b) => UpgradeRules.CanGrow(b.Lot, b.LandState, LowDensity[Grid.Index(b.Cell)]);
+
+    /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>
+    public UpgradeNeed UpgradeNeeds(Building b)
+    {
+        if (!CanGrow(b)) return UpgradeNeed.None;
+        var cell = Grid.Index(b.Cell);
+        var need = UpgradeRules.Lacks(b.LandState, b.Zone, b.Occupants, b.Capacity, LandLift(cell), _shopNear[cell]);
+        if (b.IsMall)
+        {
+            if (ExpectedCustomers(cell, b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
+        }
+        else if (b.IsCornerShop)
+        {
+            if (_cornerShops.LacksHomes(b.Lot, b.Level)) need |= UpgradeNeed.Homes;
+        }
+        else need |= UpgradeRules.Lacks(b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone));
+        need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
+        if (b.TrashPile) need |= UpgradeNeed.Trash;
+        return need;
+    }
+
+    /// <summary>One day on the sky clock reads as a month (§21), so the city grows this many times faster than it once did each day.</summary>
+    public const int GrowthPace = 3;
+
+    private void Abandon(Building b)
+    {
+        if (b.IsMall) VoidDeliveries(b.Id);
+        EvictOccupants(b);
+        DerelictClock.Abandon(b.LandState);
+        CityVersion++;
+    }
+}

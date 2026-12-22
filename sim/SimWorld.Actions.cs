@@ -58,9 +58,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
             Roads.Set(i, lanes);
         }
         AfterRoadsChanged();
@@ -90,9 +88,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
             if (Roads.Lanes[i] > 0 && !IsFixedGate(i) && !Roads.Highway[i])
             {
                 Roads.Set(i, 0);
@@ -166,10 +162,7 @@ public sealed partial class SimWorld
             // another zone or another density: what stands there makes way for what was asked for
             if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
         }
-        Zones[i] = zone;
-        LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
-        // painting plain industry is the free path old callers use: it means factories, and leaves prepared land as it is
-        Industry[i] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[i] != IndustryKind.None ? Industry[i] : IndustryKind.Manufacturing;
+        _land.Paint(i, zone, low);
     }
 
     /// <summary>The zoning of a rectangle, cell by cell from its top-left corner; unzoned land, roads and hand-placed buildings are left out.</summary>
@@ -263,9 +256,7 @@ public sealed partial class SimWorld
     {
         if (Industry[i] == kind) return;
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-        Zones[i] = ZoneType.Industrial;
-        LowDensity[i] = false;
-        Industry[i] = kind;
+        _land.Prepare(i, kind);
     }
 
     /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
@@ -295,12 +286,10 @@ public sealed partial class SimWorld
         {
             var i = Grid.Index(c);
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
-        foreach (var c in cells) BuildingAt[Grid.Index(c)] = b.Id;
+        foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
         b.AccessCell = FindAccess(b);
         RecomputeUtilities();
         RecomputeCivic();
@@ -336,47 +325,18 @@ public sealed partial class SimWorld
         if (b is null) return;
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
-        if (b.IsMall) ForgetMall(id);
+        if (b.IsMall) Life.ForgetMall(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)
-            BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = -1;
+            Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), -1);
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
-        if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) RemoveMetroStation(b);
+        if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) Transit.Metro.RemoveStation(id, b.AccessCell, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
         CityVersion++;
         if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
         if (IsCivic(b.Kind) || Specs.LandEffect(b.Kind).Radius > 0) RecomputeCivic();
-    }
-
-    private void EvictOccupants(Building b)
-    {
-        if (b.Kind != BuildingKind.Zoned || b.Occupants == 0) return;
-        var p = People;
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r]) continue;
-            if (p.Home[r] == b.Id) RemoveResident(r);
-            else if (p.Job[r] == b.Id)
-            {
-                if (p.Home[r] == Residents.Outside) RemoveResident(r);
-                else
-                {
-                    p.Job[r] = Residents.None;
-                    p.LastDrive[r] = 0;
-                }
-            }
-        }
-        b.Occupants = 0;
-    }
-
-    private void RemoveResident(int r)
-    {
-        var p = People;
-        if (p.Job[r] >= 0 && Buildings[p.Job[r]] is { } job) job.Occupants--;
-        if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home) home.Occupants--;
-        p.Remove(r);
     }
 }

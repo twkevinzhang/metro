@@ -4,19 +4,23 @@ public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
     public const int CityStepTicks = 300;
-    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3, KindBus = 4, KindPolice = 5;
-    public const byte KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
+    public const byte KindCar = VehicleKinds.Car, KindCommuter = VehicleKinds.Commuter, KindTruck = VehicleKinds.Truck, KindGarbage = VehicleKinds.Garbage, KindBus = VehicleKinds.Bus;
+    public const byte KindPolice = VehicleKinds.Police, KindVisitor = VehicleKinds.Visitor, KindFireEngine = VehicleKinds.FireEngine, KindAmbulance = VehicleKinds.Ambulance;
 
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
     public Budget Budget { get; } = new();
     public Traffic Traffic { get; }
     public Residents People { get; } = new();
-    public MetroNetwork Metro { get; } = new();
-    public BusNetwork Buses { get; } = new();
-    public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
+    public TransitSystem Transit { get; }
+    public MetroNetwork Metro => Transit.Metro.Network;
+    public BusNetwork Buses => Transit.Buses.Network;
+    public Tuning Tuning { get; } = new();
+    public ZoneType[] Zones => _land.Zones;
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
+    /// <summary>The same buildings, the way the modules see them.</summary>
+    internal IBuildings View { get; }
     public List<SimEvent> Events { get; } = [];
 
     public float DemandR { get; private set; }
@@ -28,15 +32,12 @@ public sealed partial class SimWorld
     public int Employed { get; private set; }
     public int Unemployed { get; private set; }
     public int ExternalWorkers { get; private set; }
-    public int OutsideCell { get; private set; } = -1;
+    public int OutsideCell { get => Traffic.HighwayEnd; private set => Traffic.HighwayEnd = value; }
     /// <summary>Bumps whenever buildings or zones change (for renderers).</summary>
     public int CityVersion { get; private set; }
 
-    internal Random Rng;
+    internal readonly Random Rng;
     private readonly Stack<int> _freeBuildingIds = new();
-    private readonly List<int>[] _departWork = NewBuckets();
-    private readonly List<int>[] _departHome = NewBuckets();
-    private readonly List<int>[] _shopBucket = NewBuckets();
     private int _lastDay;
 
     public int Seed { get; }
@@ -46,8 +47,24 @@ public sealed partial class SimWorld
         Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
-        Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
+        View = new BuildingView(Buildings);
+        _landStates = new StateView<LandState>(Buildings, b => b.LandState);
+        Transit = new TransitSystem(Roads, View, OnTransit);
+        _components = new RoadComponents(Roads);
+        Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
+        _civic = NewCivicServices();
+        _garbage = NewGarbageTrucks();
+        Life = NewResidentLife();
+        _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
+        _shopTimes = new ShopTimes(Roads);
+        _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
+        _industryDemand = new IndustryDemand(seed);
+        var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
+        _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
+        _restocking = new Restocking(View, mallStates);
+        _cornerShops = new CornerShops(View, BuildingAt);
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
@@ -73,12 +90,9 @@ public sealed partial class SimWorld
         {
             if (d.Lanes[i] > 0) w.Roads.Set(i, d.Lanes[i]);
             w.Roads.OneWay[i] = d.OneWay[i];
-            w.Zones[i] = (ZoneType)d.Zones[i];
             w.Water[i] = d.Water is { Length: Grid.CellCount } && d.Water[i] != 0;
-            w.LowDensity[i] = d.LowDensity is { Length: Grid.CellCount } && d.LowDensity[i] != 0 && d.Zones[i] != 0;
-            w.Industry[i] = w.Zones[i] != ZoneType.Industrial ? IndustryKind.None
-                : d.Industry is { Length: Grid.CellCount } && d.Industry[i] is >= 1 and < IndustrySpecs.Kinds ? (IndustryKind)d.Industry[i] : IndustryKind.Manufacturing;
         }
+        w._land.Restore(d.Zones, d.LowDensity, d.Industry);
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
@@ -106,63 +120,19 @@ public sealed partial class SimWorld
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             w.Buildings[b.Id] = b;
+            if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
-                w.BuildingAt[Grid.Index(b.Cell.X + dx, b.Cell.Y + dy)] = b.Id;
+                w.Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), b.Id);
         }
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
-        var bg = w.Budget;
-        bg.Money = d.Money;
-        (bg.TaxR, bg.TaxC) = (d.Taxes[0], d.Taxes[1]);
-        bg.SetTax(ZoneType.Industrial, d.Taxes[2]);
-        if (d.IndustryTaxes is { Length: IndustrySpecs.Kinds } it)
-            foreach (var k in IndustrySpecs.All) bg.SetIndustryTax(k, it[(int)k]);
-        bg.Loans = d.Loans;
-        bg.NegativeDays = d.NegativeDays;
-        bg.Bankrupt = d.Bankrupt;
-        (bg.LastIncome, bg.LastExpense) = (d.LastIncome, d.LastExpense);
-        foreach (var bond in d.Bonds ?? [])
-            if (bond is [> 0, > 0]) bg.Bonds.Add(new Budget.Bond { Daily = bond[0], DaysLeft = (int)bond[1] });
-        bg.DailyHistory.AddRange(d.History);
-        foreach (var rd in d.Residents)
-        {
-            var r = w.People.Add(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker);
-            w.People.State[r] = (ResidentState)rd.State;
-            w.People.LastDrive[r] = rd.Drive;
-            if (rd.Home >= 0) w.Buildings[rd.Home]!.Occupants++;
-            if (rd.Job >= 0) w.Buildings[rd.Job]!.Occupants++;
-            w._departWork[rd.WorkMinute].Add(r);
-            w._departHome[rd.HomeMinute].Add(r);
-        }
-        // saves made before metro lines had trains hold station pairs: each becomes a two-station line
-        foreach (var ld in d.Metro ?? d.MetroLines.Where(l => l.Length == 2).Select(l => new SaveGame.MetroLineData { Stations = l, Trains = MetroNetwork.DefaultTrains, Color = -1 }))
-        {
-            var ids = ld.Stations.Where(s => w.Stop(s) is not null).ToList();
-            for (var i = ids.Count - 1; i > 0; i--)
-                if (ids[i] == ids[i - 1]) ids.RemoveAt(i);
-            if (ids.Count > 1 && ids[0] == ids[^1]) ids.RemoveAt(ids.Count - 1);
-            // an old save may hold more pairs than there are colours: they all stay, sharing colours
-            if (ids.Count < 2 || (d.Metro is not null && w.Metro.Lines.Count >= MetroNetwork.MaxLines)) continue;
-            var color = w.Metro.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= MetroNetwork.MaxLines ? w.Metro.FreeColor() : ld.Color;
-            w.AddMetroLine(ids, ld.Loop && ids.Count > 2, ld.Trains, color < 0 ? w.Metro.Lines.Count % MetroNetwork.MaxLines : color);
-        }
-        w.TouchMetro();
+        w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
+        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive));
+        w.RestoreMetro(d);
         w.AfterRoadsChanged();
-        foreach (var cell in d.BusStops ?? [])
-            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Buses.Stops[cell] = new BusStop { Cell = cell };
-        foreach (var ld in d.BusLines ?? [])
-        {
-            var stops = ld.Stops.Where(w.Buses.Stops.ContainsKey).ToList();
-            if (stops.Count < 2 || w.Buses.Lines.Count >= BusNetwork.MaxLines) continue;
-            var color = w.Buses.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= BusNetwork.MaxLines ? w.Buses.FreeColor() : ld.Color;
-            var line = new BusLine { Id = w._nextLineId++, Color = color, Stops = stops, Loop = ld.Loop, Buses = Math.Clamp(ld.Buses, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
-            line.Rebuild();
-            w.Buses.Lines.Add(line);
-            w.SpawnBuses(line, 0);
-        }
-        w.Buses.Touch();
+        w.RestoreBuses(d);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known
@@ -185,7 +155,7 @@ public sealed partial class SimWorld
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();
-        StepGates();
+        Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
@@ -198,13 +168,6 @@ public sealed partial class SimWorld
     }
 
     public Building? BuildingOn(Int2 c) => Grid.InBounds(c) && BuildingAt[Grid.Index(c)] is var id and >= 0 ? Buildings[id] : null;
-
-    private static List<int>[] NewBuckets()
-    {
-        var b = new List<int>[1440];
-        for (var i = 0; i < b.Length; i++) b[i] = [];
-        return b;
-    }
 
     private void Emit(SimEvent e)
     {
