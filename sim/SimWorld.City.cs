@@ -57,7 +57,7 @@ public sealed partial class SimWorld
             p.State[r] = ResidentState.ToHome;
             StartTrip(r, p.Job[r], p.Home[r], p.Home[r] == Residents.Outside ? KindCommuter : KindCar, now);
         }
-        if (minute % 30 == 0) DispatchGarbageTrucks();
+        if (minute % GarbageSpecs.DispatchMinutes == 0) DispatchGarbageTrucks();
         if (minute % 60 == 0 && minute != 0) Budget.PayHour();
         SafetyMinute(minute);
         EmergencyMinute(minute);
