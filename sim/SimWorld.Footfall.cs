@@ -89,7 +89,7 @@ public sealed partial class SimWorld
         {
             var from = _blockDoor[home];
             var drive = Traffic.Paths.TravelSeconds(from, to);
-            var transit = FindTransit(from, to);
+            var transit = Transit.Quote(from, to);
             row[home] = Minutes(Choose(transit, from, to, false, drive, CommerceSpecs.ShopParkingSeconds));
             row[home + BlockCount] = Minutes(Choose(transit, from, to, true, drive, CommerceSpecs.ShopParkingSeconds));
         }

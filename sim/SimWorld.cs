@@ -12,8 +12,9 @@ public sealed partial class SimWorld
     public Budget Budget { get; } = new();
     public Traffic Traffic { get; }
     public Residents People { get; } = new();
-    public MetroNetwork Metro { get; } = new();
-    public BusNetwork Buses { get; } = new();
+    public TransitSystem Transit { get; }
+    public MetroNetwork Metro => Transit.Metro.Network;
+    public BusNetwork Buses => Transit.Buses.Network;
     public Tuning Tuning { get; } = new();
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
@@ -50,6 +51,7 @@ public sealed partial class SimWorld
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
+        Transit = new TransitSystem(Roads, View, OnTransit);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
@@ -113,6 +115,7 @@ public sealed partial class SimWorld
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             w.Buildings[b.Id] = b;
+            if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
                 w.Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), b.Id);
@@ -131,33 +134,9 @@ public sealed partial class SimWorld
             w._departWork[rd.WorkMinute].Add(r);
             w._departHome[rd.HomeMinute].Add(r);
         }
-        // saves made before metro lines had trains hold station pairs: each becomes a two-station line
-        foreach (var ld in d.Metro ?? d.MetroLines.Where(l => l.Length == 2).Select(l => new SaveGame.MetroLineData { Stations = l, Trains = MetroNetwork.DefaultTrains, Color = -1 }))
-        {
-            var ids = ld.Stations.Where(s => w.Stop(s) is not null).ToList();
-            for (var i = ids.Count - 1; i > 0; i--)
-                if (ids[i] == ids[i - 1]) ids.RemoveAt(i);
-            if (ids.Count > 1 && ids[0] == ids[^1]) ids.RemoveAt(ids.Count - 1);
-            // an old save may hold more pairs than there are colours: they all stay, sharing colours
-            if (ids.Count < 2 || (d.Metro is not null && w.Metro.Lines.Count >= MetroNetwork.MaxLines)) continue;
-            var color = w.Metro.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= MetroNetwork.MaxLines ? w.Metro.FreeColor() : ld.Color;
-            w.AddMetroLine(ids, ld.Loop && ids.Count > 2, ld.Trains, color < 0 ? w.Metro.Lines.Count % MetroNetwork.MaxLines : color);
-        }
-        w.TouchMetro();
+        w.RestoreMetro(d);
         w.AfterRoadsChanged();
-        foreach (var cell in d.BusStops ?? [])
-            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Buses.Stops[cell] = new BusStop { Cell = cell };
-        foreach (var ld in d.BusLines ?? [])
-        {
-            var stops = ld.Stops.Where(w.Buses.Stops.ContainsKey).ToList();
-            if (stops.Count < 2 || w.Buses.Lines.Count >= BusNetwork.MaxLines) continue;
-            var color = w.Buses.Lines.Exists(l => l.Color == ld.Color) || ld.Color is < 0 or >= BusNetwork.MaxLines ? w.Buses.FreeColor() : ld.Color;
-            var line = new BusLine { Id = w._nextLineId++, Color = color, Stops = stops, Loop = ld.Loop, Buses = Math.Clamp(ld.Buses, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
-            line.Rebuild();
-            w.Buses.Lines.Add(line);
-            w.SpawnBuses(line, 0);
-        }
-        w.Buses.Touch();
+        w.RestoreBuses(d);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known

@@ -3,6 +3,9 @@ namespace OpenCity.Sim;
 /// <summary>What metro works cost at once and every day, and the riders a day whose fares would carry them.</summary>
 public sealed record MetroWorks(long Cost, long Daily, int BreakEven);
 
+/// <summary>A line as it could be built, or drawn on: its stops, where a portal still to be built goes by <see cref="MetroNetwork.PlannedPortal"/>.</summary>
+public sealed record MetroPlan(List<int> Stops, bool Loop, MetroWorks Works);
+
 /// <summary>A metro line: stations in the order the player clicked; trains run in straight tunnels between them.</summary>
 public sealed class MetroLine
 {
@@ -45,7 +48,7 @@ public sealed class MetroLine
     /// <summary>Physics seconds for one full round, dwells included.</summary>
     internal float CycleSeconds;
 
-    internal void Rebuild(List<Building?> buildings)
+    internal void Rebuild(IBuildings buildings)
     {
         var r = new List<int>(Stations);
         if (!Loop)
@@ -59,17 +62,18 @@ public sealed class MetroLine
         Array.Fill(LastDeparture, double.NegativeInfinity);
         for (var i = 0; i < n; i++)
         {
-            if (buildings[Route[i]] is not { } b) continue;
+            if (!buildings.Exists(Route[i])) continue;
+            var b = buildings.Lot(Route[i]);
             X[i] = (b.Cell.X + b.Size / 2f) * Grid.CellMeters;
             Z[i] = (b.Cell.Y + b.Size / 2f) * Grid.CellMeters;
         }
-        var hops = MetroTrack.Lay(Stations.Select(id => (buildings[id]!.Cell, buildings[id]!.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
+        var hops = MetroTrack.Lay(Stations.Select(id => buildings.Lot(id)).Select(b => (b.Cell, b.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
         Track = Loop ? hops : [.. hops, .. hops.Reverse().Select(h => h.Back())];
         CycleSeconds = 0;
         for (var i = 0; i < n; i++)
         {
-            SegSeconds[i] = MathF.Max(1f, Track[i].Length / MetroNetwork.TrainSpeed);
-            CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings[Route[i]] is { Kind: BuildingKind.MetroPortal } ? MetroNetwork.OffMapSeconds : 0);
+            SegSeconds[i] = MathF.Max(MetroNetwork.MinHopSeconds, Track[i].Length / MetroNetwork.TrainSpeed);
+            CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings.Exists(Route[i]) && buildings.Lot(Route[i]).Kind == BuildingKind.MetroPortal ? MetroNetwork.OffMapSeconds : 0);
         }
     }
 }
@@ -88,7 +92,7 @@ internal struct MetroRider
     /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
     public bool Paid;
     /// <summary>Set when a bus ride follows after <see cref="DestStation"/>.</summary>
-    public SimWorld.TransitPlan? Onward;
+    public RidePlan? Onward;
 }
 
 /// <summary>A train for drawing: world position, direction of travel in radians (0 = +X, π/2 = +Z) and load.</summary>
@@ -112,6 +116,7 @@ public sealed class MetroNetwork
     /// <summary>Length of the track beyond the edge, out and back, in cells: a train is away that long at a portal.</summary>
     public const int OffMapCells = 20;
     internal const float OffMapSeconds = OffMapCells * Grid.CellMeters / TrainSpeed;
+    internal const float MinHopSeconds = 1f;
     public const int LineCostPerCell = 1_200;
     /// <summary>Per cell of tunnel per day, however many lines share it.</summary>
     public const int TunnelUpkeepPerCell = 40;
@@ -138,6 +143,9 @@ public sealed class MetroNetwork
     public const float BoardSeconds = 0.02f;
     /// <summary>Longest a train waits at a station to restore its spacing from the train ahead.</summary>
     public const float MaxHoldSeconds = 30f;
+
+    /// <summary>What a portal goes by while its line is only being planned and it has no building yet: the negative of its cell.</summary>
+    public static int PlannedPortal(Int2 cell) => ~Grid.Index(cell);
 
     public readonly List<MetroLine> Lines = [];
     public int Version { get; private set; }

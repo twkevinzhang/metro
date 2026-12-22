@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     private readonly CivicServices _civic;
     private Conditions[] _conditions = [];
-    private readonly float[] _stationBonus = new float[Grid.CellCount];
+    private float[] _stationBonus => Transit.Metro.StationLift;
 
     private CivicServices NewCivicServices() => new(View, new StateView<CivicState>(Buildings, b => b.CivicState), BuildingAt, Roads, _components, Traffic.Paths, Clock,
         // streams of their own, so crimes and park trips do not reshuffle fires, nor any of them how the city grows

@@ -7,7 +7,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     /// <summary>Stands for the far end of a trip to or from outside where a trip by transit asks for a cell.</summary>
-    private const int OffMap = Residents.Outside;
+    private const int OffMap = RidePlan.OffMap;
     /// <summary>People a line from outside brings to open jobs near its stations per city step, on top of those who come anyway.</summary>
     public const int HiresPerOutsideLine = 40;
     public const float OutsiderShareByMetro = 0.7f;
@@ -20,30 +20,26 @@ public sealed partial class SimWorld
     public bool IsPortal(int buildingId) => Buildings.ElementAtOrDefault(buildingId) is { Kind: BuildingKind.MetroPortal };
 
     /// <summary>Lines that run to the outside.</summary>
-    public int OutsideLines => Metro.Lines.Count(l => PortalOf(l) >= 0);
+    public int OutsideLines => Transit.Metro.OutsideLines;
 
-    /// <summary>The portal a line runs to, or -1.</summary>
-    private int PortalOf(MetroLine line) => IsPortal(line.Stations[0]) ? line.Stations[0] : IsPortal(line.Stations[^1]) ? line.Stations[^1] : -1;
-
-    /// <summary>A station or portal; both are stops of a line.</summary>
-    private Building? Stop(int id) => Buildings.ElementAtOrDefault(id) is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } s ? s : null;
-
-    // While a line is only being planned its new portals have no building yet: they go by the negative of their cell.
-    private static int PlannedPortal(Int2 cell) => ~Grid.Index(cell);
-    private Int2 StopCell(int id) => id < 0 ? Grid.FromIndex(~id) : Buildings[id]!.Cell;
-
-    /// <summary>Whether these stops make a line: portals only at the ends, never on a loop, and something in between for the city.</summary>
-    private bool PortalsFit(List<int> ids, bool loop)
+    /// <summary>The stops under the clicked cells, or null when one of them is neither a stop nor a place for a portal. A new portal has no building yet.</summary>
+    private List<int>? StopsUnder(Int2[] cells)
     {
-        bool Outside(int id) => id < 0 || IsPortal(id);
-        if (!ids.Exists(Outside)) return true;
-        return !loop && !ids.TrueForAll(Outside) && !ids[1..^1].Exists(Outside);
+        var ids = new List<int>();
+        foreach (var c in cells)
+        {
+            if (BuildingOn(c) is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } s) ids.Add(s.Id);
+            else if (CanPlacePortal(c)) ids.Add(MetroNetwork.PlannedPortal(c));
+            else return null;
+        }
+        return ids;
     }
 
+    /// <summary>Puts up the portals that a line still lacks.</summary>
     private void BuildPortals(List<int> ids)
     {
         for (var i = 0; i < ids.Count; i++)
-            if (ids[i] < 0) ids[i] = PutStop(StopCell(ids[i]), BuildingKind.MetroPortal).Id;
+            if (ids[i] < 0) ids[i] = PutStop(Grid.FromIndex(~ids[i]), BuildingKind.MetroPortal).Id;
     }
 
     /// <summary>
@@ -78,8 +74,8 @@ public sealed partial class SimWorld
     {
         foreach (var line in Metro.Lines)
         {
-            if (PortalOf(line) is not (>= 0 and var portal)) continue;
-            var reached = Metro.Served.Where(s => !IsPortal(s) && float.IsFinite(Metro.Plan(portal, s, out _))).Select(s => Buildings[s]!.Cell).ToArray();
+            if (Transit.Metro.PortalOf(line) is not (>= 0 and var portal)) continue;
+            var reached = Transit.Metro.ReachedFrom(portal);
             var budget = Math.Min(HiresPerOutsideLine * GrowthPace, left);
             foreach (var id in _vacant)
             {
