@@ -336,7 +336,7 @@ public sealed partial class SimWorld
         if (b is null) return;
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
-        if (b.IsMall) ForgetMall(id);
+        if (b.IsMall) Life.ForgetMall(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)
             Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), -1);
@@ -349,34 +349,5 @@ public sealed partial class SimWorld
         CityVersion++;
         if (b.Kind is BuildingKind.PowerPlant or BuildingKind.WaterPump or BuildingKind.SewagePlant) RecomputeUtilities();
         if (IsCivic(b.Kind) || Specs.LandEffect(b.Kind).Radius > 0) RecomputeCivic();
-    }
-
-    private void EvictOccupants(Building b)
-    {
-        if (b.Kind != BuildingKind.Zoned || b.Occupants == 0) return;
-        var p = People;
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r]) continue;
-            if (p.Home[r] == b.Id) RemoveResident(r);
-            else if (p.Job[r] == b.Id)
-            {
-                if (p.Home[r] == Residents.Outside) RemoveResident(r);
-                else
-                {
-                    p.Job[r] = Residents.None;
-                    p.LastDrive[r] = 0;
-                }
-            }
-        }
-        b.Occupants = 0;
-    }
-
-    private void RemoveResident(int r)
-    {
-        var p = People;
-        if (p.Job[r] >= 0 && Buildings[p.Job[r]] is { } job) job.Occupants--;
-        if (p.Home[r] >= 0 && Buildings[p.Home[r]] is { } home) home.Occupants--;
-        p.Remove(r);
     }
 }

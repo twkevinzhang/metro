@@ -6,7 +6,6 @@ public sealed partial class SimWorld
     private void DailyStep()
     {
         long income = 0, expense = 0, tickets = 0;
-        var p = People;
         SafetyDaily();
         EmergencyDaily();
         RecomputeCivic();
@@ -68,12 +67,9 @@ public sealed partial class SimWorld
             var jammed = b.HasUtilities && b.Exit != ExitReason.Tax;
             if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
             else if (fullDay) ReviewMall(b);
-            b.ArrivalsToday = 0;
+            Life.Close(b.Id);
             b.DeliveriesToday = 0;
             b.ServedMalls.Clear();
-            b.DueToday = 0;
-            b.CommuteSumToday = 0;
-            b.CommuteCountToday = 0;
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
@@ -83,11 +79,7 @@ public sealed partial class SimWorld
         for (var c = 0; c < Grid.CellCount; c++)
             if (Industry[c] != IndustryKind.None) expense += IndustrySpecs.CellUpkeep(Industry[c]);
 
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r] || p.Home[r] < 0) continue;
-            if (p.Worker[r] && p.Job[r] == Residents.None && ++p.UnemployedDays[r] >= 5) RemoveResident(r);
-        }
+        Life.JoblessLeave();
         PlanShopping();
 
         _garbage.EmptyDumps();

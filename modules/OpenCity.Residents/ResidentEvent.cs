@@ -1,0 +1,28 @@
+namespace OpenCity.Sim;
+
+/// <summary>What people do that somebody else has to act on. It is told the moment it happens: what comes of it may change what the next person finds.</summary>
+public abstract record ResidentEvent;
+
+/// <summary>
+/// Somebody leaves for another place: a building's number, or <see cref="Residents.Outside"/>. Exactly one
+/// <see cref="ResidentLife.TripEnded"/> has to follow, and it may do so before this has been dealt with.
+/// </summary>
+/// <param name="Token">Who it is, for as long as the trip lasts; see <see cref="Residents.Token"/>.</param>
+/// <param name="Kind">The car they would take, one of <see cref="VehicleKinds"/>.</param>
+/// <param name="Commute">To or from work.</param>
+/// <param name="RememberedDrive">Commutes: physics seconds this drive took last time, 0 when there is nothing to remember.</param>
+public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive) : ResidentEvent;
+
+/// <summary>Somebody at home would like to go shopping now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
+public sealed record WantsToShop(int Resident, int Home, bool CarFree) : ResidentEvent;
+
+/// <summary>A customer is at the door. The answer is <see cref="ResidentLife.StayAtMall"/> or <see cref="ResidentLife.LeaveMall"/>, given at once.</summary>
+/// <param name="Mall">-1 when it was demolished while they were on their way.</param>
+public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
+
+/// <summary>A customer never got to the mall and is back home.</summary>
+public sealed record MissedMall(int Mall) : ResidentEvent;
+
+/// <summary>A trip to work is over, whether or not it got there in time.</summary>
+/// <param name="Minutes">Game minutes it took, <see cref="Shared.CommuteFailMinutes"/> at most.</param>
+public sealed record Commuted(int Job, float Minutes) : ResidentEvent;

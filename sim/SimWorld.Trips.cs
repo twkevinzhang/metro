@@ -21,7 +21,7 @@ public sealed partial class SimWorld
         var (who, failed, travelPhysics) = (trip.Owner, trip.Failed, trip.Seconds);
         switch (who.Purpose)
         {
-            case TripPurpose.Person: FinishTrip(who.Id, failed, travelPhysics); break;
+            case TripPurpose.Person: Life.TripEnded(who.Id, failed, travelPhysics); break;
             case TripPurpose.Party: OnPartyArrive(who.Id, failed, travelPhysics); break;
             case TripPurpose.Bus: OnBusArrive(who.Id, failed); break;
             case TripPurpose.Visitor: OnVisitorArrive(who.Id, failed); break;

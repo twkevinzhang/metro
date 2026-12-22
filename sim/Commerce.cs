@@ -3,22 +3,22 @@ namespace OpenCity.Sim;
 public static class CommerceSpecs
 {
     /// <summary>Side of the square blocks that travel times to the shops are kept for.</summary>
-    public const int BlockCells = 5;
-    /// <summary>Finding a space near the shops takes longer than at work. Without it the empty midday roads would make the car quickest everywhere.</summary>
-    public const float ShopParkingSeconds = 3 * MetroNetwork.ParkingSeconds;
+    public const int BlockCells = ShopTimes.BlockCells;
+    /// <inheritdoc cref="TripChooser.ShopParkingSeconds"/>
+    public const float ShopParkingSeconds = TripChooser.ShopParkingSeconds;
     /// <summary>Nobody goes shopping further away than this (game minutes, one way).</summary>
     public const float MaxTripMinutes = 45f;
     /// <summary>People go out to shop between these minutes of the day.</summary>
-    public const int ShopFromMinute = 600, ShopToMinute = 1200;
+    public const int ShopFromMinute = Shared.ShopFromMinute, ShopToMinute = Shared.ShopToMinute;
     /// <summary>Those without a job go before the afternoon rush, which is when the trains have room.</summary>
-    public const int HomebodyToMinute = 960;
+    public const int HomebodyToMinute = ResidentSpecs.HomebodyToMinute;
     /// <summary>Those with a job go once they have been home this long, and try again this often when they are late.</summary>
-    public const int RestMinutes = 60, RetryMinutes = 30;
+    public const int RestMinutes = ResidentSpecs.RestMinutes, RetryMinutes = ResidentSpecs.RetryMinutes;
     /// <summary>Chance that somebody without and with a job goes shopping on a day: about three in ten of the whole city.</summary>
-    public const double HomebodyShopChance = 0.45, WorkerShopChance = 0.18;
+    public const double HomebodyShopChance = ResidentSpecs.HomebodyShopChance, WorkerShopChance = ResidentSpecs.WorkerShopChance;
     /// <summary>The share of the city that goes shopping on a day, for estimates.</summary>
     public const float ShopperShare = 0.30f;
-    public const int ShopStayMinutes = 30;
+    public const int ShopStayMinutes = ResidentSpecs.ShopStayMinutes;
     /// <summary>Customers a day that each job in a mall lives off.</summary>
     public const float CustomersPerJob = 1.25f;
     /// <summary>A mall with this many times the customers it needs is full.</summary>

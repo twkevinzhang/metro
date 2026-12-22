@@ -1,0 +1,204 @@
+namespace OpenCity.Sim.Tests;
+
+/// <summary>To work and home again, and what bad trips lead to.</summary>
+public class WorkTests
+{
+    private static (Town Town, int Home, int Firm) WithStaff(int n, int home = 30)
+    {
+        var t = new Town();
+        int h = t.AddHome(home), f = t.AddFirm(60);
+        for (var i = 0; i < n; i++) t.Life.Add(h, f);
+        return (t, h, f);
+    }
+
+    [Fact]
+    public void AWorkday_CountsWhoWasDue_AndWhoMadeIt()
+    {
+        var (t, home, firm) = WithStaff(10);
+        t.CommuteDay();
+        var staff = t.Everybody.ToList();
+        Assert.All(staff, r => Assert.Equal(ResidentState.ToWork, t.People.State[r]));
+        foreach (var r in staff.Take(4)) t.Arrive(r, 20);
+        foreach (var r in staff.Skip(4)) t.Fail(r);
+        var day = t.Life.Today(firm);
+        Assert.Equal((10, 4, 10), (day.Due, day.Arrived, day.CommuteCount));
+        Assert.Equal(4 * 20 + 6 * 90, day.CommuteSum, 2);
+        Assert.Equal(0.4f, day.Attendance);
+        // the homes hear of the same trips, and so does whoever keeps count by kind of industry
+        Assert.Equal((10, day.CommuteSum), (t.StaffOf(home).CommuteCountToday, t.StaffOf(home).CommuteSumToday));
+        Assert.Equal(day.CommuteSum, t.Told.OfType<Commuted>().Where(c => c.Job == firm).Sum(c => c.Minutes), 2);
+
+        Assert.Equal(day, t.Life.Close(firm));
+        Assert.Equal(new WorkDay(0, 0, 0, 0), t.Life.Today(firm));
+        Assert.Equal(10, t.StaffOf(firm).Occupants);
+    }
+
+    [Theory]
+    [InlineData(89, 1)]
+    [InlineData(91, 0)]
+    public void MoreThanNinetyMinutes_IsNotThere(float minutes, int arrived)
+    {
+        var (t, _, firm) = WithStaff(1);
+        t.CommuteDay();
+        t.Arrive(0, minutes);
+        Assert.Equal(arrived, t.Life.Today(firm).Arrived);
+        Assert.Equal(Math.Min(minutes, 90), t.Life.Today(firm).CommuteSum, 2);
+        Assert.Equal(ResidentState.Work, t.People.State[0]);
+    }
+
+    [Fact]
+    public void StillOnLastNightsWayHome_IsDueButNotThere()
+    {
+        var (t, _, firm) = WithStaff(1);
+        t.People.State[0] = ResidentState.ToHome;
+        t.CommuteDay();
+        Assert.Empty(t.Told);
+        Assert.Equal(new WorkDay(1, 0, 0, 0), t.Life.Today(firm));
+    }
+
+    private static void GoToWork(Town t, int r, bool fail)
+    {
+        t.People.State[r] = ResidentState.Home;
+        t.Life.CommuteMinute(t.People.WorkMinute[r]);
+        if (fail) t.Fail(r);
+        else t.Arrive(r, 20);
+    }
+
+    [Fact]
+    public void ThreeBadTripsInARow_CostTheJob()
+    {
+        var (t, home, firm) = WithStaff(1);
+        foreach (var fail in new[] { true, true, false, true, true }) GoToWork(t, 0, fail);
+        Assert.Equal(firm, t.People.Job[0]); // the good one in between made up for the first two
+        GoToWork(t, 0, true);
+        Assert.Equal((Residents.None, 0, 1), (t.People.Job[0], t.StaffOf(firm).Occupants, t.StaffOf(home).Occupants));
+        Assert.Equal(0f, t.People.LastDrive[0]);
+        Assert.True(t.People.Alive[0]);
+    }
+
+    [Fact]
+    public void ACommuterWhoQuits_StopsComing()
+    {
+        var t = new Town();
+        var firm = t.AddFirm(60);
+        var r = t.Life.Add(Residents.Outside, firm);
+        for (var i = 0; i < 3; i++) GoToWork(t, r, fail: true);
+        Assert.All(t.Told.OfType<SetsOut>(), s => Assert.Equal((Residents.Outside, firm, VehicleKinds.Commuter), (s.From, s.To, s.Kind)));
+        Assert.False(t.People.Alive[r]);
+        Assert.Equal(0, t.StaffOf(firm).Occupants);
+    }
+
+    [Fact]
+    public void ACommuterLaidOffOnTheWayHome_GetsThereFirst()
+    {
+        var t = new Town();
+        var firm = t.AddFirm(60);
+        int going = t.Life.Add(Residents.Outside, firm), working = t.Life.Add(Residents.Outside, firm);
+        t.People.State[going] = ResidentState.ToHome;
+        t.People.State[working] = ResidentState.Work;
+        t.Life.LayOff(firm, keep: 0);
+        Assert.Equal((true, false, 0), (t.People.Alive[going], t.People.Alive[working], t.StaffOf(firm).Occupants));
+        t.Arrive(going, 20);
+        Assert.False(t.People.Alive[going]);
+        Assert.Equal(0, t.StaffOf(firm).Occupants);
+    }
+
+    [Fact]
+    public void LayOff_KeepsAsManyAsItIsTold()
+    {
+        var (t, home, firm) = WithStaff(10);
+        t.Life.LayOff(firm, keep: 4);
+        Assert.Equal((4, 10), (t.StaffOf(firm).Occupants, t.StaffOf(home).Occupants));
+        Assert.Equal([6, 7, 8, 9], t.Everybody.Where(r => t.People.Job[r] == firm));
+    }
+
+    [Fact]
+    public void Evict_SendsResidentsAway_AndStaffHome()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), other = t.AddHome(40), firm = t.AddFirm(60);
+        int leaves = t.Life.Add(home, firm), stays = t.Life.Add(other, firm), outsider = t.Life.Add(Residents.Outside, firm);
+        t.People.LastDrive[stays] = 30;
+        t.Life.Evict(home);
+        Assert.Equal((false, 0, 2), (t.People.Alive[leaves], t.StaffOf(home).Occupants, t.StaffOf(firm).Occupants));
+        t.Life.Evict(firm);
+        Assert.Equal((true, false, 0), (t.People.Alive[stays], t.People.Alive[outsider], t.StaffOf(firm).Occupants));
+        Assert.Equal((Residents.None, 0f, 1), (t.People.Job[stays], t.People.LastDrive[stays], t.StaffOf(other).Occupants));
+    }
+
+    [Fact]
+    public void FiveMidnightsWithoutAJob_AndTheyLeave()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int seeks = t.Life.Add(home, Residents.None), retired = t.Life.Add(home, Residents.None, worker: false);
+        for (var i = 0; i < 4; i++) t.Life.JoblessLeave();
+        Assert.True(t.People.Alive[seeks]);
+        t.Life.JoblessLeave();
+        Assert.Equal((false, true, 1), (t.People.Alive[seeks], t.People.Alive[retired], t.StaffOf(home).Occupants));
+    }
+
+    /// <summary>A trip that ends where it starts is over within the very call that announces it.</summary>
+    [Fact]
+    public void ATripMayBeOverAtOnce()
+    {
+        var (t, _, firm) = WithStaff(3);
+        t.Answer = e => { if (e is SetsOut s) t.Life.TripEnded(s.Token, false, 0); };
+        t.CommuteDay();
+        Assert.Equal((3, 3), (t.Life.Today(firm).Due, t.Life.Today(firm).Arrived));
+        Assert.All(t.Everybody, r => Assert.Equal(ResidentState.Home, t.People.State[r])); // there and back
+    }
+
+    [Fact]
+    public void ABadDrive_IsRemembered_AndFadesWithEveryRide()
+    {
+        var (t, home, _) = WithStaff(1);
+        t.Life.CommuteMinute(t.People.WorkMinute[0]);
+        Assert.Equal(0, t.Told.OfType<SetsOut>().Last().RememberedDrive);
+        t.Life.GoesByCar(0, road: true);
+        t.Arrive(0, 40);
+        Assert.Equal(40, t.People.LastDrive[0], 3);
+
+        t.Life.CommuteMinute(t.People.HomeMinute[0]);
+        var back = t.Told.OfType<SetsOut>().Last();
+        Assert.Equal((home, true), (back.To, back.Commute));
+        Assert.Equal(400, back.RememberedDrive, 2); // 40 game minutes, in physics seconds
+        t.Life.GoesByTransit(0, ShopMode.Metro);
+        t.Life.Boarded(0, commute: true);
+        t.Arrive(0, 10);
+        Assert.Equal(38, t.People.LastDrive[0], 3);
+        Assert.Equal(ShopMode.Metro, t.People.Ride[0]);
+    }
+
+    [Fact]
+    public void NoWayOut_IsNotABadDrive()
+    {
+        var (t, _, _) = WithStaff(1);
+        t.People.LastDrive[0] = 20;
+        t.People.Drives[0] = true;
+        t.Life.CommuteMinute(t.People.WorkMinute[0]);
+        t.Life.NoWayOut(0);
+        t.Fail(0);
+        Assert.Equal((20f, 1), (t.People.LastDrive[0], (int)t.People.FailDays[0]));
+    }
+
+    [Fact]
+    public void Count_TellsApartWhoLivesAndWhoWorksWhere()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), firm = t.AddFirm(60);
+        t.Life.Add(home, firm);
+        t.People.Job[t.Life.Add(home, Residents.None)] = Residents.Outside;
+        t.Life.Add(home, Residents.None);
+        t.Life.Add(home, Residents.None, worker: false);
+        t.Life.Add(Residents.Outside, firm);
+        Assert.Equal(new Census(Population: 4, Employed: 2, Unemployed: 1, Outsiders: 1, OutsideJobs: 1), t.Life.Count());
+
+        t.People.State[0] = ResidentState.Work;
+        t.People.State[3] = ResidentState.ToShop;
+        int[] inside = [], jobless = [];
+        t.Life.CountByBuilding(ref inside, ref jobless);
+        Assert.Equal([2, 1], inside);
+        Assert.Equal([1, 0], jobless);
+    }
+}

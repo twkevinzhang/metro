@@ -34,9 +34,9 @@ public static class IndustrySpecs
     /// <summary>Share of jobs left open that a kind accepts before it stops expanding for want of workers.</summary>
     public const float VacancyTolerated = 0.15f;
     /// <summary>Jobs beyond the map that residents can commute to.</summary>
-    public const int OutsideJobs = 200;
+    public const int OutsideJobs = ResidentSpecs.OutsideJobs;
     /// <summary>Headquarters staff all set out within this half hour (minutes of the day).</summary>
-    public const int HeadquartersWorkFrom = 510, HeadquartersWorkTo = 540;
+    public const int HeadquartersWorkFrom = ResidentSpecs.HeadquartersWorkFrom, HeadquartersWorkTo = ResidentSpecs.HeadquartersWorkTo;
 
     /// <summary>Size of arrays indexed by <see cref="IndustryKind"/>.</summary>
     public const int Kinds = 5;
