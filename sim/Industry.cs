@@ -56,7 +56,7 @@ public static class IndustrySpecs
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
     /// <summary>Power, water and sewer units per building level.</summary>
-    public static int LoadPerLevel(IndustryKind k) => k switch { IndustryKind.Logistics => 1, IndustryKind.Electronics => 4, _ => 2 };
+    public static int LoadPerLevel(IndustryKind k) => UtilitySpecs.LoadPerLevel(k);
     /// <summary>Chance per city step and building level of sending the firm's lorry on a round, if it is in.</summary>
     public static float FreightRate(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.006f, IndustryKind.Logistics => 0.018f, IndustryKind.Electronics => 0.002f, _ => 0f };
     /// <summary>What preparing one cell costs, once.</summary>

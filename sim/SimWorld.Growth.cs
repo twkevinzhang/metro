@@ -15,10 +15,10 @@ public sealed partial class SimWorld
             var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
             var road = AdjacentRoad(i);
-            if (road < 0 || !_powerReach[road] || !_waterReach[road]) continue;
+            if (road < 0) continue;
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
-            if (_powerSpare < load || _waterSpare < load) continue;
+            if (!_grid.CanServe(road, load)) continue;
             if (Rng.NextDouble() > demand * 0.12 * GrowthPace) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
@@ -31,10 +31,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > 0.03 * GrowthPace) continue;
-            var extra = b.LoadPerLevel;
-            _powerSpare -= extra;
-            _waterSpare -= extra;
-            _sewerSpare -= extra;
+            _grid.Reserve(b.LoadPerLevel);
             b.Level++;
             if (b.IsMall) MallGrew(b);
             (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
@@ -52,15 +49,7 @@ public sealed partial class SimWorld
         else b.Low = LowDensity[i];
         Revalue(b);
         var road = b.AccessCell = AdjacentRoad(i);
-        var load = b.LoadPerLevel;
-        _powerSpare -= load;
-        _waterSpare -= load;
-        b.Powered = b.Watered = true;
-        if (road >= 0 && _sewerReach[road] && _sewerSpare >= load)
-        {
-            _sewerSpare -= load;
-            b.Sewered = true;
-        }
+        _grid.Connect(b.UtilityState, road, b.LoadPerLevel);
         return b;
     }
 
@@ -73,7 +62,6 @@ public sealed partial class SimWorld
     {
         if (!CanGrow(b)) return UpgradeNeed.None;
         var need = UpgradeNeed.None;
-        var extra = b.LoadPerLevel;
         if (b.Occupants < b.Capacity * 0.9f) need |= UpgradeNeed.Full;
         if (b.IsMall)
         {
@@ -86,9 +74,7 @@ public sealed partial class SimWorld
         else if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
         var land = 0.45f + 0.15f * b.Level;
         if (b.LandValue < land) need |= b.Zone == ZoneType.Residential && !_shopNear[Grid.Index(b.Cell)] && MeritOf(b) >= land ? UpgradeNeed.Shop : UpgradeNeed.LandValue;
-        if (!b.Powered || _powerSpare < extra) need |= UpgradeNeed.Power;
-        if (!b.Watered || _waterSpare < extra) need |= UpgradeNeed.Water;
-        if (!b.Sewered || _sewerSpare < extra) need |= UpgradeNeed.Sewage;
+        need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
         if (b.TrashPile) need |= UpgradeNeed.Trash;
         return need;
     }

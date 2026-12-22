@@ -99,8 +99,8 @@ public sealed class Building
 
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>
-    public int LoadPerLevel => Industry != IndustryKind.None ? IndustrySpecs.LoadPerLevel(Industry) : Zone == ZoneType.Industrial ? 2 : 1;
-    public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * LoadPerLevel : 0;
+    public int LoadPerLevel => UtilitySpecs.LoadPerLevel(Zone, Industry);
+    public int UtilityLoad => UtilitySpecs.Load(Kind, Zone, Industry, Level, Abandoned);
     public bool HasUtilities => Powered && Watered;
 }
 
@@ -110,11 +110,11 @@ public static class Specs
     public const int RoadCostPer2Lanes = 100;
     public const int RoadUpkeepPer2Lanes = 2;
     public const int BulldozeCost = 20;
-    public const int PowerPlantCost = 20_000;
-    public const int WaterPumpCost = 15_000;
-    public const int PowerPlantUpkeep = 300;
-    public const int WaterPumpUpkeep = 200;
-    public const int UtilityCapacity = 400;
+    public const int PowerPlantCost = UtilitySpecs.PowerPlantCost;
+    public const int WaterPumpCost = UtilitySpecs.WaterPumpCost;
+    public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;
+    public const int WaterPumpUpkeep = UtilitySpecs.WaterPumpUpkeep;
+    public const int UtilityCapacity = UtilitySpecs.PlantCapacity;
     public const int LoanAmount = FinanceSpecs.LoanAmount;
     public const int MaxLoans = FinanceSpecs.MaxLoans;
     public const double LoanDailyInterest = FinanceSpecs.LoanDailyInterest;
@@ -123,8 +123,8 @@ public static class Specs
     public const double BondInterest = FinanceSpecs.BondInterest;
     public const int BondCapIncomeMultiple = FinanceSpecs.BondCapIncomeMultiple;
     public const float CommuteFailMinutes = Shared.CommuteFailMinutes;
-    public const int SewagePlantCost = 12_000;
-    public const int SewagePlantUpkeep = 180;
+    public const int SewagePlantCost = UtilitySpecs.SewagePlantCost;
+    public const int SewagePlantUpkeep = UtilitySpecs.SewagePlantUpkeep;
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
