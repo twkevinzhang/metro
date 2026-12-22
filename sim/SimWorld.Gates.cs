@@ -6,8 +6,8 @@ public sealed partial class SimWorld
     public const int GateCarsPerLaneMinute = Traffic.GateCarsPerLaneMinute;
     /// <inheritdoc cref="Traffic.ApproachSeconds"/>
     public const float ApproachSeconds = Traffic.ApproachSeconds;
-    public const int OutsidersAlways = 200;
-    public const float OutsiderShare = 0.5f;
+    public const int OutsidersAlways = ResidentSpecs.OutsidersAlways;
+    public const float OutsiderShare = ResidentSpecs.OutsiderShare;
 
     /// <summary>Road cells that lead outside: the highway's ends first.</summary>
     public IReadOnlyList<int> Gates => Traffic.Gates;
@@ -21,7 +21,7 @@ public sealed partial class SimWorld
     public int QueuedOutside => Traffic.QueuedOutside(Clock.PhysicsSeconds);
 
     /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
-    public int OutsiderLimit => Math.Max(OutsidersAlways, (int)(Jobs * (OutsideLines > 0 ? OutsiderShareByMetro : OutsiderShare)));
+    public int OutsiderLimit => ResidentLife.OutsiderLimit(Jobs, byMetro: OutsideLines > 0);
 
     /// <summary>Whether a road network leads outside.</summary>
     private bool LeadsOutside(int component) => Traffic.LeadsOutside(component);

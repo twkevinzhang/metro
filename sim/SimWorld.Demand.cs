@@ -9,18 +9,7 @@ public sealed partial class SimWorld
 
     private void UpdateDemand()
     {
-        int pop = 0, employed = 0, unemployed = 0, external = 0, outsideJobs = 0;
-        var p = People;
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r]) continue;
-            if (p.Home[r] == Residents.Outside) { external++; continue; }
-            pop++;
-            if (!p.Worker[r]) continue;
-            if (p.Job[r] == Residents.None) unemployed++;
-            else employed++;
-            if (p.Job[r] == Residents.Outside) outsideJobs++;
-        }
+        var (pop, employed, unemployed, external, outsideJobs) = Life.Count();
         int jobsC = 0, jobsI = 0, filled = 0, customers = 0;
         _commercial.Clear();
         _malls.Clear();

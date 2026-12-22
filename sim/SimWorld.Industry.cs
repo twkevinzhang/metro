@@ -158,12 +158,9 @@ public sealed partial class SimWorld
         firm.FreightActualToday += failed ? firm.FreightMean * IndustrySpecs.FreightAwful : travel;
     }
 
-    /// <summary>A worker's trip in: every workplace keeps its own, and each kind of industry its total.</summary>
+    /// <summary>A worker's trip in: the workplace has counted it already, and each kind of industry keeps its total.</summary>
     private void CountJobCommute(Building job, float minutes)
     {
-        minutes = Math.Min(minutes, Specs.CommuteFailMinutes);
-        job.CommuteSumToday += minutes;
-        job.CommuteCountToday++;
         if (job.Industry == IndustryKind.None) return;
         _commuteSum[(int)job.Industry] += minutes;
         _commuteCount[(int)job.Industry]++;
@@ -291,16 +288,6 @@ public sealed partial class SimWorld
             blocks.Add(MiddleOf(block));
         }
         return blocks;
-    }
-
-    /// <summary>Headquarters start the day together, whatever hours their staff kept before.</summary>
-    private void KeepOfficeHours(int r, int job)
-    {
-        if (Buildings[job]!.Industry != IndustryKind.Headquarters) return;
-        var minute = (short)Rng.Next(IndustrySpecs.HeadquartersWorkFrom, IndustrySpecs.HeadquartersWorkTo + 1);
-        if (People.WorkMinute[r] == minute) return;
-        People.WorkMinute[r] = minute;
-        _departWork[minute].Add(r);
     }
 
     internal SaveGame.IndustryData CaptureIndustry() => new()

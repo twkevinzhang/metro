@@ -1,0 +1,84 @@
+namespace OpenCity.Sim.Tests;
+
+/// <summary>Buildings beside two streets that do not meet, people in them, and a list of everything the people asked for.</summary>
+internal sealed class Town : IBuildings
+{
+    /// <summary>Rows the two streets run along.</summary>
+    public const int Main = 80, Island = 84;
+
+    private sealed record Entry(Lot Lot, int Capacity, StaffState Staff)
+    {
+        public bool Abandoned, Dark;
+    }
+
+    private readonly List<Entry?> _buildings = [];
+    private readonly RoadComponents _components;
+    public readonly Residents People = new();
+    public readonly SimClock Clock = new();
+    public readonly List<ResidentEvent> Told = [];
+    public readonly ResidentLife Life;
+    /// <summary>What the rest of the city does the moment it is told something.</summary>
+    public Action<ResidentEvent>? Answer;
+
+    public Town(int seed = 1)
+    {
+        var roads = new RoadNetwork();
+        for (var x = 20; x <= 140; x++)
+        {
+            roads.Set(Grid.Index(x, Main), 2);
+            roads.Set(Grid.Index(x, Island), 2);
+        }
+        _components = new RoadComponents(roads);
+        _components.Recompute();
+        Life = new ResidentLife(People, this, new Staff(this), _components, Clock, new Random(seed), e =>
+        {
+            Told.Add(e);
+            Answer?.Invoke(e);
+        });
+    }
+
+    private sealed class Staff(Town town) : IReadOnlyList<StaffState?>
+    {
+        public int Count => town._buildings.Count;
+        public StaffState? this[int id] => town._buildings[id]?.Staff;
+        public IEnumerator<StaffState?> GetEnumerator() => town._buildings.Select(b => b?.Staff).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    public int NetworkAt(int street) => _components.Of(Grid.Index(50, street));
+    public HashSet<int> Linked(params int[] streets) => [.. streets.Select(NetworkAt)];
+    public StaffState StaffOf(int id) => _buildings[id]!.Staff;
+
+    public int Add(ZoneType zone, int x, int capacity, int street = Main, IndustryKind industry = IndustryKind.None)
+    {
+        var id = _buildings.Count;
+        _buildings.Add(new Entry(new Lot(id, 0, new(x, street + 1), 1, BuildingKind.Zoned, zone, industry, false, Grid.Index(x, street)), capacity, new StaffState()));
+        return id;
+    }
+
+    public int AddHome(int x, int capacity = 100, int street = Main) => Add(ZoneType.Residential, x, capacity, street);
+    public int AddFirm(int x, int capacity = 100, int street = Main, IndustryKind industry = IndustryKind.Manufacturing) => Add(ZoneType.Industrial, x, capacity, street, industry);
+    public void Darken(int id) => _buildings[id]!.Dark = true;
+    public void GiveUp(int id) => _buildings[id]!.Abandoned = true;
+
+    /// <summary>Lets every commuter of the day set out; those who are not answered stay on the road.</summary>
+    public void CommuteDay()
+    {
+        for (var m = 0; m < 1440; m++) Life.CommuteMinute(m);
+    }
+
+    /// <summary>Somebody on their way gets there after this many game minutes.</summary>
+    public void Arrive(int r, float minutes) => Life.TripEnded(People.Token(r), false, minutes * 60 / (float)SimClock.CalendarPerPhysics);
+    public void Fail(int r) => Life.TripEnded(People.Token(r), true, 0);
+
+    public IEnumerable<int> Everybody => Enumerable.Range(0, People.Capacity).Where(r => People.Alive[r]);
+
+    public int Count => _buildings.Count;
+    public bool Exists(int id) => id >= 0 && id < _buildings.Count && _buildings[id] is not null;
+    public Lot Lot(int id) => _buildings[id]!.Lot;
+    public byte Level(int id) => 1;
+    public int Occupants(int id) => _buildings[id]!.Staff.Occupants;
+    public int Capacity(int id) => _buildings[id]!.Capacity;
+    public bool Abandoned(int id) => _buildings[id]!.Abandoned;
+    public bool HasUtilities(int id) => !_buildings[id]!.Dark;
+}

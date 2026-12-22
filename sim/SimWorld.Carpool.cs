@@ -74,6 +74,6 @@ public sealed partial class SimWorld
     private void OnPartyArrive(int id, bool failed, float travel)
     {
         if (!_parties.Remove(id, out var party)) return;
-        foreach (var (token, lost) in party.People) FinishTrip(token, failed, travel + lost);
+        foreach (var (token, lost) in party.People) Life.TripEnded(token, failed, travel + lost);
     }
 }

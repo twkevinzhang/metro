@@ -9,8 +9,8 @@ public sealed partial class SimWorld
     /// <summary>Stands for the far end of a trip to or from outside where a trip by transit asks for a cell.</summary>
     private const int OffMap = RidePlan.OffMap;
     /// <summary>People a line from outside brings to open jobs near its stations per city step, on top of those who come anyway.</summary>
-    public const int HiresPerOutsideLine = 40;
-    public const float OutsiderShareByMetro = 0.7f;
+    public const int HiresPerOutsideLine = ResidentSpecs.HiresPerOutsideLine;
+    public const float OutsiderShareByMetro = ResidentSpecs.OutsiderShareByMetro;
 
     /// <summary>Whether a line may leave the map here, money aside: anywhere along the edge where a station could stand.</summary>
     public bool CanPlacePortal(Int2 cell) => OnEdge(cell) && CanPlace(cell, BuildingKind.MetroPortal);
@@ -48,7 +48,7 @@ public sealed partial class SimWorld
     /// </summary>
     private void DriveOn(int token, int from, int to, double start)
     {
-        if (token >= 0 && People.TryResolve(token, out var who)) People.Ride[who] = ShopMode.Car;
+        Life.ChangedToCar(token);
         if (from == OffMap)
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)
@@ -66,25 +66,6 @@ public sealed partial class SimWorld
                 return;
             }
         }
-        FinishTrip(token, true, 0);
-    }
-
-    /// <summary>Every line from outside fills open jobs within a walk of the stations it leads to, changes included.</summary>
-    private void HireByMetro(ref int left)
-    {
-        foreach (var line in Metro.Lines)
-        {
-            if (Transit.Metro.PortalOf(line) is not (>= 0 and var portal)) continue;
-            var reached = Transit.Metro.ReachedFrom(portal);
-            var budget = Math.Min(HiresPerOutsideLine * GrowthPace, left);
-            foreach (var id in _vacant)
-            {
-                if (budget <= 0) break;
-                var job = Buildings[id]!;
-                var door = Grid.FromIndex(job.AccessCell);
-                if (!Array.Exists(reached, s => s.ManhattanTo(door) <= MetroNetwork.WalkRadiusCells)) continue;
-                for (var room = (job.Capacity - job.Occupants) / 4; room > 0 && budget > 0; room--, budget--, left--) NewResident(Residents.Outside, id);
-            }
-        }
+        Life.TripEnded(token, true, 0);
     }
 }

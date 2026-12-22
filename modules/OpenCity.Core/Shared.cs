@@ -11,4 +11,6 @@ public static class Shared
     public const float FreightAwful = 4f;
     /// <summary>How much faster than its speed limit a road with a bus lane counts when a bus picks its route.</summary>
     public const float BusLaneBoost = 1.3f;
+    /// <summary>People go out to shop between these minutes of the day.</summary>
+    public const int ShopFromMinute = 600, ShopToMinute = 1200;
 }

@@ -36,11 +36,8 @@ public sealed partial class SimWorld
     /// <summary>Bumps whenever buildings or zones change (for renderers).</summary>
     public int CityVersion { get; private set; }
 
-    internal Random Rng;
+    internal readonly Random Rng;
     private readonly Stack<int> _freeBuildingIds = new();
-    private readonly List<int>[] _departWork = NewBuckets();
-    private readonly List<int>[] _departHome = NewBuckets();
-    private readonly List<int>[] _shopBucket = NewBuckets();
     private int _lastDay;
 
     public int Seed { get; }
@@ -57,6 +54,7 @@ public sealed partial class SimWorld
         _lastDay = Clock.Day;
         _civic = NewCivicServices();
         _garbage = NewGarbageTrucks();
+        Life = NewResidentLife();
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
@@ -124,16 +122,7 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
-        foreach (var rd in d.Residents)
-        {
-            var r = w.People.Add(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker);
-            w.People.State[r] = (ResidentState)rd.State;
-            w.People.LastDrive[r] = rd.Drive;
-            if (rd.Home >= 0) w.Buildings[rd.Home]!.Occupants++;
-            if (rd.Job >= 0) w.Buildings[rd.Job]!.Occupants++;
-            w._departWork[rd.WorkMinute].Add(r);
-            w._departHome[rd.HomeMinute].Add(r);
-        }
+        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
@@ -172,13 +161,6 @@ public sealed partial class SimWorld
     }
 
     public Building? BuildingOn(Int2 c) => Grid.InBounds(c) && BuildingAt[Grid.Index(c)] is var id and >= 0 ? Buildings[id] : null;
-
-    private static List<int>[] NewBuckets()
-    {
-        var b = new List<int>[1440];
-        for (var i = 0; i < b.Length; i++) b[i] = [];
-        return b;
-    }
 
     private void Emit(SimEvent e)
     {

@@ -11,19 +11,16 @@ public sealed partial class SimWorld
         : to == Residents.Outside ? (CellOf(from), GateFor(CellOf(from), who, inbound: false))
         : (CellOf(from), CellOf(to));
 
-    /// <summary>How much of a bad drive is still remembered after each commute made some other way: half of it after a week.</summary>
-    private const float DriveMemory = 0.95f;
-
-    private void StartTrip(int r, int place, int destination, byte kind, double now)
+    private void StartTrip(SetsOut who)
     {
-        var token = People.Token(r);
+        var (r, token, place, destination, kind, commute, carFree, remembered) = who;
         var (from, to) = TripBetween(place, destination, r);
         // by transit, an end outside is not a gate but any portal
         int start = place == Residents.Outside ? OffMap : from, end = destination == Residents.Outside ? OffMap : to;
         if (start == -1 || end == -1)
         {
-            People.Drives[r] = false; // nobody drove: nothing to remember
-            FinishTrip(token, true, 0);
+            Life.NoWayOut(r);
+            Life.TripEnded(token, true, 0);
             return;
         }
         var comingIn = place == Residents.Outside;
@@ -31,20 +28,18 @@ public sealed partial class SimWorld
         var drive = road ? Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0) : float.PositiveInfinity;
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
-        var commute = People.State[r] is ResidentState.ToWork or ResidentState.ToHome;
-        if (commute) drive = Math.Max(drive, People.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
-        var trip = ChooseTrip(start, end, from, to, Residents.CarFree(r), drive, commute ? MetroNetwork.ParkingSeconds : CommerceSpecs.ShopParkingSeconds);
-        People.Ride[r] = trip.Mode;
+        if (commute) drive = Math.Max(drive, remembered);
+        var trip = ChooseTrip(start, end, from, to, carFree, drive, commute ? MetroNetwork.ParkingSeconds : CommerceSpecs.ShopParkingSeconds);
         if (trip.Mode == ShopMode.Car)
         {
-            People.Drives[r] = road;
-            if (!road) FinishTrip(token, true, 0);
+            Life.GoesByCar(r, road);
+            if (!road) Life.TripEnded(token, true, 0);
             else Share(from, to, token, kind, comingIn);
             return;
         }
-        Transit.Board(token, start, end, trip.Ride, now);
-        People.Drives[r] = false;
-        if (commute) People.LastDrive[r] *= DriveMemory;
+        Life.GoesByTransit(r, trip.Mode);
+        Transit.Board(token, start, end, trip.Ride, Clock.PhysicsSeconds);
+        Life.Boarded(r, commute);
     }
 
     /// <summary>A way to make a trip. Ride means nothing when it is by car.</summary>

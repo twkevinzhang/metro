@@ -205,11 +205,7 @@ public static class SaveGame
             LastExpense = w.Budget.LastExpense,
             PaidToday = w.Budget.PaidToday,
         };
-        var p = w.People;
-        // people on their way to work resume at home and do not set out again today, so nobody is waiting for them
-        var travelling = new Dictionary<int, int>();
-        for (var r = 0; r < p.Capacity; r++)
-            if (p.Alive[r] && p.State[r] == ResidentState.ToWork && p.Job[r] >= 0) travelling[p.Job[r]] = travelling.GetValueOrDefault(p.Job[r]) + 1;
+        var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
@@ -227,22 +223,11 @@ public static class SaveGame
                 Mall = b.IsMall ? new() { Stock = b.Stock, Empty = [b.EmptyToday, b.EmptyYesterday], Loads = SaveLoads(b), Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
             });
         }
-        for (var r = 0; r < p.Capacity; r++)
-        {
-            if (!p.Alive[r]) continue;
-            // travellers are saved as being at their trip's origin
-            var st = p.State[r] switch
-            {
-                ResidentState.ToWork => ResidentState.Home,
-                ResidentState.ToHome => ResidentState.Work,
-                ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop => ResidentState.Home,
-                var x => x,
-            };
+        foreach (var r in w.Life.Capture())
             d.Residents.Add(new ResidentData
             {
-                Home = p.Home[r], Job = p.Job[r], WorkMinute = p.WorkMinute[r], HomeMinute = p.HomeMinute[r], Worker = p.Worker[r], State = (byte)st, Drive = (byte)MathF.Round(p.LastDrive[r]),
+                Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive),
             });
-        }
         return d;
     }
 }
