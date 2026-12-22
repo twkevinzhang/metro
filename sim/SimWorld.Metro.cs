@@ -104,7 +104,7 @@ public sealed partial class SimWorld
         LowDensity[i] = false;
         Industry[i] = IndustryKind.None;
         var b = NewBuilding(cell, kind, ZoneType.None, 1);
-        BuildingAt[i] = b.Id;
+        Occupy(i, b.Id);
         b.AccessCell = FindAccess(b);
         return b;
     }

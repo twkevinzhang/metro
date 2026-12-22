@@ -121,16 +121,16 @@ public sealed partial class SimWorld
     /// <summary>The lorries bound for a mall that is gone or closed turn round for where they came from.</summary>
     private void VoidDeliveries(int mallId)
     {
-        var mine = new Dictionary<int, Delivery>();
+        var mine = new Dictionary<TripOwner, Delivery>();
         foreach (var d in _deliveries.Values)
             if (d.Mall == mallId && !d.Void)
             {
                 d.Void = true;
-                mine[new TripOwner(TripPurpose.Delivery, d.Id).Number] = d;
+                mine[new TripOwner(TripPurpose.Delivery, d.Id)] = d;
             }
         if (mine.Count == 0) return;
         Traffic.Redirect(mine.Values.Select(d => d.Dest).Distinct().ToArray(),
-            (at, owner) => mine.TryGetValue(owner, out var d) ? d.Park < 0 ? GateFor(at, owner, inbound: false) : Buildings.ElementAtOrDefault(d.Park)?.AccessCell ?? -1 : -1);
+            mine.ToDictionary(m => m.Key, m => m.Value.Park < 0 ? Traffic.NearestGate : Buildings.ElementAtOrDefault(m.Value.Park)?.AccessCell ?? -1));
         if (Buildings.ElementAtOrDefault(mallId) is { } mall) mall.OnTheWay = 0;
     }
 }

@@ -97,7 +97,7 @@ public sealed partial class SimWorld
 
         foreach (var d in Buildings)
             if (d is { Kind: BuildingKind.GarbageDump }) d.CollectedToday = 0;
-        ThroughToday = 0;
+        Traffic.StartDay();
         MetroDaily(ref income, ref expense);
         BusDaily(ref income, ref expense);
         income += tickets;

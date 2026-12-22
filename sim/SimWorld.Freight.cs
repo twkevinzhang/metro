@@ -12,7 +12,7 @@ public sealed partial class SimWorld
             if (Rng.NextDouble() > IndustrySpecs.FreightRate(b.Industry) * b.Level * Tuning.Pace(b.Industry) || LorriesOut(b.Id) >= Tuning.Lorries(b.Industry, b.Level)) continue;
             var dest = b.Industry != IndustryKind.Logistics && NearestPark(b.AccessCell) is >= 0 and var park ? Buildings[park]!.AccessCell
                 // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
-                : GateFor(b.AccessCell, b.Id, inbound: false) is >= 0 and var gate ? gate : _gates.Count > 0 ? _gates[0] : -1;
+                : GateFor(b.AccessCell, b.Id, inbound: false) is >= 0 and var gate ? gate : Gates.Count > 0 ? Gates[0] : -1;
             if (dest < 0) continue;
             FreightDestinations.Add(dest);
             SendLorry(b, dest);

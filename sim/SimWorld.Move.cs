@@ -72,7 +72,7 @@ public sealed partial class SimWorld
         var station = b.Kind == BuildingKind.MetroStation;
         if (!Pay(QuoteMove(id, to), bond && station)) return false;
 
-        foreach (var c in Lot(b.Cell, b.Size)) BuildingAt[Grid.Index(c)] = -1;
+        foreach (var c in Lot(b.Cell, b.Size)) Occupy(Grid.Index(c), -1);
         foreach (var c in Lot(to, b.Size))
         {
             var i = Grid.Index(c);
@@ -80,7 +80,7 @@ public sealed partial class SimWorld
             Zones[i] = ZoneType.None;
             LowDensity[i] = false;
             Industry[i] = IndustryKind.None;
-            BuildingAt[i] = id;
+            Occupy(i, id);
         }
         var oldAccess = b.AccessCell;
         if (b.IsMall) VoidDeliveries(id);

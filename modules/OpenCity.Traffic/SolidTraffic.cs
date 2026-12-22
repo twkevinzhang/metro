@@ -8,6 +8,10 @@ public sealed class Car : RigidBody
     /// <summary>No road led on any more: it is on its way back to where it came from.</summary>
     public bool TurnedBack;
     public double Started;
+    /// <summary>For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</summary>
+    internal int DepotCell = -1;
+    /// <summary>Why its trip is lost, once it is.</summary>
+    internal TripOutcome Lost;
     /// <summary>Seconds since it last got on.</summary>
     public float Still;
 
@@ -62,6 +66,16 @@ public sealed class SolidTraffic
 {
     public const float StepSeconds = 1 / 15f;
     private const float Grip = 8f, Brake = 5f, Engine = 4f, Gap = 1.2f, GreenMost = 25f, Patience = 30f;
+    /// <summary>Speed round a corner, on the way in or out of a building, and of those who come in from beyond the map; metres a second.</summary>
+    private const float CornerSpeed = 7f, LotSpeed = 5f, EntrySpeed = 10f;
+    /// <summary>Seconds of standing after which one gets out at the kerb instead of driving in, and after which a junction takes back its leave to cross.</summary>
+    private const float KerbAfter = 10f, LeaveLapses = 12f;
+    /// <summary>Seconds of standing after which a bus turns round though somebody comes, and after which it drives on instead.</summary>
+    private const float TurnBoldly = 20f, TurnNoMore = 40f;
+    /// <summary>How much of a link's speed is taken from each vehicle at each step, and the least it can be.</summary>
+    private const float SpeedWeight = 0.01f, SpeedLeast = 0.3f;
+    /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
+    internal const float Recovery = 0.5f;
 
     private sealed class Junction
     {
@@ -71,8 +85,8 @@ public sealed class SolidTraffic
         public readonly List<Car> Heads = [];
     }
 
-    public static float LengthOf(byte kind) => kind switch { SimWorld.KindBus => 11f, SimWorld.KindTruck or SimWorld.KindGarbage or SimWorld.KindFireEngine => 6.6f, SimWorld.KindAmbulance => 5.4f, _ => 4.4f };
-    public static float WidthOf(byte kind) => kind is SimWorld.KindBus or SimWorld.KindTruck or SimWorld.KindGarbage or SimWorld.KindFireEngine ? 2.5f : 1.8f;
+    public static float LengthOf(byte kind) => kind switch { VehicleKinds.Bus => 11f, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => 6.6f, VehicleKinds.Ambulance => 5.4f, _ => 4.4f };
+    public static float WidthOf(byte kind) => kind is VehicleKinds.Bus or VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine ? 2.5f : 1.8f;
 
     private readonly RoadNetwork _roads;
     private readonly RigidBodies<Car> _bodies = new();
@@ -101,31 +115,22 @@ public sealed class SolidTraffic
     /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
     public bool FixedSignals { get; set; }
 
-    /// <summary>Under fixed lights, whether the street running in this direction has green; junctions start their rounds apart.</summary>
-    public bool GreenAt(int cell, int dir, double now) => (dir & 1) == GreenAxis(cell, now);
+    /// <inheritdoc cref="SignalTimetable.GreenAt"/>
+    public bool GreenAt(int cell, int dir, double now) => SignalTimetable.GreenAt(cell, dir, now, SignalCycle);
 
-    /// <summary>Under fixed lights, the first moment from <paramref name="t"/> on when the street running in this direction has green.</summary>
-    public double NextGreen(int cell, int dir, double t)
-    {
-        var into = (t + Offset(cell) - (dir & 1) * SignalCycle / 2) % SignalCycle;
-        if (into < 0) into += SignalCycle;
-        return into < SignalCycle / 2 ? t : t + SignalCycle - into;
-    }
+    /// <inheritdoc cref="SignalTimetable.NextGreen"/>
+    public double NextGreen(int cell, int dir, double t) => SignalTimetable.NextGreen(cell, dir, t, SignalCycle);
 
-    private uint Offset(int cell) => (uint)cell * 2654435761u % (uint)SignalCycle;
-
-    private int GreenAxis(int cell, double now)
-    {
-        return (now + Offset(cell)) % SignalCycle < SignalCycle / 2 ? 0 : 1;
-    }
     public IReadOnlyList<Car> Cars => _bodies.All;
     /// <summary>Vehicles still in their lots because the street before them is full.</summary>
     public int Waiting { get; private set; }
     public Action<Car>? OnArrive { get; set; }
     /// <summary>Cells where a vehicle that arrives drives on off the map, and one that sets off comes in at speed.</summary>
     public bool[] Exits { get; init; } = new bool[Grid.CellCount];
-    /// <summary>Whether a kind of vehicle that calls at a road cell (the first) drives into what stands on the cell next to it (the second); the last is its owner.</summary>
-    public Func<int, int, byte, int, bool>? HasLot { get; set; }
+    /// <summary>What stands on each cell.</summary>
+    public LotKind[] Lots { get; } = new LotKind[Grid.CellCount];
+    /// <summary>For tests, in place of <see cref="Lots"/>: whether a kind of vehicle that calls at a road cell (the first) drives into what stands on the cell next to it (the second); the last is its owner.</summary>
+    internal Func<int, int, byte, int, bool>? HasLot { get; set; }
     /// <summary>No road leads to the destination, or the road under the vehicle was torn up.</summary>
     public Action<Car>? OnLost { get; set; }
 
@@ -133,11 +138,11 @@ public sealed class SolidTraffic
     public int Overlaps(float scrape) => _bodies.Overlaps(scrape);
 
     /// <summary>A trip is timed from <paramref name="start"/>; <paramref name="seed"/> keeps the looks of a vehicle already seen.</summary>
-    public void Send(int origin, int dest, byte kind, int owner, double start, int seed = 0)
+    public void Send(int origin, int dest, byte kind, int owner, double start, int seed = 0, int depotCell = -1)
     {
         if (_standing.Remove(owner, out var there))
         {
-            (there.Standing, there.Origin, there.Dest, there.Started, there.TurnedBack) = (false, origin, dest, start, false);
+            (there.Standing, there.Origin, there.Dest, there.Started, there.TurnedBack, there.DepotCell) = (false, origin, dest, start, false, depotCell);
             var on = _paths(kind).NextLink(origin, dest);
             if (on < 0)
             {
@@ -145,7 +150,7 @@ public sealed class SolidTraffic
                 _gone.Add((there.X, there.Y));
                 _onLeg[there.Leg.End].Remove(there);
                 _bodies.Index();
-                OnLost?.Invoke(there);
+                Lose(there, TripOutcome.NoRoute);
                 return;
             }
             Aim(there);
@@ -154,19 +159,25 @@ public sealed class SolidTraffic
             if (!_roads.IsIntersection(origin) && Turn(LinkOf(there), on) == 2 && (there.Left > RoundTheBlock || Exits[there.Leg.Cell])) (there.Around, there.Arrive) = (on, there.Along);
             return;
         }
-        var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start };
+        var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell };
         // a car weighs 1.4 t, a lorry 8, a bus 13
-        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { SimWorld.KindBus => 13f, SimWorld.KindTruck or SimWorld.KindGarbage or SimWorld.KindFireEngine => 8f, SimWorld.KindAmbulance => 3f, _ => 1.4f });
+        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { VehicleKinds.Bus => 13f, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => 8f, VehicleKinds.Ambulance => 3f, _ => 1.4f });
         if (_paths(kind).NextLink(origin, dest) < 0)
         {
-            OnLost?.Invoke(c);
+            Lose(c, TripOutcome.NoRoute);
             return;
         }
         if (!_leaving.TryGetValue(origin, out var q)) _leaving[origin] = q = [];
         // whoever is on duty does not wait behind parked cars
-        if (kind is SimWorld.KindBus or SimWorld.KindPolice or SimWorld.KindFireEngine or SimWorld.KindAmbulance) q.Insert(0, c);
+        if (kind is VehicleKinds.Bus or VehicleKinds.Police or VehicleKinds.FireEngine or VehicleKinds.Ambulance) q.Insert(0, c);
         else q.Add(c);
         Waiting++;
+    }
+
+    private void Lose(Car c, TripOutcome why)
+    {
+        c.Lost = why;
+        OnLost?.Invoke(c);
     }
 
     public void Step()
@@ -196,7 +207,7 @@ public sealed class SolidTraffic
                 if (_steps % 5 == 0) TurnRound(c);
                 continue;
             }
-            if (c.Kind == SimWorld.KindBus && c.Side == 0)
+            if (c.Kind == VehicleKinds.Bus && c.Side == 0)
             {
                 c.Standing = true;
                 _standing[c.Owner] = c;
@@ -207,7 +218,7 @@ public sealed class SolidTraffic
             {
                 if (GoesIn(c)) continue;
                 // no gap in the oncoming traffic: after a while they get out at the kerb, rather than hold up everybody
-                if (c.Still < 10) continue;
+                if (c.Still < KerbAfter) continue;
             }
             Remove(c, i);
             gone = true;
@@ -231,7 +242,7 @@ public sealed class SolidTraffic
         var busy = new HashSet<int>();
         foreach (var c in _bodies.All) busy.Add(LinkOf(c));
         for (var l = 0; l < _speed.Length; l++)
-            if (_speed[l] > 0 && !busy.Contains(l)) _speed[l] += (_roads.SpeedLimit(l) - _speed[l]) * 0.5f;
+            if (_speed[l] > 0 && !busy.Contains(l)) _speed[l] += (_roads.SpeedLimit(l) - _speed[l]) * Recovery;
     }
 
     /// <summary>The link a vehicle is on; while it crosses a junction, the one it makes for.</summary>
@@ -290,7 +301,9 @@ public sealed class SolidTraffic
             c.Around = -1;
             // whoever is crossing counts as already on the road beyond
             var link = c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)];
+            c.Lost = TripOutcome.RoadGone;
             if (!_roads.LinkExists(link)) { lost.Add(c); continue; }
+            c.Lost = TripOutcome.NoRoute;
             var along = c.Crossing ? c.Enter : c.Along - LinkAt(c.Leg, c.Along) * RoadNetwork.LinkLength;
             if (c.Crossing) c.Lane = c.ThenLane;
             (c.Granted, c.Crossing, c.Then) = (false, false, null);
@@ -308,6 +321,7 @@ public sealed class SolidTraffic
             if (_paths(c.Kind).NextLink(c.Origin, c.Dest) >= 0) continue;
             q.Remove(c);
             Waiting--;
+            c.Lost = TripOutcome.NoRoute;
             lost.Add(c);
         }
         foreach (var c in lost) _bodies.All.Remove(c);
@@ -379,12 +393,12 @@ public sealed class SolidTraffic
     private static int Turn(int from, int to) => to < 0 ? 0 : (RoadNetwork.LinkDir(to) - RoadNetwork.LinkDir(from)) & 3;
 
     /// <summary>The outermost lane a vehicle may use: the bus lane is for buses, and they keep to it.</summary>
-    private int Kerb(int link, byte kind) => _roads.LanesForward(link) - (kind != SimWorld.KindBus && _roads.BusLaneActive(link) ? 2 : 1);
+    private int Kerb(int link, byte kind) => _roads.LanesForward(link) - (kind != VehicleKinds.Bus && _roads.BusLaneActive(link) ? 2 : 1);
 
     private int LaneFor(Car c, int link, int turn)
     {
         var kerb = Kerb(link, c.Kind);
-        return turn == 1 || c.Kind == SimWorld.KindBus && _roads.BusLaneActive(link) ? kerb : turn == 3 ? 0 : Math.Min(c.Lane, kerb);
+        return turn == 1 || c.Kind == VehicleKinds.Bus && _roads.BusLaneActive(link) ? kerb : turn == 3 ? 0 : Math.Min(c.Lane, kerb);
     }
 
     private int RouteFrom(Car c)
@@ -429,9 +443,10 @@ public sealed class SolidTraffic
     /// <summary>Which side of a street to turn off to: right if there is anything, else left, across the oncoming traffic.</summary>
     private int SideOf(int cell, int dir, Car c)
     {
-        if (HasLot is null || Exits[cell] || _roads.IsIntersection(cell) || _roads.IsBend(cell, out _, out _)) return 0;
+        if (Exits[cell] || _roads.IsIntersection(cell) || _roads.IsBend(cell, out _, out _)) return 0;
         return At((dir + 1) & 3) ? 1 : At((dir + 3) & 3) ? -1 : 0;
-        bool At(int d) => Grid.Neighbor(cell, d) is >= 0 and var lot && _roads.Lanes[lot] == 0 && HasLot(cell, lot, c.Kind, c.Owner);
+        bool At(int d) => Grid.Neighbor(cell, d) is >= 0 and var lot && _roads.Lanes[lot] == 0
+            && (HasLot is { } has ? has(cell, lot, c.Kind, c.Owner) : c.Kind != VehicleKinds.Bus ? Lots[lot] != LotKind.None : Lots[lot] == LotKind.BusDepot && c.DepotCell == cell);
     }
 
     /// <summary>The point so far on from the middle of a cell in a direction, and so far to the right.</summary>
@@ -511,13 +526,13 @@ public sealed class SolidTraffic
     {
         int link = c.Around, cell = RoadNetwork.LinkFrom(link), dir = RoadNetwork.LinkDir(LinkOf(c));
         // those behind it may be what keeps the other side full: it must not wait for ever
-        if (c.Still > 40 && !Exits[c.Leg.Cell])
+        if (c.Still > TurnNoMore && !Exits[c.Leg.Cell])
         {
             c.Around = -1;
             Aim(c);
             return;
         }
-        if (c.Still < 20 && !Clear(cell, dir, 5)) return;
+        if (c.Still < TurnBoldly && !Clear(cell, dir, 5)) return;
         var lane = Kerb(link, c.Kind);
         var leg = LegFrom(link);
         if (!RoomFor(c, leg, lane, true)) return;
@@ -551,7 +566,7 @@ public sealed class SolidTraffic
             // from outside they come in on every lane, out of a lot only into the outermost
             for (var lane = Kerb(link, c.Kind); lane >= (Exits[origin] ? 0 : Kerb(link, c.Kind)); lane--)
             {
-                if (!Enter(c, leg, lane, along, Exits[origin] ? 10 : 0)) continue;
+                if (!Enter(c, leg, lane, along, Exits[origin] ? EntrySpeed : 0)) continue;
                 q.RemoveAt(0);
                 Waiting--;
                 break;
@@ -640,7 +655,7 @@ public sealed class SolidTraffic
             j.Since += StepSeconds;
             // let in, but held up before the line: the turn passes to somebody else
             for (var i = j.Inside.Count - 1; i >= 0; i--)
-                if (j.Inside[i] is { Crossing: false, Still: > 12 } late)
+                if (j.Inside[i] is { Crossing: false, Still: > LeaveLapses } late)
                 {
                     late.Granted = false;
                     j.Inside.RemoveAt(i);
@@ -665,7 +680,7 @@ public sealed class SolidTraffic
             if (FixedSignals)
             {
                 // red: whoever was let in but can still stop before the line waits for the next green
-                var axis = GreenAxis(j.Cell, Now);
+                var axis = SignalTimetable.GreenAxis(j.Cell, Now, SignalCycle);
                 for (var i = j.Inside.Count - 1; i >= 0; i--)
                     if (j.Inside[i] is { Crossing: false } held && (RoadNetwork.LinkDir(held.Leg.End) & 1) != axis && StopAt(held.Leg, held.HalfL) - 0.5f - held.Along > held.Forward * held.Forward / (2 * Brake))
                     {
@@ -727,7 +742,7 @@ public sealed class SolidTraffic
         var kerb = Kerb(c.Leg.End, c.Kind);
         // in the wrong lane at the line: go where the lane goes and find the way from there
         var turn = Turn(c.Leg.End, next);
-        if (c.Kind != SimWorld.KindBus && (turn == 1 && c.Lane < kerb || turn == 3 && c.Lane > 0))
+        if (c.Kind != VehicleKinds.Bus && (turn == 1 && c.Lane < kerb || turn == 3 && c.Lane > 0))
         {
             var straight = RoadNetwork.LinkId(j.Cell, RoadNetwork.LinkDir(c.Leg.End));
             if (_roads.LinkExists(straight)) next = straight;
@@ -736,7 +751,7 @@ public sealed class SolidTraffic
         if (Fits(c, next)) { c.NoRoom = 0; return true; }
         c.NoRoom += StepSeconds;
         // a bus has its route
-        if (c.NoRoom < Patience || c.Kind == SimWorld.KindBus) return false;
+        if (c.NoRoom < Patience || c.Kind == VehicleKinds.Bus) return false;
         var other = Other(c, next);
         return other >= 0 && Fits(c, other);
     }
@@ -913,7 +928,7 @@ public sealed class SolidTraffic
         {
             c.Still += StepSeconds;
             var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
-            _speed[at] = LinkSpeed(at) + (0.3f - LinkSpeed(at)) * 0.01f;
+            _speed[at] = LinkSpeed(at) + (SpeedLeast - LinkSpeed(at)) * SpeedWeight;
             return;
         }
         var on = c.Moved;
@@ -956,7 +971,7 @@ public sealed class SolidTraffic
             return;
         }
         var link = c.Leg.Links[LinkAt(c.Leg, c.Along)];
-        _speed[link] = LinkSpeed(link) + (Math.Max(0.3f, c.Forward) - LinkSpeed(link)) * 0.01f;
+        _speed[link] = LinkSpeed(link) + (Math.Max(SpeedLeast, c.Forward) - LinkSpeed(link)) * SpeedWeight;
         if (c.Granted && c.Along >= c.WayFrom)
         {
             c.Crossing = true;
@@ -1018,7 +1033,7 @@ public sealed class SolidTraffic
 
         var want = _roads.SpeedLimit(c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)]);
         if (c.Standing || c.Around >= 0) want = 0;
-        else if (c.Pull != Pull.None) want = Math.Min(want, 5);
+        else if (c.Pull != Pull.None) want = Math.Min(want, LotSpeed);
         else if (!c.Crossing)
         {
             var left = float.PositiveInfinity;
@@ -1030,10 +1045,10 @@ public sealed class SolidTraffic
         }
         // slow down in time for a bend of the road
         Point(c, 4 + forward * 1.2f, out _, out _, out var later);
-        if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > 0.35f) want = Math.Min(want, 7);
+        if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > 0.35f) want = Math.Min(want, CornerSpeed);
         // and for the turn itself
         want = Math.Min(want, MathF.Sqrt(Grip * 0.6f / Math.Max(0.001f, Math.Abs(bend))));
-        if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? 7 : MathF.Sqrt(49 + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
+        if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
         want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
         // stuck against somebody who stands across: back off a little and try again, not all at the same time
         if (c.Back > 0) c.Back -= StepSeconds;

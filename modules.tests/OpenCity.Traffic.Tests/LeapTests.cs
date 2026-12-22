@@ -1,0 +1,114 @@
+using static OpenCity.Sim.Tests.Streets;
+
+namespace OpenCity.Sim.Tests;
+
+/// <summary>While time leaps every journey is estimated instead of driven.</summary>
+public class LeapTests
+{
+    /// <summary>Seconds each of these trips along a road takes, sent off one after the other; a failed one counts as endless.</summary>
+    private static List<float> Drive(bool leap, int cars, double every)
+    {
+        var s = new Streets().Lay(20, 10, 60, 10, 4);
+        for (var x = 24; x < 60; x += 6) s.Lay(x, 5, x, 15, 2);
+        if (leap) s.Traffic.BeginLeap(s.Now);
+        var sent = 0;
+        s.RunUntil(() =>
+        {
+            for (; sent < cars && sent * every <= s.Now; sent++) s.Go(At(30, 10), At(50, 10), sent);
+            Assert.Equal(leap ? 0 : s.Traffic.Count, s.Traffic.Count);
+            return s.Results.Count == cars;
+        });
+        return s.Results.Select(r => r.Failed ? float.PositiveInfinity : r.Seconds).ToList();
+    }
+
+    [Fact]
+    public void OnAnEmptyRoad_AnEstimatedDriveTakesAsLongAsARealOne() =>
+        Assert.InRange(Drive(true, 1, 1)[0] / Drive(false, 1, 1)[0], 0.75f, 1.35f);
+
+    /// <summary>More cars than the road takes: they queue, and none is left standing for ever.</summary>
+    [Fact]
+    public void ARush_JamsTheEstimatedRoadToo()
+    {
+        var rush = Drive(true, 400, 0.2).Where(float.IsFinite).ToList();
+        Assert.True(rush.Count > 200);
+        Assert.True(rush.Average() > Drive(true, 1, 1)[0] * 1.5f);
+    }
+
+    /// <summary>Cars that get over a crossing of two four-lane streets in ten minutes, with more waiting on every side than it takes; a third each go straight on, right and left if they turn at all.</summary>
+    private static int Crossed(bool leap, bool turning)
+    {
+        var s = new Streets().Lay(30, 50, 70, 50, 4).Lay(50, 30, 50, 70, 4);
+        int[] ends = [At(30, 50), At(50, 30), At(70, 50), At(50, 70)];
+        foreach (var e in ends) s.Traffic.Exits[e] = true;
+        var rng = new Random(5);
+        var under = new int[4];
+        int sent = 0, over = 0;
+        s.Told = r =>
+        {
+            under[r.Owner.Id % 4]--;
+            if (!r.Failed && s.Now > 300) over++;
+        };
+        if (leap) s.Traffic.BeginLeap(0);
+        while (s.Now < 900)
+        {
+            for (var a = 0; a < 4; a++)
+                for (; under[a] < 120; under[a]++) s.Go(ends[a], ends[(a + (turning ? 1 + rng.Next(3) : 2)) % 4], sent++ * 4 + a);
+            s.Run(1);
+        }
+        return over;
+    }
+
+    /// <summary>Turning cars leave by one lane and hold up the other side: a crossing takes far fewer of them, estimated or not.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void AFullCrossing_LetsAboutAsManyOverAsARealOne(bool turning)
+    {
+        int estimated = Crossed(leap: true, turning), real = Crossed(leap: false, turning);
+        Assert.True(estimated / (float)real is > 0.6f and < 1.6f, $"estimated {estimated}, real {real}");
+    }
+
+    /// <summary>Mean seconds of trips over a crossing, one every 7.3 s.</summary>
+    private static double OverACrossing(bool leap, bool fixedSignals)
+    {
+        var s = new Streets().Lay(10, 10, 30, 10, 2).Lay(20, 5, 20, 15, 2);
+        s.Traffic.FixedSignals = fixedSignals;
+        if (leap) s.Traffic.BeginLeap(0);
+        var sent = 0;
+        s.RunUntil(() =>
+        {
+            if (sent < 20 && sent * 7.3 <= s.Now) s.Go(At(10, 10), At(30, 10), sent++);
+            return s.Results.Count == 20;
+        });
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+        return s.Results.Average(r => r.Seconds);
+    }
+
+    /// <summary>Under fixed lights an estimated trip waits out its red as a driven one does, where the actuated light lets it straight through.</summary>
+    [Fact]
+    public void FixedLights_EstimatedTripsWaitAtRedsToo()
+    {
+        double real = OverACrossing(false, true), estimated = OverACrossing(true, true), actuated = OverACrossing(true, false);
+        Assert.InRange(estimated / real, 0.8, 1.25);
+        Assert.True(estimated > actuated + 3, $"fixed {estimated:F1} s, actuated {actuated:F1} s, driven {real:F1} s");
+    }
+
+    /// <summary>Whoever is under way when the leap begins, or when it ends, arrives once, with the time already lost counted.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void JourneysUnderWay_AreFinished_NotForgotten(bool backOnTheRoad)
+    {
+        var s = new Streets().Lay(10, 10, 60, 10, 4);
+        for (var i = 0; i < 40; i++) s.Go(At(10, 10), At(60, 10), i);
+        s.Run(100);
+        Assert.True(s.Traffic.Count > 3 && s.Traffic.PendingCount > 3);
+        s.Traffic.BeginLeap(s.Now);
+        Assert.Equal(0, s.Traffic.Count);
+        s.Run(100);
+        if (backOnTheRoad) s.Traffic.EndLeap();
+        s.RunUntil(() => s.Results.Count == 40);
+        s.Run(500);
+        Assert.Equal(Enumerable.Range(0, 40), s.Results.Select(r => r.Owner.Id).Order());
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+        Assert.All(s.Results, r => Assert.True(r.Seconds > 40));
+    }
+}

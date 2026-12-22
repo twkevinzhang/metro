@@ -49,7 +49,7 @@ public sealed partial class SimWorld
         var vacant = Jobs - filled;
         // people come for jobs (those who commute in from outside would rather live here), shops come for people:
         // only industry grows on its own account
-        var outsideLeft = _gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
+        var outsideLeft = Gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
         DemandR = Math.Clamp((vacant + external + outsideLeft - unemployed) / (60 + pop * 0.15f), -1, 1) - (Budget.TaxR - 9) * 0.04f;
         // shown to the player: shoppers no mall is there for yet
         DemandC = Math.Clamp((pop * CommerceSpecs.ShopperShare - customers) / (30 + pop * 0.1f), -1, 1) - (Budget.TaxC - 9) * 0.04f;

@@ -26,15 +26,19 @@ public sealed partial class Traffic
     public delegate void ArriveHandler(int owner, bool failed, float travelPhysicsSeconds);
 
     private readonly RoadNetwork _roads;
+    private readonly RoadComponents _components;
+    private readonly Action<TripResult> _report;
     private readonly SolidTraffic _streets;
     private readonly float[] _linkSpeedEma = new float[LinkSlots];
 
-    public Traffic(RoadNetwork roads)
+    /// <param name="components">Brought up to date by whoever changes the roads, before <see cref="OnRoadsChanged"/>.</param>
+    /// <param name="report">Told how each trip ended, at the very moment it does: whoever is sent out in answer may still set off within the same step.</param>
+    public Traffic(RoadNetwork roads, RoadComponents components, Action<TripResult> report)
     {
-        _roads = roads;
+        (_roads, _components, _report) = (roads, components, report);
         Paths = new Pathfinder(roads, LinkSpeed);
         BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f));
-        _streets = new SolidTraffic(roads, _linkSpeedEma, PathsFor) { Exits = Exits, OnArrive = Arrived, OnLost = c => OnArrive?.Invoke(c.Owner, true, (float)(_now - c.Started)) };
+        _streets = new SolidTraffic(roads, _linkSpeedEma, PathsFor) { Exits = Exits, OnArrive = Arrived, OnLost = c => Report(c.Owner, c.Lost, (float)(_now - c.Started)) };
     }
 
     public Pathfinder Paths { get; }
@@ -44,14 +48,20 @@ public sealed partial class Traffic
     /// </summary>
     public Pathfinder BusPaths { get; }
 
-    private Pathfinder PathsFor(byte kind) => kind == SimWorld.KindBus ? BusPaths : Paths;
-    public ArriveHandler? OnArrive { get; set; }
-    /// <summary>Cells where an arriving vehicle drives on off the map, and who is told: cell, lane, kind, seed.</summary>
-    public readonly bool[] Exits = new bool[Grid.CellCount];
-    public Action<int, int, byte, int>? OnExit { get; set; }
+    /// <summary>How long everybody's drives take, and those of buses.</summary>
+    public ITravelTimes Drives => Paths;
+    public ITravelTimes Buses => BusPaths;
+
+    private Pathfinder PathsFor(byte kind) => kind == VehicleKinds.Bus ? BusPaths : Paths;
+    /// <summary>For tests: hears of the trips in place of the city.</summary>
+    internal ArriveHandler? OnArrive { get; set; }
+    /// <summary>Cells where an arriving vehicle drives on off the map.</summary>
+    internal readonly bool[] Exits = new bool[Grid.CellCount];
     /// <summary>Vehicles on the road, and those that cannot get on to it yet.</summary>
     public int Count => _streets.Cars.Count;
     public int PendingCount => _streets.Waiting;
+    /// <summary>For tests: the vehicles themselves.</summary>
+    internal IReadOnlyList<Car> Cars => _streets.Cars;
 
     public float LinkSpeed(int link)
     {
@@ -66,18 +76,34 @@ public sealed partial class Traffic
         return Math.Clamp(1 - LinkSpeed(link) / _roads.SpeedLimit(link), 0, 1);
     }
 
-    /// <summary>Puts a vehicle on the road as soon as there is room. Its trip is timed from <paramref name="start"/>, which may lie in the past; <paramref name="seed"/> keeps the looks of a car already seen.</summary>
-    public void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0)
+    /// <summary>
+    /// Puts a vehicle on the road, or on its way to a gate. A trip that ends where it starts, or that no road leads to,
+    /// is reported within this very call.
+    /// </summary>
+    public void Send(in TripRequest trip, double now)
     {
-        if (originCell == destCell) OnArrive?.Invoke(owner, false, 0);
-        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed), _now);
-        else _streets.Send(originCell, destCell, kind, owner, start, seed);
+        if (trip.FromOutside) EnterCity(trip.From, trip.To, trip.Owner.Number, trip.Kind, now);
+        else Spawn(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, depotCell: trip.DepotCell);
+    }
+
+    /// <summary>Puts a vehicle on the road as soon as there is room. Its trip is timed from <paramref name="start"/>, which may lie in the past; <paramref name="seed"/> keeps the looks of a car already seen.</summary>
+    internal void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0, int depotCell = -1)
+    {
+        if (originCell == destCell) Report(owner, TripOutcome.Arrived, 0);
+        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed, depotCell), _now);
+        else _streets.Send(originCell, destCell, kind, owner, start, seed, depotCell);
+    }
+
+    private void Report(int owner, TripOutcome outcome, float seconds)
+    {
+        if (OnArrive is { } told) told(owner, outcome != TripOutcome.Arrived, seconds);
+        else _report(new TripResult(TripOwner.Of(owner), outcome, seconds));
     }
 
     private void Arrived(Car c)
     {
-        if (!c.TurnedBack && Exits[c.Dest]) OnExit?.Invoke(c.Dest, c.Lane, c.Kind, c.Seed);
-        OnArrive?.Invoke(c.Owner, c.TurnedBack, (float)(_now - c.Started));
+        if (!c.TurnedBack && Exits[c.Dest]) DriveOff(c);
+        Report(c.Owner, c.TurnedBack ? TripOutcome.TurnedBack : TripOutcome.Arrived, (float)(_now - c.Started));
     }
 
     public void Step(double now, float dt)
@@ -97,13 +123,16 @@ public sealed partial class Traffic
         if (!Leaping) _streets.Refresh();
         else
             for (var link = 0; link < LinkSlots; link++)
-                if (_linkSpeedEma[link] > 0 && _load[link] == 0) _linkSpeedEma[link] += (_roads.SpeedLimit(link) - _linkSpeedEma[link]) * 0.5f;
+                if (_linkSpeedEma[link] > 0 && _load[link] == 0) _linkSpeedEma[link] += (_roads.SpeedLimit(link) - _linkSpeedEma[link]) * SolidTraffic.Recovery;
         if (!Leaping || (_leapRefreshes = !_leapRefreshes)) Paths.Epoch++;
     }
 
-    /// <summary>Call after roads change: vehicles on vanished links are lost, with their trip.</summary>
+    /// <summary>Call after roads change: whoever makes for a gate that is gone takes another, and vehicles on vanished links are lost, with their trip.</summary>
     public void OnRoadsChanged()
     {
+        var gates = _gates.ToArray();
+        FindGates();
+        GatesAfterRoadsChanged(gates);
         EndLeap();
         _streets.Rebuild();
     }
@@ -119,8 +148,8 @@ public sealed partial class Traffic
     /// <inheritdoc cref="SolidTraffic.StopLine"/>
     public float StopLine(int link) => _streets.StopLine(link);
 
-    /// <inheritdoc cref="SolidTraffic.HasLot"/>
-    public Func<int, int, byte, int, bool>? HasLot { get => _streets.HasLot; set => _streets.HasLot = value; }
+    /// <summary>Says what stands on a cell from now on.</summary>
+    public void SetLot(int cell, LotKind lot) => _streets.Lots[cell] = lot;
 
     /// <inheritdoc cref="SolidTraffic.Stands"/>
     public bool Stands(int owner) => _streets.Stands(owner);
@@ -135,15 +164,31 @@ public sealed partial class Traffic
         ForgetTrips();
     }
 
-    /// <summary>Remove every vehicle and pending trip whose owner matches, without callbacks.</summary>
+    /// <summary>
+    /// Takes these owners' vehicles off the road, or out of the queue for it, without a report. Owners who go together must be
+    /// named together: one at a time leaves the trips of a leap in another order.
+    /// </summary>
+    public void Recall(IReadOnlySet<TripOwner> owners) => RemoveOwners(owners.Select(o => o.Number).ToHashSet().Contains);
+
+    /// <summary>The same by <see cref="TripOwner.Number"/>, for callers that do not use <see cref="Recall"/> yet.</summary>
     public void RemoveOwners(Predicate<int> match)
     {
         _streets.Remove(c => match(c.Owner));
         ForgetTrips(match);
     }
 
-    /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is. Call before <see cref="OnRoadsChanged"/>, which finds them their new way.</summary>
-    public void Redirect(int[] dests, Func<int, int, int> pick) =>
+    /// <summary>In <see cref="Redirect(IReadOnlyCollection{int}, IReadOnlyDictionary{TripOwner, int})"/>: out of town by whichever gate is quickest from where it is.</summary>
+    public const int NearestGate = -2;
+
+    /// <summary>
+    /// Gives these owners' vehicles a new destination, or <see cref="NearestGate"/>, if they are bound for one of the cells;
+    /// -1 leaves one as it is. Estimated trips keep theirs.
+    /// </summary>
+    public void Redirect(IReadOnlyCollection<int> dests, IReadOnlyDictionary<TripOwner, int> to) =>
+        Redirect(dests.ToArray(), (at, owner) => !to.TryGetValue(TripOwner.Of(owner), out var cell) ? -1 : cell == NearestGate ? GateFor(at, owner, inbound: false) : cell);
+
+    /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is. Comes before the streets are rebuilt, which finds them their new way.</summary>
+    private void Redirect(int[] dests, Func<int, int, int> pick) =>
         _streets.Redirect((c, at) => Array.IndexOf(dests, c.Dest) >= 0 ? pick(at, c.Owner) : -1);
 
     /// <summary>Owner and current cell of every vehicle of one kind that is on a road.</summary>
