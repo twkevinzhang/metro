@@ -54,6 +54,7 @@ public sealed partial class SimWorld
         Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
         _lastDay = Clock.Day;
         _civic = NewCivicServices();
+        _garbage = NewGarbageTrucks();
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);

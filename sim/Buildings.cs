@@ -131,10 +131,10 @@ public static class Specs
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
-    public const int DumpDailyCapacity = 12_000;
-    public const int DumpTrucks = 10;
-    public const int TruckCapacity = 200;
-    public const int TrashDays = 3;
+    public const int DumpDailyCapacity = GarbageSpecs.DumpDailyCapacity;
+    public const int DumpTrucks = GarbageSpecs.DumpTrucks;
+    public const int TruckCapacity = GarbageSpecs.TruckCapacity;
+    public const int TrashDays = GarbageSpecs.TrashDays;
     public const float NoSewerPenalty = 0.15f;
     public const float TrashPenalty = 0.2f;
 
