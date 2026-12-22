@@ -16,7 +16,7 @@ public readonly record struct Lot(int Id, int Seed, Int2 Cell, int Size, Buildin
 /// <summary>The buildings as they are at this very moment: some of this changes within the loops that ask for it.</summary>
 public interface IBuildings
 {
-    /// <summary>One more than the highest number in use. Numbers below it may be free, and are given out again.</summary>
+    /// <summary>One more than the highest number ever given out. Numbers below it may be free, and are given out again.</summary>
     int Count { get; }
     bool Exists(int id);
     Lot Lot(int id);
