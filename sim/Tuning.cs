@@ -14,7 +14,4 @@ public sealed class Tuning
 
     /// <inheritdoc cref="LorryFleet.Lorries"/>
     public int Lorries(IndustryKind k, int level) => Fleet.Lorries(k, level);
-
-    /// <inheritdoc cref="LorryFleet.Pace"/>
-    public double Pace(IndustryKind k) => Fleet.Pace(k);
 }

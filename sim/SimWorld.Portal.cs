@@ -8,16 +8,11 @@ public sealed partial class SimWorld
 {
     /// <summary>Stands for the far end of a trip to or from outside where a trip by transit asks for a cell.</summary>
     private const int OffMap = RidePlan.OffMap;
-    /// <summary>People a line from outside brings to open jobs near its stations per city step, on top of those who come anyway.</summary>
-    public const int HiresPerOutsideLine = ResidentSpecs.HiresPerOutsideLine;
-    public const float OutsiderShareByMetro = ResidentSpecs.OutsiderShareByMetro;
 
     /// <summary>Whether a line may leave the map here, money aside: anywhere along the edge where a station could stand.</summary>
     public bool CanPlacePortal(Int2 cell) => OnEdge(cell) && CanPlace(cell, BuildingKind.MetroPortal);
 
     public static bool OnEdge(Int2 c) => Grid.InBounds(c) && (c.X == 0 || c.Y == 0 || c.X == Grid.Size - 1 || c.Y == Grid.Size - 1);
-
-    public bool IsPortal(int buildingId) => Buildings.ElementAtOrDefault(buildingId) is { Kind: BuildingKind.MetroPortal };
 
     /// <summary>Lines that run to the outside.</summary>
     public int OutsideLines => Transit.Metro.OutsideLines;

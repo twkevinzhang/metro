@@ -22,7 +22,7 @@ public sealed partial class SimWorld
     /// <summary>Crime of the building on a cell, 0..1 (0 where there is none).</summary>
     public float CrimeAt(Int2 c) => BuildingOn(c) is { Kind: BuildingKind.Zoned } b ? b.Crime : 0;
 
-    /// <summary>How recently a patrol car came within <see cref="Specs.PatrolSight"/> cells: 1 = just now, 0 = not for three game hours.</summary>
+    /// <summary>How recently a patrol car came within <see cref="CivicSpecs.PatrolSight"/> cells: 1 = just now, 0 = not for three game hours.</summary>
     public float PatrolAt(Int2 c) => _civic.Safety.PatrolAt(c);
 
     /// <summary>Starts a crime at a zoned building right now (what the dice do on their own through the day).</summary>

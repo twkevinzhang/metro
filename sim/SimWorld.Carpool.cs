@@ -3,11 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Shared cars on their way to the road and back; who shares with whom is up to <see cref="Carpool"/>.</summary>
 public sealed partial class SimWorld
 {
-    /// <inheritdoc cref="Carpool.ShareCells"/>
-    public const int ShareCells = Carpool.ShareCells;
-    /// <inheritdoc cref="Carpool.ShareMinutes"/>
-    public const int ShareMinutes = Carpool.ShareMinutes;
-
     private readonly Carpool _carpool;
 
     /// <inheritdoc cref="Carpool.WaitingForCompany"/>

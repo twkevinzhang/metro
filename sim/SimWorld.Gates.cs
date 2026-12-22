@@ -6,8 +6,6 @@ public sealed partial class SimWorld
     public const int GateCarsPerLaneMinute = Traffic.GateCarsPerLaneMinute;
     /// <inheritdoc cref="Traffic.ApproachSeconds"/>
     public const float ApproachSeconds = Traffic.ApproachSeconds;
-    public const int OutsidersAlways = ResidentSpecs.OutsidersAlways;
-    public const float OutsiderShare = ResidentSpecs.OutsiderShare;
 
     /// <summary>Road cells that lead outside: the highway's ends first.</summary>
     public IReadOnlyList<int> Gates => Traffic.Gates;

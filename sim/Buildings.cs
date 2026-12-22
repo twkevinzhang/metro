@@ -115,13 +115,9 @@ public static class Specs
     public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;
     public const int WaterPumpUpkeep = UtilitySpecs.WaterPumpUpkeep;
     public const int UtilityCapacity = UtilitySpecs.PlantCapacity;
-    public const int LoanAmount = FinanceSpecs.LoanAmount;
     public const int MaxLoans = FinanceSpecs.MaxLoans;
-    public const double LoanDailyInterest = FinanceSpecs.LoanDailyInterest;
     public const int BankruptDays = FinanceSpecs.BankruptDays;
     public const int BondDays = FinanceSpecs.BondDays;
-    public const double BondInterest = FinanceSpecs.BondInterest;
-    public const int BondCapIncomeMultiple = FinanceSpecs.BondCapIncomeMultiple;
     public const float CommuteFailMinutes = Shared.CommuteFailMinutes;
     public const int SewagePlantCost = UtilitySpecs.SewagePlantCost;
     public const int SewagePlantUpkeep = UtilitySpecs.SewagePlantUpkeep;
@@ -129,11 +125,6 @@ public static class Specs
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
     public const int DumpDailyCapacity = GarbageSpecs.DumpDailyCapacity;
-    public const int DumpTrucks = GarbageSpecs.DumpTrucks;
-    public const int TruckCapacity = GarbageSpecs.TruckCapacity;
-    public const int TrashDays = GarbageSpecs.TrashDays;
-    public const float NoSewerPenalty = LandSpecs.NoSewerPenalty;
-    public const float TrashPenalty = LandSpecs.TrashPenalty;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
@@ -146,41 +137,31 @@ public static class Specs
     public const int ElementaryCost = 8_000, ElementaryUpkeep = 120, ElementarySeats = CivicSpecs.ElementarySeats, ElementaryRadius = CivicSpecs.ElementaryRadius;
     public const int HighSchoolCost = 14_000, HighSchoolUpkeep = 200, HighSchoolSeats = CivicSpecs.HighSchoolSeats, HighSchoolRadius = CivicSpecs.HighSchoolRadius;
     public const int UniversityCost = 40_000, UniversityUpkeep = 500, UniversitySeats = CivicSpecs.UniversitySeats;
-    public const int SmallParkCost = 1_500, SmallParkUpkeep = 15, SmallParkRadius = CivicSpecs.SmallParkRadius;
+    public const int SmallParkCost = 1_500, SmallParkUpkeep = 15;
     public const int LargeParkCost = 6_000, LargeParkUpkeep = 50, LargeParkRadius = CivicSpecs.LargeParkRadius;
     public const float SmallParkBonus = CivicSpecs.SmallParkBonus, LargeParkBonus = CivicSpecs.LargeParkBonus;
-    public const int PlaygroundCost = 2_500, PlaygroundUpkeep = 30, PlaygroundRadius = CivicSpecs.PlaygroundRadius;
-    public const int SportsParkCost = 9_000, SportsParkUpkeep = 90, SportsParkRadius = CivicSpecs.SportsParkRadius;
-    public const int AmusementParkCost = 30_000, AmusementParkUpkeep = 450, AmusementParkRadius = CivicSpecs.AmusementParkRadius;
+    public const int PlaygroundCost = 2_500, PlaygroundUpkeep = 30;
+    public const int SportsParkCost = 9_000, SportsParkUpkeep = 90;
+    public const int AmusementParkCost = 30_000, AmusementParkUpkeep = 450;
     public const float PlaygroundBonus = CivicSpecs.PlaygroundBonus, SportsParkBonus = CivicSpecs.SportsParkBonus, AmusementParkBonus = CivicSpecs.AmusementParkBonus;
     /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
     public const int AmusementTicket = 6;
-    /// <summary>Minutes between visitor cars setting out for a park, 10:00 to 20:00 (0 = people only walk there).</summary>
-    public static int VisitorCarMinutes(BuildingKind k) => CivicSpecs.VisitorCarMinutes(k);
-    /// <summary>Residents in reach who walk to the park on a day, per thousand.</summary>
-    public static int WalkInPermille(BuildingKind k) => CivicSpecs.WalkInPermille(k);
-    /// <summary>Game minutes a visitor who came by car stays before driving home.</summary>
-    public const int VisitMinutes = CivicSpecs.VisitMinutes;
 
     public static bool IsPark(BuildingKind k) => CivicSpecs.IsPark(k);
     /// <summary>How many cells around its lot a park lifts land value and draws visitors from (0 = not a park).</summary>
     public static int ParkRadius(BuildingKind k) => CivicSpecs.ParkRadius(k);
-    public static float ParkBonus(BuildingKind k) => CivicSpecs.ParkBonus(k);
     /// <summary>What a placed building does to the land value next to it, and how many cells around its lot feel it, fading with distance. Nothing for the rest.</summary>
     public static (float Value, int Radius) LandEffect(BuildingKind k) => CivicSpecs.LandEffect(k);
     /// <summary>However many services and parks stand around a place, they lift it by this much at most: the best land still needs a short commute.</summary>
     public const float LandLiftMax = CivicSpecs.LandLiftMax;
-    /// <summary>However many plants and dumps stand around a place, they spoil it by this much at most.</summary>
-    public const float LandSpoilMax = CivicSpecs.LandSpoilMax;
     /// <summary>Share of residents who are of each school age.</summary>
     public const float ElementaryShare = CivicSpecs.ElementaryShare, HighSchoolShare = CivicSpecs.HighSchoolShare, UniversityShare = CivicSpecs.UniversityShare;
-    /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
-    public const float ElementaryWeight = CivicSpecs.ElementaryWeight, HighSchoolWeight = CivicSpecs.HighSchoolWeight, UniversityWeight = CivicSpecs.UniversityWeight;
+    /// <summary>How much the first and the last stage add to a home's education.</summary>
+    public const float ElementaryWeight = CivicSpecs.ElementaryWeight, UniversityWeight = CivicSpecs.UniversityWeight;
 
     public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
     public static int LandTier(float value) => LandValue.Tier(value);
-    public const float EducationHomeTax = TaxRules.EducationHomeTax, EducationJobTax = TaxRules.EducationJobTax;
 
     public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = CivicSpecs.PoliceServes;
     public const int FireStationCost = 12_000, FireStationUpkeep = 200, FireStationServes = CivicSpecs.FireStationServes;
@@ -189,46 +170,18 @@ public static class Specs
     public const int ServiceRadius = CivicSpecs.ServiceRadius;
     /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1, and at a home with <see cref="Building.Health"/> 0.</summary>
     public const float FireLandValue = CivicSpecs.FireLandValue, HealthLandValue = CivicSpecs.HealthLandValue;
-    /// <summary>Engines each open fire station keeps, ambulances each open clinic keeps; they wait there until sent out.</summary>
-    public const int FireEngines = CivicSpecs.FireEngines, Ambulances = CivicSpecs.Ambulances;
-    /// <summary>What <see cref="Building.FireRisk"/> is made of: a floor, then what each level above the first, the zone and derelict neighbours add.</summary>
-    public const float FireRiskBase = CivicSpecs.FireRiskBase, FireRiskPerLevel = CivicSpecs.FireRiskPerLevel,
-        FireRiskIndustry = CivicSpecs.FireRiskIndustry, FireRiskCommerce = CivicSpecs.FireRiskCommerce, FireRiskFromBlight = CivicSpecs.FireRiskFromBlight;
-    /// <summary>What a fire station in reach with full cover takes off it.</summary>
-    public const float FireStationRelief = CivicSpecs.FireStationRelief;
-    /// <summary>Fires a building with fire risk 1 suffers per game minute.</summary>
-    public const float FireEventRate = CivicSpecs.FireEventRate;
-    /// <summary>An engine puts a fire out this many game minutes after arriving; a fire no engine reaches in <see cref="FireBurnMinutes"/> takes the building.</summary>
-    public const int FireFightMinutes = CivicSpecs.FireFightMinutes, FireBurnMinutes = CivicSpecs.FireBurnMinutes;
-    /// <summary>What <see cref="Building.Health"/> is made of: a floor, a clinic in reach with full cover and parks (up to a cap) on top.</summary>
-    public const float HealthBase = CivicSpecs.HealthBase, HealthFromClinic = CivicSpecs.HealthFromClinic, HealthFromParkMax = CivicSpecs.HealthFromParkMax;
-    /// <summary>What trash on the curb, no water, no sewer and industry within 3 cells (four plants or more) take off it.</summary>
-    public const float HealthFromTrash = CivicSpecs.HealthFromTrash, HealthNoWater = CivicSpecs.HealthNoWater,
-        HealthNoSewer = CivicSpecs.HealthNoSewer, HealthFromIndustry = CivicSpecs.HealthFromIndustry;
-    /// <summary>Emergency calls a home with health 0 makes per game minute.</summary>
-    public const float CallRate = CivicSpecs.CallRate;
+    /// <summary>A fire no engine reaches in this many game minutes takes the building.</summary>
+    public const int FireBurnMinutes = CivicSpecs.FireBurnMinutes;
     /// <summary>An ambulance stays this many game minutes with a patient; a call nobody reaches in <see cref="CallWaitMinutes"/> is missed.</summary>
     public const int TreatMinutes = CivicSpecs.TreatMinutes, CallWaitMinutes = CivicSpecs.CallWaitMinutes;
     /// <summary>Land value lost at a building with <see cref="Building.Crime"/> 1.</summary>
     public const float CrimeLandValue = CivicSpecs.CrimeLandValue;
     /// <summary>Patrol cars each open police station keeps on the road.</summary>
     public const int PatrolCars = CivicSpecs.PatrolCars;
-    /// <summary>What <see cref="Building.Crime"/> is made of: a floor, then what poor land, joblessness, missing schools and derelict neighbours add.</summary>
-    public const float CrimeBase = CivicSpecs.CrimeBase, CrimeFromLowValue = CivicSpecs.CrimeFromLowValue,
-        CrimeFromUnemployment = CivicSpecs.CrimeFromUnemployment, CrimeFromUnemploymentMax = CivicSpecs.CrimeFromUnemploymentMax,
-        CrimeFromNoSchool = CivicSpecs.CrimeFromNoSchool, CrimeFromBlight = CivicSpecs.CrimeFromBlight;
-    /// <summary>What full police cover and a street patrolled all day take off it.</summary>
-    public const float CrimePoliceRelief = CivicSpecs.CrimePoliceRelief, CrimePatrolRelief = CivicSpecs.CrimePatrolRelief;
-    /// <summary>Crimes a building with crime 1 suffers per game minute; below <see cref="CrimeQuiet"/> nothing happens.</summary>
-    public const float CrimeEventRate = CivicSpecs.CrimeEventRate, CrimeQuiet = CivicSpecs.CrimeQuiet;
-    /// <summary>A crime nobody stops is over after this many game minutes; a patrol within <see cref="PatrolSight"/> cells ends it.</summary>
-    public const int CrimeMinutes = CivicSpecs.CrimeMinutes, PatrolSight = CivicSpecs.PatrolSight;
-    /// <summary>Change in a building's <see cref="Building.CrimeHeat"/> per crime that got away (up) or was caught (down), and what is left of it a day later.</summary>
-    public const float CrimeHeatStep = CivicSpecs.CrimeHeatStep, CrimeHeatKeep = CivicSpecs.CrimeHeatKeep, CrimeHeatMax = CivicSpecs.CrimeHeatMax, CrimeHeatMin = CivicSpecs.CrimeHeatMin;
+    /// <summary>A crime nobody stops is over after this many game minutes; a patrol within <see cref="CivicSpecs.PatrolSight"/> cells ends it.</summary>
+    public const int CrimeMinutes = CivicSpecs.CrimeMinutes;
     /// <summary>Game minutes until a street forgets a patrol passed.</summary>
     public const int PatrolFadeMinutes = CivicSpecs.PatrolFadeMinutes;
-    /// <summary>Villages get by without these services.</summary>
-    public const int ServicesFromPopulation = CivicSpecs.ServicesFromPopulation;
 
     /// <summary>Side of the square lot, in cells.</summary>
     public static int Size(BuildingKind k) => k switch

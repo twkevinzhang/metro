@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>What public transport asks of the rest of the city, and what it keeps of a save.</summary>
 public sealed partial class SimWorld
 {
-    public const int TransferCells = TransitSystem.TransferCells;
-
     /// <summary>Passengers handed from a bus to the metro or back since midnight.</summary>
     public int TransfersToday => Transit.Buses.TransfersToday;
 
