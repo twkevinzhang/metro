@@ -59,7 +59,7 @@ internal struct BusRider
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
     /// <summary>Set while this bus ride only leads to the metro: what comes after <see cref="DestStop"/>.</summary>
-    public SimWorld.TransitPlan? Onward;
+    public RidePlan? Onward;
 }
 
 /// <summary>Where a bus is parked at a stop, for drawing.</summary>
@@ -72,6 +72,11 @@ public struct ParkedBus
 
 public sealed class BusNetwork
 {
+    private readonly ITravelTimes _drives;
+
+    /// <param name="drives">How long a bus takes between two stops that it has not driven yet.</param>
+    internal BusNetwork(ITravelTimes drives) => _drives = drives;
+
     public const int StopCost = 300;
     public const int LaneCostPerCell = 20;
     public const int BusUpkeep = 80;
@@ -87,6 +92,8 @@ public sealed class BusNetwork
     public const float RetrySeconds = 30f;
     /// <summary>Longest a bus waits at a stop to restore its spacing from the bus ahead.</summary>
     public const float MaxHoldSeconds = 45f;
+    /// <summary>Seconds counted for a leg that no road leads along.</summary>
+    private const float NoRoadSeconds = 600f;
 
     public readonly Dictionary<int, BusStop> Stops = [];
     public readonly List<BusLine> Lines = [];
@@ -134,36 +141,46 @@ public sealed class BusNetwork
         return -1;
     }
 
-    /// <summary>Expected physics seconds to wait for a bus of this line.</summary>
-    internal static float HalfHeadway(BusLine l, Func<int, int, float> drive) =>
-        l.Buses <= 0 ? float.PositiveInfinity : CycleSeconds(l, drive) / (2f * l.Buses);
+    /// <summary>The stops within a walk of a cell; none for somebody outside.</summary>
+    internal void StopsNear(int cell, List<int> into)
+    {
+        into.Clear();
+        if (cell == RidePlan.OffMap) return;
+        var c = Grid.FromIndex(cell);
+        foreach (var stop in Stops.Keys)
+            if (Grid.FromIndex(stop).ManhattanTo(c) <= WalkRadiusCells) into.Add(stop);
+    }
 
-    internal static float CycleSeconds(BusLine l, Func<int, int, float> drive)
+    /// <summary>Expected physics seconds to wait for a bus of this line.</summary>
+    private float HalfHeadway(BusLine l) =>
+        l.Buses <= 0 ? float.PositiveInfinity : CycleSeconds(l) / (2f * l.Buses);
+
+    internal float CycleSeconds(BusLine l)
     {
         float s = 0;
-        for (var i = 0; i < l.Route.Length; i++) s += Seg(l, i, drive) + DwellSeconds;
+        for (var i = 0; i < l.Route.Length; i++) s += Seg(l, i) + DwellSeconds;
         return s;
     }
 
-    internal static float Seg(BusLine l, int i, Func<int, int, float> drive)
+    private float Seg(BusLine l, int i)
     {
         if (l.SegSeconds[i] > 0) return l.SegSeconds[i];
-        var est = drive(l.Route[i], l.Route[(i + 1) % l.Route.Length]);
-        return float.IsFinite(est) ? est : 600f;
+        var est = _drives.TravelSeconds(l.Route[i], l.Route[(i + 1) % l.Route.Length]);
+        return float.IsFinite(est) ? est : NoRoadSeconds;
     }
 
     /// <summary>Seconds from stop <paramref name="fromStop"/> to stop <paramref name="destStop"/> by bus (waits included), and the first leg.</summary>
-    internal float Plan(int fromStop, int destStop, Func<int, int, float> drive, out (int line, int board, int alight) leg)
+    internal float Plan(int fromStop, int destStop, out (int line, int board, int alight) leg)
     {
         leg = default;
         if (fromStop == destStop) return float.PositiveInfinity;
-        var t = TreeFor(destStop, drive);
+        var t = TreeFor(destStop);
         if (t is null || !_stopIndex.TryGetValue(fromStop, out var s)) return float.PositiveInfinity;
         leg = t.Next[s];
         return t.Dist[s];
     }
 
-    private Tree? TreeFor(int destStop, Func<int, int, float> drive)
+    private Tree? TreeFor(int destStop)
     {
         if (_indexVersion != Version)
         {
@@ -192,7 +209,7 @@ public sealed class BusNetwork
             {
                 var len = l.Route.Length;
                 if (l.Buses <= 0 || len < 2) continue;
-                var wait = HalfHeadway(l, drive);
+                var wait = HalfHeadway(l);
                 for (var q = 0; q < len; q++)
                 {
                     if (l.Route[q] != xCell) continue;
@@ -201,7 +218,7 @@ public sealed class BusNetwork
                     {
                         var p = (q - k + len) % len;
                         if (l.SegBroken[p]) break;
-                        ride += Seg(l, p, drive) + (k > 1 ? DwellSeconds : 0);
+                        ride += Seg(l, p) + (k > 1 ? DwellSeconds : 0);
                         var sCell = l.Route[p];
                         if (sCell == xCell) break;
                         var s = _stopIndex[sCell];

@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     private readonly float[] _parkBonus = new float[Grid.CellCount];
-    private readonly float[] _stationBonus = new float[Grid.CellCount];
+    private float[] _stationBonus => Transit.Metro.StationLift;
     /// <summary>What parks, services and nuisances do to the land, metro stations aside.</summary>
     private readonly float[] _placeLift = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];

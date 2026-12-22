@@ -86,11 +86,7 @@ public sealed partial class SimWorld
         if (b.IsMall) VoidDeliveries(id);
         b.Cell = to;
         b.AccessCell = FindAccess(b);
-        if (station)
-        {
-            RerouteMetro(id, oldAccess);
-            JoinLinesUnder(b);
-        }
+        if (station) Transit.Metro.MoveStation(id, oldAccess, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
@@ -99,22 +95,5 @@ public sealed partial class SimWorld
         CityVersion++;
         Emit(SimEvent.Built);
         return true;
-    }
-
-    /// <summary>A station stands somewhere else: its lines dig new tunnels and start afresh; whoever was on its platform drives on from the old place.</summary>
-    private void RerouteMetro(int id, int oldAccess)
-    {
-        var stranded = new List<(MetroRider, int)>();
-        foreach (var line in Metro.Lines.Where(l => l.Stations.Contains(id)).ToList())
-        {
-            stranded.AddRange(ScrapTrains(line));
-            line.Rebuild(Buildings);
-            SpawnTrains(line, 0);
-        }
-        Metro.Platforms.Remove(id, out var platform);
-        TouchMetro();
-        ResettleRiders(stranded);
-        foreach (var r in platform ?? [])
-            DriveOn(r.Token, oldAccess >= 0 && Roads.Lanes[oldAccess] > 0 ? oldAccess : r.From, r.DestCell, r.Start);
     }
 }

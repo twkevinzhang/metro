@@ -34,7 +34,7 @@ public readonly struct MetroHop
         var chord = Vector2.Distance(from, to);
         if (leaving is null && arriving is null || chord < 1) return new MetroHop(from, to, Angle(to - from), 0, chord, 0, 0);
         // even a stop left square to the straight way has room for both arcs
-        radius = MathF.Min(radius, chord / 4);
+        radius = MathF.Min(radius, chord / MetroTrack.ChordPerRadius);
         if (leaving is null) return Between(to, arriving + MathF.PI, null, from, radius).Back();
         MetroHop? best = null;
         foreach (var g in new[] { 1, -1 })
@@ -94,6 +94,8 @@ public static class MetroTrack
 {
     /// <summary>Radius of the bends where the stops leave room for it.</summary>
     public const float Radius = 4 * Grid.CellMeters;
+    /// <summary>A bend's radius is at most the distance between the stops divided by this.</summary>
+    internal const int ChordPerRadius = 4;
 
     /// <summary>One hop per pair of neighbours, and one from the last stop to the first on a loop. Portals are crossed square to the edge of the map.</summary>
     public static MetroHop[] Lay(IReadOnlyList<(Int2 Cell, bool Portal)> stops, bool loop)

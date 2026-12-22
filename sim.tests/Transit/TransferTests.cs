@@ -80,7 +80,7 @@ public class TransferTests
 
     // ---- one passenger followed through ----
 
-    private static SimWorld.TransitPlan Plan(SimWorld w, bool back = false)
+    private static RidePlan Plan(SimWorld w, bool back = false)
     {
         int a = w.BuildingOn(A)!.Id, b = w.BuildingOn(B)!.Id, far = Grid.Index(FarStop), near = Grid.Index(NearStop);
         return back ? new(-1, -1, b, a, near, far) : new(far, near, a, b, -1, -1);
