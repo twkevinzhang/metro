@@ -57,6 +57,9 @@ public sealed partial class SimWorld
         Life = NewResidentLife();
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _shopTimes = new ShopTimes(Roads);
+        _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
+        _industryDemand = new IndustryDemand(seed);
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
