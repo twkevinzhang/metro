@@ -85,9 +85,9 @@ public class TerrainTests
         Assert.False(w.Roads.IsRoad(new Int2(14, Y)));
 
         var town = DemoCity.Create(3);
-        Assert.Equal(14, town.Buildings.Where(b => b is not null).Min(b => b!.Cell.X) - 1);
-        Assert.Equal(8, town.Buildings.Count(b => b is { Kind: BuildingKind.PowerPlant, Cell.X: < 60 }));
-        Assert.Contains(town.Buildings, b => b is { Kind: BuildingKind.PowerPlant, Cell.X: > 60 }); // the waterfront district over the bridge
+        Assert.Equal(24, town.Buildings.Where(b => b is not null).Min(b => b!.Cell.X) - 1);
+        Assert.Equal(8, town.Buildings.Count(b => b is { Kind: BuildingKind.PowerPlant, Cell.X: < 70 }));
+        Assert.Contains(town.Buildings, b => b is { Kind: BuildingKind.PowerPlant, Cell.X: > 70 }); // the waterfront district over the bridge
         Assert.Contains(Enumerable.Range(0, Grid.CellCount), i => town.Water[i] && town.Roads.Lanes[i] > 0);
         Assert.All(town.Buildings.Where(b => b is not null), b => Assert.True(b!.AccessCell >= 0, $"{b.Kind} at {b.Cell}"));
     }

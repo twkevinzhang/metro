@@ -487,7 +487,7 @@ public partial class Main : Node3D
         {
             for (var i = 0; i < 72000 + 30000; i++) w.Step();
             foreach (var b in w.Buildings.ToArray())
-                if (b is { Kind: BuildingKind.PowerPlant or BuildingKind.SewagePlant, Cell.X: < 46 }) w.Bulldoze(b.Cell, b.Cell);
+                if (b is { Kind: BuildingKind.PowerPlant or BuildingKind.SewagePlant, Cell.X: < 56 }) w.Bulldoze(b.Cell, b.Cell);
             for (var i = 0; i < 3000; i++) w.Step();
         });
         async Task Shot(string name, Vector3 target, float dist, float pitch, float yaw, Int2? mouse = null, bool click = false)
@@ -610,22 +610,22 @@ public partial class Main : Node3D
         await Wait(0.3);
 
         Tools.SetTool(Tool.Power);
-        await Shot("1-ghost-plant", At(24, 106), 210, 40, -30, new Int2(23, 105));
+        await Shot("1-ghost-plant", At(34, 106), 210, 40, -30, new Int2(33, 105));
         await Shot("1-ghost-plant-blocked", At(14, 81), 210, 40, -30, new Int2(13, 79));
         _hud.PressTool(Tool.School1);
-        await Shot("1-ghost-school", At(44, 74), 620, 50, 0, new Int2(43, 72));
+        await Shot("1-ghost-school", At(54, 74), 620, 50, 0, new Int2(53, 72));
         _hud.PressTool(Tool.ParkL);
         Tools.SetTool(Tool.ParkL);
-        await Shot("1-ghost-park", At(44, 74), 330, 45, 20, new Int2(43, 72));
+        await Shot("1-ghost-park", At(54, 74), 330, 45, 20, new Int2(53, 72));
         Tools.SetTool(Tool.University);
-        await Shot("1-ghost-university", At(24, 106), 330, 42, -20, new Int2(22, 105));
+        await Shot("1-ghost-university", At(34, 106), 330, 42, -20, new Int2(32, 105));
 
         Tools.SetTool(Tool.Inspect);
-        await Shot("4-bubbles-far", At(34, 80), 1150, 48, -20);
-        await Shot("4-bubbles-mid", At(22, 70), 520, 44, -20);
-        await Shot("4-bubbles-near", At(19, 66), 230, 40, -20);
+        await Shot("4-bubbles-far", At(44, 80), 1150, 48, -20);
+        await Shot("4-bubbles-mid", At(32, 70), 520, 44, -20);
+        await Shot("4-bubbles-near", At(29, 66), 230, 40, -20);
 
-        await Shot("5-card-home", At(20, 67), 200, 40, -20, new Int2(20, 67), true);
+        await Shot("5-card-home", At(30, 67), 200, 40, -20, new Int2(30, 67), true);
         Int2 shop = default, factory = default, school = default, plant = default, park = default;
         Host.ReadLocked(w =>
         {
@@ -633,9 +633,9 @@ public partial class Main : Node3D
             {
                 if (b is null) continue;
                 if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial, Level: >= 2 } && shop == default) shop = b.Cell;
-                if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial } && factory == default && b.Cell.X > 50) factory = b.Cell;
+                if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial } && factory == default && b.Cell.X > 60) factory = b.Cell;
                 if (b.Kind == BuildingKind.HighSchool) school = b.Cell;
-                if (b.Kind == BuildingKind.PowerPlant && b.Cell.X > 45) plant = b.Cell;
+                if (b.Kind == BuildingKind.PowerPlant && b.Cell.X > 55) plant = b.Cell;
                 if (b.Kind == BuildingKind.LargePark) park = b.Cell;
             }
         });
@@ -679,14 +679,14 @@ public partial class Main : Node3D
             {
                 Tools.SetTool(Tool.Inspect);
                 Domains.Set(d, v);
-                await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(30, 74), 900, 52, 0);
+                await Shot($"6-map-{views[v].Key.Replace('.', '-')}", At(40, 74), 900, 52, 0);
             }
         // the industry map in English, then a park nobody can move into and one that stands idle
         Settings.SetLanguage(1);
         Domains.Set(Domain.Industry);
-        await Shot("6-map-industry-kind-en", At(30, 74), 900, 52, 0);
+        await Shot("6-map-industry-kind-en", At(40, 74), 900, 52, 0);
         Settings.SetLanguage(0);
-        var plot = new Int2(56, 60);
+        var plot = new Int2(66, 60);
         Host.ReadLocked(w =>
         {
             w.Budget.Money += 1_000_000;
@@ -707,10 +707,10 @@ public partial class Main : Node3D
         });
         _bubbles.Invalidate();
         Domains.Set(Domain.Industry, "industry.commute");
-        await Shot("6-map-industry-leaving", At(22, 66), 270, 48, 0);
+        await Shot("6-map-industry-leaving", At(32, 66), 270, 48, 0);
         Settings.SetLanguage(tongue);
         Domains.Set(Domain.Police, "police.live");
-        await Shot("6-map-police-live-close", At(28, 73), 330, 45, 20);
+        await Shot("6-map-police-live-close", At(38, 73), 330, 45, 20);
         // a few emergencies to look at: fires and calls around the west half
         Int2 fireAt = default, callAt = default;
         Host.ReadLocked(w =>
@@ -718,7 +718,7 @@ public partial class Main : Node3D
             var n = 0;
             foreach (var b in w.Buildings)
             {
-                if (b is not { Kind: BuildingKind.Zoned, Abandoned: false, Occupants: > 0 } || b.Cell.X > 60) continue;
+                if (b is not { Kind: BuildingKind.Zoned, Abandoned: false, Occupants: > 0 } || b.Cell.X > 70) continue;
                 if (++n % 23 == 0 && w.StartFire(b.Cell)) fireAt = b.Cell;
                 if (n % 11 == 0 && b.Zone == ZoneType.Residential && w.StartCall(b.Cell)) callAt = b.Cell;
             }
@@ -756,9 +756,9 @@ public partial class Main : Node3D
             Domains.Set(Domain.Metro, "metro.waiting");
             await Shot("6-map-metro-waiting-close", At(mid.X, mid.Y), 520, 42, 20);
             Domains.Set(Domain.Parks, "parks.visitors");
-            await Shot("6-map-parks-visitors-close", At(30, 74), 520, 38, 20);
+            await Shot("6-map-parks-visitors-close", At(40, 74), 520, 38, 20);
             Domains.Set(Domain.Bus, "bus.waiting");
-            await Shot("6-map-bus-waiting-close", At(30, 74), 420, 38, 20);
+            await Shot("6-map-bus-waiting-close", At(40, 74), 420, 38, 20);
             Domains.Set(Domain.None);
             await Shot("9-metro-line-panel", At(mid.X, mid.Y), 520, 45, 20, mid, true);
             Tools.SetTool(Tool.MetroLine);
@@ -777,13 +777,13 @@ public partial class Main : Node3D
             Tools.SetTool(Tool.Inspect);
             await Wait(0.2);
             _hud.PressTool(tool, low);
-            await Shot("7-tray-" + name, At(30, 74), 700, 50, 0);
+            await Shot("7-tray-" + name, At(40, 74), 700, 50, 0);
         }
         Settings.SetLanguage(1);
         Tools.SetTool(Tool.Inspect);
         _hud.PressTool(Tool.Police);
         Domains.Set(Domain.Police, "police.live");
-        await Shot("7-tray-police-en", At(30, 74), 700, 50, 0);
+        await Shot("7-tray-police-en", At(40, 74), 700, 50, 0);
         Settings.SetLanguage(tongue);
         Tools.SetTool(Tool.Inspect);
         Domains.Set(Domain.None);
@@ -880,14 +880,14 @@ public partial class Main : Node3D
         town.Prebuild(600);
         Host.Replace(town);
         await Wait(1.0);
-        var spots = new[] { new Int2(24, 75), new Int2(34, 80), new Int2(41, 72), new Int2(46, 86), new Int2(30, 90), new Int2(17, 70), new Int2(38, 64), new Int2(52, 78) };
+        var spots = new[] { new Int2(34, 75), new Int2(44, 80), new Int2(51, 72), new Int2(56, 86), new Int2(40, 90), new Int2(27, 70), new Int2(48, 64), new Int2(62, 78) };
         foreach (var hour in new[] { 10.0, 21.5 })
         {
             JumpToHour(hour);
             var tag = hour < 12 ? "day" : "night";
             for (var i = 0; i < spots.Length; i++)
                 await Shot($"town-{tag}-{i}", new Vector3(spots[i].X * 24, 0, spots[i].Y * 24), i % 2 == 0 ? 150 : 260, 34, -25 + i * 40);
-            await Shot($"town-{tag}-wide", new Vector3(34 * 24, 0, 80 * 24), 800, 40, 15);
+            await Shot($"town-{tag}-wide", new Vector3(44 * 24, 0, 80 * 24), 800, 40, 15);
         }
         GetTree().Quit();
     }
@@ -901,11 +901,11 @@ public partial class Main : Node3D
         await Wait(1.0);
         var shots = new (string name, double hour, Vector3 target, float dist, float pitch, float yaw, bool overlay)[]
         {
-            ("01-morning-wide", 8.2, new Vector3(34 * 24, 0, 80 * 24), 1300, 50, -35, false),
-            ("02-street", 8.4, new Vector3(24 * 24, 0, 75 * 24), 220, 32, -20, false),
-            ("03-dusk", 18.6, new Vector3(34 * 24, 0, 80 * 24), 900, 38, 40, false),
-            ("04-night", 21.5, new Vector3(34 * 24, 0, 80 * 24), 700, 42, 10, false),
-            ("05-traffic", 8.6, new Vector3(31 * 24, 0, 80 * 24), 800, 70, 0, true),
+            ("01-morning-wide", 8.2, new Vector3(44 * 24, 0, 80 * 24), 1300, 50, -35, false),
+            ("02-street", 8.4, new Vector3(34 * 24, 0, 75 * 24), 220, 32, -20, false),
+            ("03-dusk", 18.6, new Vector3(44 * 24, 0, 80 * 24), 900, 38, 40, false),
+            ("04-night", 21.5, new Vector3(44 * 24, 0, 80 * 24), 700, 42, 10, false),
+            ("05-traffic", 8.6, new Vector3(41 * 24, 0, 80 * 24), 800, 70, 0, true),
         };
         foreach (var s in shots)
         {
@@ -923,14 +923,14 @@ public partial class Main : Node3D
         // bus lines: routes on, at the stop the two demo lines share
         Tools.SetTool(Tool.BusLine);
         SetOverlay(false);
-        Rig.Target = new Vector3(36 * 24, 0, 80 * 24);
+        Rig.Target = new Vector3(46 * 24, 0, 80 * 24);
         Rig.Distance = 300;
         Rig.Pitch = Mathf.DegToRad(48);
         Rig.Yaw = Mathf.DegToRad(-15);
         await Wait(2.5);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "06-bus-routes.png"));
         Tools.SetTool(Tool.Inspect);
-        Rig.Target = new Vector3(26 * 24, 0, 80 * 24);
+        Rig.Target = new Vector3(36 * 24, 0, 80 * 24);
         Rig.Distance = 95;
         Rig.Pitch = Mathf.DegToRad(50);
         Rig.Yaw = 0;
@@ -1366,7 +1366,7 @@ public partial class Main : Node3D
         NewCity(true);
         await Wait(0.5);
         // a block of the demo town with nothing hand-placed in it, rezoned as shops all round and homes inside
-        var x0 = SimWorld.StreetEndX + 1;
+        const int x0 = DemoCity.WestX;
         var y0 = Grid.Size / 2 - 20;
         Int2 lo = default, hi = default;
         Host.ReadLocked(w =>

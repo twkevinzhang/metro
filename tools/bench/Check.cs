@@ -176,7 +176,7 @@ internal static class Check
     private static List<string> RoadWorks(SimWorld w)
     {
         var log = Drive(w, 2);
-        int x0 = SimWorld.StreetEndX + 1, y0 = Grid.Size / 2 - 20;
+        int x0 = DemoCity.WestX, y0 = Grid.Size / 2 - 20;
         w.Bulldoze(new(x0 + 15, y0 + 6), new(x0 + 15, y0 + 9));
         w.ToggleOneWay(new(x0 + 25, y0 + 12));
         w.PlaceRoad(new(x0, y0 + 40), new(0, y0 + 40), 2);

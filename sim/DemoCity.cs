@@ -3,12 +3,15 @@ namespace OpenCity.Sim;
 /// <summary>A ready-made town: grid of arterials and streets east of the highway, mixed zoning and utilities.</summary>
 public static class DemoCity
 {
+    /// <summary>Column of the first street: the entrance leaves room for the widest interchange between it and the highway.</summary>
+    public const int WestX = 24;
+
     public static SimWorld Create(int seed, int size = 40, int warmupDays = 0)
     {
         var w = SimWorld.CreateNew(seed);
         w.Budget.Money = 10_000_000;
         var y0 = Grid.Size / 2 - size / 2;
-        const int x0 = SimWorld.StreetEndX + 1;
+        const int x0 = WestX;
         for (var k = 0; k <= size; k += 5)
         {
             var lanes = k % 10 == 0 ? (byte)4 : (byte)2;

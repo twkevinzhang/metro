@@ -20,7 +20,7 @@ public partial class Main
         await Wait(1);
         var y = Grid.Size / 2;
         // the very first moment of a city: no metro lines across it and no road bubbles
-        await Look("start", new(34, y), 500, 45);
+        await Look("start", new(44, y), 500, 45);
         await LandAndMetro(Look);
         NewCity(true);
         await Wait(1);
@@ -55,19 +55,19 @@ public partial class Main
         {
             Settings.SetLanguage(language);
             Tools.Browse(Domain.Homes);
-            await Look($"use-{tag}", new(30, y - 4), 900, 52);
+            await Look($"use-{tag}", new(40, y - 4), 900, 52);
             Domains.Set(Domain.Homes, "homes.level");
-            await Look($"level-{tag}", new(30, y - 4), 900, 52);
+            await Look($"level-{tag}", new(40, y - 4), 900, 52);
             Domains.Focus = 1;
-            await Look($"level-focus-{tag}", new(30, y - 4), 900, 52);
+            await Look($"level-focus-{tag}", new(40, y - 4), 900, 52);
             Domains.Focus = -1;
             foreach (var v in new[] { "shops.use", "shops.footfall", "shops.commute" })
             {
                 Domains.Set(Domain.Shops, v);
-                await Look($"{v.Replace('.', '-')}-{tag}", new(30, y - 4), 900, 52);
+                await Look($"{v.Replace('.', '-')}-{tag}", new(40, y - 4), 900, 52);
             }
             Tools.Browse(Domain.Industry);
-            await Look($"industry-{tag}", new(30, y - 4), 900, 52);
+            await Look($"industry-{tag}", new(40, y - 4), 900, 52);
         }
         Settings.SetLanguage(0);
         // what each sort of building lacks for its next level
@@ -87,8 +87,8 @@ public partial class Main
         Host.ReadLocked(w =>
         {
             w.Budget.Money = 50_000_000;
-            w.PlaceRoad(new(54, 70), new(Grid.Size - 1, 70), 2);
-            w.PlaceRoad(new(54, 80), new(Grid.Size - 1, 80), 4);
+            w.PlaceRoad(new(64, 70), new(Grid.Size - 1, 70), 2);
+            w.PlaceRoad(new(64, 80), new(Grid.Size - 1, 80), 4);
             while (w.Clock.MinuteOfDay != 8 * 60) w.Step();
             GD.Print($"maps gates={w.Gates.Count} queued={w.QueuedOutside} outsiders={w.ExternalWorkers}");
         });
@@ -96,10 +96,10 @@ public partial class Main
         await Look("gate-near", new(Grid.Size - 1, 70), 200, 35);
         await Look("gate-highway", new(SimWorld.HighwayX, 0), 400, 35);
         // land nobody can move onto, the name on every card, and a building held where no street is
-        Int2 park = new(60, 62), police = default, school = default;
+        Int2 park = new(66, 62), police = default, school = default;
         Host.ReadLocked(w =>
         {
-            w.PlaceRoad(new(54, 65), new(72, 65), 2);
+            w.PlaceRoad(new(64, 65), new(74, 65), 2);
             w.PaintIndustry(park, park + new Int2(2, 2), IndustryKind.Headquarters);
             w.PaintIndustry(park + new Int2(4, 2), park + new Int2(6, 2), IndustryKind.Logistics);
             police = w.Buildings.First(b => b is { Kind: BuildingKind.PoliceStation })!.Cell;
@@ -119,10 +119,10 @@ public partial class Main
         }
         _selected = null;
         Tools.SetTool(Tool.Police);
-        Rig.Target = new Vector3(64 * 24, 0, 60 * 24);
+        Rig.Target = new Vector3(70 * 24, 0, 60 * 24);
         Rig.Distance = 420;
         await Wait(0.5);
-        await Mouse(new Int2(63, 57), null);
+        await Mouse(new Int2(69, 57), null);
         await Wait(0.5);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "roadless.png"));
         Tools.SetTool(Tool.Inspect);
@@ -325,7 +325,7 @@ public partial class Main
             }
         });
         Int2 Crowd(byte kind) => seen.Where(v => v.Kind == kind).Select(v => new Int2((int)(v.X / Grid.CellMeters), (int)(v.Z / Grid.CellMeters)))
-            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault(new Int2(30, y));
+            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault(new Int2(40, y));
         foreach (var (kind, label) in new (byte, string)[] { (SimWorld.KindTruck, "truck"), (SimWorld.KindBus, "bus"), (SimWorld.KindCar, "car"), (SimWorld.KindPolice, "police"), (SimWorld.KindGarbage, "garbage"), (SimWorld.KindFireEngine, "fire"), (SimWorld.KindAmbulance, "ambulance") })
         {
             await Look("street-" + label, Crowd(kind), 42, 32, 35);
@@ -350,18 +350,18 @@ public partial class Main
             SetSpeed(GameSpeed.Paused);
             Host.ReadLocked(w => { for (var i = 0; i < 66000; i++) w.Step(); });
             SetSpeed(GameSpeed.Normal);
-            await Look("rigid-rush", new(34, y), 200, 55, 35);
+            await Look("rigid-rush", new(44, y), 200, 55, 35);
             await Wait(4);
-            for (var i = 0; i < 4; i++) await Look($"rigid-rush{i}", new(34, y), 170, 55, 35);
+            for (var i = 0; i < 4; i++) await Look($"rigid-rush{i}", new(44, y), 170, 55, 35);
             for (var i = 0; i < 3; i++)
             {
-                await Look($"rigid-lights{i}", new(34, y), 95, 74, 0);
+                await Look($"rigid-lights{i}", new(44, y), 95, 74, 0);
                 await Wait(4);
             }
-            await Look("rigid-lights-near", new(34, y), 48, 48, 0);
+            await Look("rigid-lights-near", new(44, y), 48, 48, 0);
             SetSpeed(GameSpeed.Fastest);
             await Wait(4);
-            for (var i = 0; i < 2; i++) await Look($"rigid-fast{i}", new(34, y), 170, 55, 35);
+            for (var i = 0; i < 2; i++) await Look($"rigid-fast{i}", new(44, y), 170, 55, 35);
             Host.ReadLocked(w => GD.Print($"looks rigid cars={w.Traffic.Count} waiting={w.Traffic.PendingCount} overlaps={w.Traffic.Overlaps(0.3f)}"));
             GetTree().Quit();
             return;
@@ -377,22 +377,22 @@ public partial class Main
             for (var v = 0; v < Domains.Views[d].Length; v++)
             {
                 Domains.Set(d, v);
-                await Look("books-" + Domains.Active!.Key.Replace('.', '-'), new(34, y), 900, 50, 20);
+                await Look("books-" + Domains.Active!.Key.Replace('.', '-'), new(44, y), 900, 50, 20);
             }
         }
         Domains.Set(Domain.Money, 1);
-        await Look("books-near", new(34, y), 300, 35, 20);
+        await Look("books-near", new(44, y), 300, 35, 20);
         Host.ReadLocked(w => _selected = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial, Abandoned: false, Level: 3 })!.Cell);
         await Look("books-card", _selected!.Value, 260, 40, 20);
         ClearSelection();
         Settings.SetLanguage(1);
-        await Look("books-en-people", new(34, y), 900, 50, 20);
+        await Look("books-en-people", new(44, y), 900, 50, 20);
         Domains.Set(Domain.Money, 1);
-        await Look("books-en-money", new(34, y), 420, 40, 20);
+        await Look("books-en-money", new(44, y), 420, 40, 20);
         Settings.SetLanguage(0);
         Domains.Set(Domain.None);
         _hud.ShowSettings();
-        await Look("books-settings", new(34, y), 900, 50, 20);
+        await Look("books-settings", new(44, y), 900, 50, 20);
         _hud.HideSettings();
         await Look("river-high", river, 600, 50);
         await Look("river-mid", river, 260, 35);
@@ -410,7 +410,7 @@ public partial class Main
             await Mouse(at, null);
             await Look(name, at, 520, 50);
         }
-        await Hold("hold-fire", Tool.Fire, new(30, y - 6), false);
+        await Hold("hold-fire", Tool.Fire, new(40, y - 6), false);
         Int2 Free(BuildingKind kind, Int2 near)
         {
             var at = near;
@@ -424,9 +424,9 @@ public partial class Main
             await Look(name, at, distance, pitch);
         }
         Tools.SetTool(Tool.Dump);
-        await Over("hold-dump", Free(BuildingKind.GarbageDump, new(30, y - 6)), 480, 50);
+        await Over("hold-dump", Free(BuildingKind.GarbageDump, new(40, y - 6)), 480, 50);
         Domains.SetView(0);
-        await Over("hold-dump-plain", Free(BuildingKind.GarbageDump, new(48, y - 12)), 260, 50);
+        await Over("hold-dump-plain", Free(BuildingKind.GarbageDump, new(58, y - 12)), 260, 50);
         // a station on the track and a stop on the route: both lines take them in
         Int2 onTrack = default, onRoute = default;
         var (stations, stops) = (0, 0);
@@ -448,8 +448,8 @@ public partial class Main
         await Mouse(onRoute, false);
         await Wait(0.5);
         Host.ReadLocked(w => GD.Print($"looks joined track={onTrack} stations {stations}->{w.Metro.Lines.Sum(l => l.Stations.Count)} route={onRoute} stops {stops}->{w.Buses.Lines.Sum(l => l.Stops.Count)}"));
-        await Hold("hold-park-plain", Tool.ParkL, new(30, y - 6), true);
-        var plot = Free(BuildingKind.LargePark, new(30, y - 6));
+        await Hold("hold-park-plain", Tool.ParkL, new(40, y - 6), true);
+        var plot = Free(BuildingKind.LargePark, new(40, y - 6));
         foreach (var (name, light) in new (string, double?)[] { ("day", null), ("dusk", 18), ("night", 22) })
         {
             Domains.Light = light;
@@ -460,7 +460,7 @@ public partial class Main
         foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Homes, "homes.level"), (Domain.Shops, "shops.level"), (Domain.Shops, "shops.commute"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
         {
             Domains.Set(d, v);
-            await Look("map-" + v.Replace('.', '-'), new(30, y - 4), 700, 45);
+            await Look("map-" + v.Replace('.', '-'), new(40, y - 4), 700, 45);
         }
         Domains.Set(Domain.None);
         // one building of every height, its card and the bubbles round it from near by
@@ -484,7 +484,7 @@ public partial class Main
             Settings.SetLanguage(0);
         }
         _selected = null;
-        await Look("bubbles-near", new(30, y - 4), 170, 35);
+        await Look("bubbles-near", new(40, y - 4), 170, 35);
         Settings.SetLanguage(tongue);
         GetTree().Quit();
     }
@@ -554,8 +554,8 @@ public partial class Main
         await look("extend-done", new(50, 102), 560, 55);
         await look("tunnels-near", stops[1], 230, 55);
         Domains.Set(Domain.Homes, "homes.value");
-        await look("value-town", new(34, 80), 700, 52);
-        await look("value-town-near", new(34, 80), 300, 45);
+        await look("value-town", new(44, 80), 700, 52);
+        await look("value-town-near", new(44, 80), 300, 45);
         Domains.Set(Domain.None);
         Tools.SetTool(Tool.Inspect);
     }
