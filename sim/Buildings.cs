@@ -110,6 +110,8 @@ public static class Specs
     public const int RoadCostPer2Lanes = 100;
     public const int RoadUpkeepPer2Lanes = 2;
     public const int BulldozeCost = 20;
+    public static int InterchangeCost(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 15_000, InterchangeKind.Trumpet => 25_000, _ => 45_000 };
+    public static int InterchangeUpkeep(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 100, InterchangeKind.Trumpet => 150, _ => 250 };
     public const int PowerPlantCost = UtilitySpecs.PowerPlantCost;
     public const int WaterPumpCost = UtilitySpecs.WaterPumpCost;
     public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;

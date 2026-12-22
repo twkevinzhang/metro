@@ -9,6 +9,8 @@ public struct VehicleView
     public float Speed;
     /// <summary>Direction of travel in radians (0 = +X, π/2 = +Z); follows the curve through a bend.</summary>
     public float Heading;
+    /// <summary>Height above the ground, and how steeply it climbs, in radians: the highway rises over a street at an interchange.</summary>
+    public float Y, Pitch;
     /// <summary>Owner id from the traffic model; for buses the world replaces it with the line colour.</summary>
     public int Tag;
 }
@@ -198,7 +200,17 @@ public sealed partial class Traffic
     {
         output.Clear();
         foreach (var c in _streets.Cars)
-            output.Add(new VehicleView { X = c.X, Z = c.Y, Dir = (byte)RoadNetwork.LinkDir(SolidTraffic.LinkOf(c)), Heading = c.H, Kind = c.Kind, Seed = c.Seed, Speed = Math.Max(0, c.Forward), Tag = c.Owner });
+        {
+            var link = SolidTraffic.LinkOf(c);
+            var v = new VehicleView { X = c.X, Z = c.Y, Dir = (byte)RoadNetwork.LinkDir(link), Heading = c.H, Kind = c.Kind, Seed = c.Seed, Speed = Math.Max(0, c.Forward), Tag = c.Owner };
+            if (c.Level > 0)
+            {
+                // between the two axles
+                float rear = _roads.Height(link, c.Y - c.S * c.HalfL), front = _roads.Height(link, c.Y + c.S * c.HalfL);
+                (v.Y, v.Pitch) = ((rear + front) / 2, MathF.Atan2(front - rear, 2 * c.HalfL));
+            }
+            output.Add(v);
+        }
     }
 
     /// <summary>A standing vehicle in the kerb lane of a link (used for buses waiting at a stop).</summary>

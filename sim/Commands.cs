@@ -12,6 +12,12 @@ public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceRoad(A, B, Lanes);
 }
 
+/// <summary>In place of the junction of the highway and a street.</summary>
+public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind);
+}
+
 public sealed record Bulldoze(Int2 A, Int2 B) : ISimCommand
 {
     public void Apply(SimWorld w) => w.Bulldoze(A, B);

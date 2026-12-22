@@ -613,4 +613,84 @@ public partial class Main
         Shoot("7-new-city");
         GetTree().Quit();
     }
+
+    /// <summary>Builds an interchange at the entrance of the sample city by hand, looks at it from all sides with traffic on it, and tears it down again.</summary>
+    private async Task InterchangeShots(string dir)
+    {
+        // DIR/Trumpet: the last part names the kind
+        var tool = Enum.Parse<Tool>(Path.GetFileName(dir));
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1);
+        var at = new Int2(SimWorld.HighwayX, Grid.Size / 2);
+        async Task Look(string name, float dist, float pitch, float yaw, float dz = 0)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24 + dz);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.7);
+            Shoot(name);
+        }
+        void Shoot(string name)
+        {
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        string State()
+        {
+            var state = "";
+            Host.ReadLocked(w => state = $"interchanges={w.Roads.Interchanges.Count} lights={w.Roads.HasLights(Grid.Index(at))} money={w.Budget.Money}");
+            return state;
+        }
+        var language = Settings.Language;
+        SetSpeed(GameSpeed.Paused);
+        GD.Print($"INTERCHANGE before {State()}");
+        await Look("00-before", 520, 45, 20);
+        await Look("01-map", 520, 60, 0);
+        await Button(_hud.ToolPoint(tool), MouseButton.Left);
+        await Wait(0.3);
+        Shoot("02-tray");
+        await Button(_hud.CardPoint(tool), MouseButton.Left);
+        GD.Print($"INTERCHANGE tool={Tools.Tool}");
+        await Mouse(new Int2(at.X + 12, at.Y + 4), null);
+        await Wait(0.3);
+        Shoot("03-sites");
+        await Mouse(new Int2(at.X - 1, at.Y + 2), null);
+        await Wait(0.3);
+        GD.Print($"INTERCHANGE preview={Tools.PreviewCost}");
+        Shoot("04-preview");
+        await Mouse(new Int2(at.X - 1, at.Y + 2), true);
+        await Mouse(new Int2(at.X - 1, at.Y + 2), false);
+        await Wait(0.5);
+        GD.Print($"INTERCHANGE built {State()}");
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.None);
+        JumpToHour(8.2);
+        foreach (var (name, dist, pitch, yaw, dz) in new[] { ("10-over", 520f, 60f, 0f, 0f), ("11-side", 330f, 25f, 70f, 0f), ("12-street", 170f, 12f, 90f, 0f), ("13-north", 260f, 22f, 180f, -120f), ("14-merge", 150f, 40f, 30f, -190f), ("15-junction", 150f, 40f, -60f, 0f), ("16-low", 120f, 8f, 60f, 0f), ("17-street", 260f, 50f, 0f, 0f), ("18-far", 230f, 35f, 250f, 0f) })
+            await Look(name, dist, pitch, yaw, dz);
+        SetOverlay(true);
+        await Look("20-traffic", 520, 60, 0);
+        SetOverlay(false);
+        JumpToHour(21.5);
+        await Look("21-night", 420, 40, 40);
+        JumpToHour(32.5);
+        Settings.SetLanguage(1);
+        await Button(_hud.ToolPoint(tool), MouseButton.Left);
+        await Look("22-tray-en", 520, 60, 0);
+        Settings.SetLanguage(language);
+        Tools.SetTool(Tool.Bulldoze);
+        await Mouse(new Int2(at.X + 2, at.Y + 3), null);
+        await Wait(0.3);
+        Shoot("30-bulldoze");
+        await Mouse(new Int2(at.X + 2, at.Y + 3), true);
+        await Mouse(new Int2(at.X + 2, at.Y + 3), false);
+        await Wait(0.4);
+        Shoot("31-ask");
+        GD.Print($"INTERCHANGE asked={Asking} {State()}");
+        Host.ReadLocked(w => w.Bulldoze(at, at));
+        Tools.SetTool(Tool.Inspect);
+        await Wait(0.5);
+        GD.Print($"INTERCHANGE gone {State()}");
+        GetTree().Quit();
+    }
 }

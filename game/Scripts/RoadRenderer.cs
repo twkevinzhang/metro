@@ -21,6 +21,9 @@ public partial class RoadRenderer : Node3D
     private const float ShoulderWidth = 1.6f;
     /// <summary>Raises the cell being built: bridge decks sit just above the water.</summary>
     private float _lift;
+    /// <summary>Height of the road being built at a place along z, where the highway climbs over a street.</summary>
+    private Func<float, float>? _slope;
+    private static readonly Color Concrete = new(0.6f, 0.6f, 0.58f);
     private static readonly Color BusLanePaint = new(0.33f, 0.12f, 0.1f);
 
     private readonly MeshInstance3D[] _chunks = new MeshInstance3D[Chunks * Chunks];
@@ -28,7 +31,7 @@ public partial class RoadRenderer : Node3D
     private readonly MeshKit _kit = new();
     /// <summary>How far, in cells, a road that leaves the map runs on into the haze.</summary>
     private const int BeyondCells = 60;
-    private MeshInstance3D _beyond = null!;
+    private MeshInstance3D _beyond = null!, _decks = null!;
     private Material _mat = null!;
     private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!, _utilityPoles = null!, _wires = null!;
     private const float WireHeight = 9.4f;
@@ -46,6 +49,8 @@ public partial class RoadRenderer : Node3D
         }
         _beyond = new MeshInstance3D { Mesh = new ArrayMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_beyond);
+        _decks = new MeshInstance3D { Mesh = new ArrayMesh() };
+        AddChild(_decks);
 
         var pole = new MeshKit();
         pole.Box(new Vector3(-0.15f, 0, -0.15f), new Vector3(0.15f, 8, 0.15f), new Color(0.3f, 0.32f, 0.34f));
@@ -129,6 +134,7 @@ public partial class RoadRenderer : Node3D
         {
             _lightsVersion = w.Roads.Version;
             BuildBeyond(w);
+            BuildDecks(w.Roads);
             BuildLights(w);
         }
     }
@@ -161,6 +167,42 @@ public partial class RoadRenderer : Node3D
         _kit.ToMesh(_mat, (ArrayMesh)_beyond.Mesh);
     }
 
+    /// <summary>What carries the highway over a street: walls that hold up the ramps of earth on both sides, and the bridge between them.</summary>
+    private void BuildDecks(RoadNetwork r)
+    {
+        _kit.Clear();
+        const float thick = 1.1f, step = 4;
+        foreach (var it in r.Interchanges)
+        {
+            var c = it.Centre;
+            var cell = Grid.Index(c);
+            float cx = (c.X + 0.5f) * Grid.CellMeters, cz = (c.Y + 0.5f) * Grid.CellMeters;
+            var half = r.Lanes[cell] * 3.5f / 2 + ShoulderWidth;
+            var open = StreetUnder(r, cell) * 3.5f / 2 + 3.4f;
+            Vector3 P(float x, float y, float z) => new(cx + x, y, cz + z);
+            foreach (var end in new[] { -1, 1 })
+            {
+                _kit.Quad(P(-half, 0, end * open), P(half, 0, end * open), P(half, Interchange.DeckHeight, end * open), P(-half, Interchange.DeckHeight, end * open), new Vector3(0, 0, -end), Concrete);
+                for (var z = 0f; z < Interchange.Half * Grid.CellMeters;)
+                {
+                    var next = z < open ? open : z + step;
+                    float h0 = Interchange.Height(z), h1 = Interchange.Height(next), z0 = end * z, z1 = end * next;
+                    // over the street only the bridge itself, beyond it a wall down to the ground
+                    float b0 = z < open ? h0 - thick : 0, b1 = z < open ? h1 - thick : 0;
+                    foreach (var side in new[] { -1, 1 })
+                        _kit.Quad(P(side * half, b0, z0), P(side * half, b1, z1), P(side * half, h1, z1), P(side * half, h0, z0), new Vector3(side, 0, 0), Concrete);
+                    _kit.Quad(P(-half, h0 - 0.05f, z0), P(half, h0 - 0.05f, z0), P(half, h1 - 0.05f, z1), P(-half, h1 - 0.05f, z1), Vector3.Up, Concrete);
+                    if (z < open) _kit.Quad(P(-half, b0, z0), P(half, b0, z0), P(half, b1, z1), P(-half, b1, z1), Vector3.Down, Concrete);
+                    z = next;
+                }
+            }
+        }
+        _kit.ToMesh(_mat, (ArrayMesh)_decks.Mesh);
+    }
+
+    /// <summary>Lanes of the street that passes under the highway.</summary>
+    private static byte StreetUnder(RoadNetwork r, int cell) => Math.Max(r.Lanes[Grid.Neighbor(cell, (int)Dir4.E)], r.Lanes[Grid.Neighbor(cell, (int)Dir4.W)]);
+
     private ulong Signature(SimWorld w, int cx, int cy)
     {
         ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL) ^ (Settings.Signals ? 8UL : 0UL);
@@ -171,7 +213,8 @@ public partial class RoadRenderer : Node3D
             if (x < 0 || y < 0 || x >= Grid.Size || y >= Grid.Size) continue;
             var i = Grid.Index(x, y);
             ulong v = r.Lanes[i] | (ulong)(byte)r.OneWay[i] << 8 | (r.BusLane[i] ? 1UL << 16 : 0) | (r.Highway[i] ? 1UL << 17 : 0) | (w.Water[i] ? 1UL << 18 : 0)
-                | ((x == 0 || y == 0 || x == Grid.Size - 1 || y == Grid.Size - 1) && w.IsGate(i) ? 1UL << 19 : 0);
+                | ((x == 0 || y == 0 || x == Grid.Size - 1 || y == Grid.Size - 1) && w.IsGate(i) ? 1UL << 19 : 0)
+                | (r.IsMerge(i) ? 1UL << 20 : 0) | (r.IsOverpass(i) ? 1UL << 21 : 0) | (ulong)(r.Level(RoadNetwork.LinkId(i, (int)Dir4.S)) + 1) << 22;
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
@@ -207,7 +250,6 @@ public partial class RoadRenderer : Node3D
         var r = w.Roads;
         var cx = (x + 0.5f) * Grid.CellMeters;
         var cz = (y + 0.5f) * Grid.CellMeters;
-        var hw = r.Lanes[i] * 3.5f / 2;
         var conn = new bool[4];
         var n = 0;
         for (var d = 0; d < 4; d++)
@@ -222,16 +264,40 @@ public partial class RoadRenderer : Node3D
             conn[way] = true;
             n++;
         }
-        var intersection = n >= 3;
-        var oneWay = r.OneWay[i];
-        var highway = r.Highway[i];
         var bridge = w.Water[i];
         _lift = bridge ? TerrainRenderer.WaterY + 0.05f : 0;
         if (way < 0 && r.IsBend(i, out var bendA, out var bendB))
         {
-            BuildBend(w, i, cx, cz, bendA, bendB, hw, bridge);
+            BuildBend(w, i, cx, cz, bendA, bendB, r.Lanes[i] * 3.5f / 2, bridge);
             return;
         }
+        var climbs = r.Level(RoadNetwork.LinkId(i, (int)Dir4.S)) > 0 || r.Level(RoadNetwork.LinkId(i, (int)Dir4.N)) > 0;
+        if (r.IsOverpass(i))
+        {
+            var beside = Grid.Neighbor(i, (int)Dir4.E);
+            Pave(w, i, cx, cz, [true, false, true, false], -1, StreetUnder(r, i), r.OneWay[beside], false);
+            conn = [false, true, false, true];
+        }
+        if (climbs)
+        {
+            var link = RoadNetwork.LinkId(i, (int)(r.Level(RoadNetwork.LinkId(i, (int)Dir4.S)) > 0 ? Dir4.S : Dir4.N));
+            _slope = z => r.Height(link, z);
+        }
+        Pave(w, i, cx, cz, conn, way, r.Lanes[i], r.OneWay[i], r.Highway[i]);
+        _slope = null;
+    }
+
+    /// <summary>A straight piece of road or a junction, with arms to the sides it is connected on.</summary>
+    private void Pave(SimWorld w, int i, float cx, float cz, bool[] conn, int way, byte lanes, sbyte oneWay, bool highway)
+    {
+        var r = w.Roads;
+        var hw = lanes * 3.5f / 2;
+        var bridge = w.Water[i];
+        // where ramps meet the highway or a street without lights it runs straight through, open at the side
+        var merge = r.IsMerge(i);
+        const float rampHalf = Interchange.RampLanes * 3.5f / 2;
+        var intersection = !merge && conn[0] && conn[1] && (conn[2] || conn[3]) || !merge && conn[2] && conn[3] && (conn[0] || conn[1]);
+        bool Ramp(int d) => merge && Grid.Neighbor(i, d) is >= 0 and var nb && r.Highway[nb] && r.OneWay[nb] >= 0;
 
         // asphalt; on the congestion map each arm has its own colour and the middle of the cell the worst of them
         var plain = highway ? HighwayAsphalt : Asphalt;
@@ -246,9 +312,10 @@ public partial class RoadRenderer : Node3D
                 worst = Math.Max(worst, jam);
                 col = Heat(jam);
             }
-            Arm(cx, cz, d, hw, H, -hw, hw, 0.02f, col);
+            var half = Ramp(d) ? rampHalf : hw;
+            Arm(cx, cz, d, hw, H, -half, half, 0.02f, col);
         }
-        _kit.FlatRect(cx - hw, cz - hw, cx + hw, cz + hw, 0.02f + _lift, Overlay ? Heat(worst) : plain);
+        Strip(cx - hw, cz - hw, cx + hw, cz + hw, 0.02f, Overlay ? Heat(worst) : plain);
 
         // sidewalks; the highway has hard shoulders, guard rails and a central barrier instead
         const float sw = 2.4f;
@@ -258,9 +325,9 @@ public partial class RoadRenderer : Node3D
             {
                 var side1 = conn[(d + 1) & 3];
                 var side3 = conn[(d + 3) & 3];
-                if (!conn[d]) continue;
+                if (!conn[d] || Ramp(d)) continue;
                 // lateral + is the side of direction d+1
-                var a0 = intersection ? hw + ShoulderWidth : 0;
+                var a0 = merge ? rampHalf : intersection ? hw + ShoulderWidth : 0;
                 Arm(cx, cz, d, side1 ? a0 : 0, H, hw, hw + ShoulderWidth, 0.03f, Shoulder);
                 Arm(cx, cz, d, side3 ? a0 : 0, H, -hw - ShoulderWidth, -hw, 0.03f, Shoulder);
                 if (Overlay) continue;
@@ -268,14 +335,25 @@ public partial class RoadRenderer : Node3D
                 ArmBox(cx, cz, d, side3 ? a0 : 0, H, -hw - ShoulderWidth, -hw - ShoulderWidth + 0.25f, 0, 0.75f, Barrier);
                 Arm(cx, cz, d, side1 ? a0 : 0, H, hw - 0.3f, hw - 0.12f, 0.04f, White);
                 Arm(cx, cz, d, side3 ? a0 : 0, H, -hw + 0.12f, -hw + 0.3f, 0.04f, White);
-                if (!intersection) ArmBox(cx, cz, d, 0, H, -0.3f, 0.3f, 0, 0.9f, Barrier);
+                if (!intersection && oneWay < 0) ArmBox(cx, cz, d, 0, H, -0.3f, 0.3f, 0, 0.9f, Barrier);
             }
         }
         else
         {
             for (var d = 0; d < 4; d++)
             {
-                if (conn[d])
+                if (Ramp(d))
+                {
+                    foreach (var side in new[] { -1, 1 })
+                    {
+                        if (hw > rampHalf + ShoulderWidth) Arm(cx, cz, d, hw, hw + sw, side * (rampHalf + ShoulderWidth), side * hw, 0.06f, Sidewalk);
+                        Arm(cx, cz, d, hw, H, side * rampHalf, side * (rampHalf + ShoulderWidth), 0.03f, Shoulder);
+                        if (Overlay) continue;
+                        ArmBox(cx, cz, d, hw + sw, H, side * (rampHalf + ShoulderWidth - 0.25f), side * (rampHalf + ShoulderWidth), 0, 0.75f, Barrier);
+                        Arm(cx, cz, d, hw, H, side * (rampHalf - 0.3f), side * (rampHalf - 0.12f), 0.04f, White);
+                    }
+                }
+                else if (conn[d])
                 {
                     Arm(cx, cz, d, hw, H, hw, hw + sw, 0.06f, Sidewalk);
                     Arm(cx, cz, d, hw, H, -hw - sw, -hw, 0.06f, Sidewalk);
@@ -297,18 +375,18 @@ public partial class RoadRenderer : Node3D
         // markings
         for (var d = 0; d < 4; d++)
         {
-            if (!conn[d]) continue;
-            var start = intersection ? hw + (r.Lanes[i] <= 4 ? 4.6f : 0.5f) : 0;
+            if (!conn[d] || Ramp(d)) continue;
+            var start = intersection ? hw + (lanes <= 4 ? 4.6f : 0.5f) : 0;
 
             // bus lanes: the kerb lane of each direction that has one, painted red
             var nb = d == way ? i : Grid.Neighbor(i, d);
-            var armHw = (intersection ? r.Lanes[nb] : r.Lanes[i]) * 3.5f / 2;
+            var armHw = (intersection ? r.Lanes[nb] : lanes) * 3.5f / 2;
             if (r.BusLaneActive(RoadNetwork.LinkId(i, d))) Arm(cx, cz, d, start, H, armHw - 3.3f, armHw - 0.25f, 0.03f, BusLanePaint);
             if (d != way && r.BusLaneActive(RoadNetwork.LinkId(nb, (d + 2) & 3))) Arm(cx, cz, d, start, H, -armHw + 0.25f, -armHw + 3.3f, 0.03f, BusLanePaint);
             if (oneWay < 0)
             {
                 if (!highway || intersection) Arm(cx, cz, d, start, H, -0.12f, 0.12f, 0.04f, Yellow);
-                var per = r.Lanes[i] / 2;
+                var per = lanes / 2;
                 for (var k = 1; k < per; k++)
                 {
                     Dashed(cx, cz, d, start, k * 3.5f);
@@ -317,7 +395,7 @@ public partial class RoadRenderer : Node3D
             }
             else
             {
-                for (var k = 1; k < r.Lanes[i]; k++) Dashed(cx, cz, d, start, -hw + k * 3.5f);
+                for (var k = 1; k < lanes; k++) Dashed(cx, cz, d, start, -hw + k * 3.5f);
             }
 
             if (intersection && r.PaintedStopLine(i) is { } line)
@@ -343,7 +421,32 @@ public partial class RoadRenderer : Node3D
         float lx = -az, lz = ax;
         var p0 = new Vector2(cx + ax * a0 + lx * l0, cz + az * a0 + lz * l0);
         var p1 = new Vector2(cx + ax * a1 + lx * l1, cz + az * a1 + lz * l1);
-        _kit.FlatRect(p0.X, p0.Y, p1.X, p1.Y, y + _lift, c);
+        Strip(p0.X, p0.Y, p1.X, p1.Y, y, c);
+    }
+
+    /// <summary>Rectangle between two corners, laid on the slope if there is one.</summary>
+    private void Strip(float x0, float z0, float x1, float z1, float y, Color c)
+    {
+        if (_slope is null)
+        {
+            _kit.FlatRect(x0, z0, x1, z1, y + _lift, c);
+            return;
+        }
+        foreach (var (a, b) in Pieces(z0, z1))
+            _kit.Quad(new(x0, y + _slope(a), a), new(x1, y + _slope(a), a), new(x1, y + _slope(b), b), new(x0, y + _slope(b), b), Vector3.Up, c);
+    }
+
+    /// <summary>A stretch along z in pieces short enough to follow the slope, cut at the same places whatever lies on it.</summary>
+    private static System.Collections.Generic.IEnumerable<(float A, float B)> Pieces(float z0, float z1)
+    {
+        if (z1 < z0) (z0, z1) = (z1, z0);
+        const float step = 2;
+        for (var a = z0; a < z1 - 0.001f;)
+        {
+            var b = Math.Min(z1, (MathF.Floor(a / step + 0.001f) + 1) * step);
+            yield return (a, b);
+            a = b;
+        }
     }
 
     /// <summary>Like <see cref="Arm"/>, but a box from height y0 to y1.</summary>
@@ -354,6 +457,18 @@ public partial class RoadRenderer : Node3D
         float lx = -az, lz = ax;
         var p0 = new Vector2(cx + ax * a0 + lx * l0, cz + az * a0 + lz * l0);
         var p1 = new Vector2(cx + ax * a1 + lx * l1, cz + az * a1 + lz * l1);
+        if (_slope is not null)
+        {
+            float x0 = Math.Min(p0.X, p1.X), x1 = Math.Max(p0.X, p1.X);
+            foreach (var (a, b) in Pieces(p0.Y, p1.Y))
+            {
+                float ha = _slope(a), hb = _slope(b);
+                _kit.Quad(new(x0, y1 + ha, a), new(x1, y1 + ha, a), new(x1, y1 + hb, b), new(x0, y1 + hb, b), Vector3.Up, c);
+                foreach (var (x, out_) in new[] { (x0, Vector3.Left), (x1, Vector3.Right) })
+                    _kit.Quad(new(x, y0 + ha, a), new(x, y0 + hb, b), new(x, y1 + hb, b), new(x, y1 + ha, a), out_, c);
+            }
+            return;
+        }
         _kit.Box(new Vector3(Math.Min(p0.X, p1.X), y0 + _lift, Math.Min(p0.Y, p1.Y)), new Vector3(Math.Max(p0.X, p1.X), y1 + _lift, Math.Max(p0.Y, p1.Y)), c);
     }
 
@@ -391,7 +506,8 @@ public partial class RoadRenderer : Node3D
             for (var k = 0; k < 4; k++) Band(rad - 0.08f, rad + 0.08f, k / 4f + 0.03f, k / 4f + 0.15f, 0.04f, White);
         }
 
-        var col = Asphalt;
+        var ramp = r.Highway[i];
+        var col = ramp ? HighwayAsphalt : Asphalt;
         if (Overlay)
         {
             var worst = 0f;
@@ -403,11 +519,27 @@ public partial class RoadRenderer : Node3D
             col = Heat(worst);
         }
         Band(H - hw, H + hw, 0, 1, 0.02f, col);
-        Band(H - hw - sw, H - hw, 0, 1, 0.06f, Sidewalk);
-        Band(H + hw, H + hw + sw, 0, 1, 0.06f, Sidewalk);
+        var verge = ramp ? ShoulderWidth : sw;
+        Band(H - hw - verge, H - hw, 0, 1, ramp ? 0.03f : 0.06f, ramp ? Shoulder : Sidewalk);
+        Band(H + hw, H + hw + verge, 0, 1, ramp ? 0.03f : 0.06f, ramp ? Shoulder : Sidewalk);
         if (Overlay) return;
 
-        if (bridge)
+        if (ramp)
+        {
+            foreach (var edge in new[] { H - hw + 0.12f, H + hw - 0.3f }) Band(edge, edge + 0.18f, 0, 1, 0.04f, White);
+            foreach (var edge in new[] { H - hw - verge, H + hw + verge - 0.25f })
+            {
+                Band(edge, edge + 0.25f, 0, 1, 0.75f, Barrier);
+                for (var s = 0; s < segs; s++)
+                    foreach (var rad in new[] { edge, edge + 0.25f })
+                    {
+                        Vector3 p0 = P(s / (float)segs, rad, 0), p1 = P((s + 1) / (float)segs, rad, 0), up = new(0, 0.75f, 0);
+                        var out_ = (p0 - new Vector3(kx, p0.Y, kz)).Normalized();
+                        _kit.Quad(p0, p1, p1 + up, p0 + up, rad == edge ? -out_ : out_, Barrier);
+                    }
+            }
+        }
+        else if (bridge)
             for (var s = 0; s < segs; s++)
             {
                 // parapet along the outer kerb
@@ -468,15 +600,17 @@ public partial class RoadRenderer : Node3D
         var r = w.Roads;
         _water = w.Water;
         var poles = new System.Collections.Generic.List<Transform3D>();
+        var pools = new System.Collections.Generic.List<Transform3D>();
         for (var i = 0; i < Grid.CellCount; i++)
         {
             if (r.Lanes[i] == 0 || r.IsIntersection(i) || r.IsBend(i, out _, out _)) continue;
             var p = Grid.FromIndex(i);
             if ((p.X + p.Y) % 2 != 0) continue;
-            var horizontal = r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2));
+            var horizontal = !r.IsOverpass(i) && (r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2)));
             var hw = r.Lanes[i] * 3.5f / 2;
             var side = (p.X / 2 + p.Y / 2) % 2 == 0 ? 1 : -1;
-            var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, 0, (p.Y + 0.5f) * Grid.CellMeters);
+            var z = (p.Y + 0.5f) * Grid.CellMeters;
+            var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, r.Height(RoadNetwork.LinkId(i, (int)Dir4.S), z), z);
             // pole arm points along local +Z; rotate so it reaches over the road
             Vector3 pos;
             float yaw;
@@ -490,12 +624,17 @@ public partial class RoadRenderer : Node3D
                 pos = center + new Vector3(side * (hw + 1.2f), 0, 0);
                 yaw = side > 0 ? -Mathf.Pi / 2 : Mathf.Pi / 2;
             }
-            poles.Add(new Transform3D(new Basis(Vector3.Up, yaw), pos));
+            var stands = new Basis(Vector3.Up, yaw);
+            poles.Add(new Transform3D(stands, pos));
+            // the light lies on the road, which may slope
+            var link = RoadNetwork.LinkId(i, (int)Dir4.S);
+            var climb = MathF.Atan2(r.Height(link, z + 4) - r.Height(link, z - 4), 8);
+            pools.Add(new Transform3D(new Basis(Vector3.Left, climb) * stands, pos));
         }
-        foreach (var mm in new[] { _poles.Multimesh, _lamps.Multimesh, _pools.Multimesh })
+        foreach (var (mm, list) in new[] { (_poles.Multimesh, poles), (_lamps.Multimesh, poles), (_pools.Multimesh, pools) })
         {
-            mm.InstanceCount = poles.Count;
-            for (var k = 0; k < poles.Count; k++) mm.SetInstanceTransform(k, poles[k]);
+            mm.InstanceCount = list.Count;
+            for (var k = 0; k < list.Count; k++) mm.SetInstanceTransform(k, list[k]);
         }
         BuildUtilityPoles(r);
     }
@@ -536,7 +675,7 @@ public partial class RoadRenderer : Node3D
     private bool HasUtilityPole(RoadNetwork r, int i, out bool horizontal)
     {
         horizontal = false;
-        if (i < 0 || r.Lanes[i] == 0 || r.IsIntersection(i) || r.Highway[i] || _water[i] || r.IsBend(i, out _, out _)) return false;
+        if (i < 0 || r.Lanes[i] == 0 || r.IsIntersection(i) || r.Highway[i] || _water[i] || r.Level(RoadNetwork.LinkId(i, (int)Dir4.E)) < 0 || r.IsBend(i, out _, out _)) return false;
         var p = Grid.FromIndex(i);
         if ((p.X + p.Y) % 2 != 1) return false;
         horizontal = r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2));

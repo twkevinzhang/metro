@@ -1,7 +1,7 @@
 namespace OpenCity.Sim;
 
 /// <summary>Roads occupy grid cells. Directed links connect neighbouring road cells (center to center, 24 m).</summary>
-public sealed class RoadNetwork
+public sealed partial class RoadNetwork
 {
     public const int MaxLanes = 6;
     public const float LinkLength = Grid.CellMeters;
@@ -77,7 +77,7 @@ public sealed class RoadNetwork
     public float SpeedLimit(int link)
     {
         var to = LinkTo(link);
-        if (Highway[link >> 2] && Highway[to]) return HighwaySpeed;
+        if (Highway[link >> 2] && Highway[to]) return OneWay[link >> 2] < 0 && OneWay[to] < 0 ? HighwaySpeed : RampSpeed;
         var l = LinkLanes(link >> 2, to);
         return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
     }
@@ -90,7 +90,7 @@ public sealed class RoadNetwork
         return n;
     }
 
-    public bool IsIntersection(int cell) => Lanes[cell] > 0 && NeighborCount(cell) >= 3;
+    public bool IsIntersection(int cell) => Lanes[cell] > 0 && !IsOverpass(cell) && NeighborCount(cell) >= 3;
 
     /// <summary>A corner: exactly two road neighbours at right angles. Drawn and driven as a quarter-circle.</summary>
     public bool IsBend(int cell, out int dirA, out int dirB)

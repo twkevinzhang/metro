@@ -76,7 +76,7 @@ public partial class SignalRenderer : Node3D
         List<Transform3D> posts = [], arms = [];
         for (var cell = 0; cell < Grid.CellCount; cell++)
         {
-            if (!r.IsIntersection(cell)) continue;
+            if (!r.HasLights(cell)) continue;
             for (var dir = 0; dir < 4; dir++)
             {
                 var from = Grid.Neighbor(cell, (dir + 2) & 3);

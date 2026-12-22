@@ -96,6 +96,11 @@ public sealed partial class SimWorld
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
+        for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
+        {
+            var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
+            w.Roads.AddInterchange(new(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]));
+        }
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);

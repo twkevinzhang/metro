@@ -148,7 +148,8 @@ public sealed partial class Traffic
         }
         // whoever stands further back rolls up a little whenever one gets away in front
         if (t.BlockedSince >= 0 && t.Link >= 0 && !t.Holds) t.BlockedSince = Math.Max(t.BlockedSince, _lastOut[t.Link]);
-        var next = PathsFor(t.Kind).NextLink(t.Cell, t.Dest);
+        var paths = PathsFor(t.Kind);
+        var next = t.Link >= 0 && t.Cell == RoadNetwork.LinkTo(t.Link) ? paths.NextAfter(t.Link, t.Dest) : paths.NextLink(t.Cell, t.Dest);
         if (next < 0 || (t.BlockedSince >= 0 && at >= t.BlockedSince + GridlockSeconds))
         {
             Done(t, next < 0 ? TripOutcome.NoRoute : TripOutcome.GaveUp, at);
@@ -181,7 +182,7 @@ public sealed partial class Traffic
             }
             var turn = own ? at : Math.Max(at, _nextOut[t.Link]);
             // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
-            if (FixedSignals) turn = _streets.NextGreen(t.Cell, RoadNetwork.LinkDir(t.Link), turn);
+            if (FixedSignals && _roads.HasLights(t.Cell)) turn = _streets.NextGreen(t.Cell, RoadNetwork.LinkDir(t.Link), turn);
             if (turn > at)
             {
                 Plan(t, turn);
@@ -235,7 +236,7 @@ public sealed partial class Traffic
             t.Cell = RoadNetwork.LinkTo(t.Road[t.Links++]);
         } while (t.Cell != t.Dest && t.Links < t.Road.Length);
         // under fixed lights the wait is reckoned at the junction itself
-        if (t.Cell != t.Dest && _roads.IsIntersection(t.Cell) && !FixedSignals) takes += RedLight;
+        if (t.Cell != t.Dest && _roads.HasLights(t.Cell) && !FixedSignals) takes += RedLight;
         t.Drives = Math.Max(0.1, takes);
         Plan(t, at + Math.Max(0, takes));
     }
@@ -291,10 +292,10 @@ public sealed partial class Traffic
     }
 
     /// <summary>Share of the time a street has green. Fixed lights are reckoned with where the queue moves.</summary>
-    private double Green(int cell, int axis, double at) => !FixedSignals && at - _crossed[cell * 2 + 1 - axis] < Shares ? GreenShared : 1;
+    private double Green(int cell, int axis, double at) => !FixedSignals && _roads.HasLights(cell) && at - _crossed[cell * 2 + 1 - axis] < Shares ? GreenShared : 1;
 
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
-    private double Clears(int link, int next) => ((RoadNetwork.LinkDir(link) ^ RoadNetwork.LinkDir(next)) & 1) == 0 ? Headway / LanesOpen(link) : TurnHeadway;
+    private double Clears(int link, int next) => ((RoadNetwork.LinkDir(link) ^ RoadNetwork.LinkDir(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(RoadNetwork.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
 
     /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
     private int Oncoming(int link, int next)

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
+public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -206,7 +207,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -391,6 +392,22 @@ public partial class ToolController : Node3D
         _ => IndustryKind.None,
     };
 
+    /// <summary>The kind of interchange a tool builds, or null.</summary>
+    public static InterchangeKind? Shape(Tool t) => t switch
+    {
+        Tool.Diamond => InterchangeKind.Diamond,
+        Tool.Trumpet => InterchangeKind.Trumpet,
+        Tool.Cloverleaf => InterchangeKind.Cloverleaf,
+        _ => null,
+    };
+
+    /// <summary>The junction on the highway that a click at a cell is about.</summary>
+    private Int2 JunctionNear(Int2 h, InterchangeKind kind)
+    {
+        _main.Host.ReadLocked(w => h = w.HighwayJunctionNear(h, kind) ?? h);
+        return h;
+    }
+
     private static byte Lanes(Tool t) => t switch { Tool.Road2 => 2, Tool.Road4 => 4, _ => 6 };
 
     private void Commit()
@@ -434,6 +451,7 @@ public partial class ToolController : Node3D
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.OneWay => new ToggleOneWay(h),
+            _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
@@ -467,6 +485,11 @@ public partial class ToolController : Node3D
                         worth += Specs.UtilityCost(b.Kind);
                         names.Add(L10n.T(b.Kind.ToString()));
                     }
+                foreach (var it in InterchangesIn(w, a, h))
+                {
+                    worth += Specs.InterchangeCost(it.Kind);
+                    names.Add(L10n.T(it.Kind.ToString()));
+                }
             });
             if (worth > 0)
             {
@@ -487,6 +510,16 @@ public partial class ToolController : Node3D
         }
         if (Tool == Tool.Inspect) Inspected?.Invoke(h);
         _lastPreviewEnd = null;
+    }
+
+    /// <summary>The interchanges any part of which lies in a rectangle.</summary>
+    private static HashSet<Interchange> InterchangesIn(SimWorld w, Int2 a, Int2 b)
+    {
+        var found = new HashSet<Interchange>();
+        for (var y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
+        for (var x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
+            if (w.InterchangeAt(new Int2(x, y)) is { } it) found.Add(it);
+        return found;
     }
 
     /// <summary>Puts the carried building down, after asking how to pay when it is a station. A place it cannot stand on keeps it in hand.</summary>
@@ -585,7 +618,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones || Shape(Tool) is not null)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -623,6 +656,34 @@ public partial class ToolController : Node3D
                 });
                 break;
             }
+            case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf:
+            {
+                // every junction that could become one lights up; the one under the pointer shows the ground it takes and its ramps
+                var shape = Shape(Tool)!.Value;
+                col = Colors.White;
+                tints = [];
+                _main.Host.ReadLocked(w =>
+                {
+                    var here = w.HighwayJunctionNear(h, shape);
+                    if (here is { } centre)
+                    {
+                        var fits = w.CanPlaceInterchange(centre, shape);
+                        var it = w.InterchangeFor(centre, shape);
+                        var ramps = it.Ramps().Select(r => r.Cell).ToHashSet();
+                        col = fits ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.2f, 0.2f);
+                        Rect(it.Low, it.High, cells);
+                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : 0.3f));
+                        if (fits) cost = w.QuoteInterchange(centre, shape);
+                    }
+                    foreach (var site in w.InterchangeSites(shape))
+                    {
+                        if (site == here) continue;
+                        cells.Add(site);
+                        tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
+                    }
+                });
+                break;
+            }
             case Tool.Bulldoze:
             {
                 Rect(a, h, cells);
@@ -640,6 +701,11 @@ public partial class ToolController : Node3D
                             lo = new Int2(Math.Min(lo.X, b.Cell.X), Math.Min(lo.Y, b.Cell.Y));
                             hi = new Int2(Math.Max(hi.X, b.Cell.X + b.Size - 1), Math.Max(hi.Y, b.Cell.Y + b.Size - 1));
                         }
+                    foreach (var it in InterchangesIn(w, a, h))
+                    {
+                        lo = new Int2(Math.Min(lo.X, it.Low.X), Math.Min(lo.Y, it.Low.Y));
+                        hi = new Int2(Math.Max(hi.X, it.High.X), Math.Max(hi.Y, it.High.Y));
+                    }
                 });
                 Spot = new Rect2(lo.X * Grid.CellMeters, lo.Y * Grid.CellMeters, (hi.X - lo.X + 1) * Grid.CellMeters, (hi.Y - lo.Y + 1) * Grid.CellMeters);
                 break;

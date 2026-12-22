@@ -39,6 +39,10 @@ public static class SaveGame
         public byte[]? LowDensity { get; set; }
         public List<int>? Highway { get; set; }
         public int? OutsideCell2 { get; set; }
+        /// <summary>The cells where the highway passes over a street; null in saves made before there were interchanges.</summary>
+        public List<int>? Interchanges { get; set; }
+        /// <summary>What each of them is: kind, whether it is turned, cells of street laid with it to the west and to the east. Null if they are all diamonds.</summary>
+        public List<int[]>? InterchangeKinds { get; set; }
         /// <summary>Kind of industry per cell; null in saves made before industry had kinds (every industrial cell is manufacturing).</summary>
         public byte[]? Industry { get; set; }
         /// <summary>Commutes and lorry trips per kind of industry, by <see cref="IndustryKind"/>; null in older saves (an easy day).</summary>
@@ -190,6 +194,8 @@ public static class SaveGame
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
             OutsideCell2 = w.OutsideCell2,
+            Interchanges = [.. w.Roads.Interchanges.Select(i => Grid.Index(i.Centre))],
+            InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast })],
             Industry = w.Industry.Select(k => (byte)k).ToArray(),
             Bonds = w.Budget.Bonds.Select(b => new[] { b.Daily, b.DaysLeft }).ToList(),
             IndustryTraffic = w.CaptureIndustry(),

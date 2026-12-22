@@ -110,10 +110,10 @@ public partial class VehicleRenderer : Node3D
             var o = fleet.Count++ * 16;
             if (fleet.Buf.Length < o + 16) Array.Resize(ref fleet.Buf, Math.Max(64 * 16, fleet.Buf.Length * 2));
             var buf = fleet.Buf;
-            float s = -Mathf.Sin(v.Heading), c = Mathf.Cos(v.Heading);
-            buf[o + 0] = c; buf[o + 1] = 0; buf[o + 2] = s; buf[o + 3] = v.X;
-            buf[o + 4] = 0; buf[o + 5] = 1; buf[o + 6] = 0; buf[o + 7] = 0;
-            buf[o + 8] = -s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
+            float s = -Mathf.Sin(v.Heading), c = Mathf.Cos(v.Heading), up = Mathf.Sin(v.Pitch), on = Mathf.Cos(v.Pitch);
+            buf[o + 0] = c * on; buf[o + 1] = -c * up; buf[o + 2] = s; buf[o + 3] = v.X;
+            buf[o + 4] = up; buf[o + 5] = on; buf[o + 6] = 0; buf[o + 7] = v.Y;
+            buf[o + 8] = -s * on; buf[o + 9] = s * up; buf[o + 10] = c; buf[o + 11] = v.Z;
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = v.Kind == Highlight ? 0 : 1;
         }
         foreach (var f in _fleets)

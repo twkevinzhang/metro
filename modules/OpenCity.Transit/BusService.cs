@@ -90,9 +90,10 @@ public sealed class BusService
         {
             int c = line.Route[i], dest = line.Route[(i + 1) % line.Route.Length];
             cells.Add(c);
+            var link = -1;
             for (var guard = 0; c != dest && guard < Grid.CellCount; guard++)
             {
-                var link = _paths.NextLink(c, dest);
+                link = link < 0 ? _paths.NextLink(c, dest) : _paths.NextAfter(link, dest);
                 if (link < 0) break;
                 c = RoadNetwork.LinkTo(link);
                 cells.Add(c);

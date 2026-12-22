@@ -8,6 +8,8 @@ public class RigidBody
     internal int Next, Slot;
     /// <summary>Off the street, in a building: there is room there for everybody.</summary>
     internal bool Off;
+    /// <summary>1 on a road that passes over another, -1 on the one below, else 0.</summary>
+    internal int Level;
     /// <summary>
     /// Stands still and would go on standing: it is not moved and pairs of sleepers are not looked at, until something
     /// pushes it or its owner wakes it.
@@ -17,6 +19,9 @@ public class RigidBody
     internal bool Fresh;
     /// <summary>Where it was when it was last seen to move.</summary>
     internal float SeenX, SeenY;
+
+    /// <summary>Whether the two cannot meet: both in buildings, or one on a road that passes over the other's.</summary>
+    internal bool Apart(RigidBody o) => Off && o.Off || Level * o.Level < 0;
 
     public float Forward => Vx * C + Vy * S;
 
@@ -167,7 +172,7 @@ public sealed class RigidBodies<T> where T : RigidBody
             // two sleepers are left as they lie; a sleeper beside somebody awake is met from that side only
             if (b.Asleep) continue;
             foreach (var o in Near(b.X, b.Y, CellSize))
-                if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.Asleep || o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, into);
+                if (!ReferenceEquals(o, b) && !o.Apart(b) && (o.Asleep || o.X < b.X || o.X == b.X && o.Y < b.Y)) Collide(o, b, into);
         }
     }
 
@@ -270,7 +275,7 @@ public sealed class RigidBodies<T> where T : RigidBody
     public bool Free(T box)
     {
         foreach (var o in Near(box.X, box.Y, CellSize))
-            if (!ReferenceEquals(o, box) && Collide(box, o, null)) return false;
+            if (!ReferenceEquals(o, box) && !o.Apart(box) && Collide(box, o, null)) return false;
         return true;
     }
 
@@ -280,7 +285,7 @@ public sealed class RigidBodies<T> where T : RigidBody
         var n = 0;
         foreach (var b in All)
         foreach (var o in Near(b.X, b.Y, CellSize))
-            if (!ReferenceEquals(o, b) && !(o.Off && b.Off) && (o.X < b.X || o.X == b.X && o.Y < b.Y) && Sunk(o, b, out _) > scrape) n++;
+            if (!ReferenceEquals(o, b) && !o.Apart(b) && (o.X < b.X || o.X == b.X && o.Y < b.Y) && Sunk(o, b, out _) > scrape) n++;
         return n;
     }
 

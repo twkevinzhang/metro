@@ -407,13 +407,16 @@ public partial class Hud : CanvasLayer
         var rail = new Color(0.45f, 0.75f, 1f);
         var road = new Color(0.9f, 0.92f, 0.96f);
 
+        Pick R(Tool t) => new(t, t.ToString(), t.ToString().ToLowerInvariant(), Specs.InterchangeCost(ToolController.Shape(t)!.Value));
+
         Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
         Tray("road4", road, "Roads",
             new(Tool.Road2, "Road2", "road2", Specs.RoadCostPer2Lanes, PerCell: true),
             new(Tool.Road4, "Road4", "road4", Specs.RoadCostPer2Lanes * 2, PerCell: true),
             new(Tool.Road6, "Road6", "road6", Specs.RoadCostPer2Lanes * 3, PerCell: true),
-            new(Tool.OneWay, "OneWay", "oneway"));
+            new(Tool.OneWay, "OneWay", "oneway"),
+            R(Tool.Diamond), R(Tool.Trumpet), R(Tool.Cloverleaf));
         row.AddChild(new VSeparator());
         Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
@@ -451,7 +454,7 @@ public partial class Hud : CanvasLayer
         var key = pick.Key;
         var industry = ToolController.Kind(tool);
         var cost = pick.Icon is not null || industry != IndustryKind.None ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
-        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : 0;
+        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : ToolController.Shape(tool) is { } shape ? Specs.InterchangeUpkeep(shape) : 0;
         var picture = pick.Icon is { } icon ? Icons.Texture(icon, 128, tint)
             : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
             : industry != IndustryKind.None ? Thumbs.Of(this, _main.Portrait(industry, (byte)(industry == IndustryKind.Headquarters ? 1 : 2), 22), 30, new Vector2I(296, 216))

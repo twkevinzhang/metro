@@ -298,8 +298,8 @@ public sealed class SolidTraffic
     private int Going(int cell) => _junctions.TryGetValue(cell, out var j) && j.Approach >= 0 ? RoadNetwork.LinkDir(j.Approach) : 0;
 
     /// <summary>Whether whoever comes into a junction in this direction has green: the street whose turn it is, once the other has cleared it.</summary>
-    public bool Light(int cell, int dir) => FixedSignals ? GreenAt(cell, dir, Now) :
-        ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1));
+    public bool Light(int cell, int dir) => _roads.IsMerge(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
+        ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1)));
 
     /// <summary>How far down a link its traffic light stands.</summary>
     public float LightAt(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - LineSetback;
@@ -374,7 +374,7 @@ public sealed class SolidTraffic
             if (!c.Standing || !_standing.Remove(c.Owner)) OnLost?.Invoke(c);
     }
 
-    private bool Leads(Car c) => c.Arrive < float.PositiveInfinity || _paths(c.Kind).NextLink(c.Leg.Cell, c.Dest) >= 0;
+    private bool Leads(Car c) => c.Arrive < float.PositiveInfinity || _paths(c.Kind).NextAfter(c.Leg.End, c.Dest) >= 0;
 
     // ---- the way ----
 
@@ -412,6 +412,7 @@ public sealed class SolidTraffic
         (c.Leg, c.Along, c.NoRoom, c.Granted, c.Crossing) = (leg, along, 0, false, false);
         if (!_onLeg.TryGetValue(leg.End, out var list)) _onLeg[leg.End] = list = [];
         list.Add(c);
+        c.Level = _roads.Level(LinkOf(c));
         Aim(c);
     }
 
@@ -430,7 +431,7 @@ public sealed class SolidTraffic
                 break;
             }
         if (c.Arrive < float.PositiveInfinity) c.Want = Kerb(leg.End, c.Kind);
-        else c.Want = LaneFor(c, leg.End, Turn(leg.End, RouteFrom(c)));
+        else c.Want = _roads.AllTurn(leg.End) ? Emptier(leg, c) : LaneFor(c, leg.End, Turn(leg.End, RouteFrom(c)));
     }
 
     /// <summary>0 straight on, 1 right, 2 back, 3 left.</summary>
@@ -445,9 +446,21 @@ public sealed class SolidTraffic
         return turn == 1 || c.Kind == VehicleKinds.Bus && _roads.BusLaneActive(link) ? kerb : turn == 3 ? 0 : Math.Min(c.Lane, kerb);
     }
 
+    /// <summary>The lane that fewest are bound for, the one it is in if there is no difference.</summary>
+    private int Emptier(Leg leg, Car c)
+    {
+        var best = Math.Min(c.Lane, Kerb(leg.End, c.Kind));
+        var least = Bound(best);
+        for (var lane = 0; lane <= Kerb(leg.End, c.Kind); lane++)
+            if (Bound(lane) is var n && n < least) (best, least) = (lane, n);
+        return best;
+
+        int Bound(int lane) => _onLeg.TryGetValue(leg.End, out var list) ? list.Count(o => o != c && !o.Crossing && o.Want == lane) : 0;
+    }
+
     private int RouteFrom(Car c)
     {
-        var next = _paths(c.Kind).NextLink(c.Leg.Cell, c.Dest);
+        var next = _paths(c.Kind).NextAfter(c.Leg.End, c.Dest);
         return next >= 0 && Turn(c.Leg.End, next) == 2 ? Other(c, -1) : next;
     }
 
@@ -462,8 +475,8 @@ public sealed class SolidTraffic
         for (var d = 0; d < 4; d++)
         {
             var on = RoadNetwork.LinkId(cell, d);
-            if (on == not || Turn(link, on) == 2 || !_roads.LinkExists(on)) continue;
-            var t = paths.LinkCost(on) + paths.TravelSeconds(RoadNetwork.LinkTo(on), c.Dest);
+            if (on == not || Turn(link, on) == 2 || !_roads.LinkExists(on) || !_roads.MayTurn(link, on)) continue;
+            var t = paths.LinkCost(on) + paths.SecondsAfter(on, c.Dest);
             if (t < least) (least, best) = (t, on);
         }
         if (best >= 0 || not >= 0) return best;
@@ -637,6 +650,7 @@ public sealed class SolidTraffic
         c.Lat = _roads.Lateral(link, lane);
         _roads.Place(link, along, c.Lat, out var x, out var y, out var h);
         c.Stand(x, y, h);
+        c.Level = _roads.Level(link);
         (c.HalfL, c.HalfW) = (c.HalfL + 0.5f, c.HalfW + 0.2f);
         var free = _bodies.Free(c) && RoomFor(c, leg, lane, true);
         (c.HalfL, c.HalfW) = (c.HalfL - 0.5f, c.HalfW - 0.2f);
@@ -644,6 +658,7 @@ public sealed class SolidTraffic
         var wide = _roads.Lanes[c.Origin] * RoadNetwork.LaneWidth / 2;
         foreach (var o in _bodies.Near(x, y, 30))
         {
+            if (o.Level * c.Level < 0) continue;
             // nobody is about to run into it from behind, neither in its lane nor in those it crosses on the way there
             float dx = x - o.X, dy = y - o.Y, ahead = dx * o.C + dy * o.S, right = -dx * o.S + dy * o.C;
             if (ahead > (side == 0 ? 0 : -o.HalfL - c.HalfL) && ahead < o.HalfL + c.HalfL + 1 + o.Forward * o.Forward / (2 * Brake)
@@ -721,6 +736,13 @@ public sealed class SolidTraffic
                     Grant(j, by);
                     j.Heads.RemoveAt(i);
                 }
+            if (_roads.IsMerge(j.Cell))
+            {
+                // no turns to wait for: whoever finds a gap goes
+                foreach (var h in j.Heads)
+                    if (!j.Inside.Exists(o => SameWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                continue;
+            }
             if (FixedSignals)
             {
                 // red: whoever was let in but can still stop before the line waits for the next green
@@ -765,6 +787,18 @@ public sealed class SolidTraffic
     /// <summary>Whether somebody let in earlier is in the way of one about to go: not if he was knocked back behind it.</summary>
     private static bool InWay(Car inside, Car c) => Cuts(inside, c) && (inside.X - c.X) * c.C + (inside.Y - c.Y) * c.S > -c.HalfL;
 
+    /// <summary>
+    /// Whether two who meet at a ramp get in each other's way: off the same road where one turns across the other, and from two where
+    /// the one from the ramp makes for the other's lane or for one beyond it.
+    /// </summary>
+    private static bool SameWay(Car inside, Car c)
+    {
+        if (inside.Leg.End == c.Leg.End) return InWay(inside, c);
+        if (inside.Then != c.Then) return false;
+        var (joins, stays) = Turn(c.Leg.End, c.Then!.Links[0]) == 0 ? (inside, c) : (c, inside);
+        return joins.ThenLane <= stays.ThenLane;
+    }
+
     private static bool Facing(int a, int b) => ((RoadNetwork.LinkDir(a) ^ 2) & 3) == RoadNetwork.LinkDir(b);
 
     /// <summary>
@@ -786,10 +820,10 @@ public sealed class SolidTraffic
         var kerb = Kerb(c.Leg.End, c.Kind);
         // in the wrong lane at the line: go where the lane goes and find the way from there
         var turn = Turn(c.Leg.End, next);
-        if (c.Kind != VehicleKinds.Bus && (turn == 1 && c.Lane < kerb || turn == 3 && c.Lane > 0))
+        if (c.Kind != VehicleKinds.Bus && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb || turn == 3 && c.Lane > 0))
         {
             var straight = RoadNetwork.LinkId(j.Cell, RoadNetwork.LinkDir(c.Leg.End));
-            if (_roads.LinkExists(straight)) next = straight;
+            if (_roads.LinkExists(straight) && _roads.MayTurn(c.Leg.End, straight) && _paths(c.Kind).SecondsAfter(straight, c.Dest) < float.PositiveInfinity) next = straight;
         }
         if (next < 0) return false;
         if (Fits(c, next)) { c.NoRoom = 0; return true; }
@@ -802,7 +836,11 @@ public sealed class SolidTraffic
 
     private bool Fits(Car c, int next)
     {
-        c.ThenLane = LaneFor(c, next, Turn(c.Leg.End, next));
+        var turn = Turn(c.Leg.End, next);
+        c.ThenLane = LaneFor(c, next, turn);
+        // side by side off a ramp, and side by side into the street
+        if (turn == 1 && _roads.AllTurn(c.Leg.End)) c.ThenLane = Math.Max(0, c.ThenLane - (_roads.LanesForward(c.Leg.End) - 1 - c.Lane));
+        else if (turn == 3 && _roads.AllTurn(c.Leg.End)) c.ThenLane = Math.Min(c.Lane, Kerb(next, c.Kind));
         c.Then = LegFrom(next);
         return RoomFor(c, c.Then, c.ThenLane);
     }
@@ -1015,11 +1053,13 @@ public sealed class SolidTraffic
             return;
         }
         var link = c.Leg.Links[LinkAt(c.Leg, c.Along)];
+        c.Level = _roads.Level(link);
         _speed[link] = LinkSpeed(link) + (Math.Max(SpeedLeast, c.Forward) - LinkSpeed(link)) * SpeedWeight;
         if (c.Granted && c.Along >= c.WayFrom)
         {
             c.Crossing = true;
             c.Walked = c.Along - c.WayFrom;
+            c.Level = _roads.Level(LinkOf(c));
             return;
         }
         // change lanes one at a time, when there is a gap
@@ -1157,7 +1197,7 @@ public sealed class SolidTraffic
     /// <summary>Whether a sleeper would find somebody in its way, if it looked again: as <see cref="Ahead"/> does, standing.</summary>
     private static bool Sees(Car c, Car o)
     {
-        if (o.Off && c.Off) return false;
+        if (o.Apart(c)) return false;
         float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S;
         if (along <= 0 || along > c.HalfL + 9 + o.HalfL) return false;
         float ac = Math.Abs(c.C * o.C + c.S * o.S), sin = Math.Abs(c.C * o.S - c.S * o.C);
@@ -1169,7 +1209,7 @@ public sealed class SolidTraffic
     {
         foreach (var o in _bodies.Near(c.X, c.Y, c.HalfL + 9))
         {
-            if (ReferenceEquals(o, c) || o.Off && c.Off) continue;
+            if (ReferenceEquals(o, c) || o.Apart(c)) continue;
             float dx = o.X - c.X, dy = o.Y - c.Y, along = -(dx * c.C + dy * c.S);
             float ac = Math.Abs(c.C * o.C + c.S * o.S), sin = Math.Abs(c.C * o.S - c.S * o.C);
             if (along > 0 && Math.Abs(-dx * c.S + dy * c.C) < c.HalfW + sin * o.HalfL + ac * o.HalfW && along - c.HalfL - ac * o.HalfL - sin * o.HalfW < 0.6f) return false;
@@ -1188,7 +1228,7 @@ public sealed class SolidTraffic
         var far = reach + 12;
         foreach (var o in _bodies.Along(c.X, c.Y, c.X + c.C * far, c.Y + c.S * far, aside))
         {
-            if (ReferenceEquals(o, c) || o.Off && c.Off) continue;
+            if (ReferenceEquals(o, c) || o.Apart(c)) continue;
             float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S;
             if (along <= 0 || along > reach + o.HalfL) continue;
             float cos = c.C * o.C + c.S * o.S, ac = Math.Abs(cos), sin = Math.Abs(c.C * o.S - c.S * o.C);
