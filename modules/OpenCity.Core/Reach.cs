@@ -3,6 +3,9 @@ namespace OpenCity.Sim;
 /// <summary>Which cells lie within so many cells of a square lot. A lot goes by its top-left cell and the length of its side.</summary>
 public static class Reach
 {
+    /// <summary>Share of a bonus that is gone at the edge of its reach; it fades evenly on the way there.</summary>
+    private const float FadeAtEdge = 0.6f;
+
     /// <summary>Adds a bonus to every cell within reach of a lot, fading with distance.</summary>
     public static void Spread(Int2 lot, int size, int radius, float bonus, float[] into)
     {
@@ -15,7 +18,7 @@ public static class Reach
             if (!Grid.InBounds(c)) continue;
             var d = MathF.Sqrt((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid));
             if (d > reach) continue;
-            into[Grid.Index(c)] += bonus * (1 - 0.6f * d / reach);
+            into[Grid.Index(c)] += bonus * (1 - FadeAtEdge * d / reach);
         }
     }
 
