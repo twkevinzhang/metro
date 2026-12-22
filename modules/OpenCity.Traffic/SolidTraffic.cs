@@ -77,6 +77,51 @@ public sealed class SolidTraffic
     /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
     internal const float Recovery = 0.5f;
 
+    /// <summary>What vehicles weigh, in tonnes: it decides who gives way when they bump into each other.</summary>
+    private const float CarTonnes = 1.4f, AmbulanceTonnes = 3f, LorryTonnes = 8f, BusTonnes = 13f;
+    /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round.</summary>
+    private const int DepartSteps = 5, TurnSteps = 5;
+
+    /// <summary>Metres between the line they stop at and the edge of the road that crosses there.</summary>
+    private const float LineSetback = 1.5f;
+    /// <summary>A driver asks to be let into a junction this many metres before he would have to brake for it.</summary>
+    private const float AskAhead = 6f;
+    /// <summary>Metres past his place at the line from which a driver counts as pushed into the junction, and is let through first.</summary>
+    private const float PushedOver = 1.5f;
+    /// <summary>Seconds of standing in a junction after which those who touch somebody there and wait for him to go may go themselves.</summary>
+    private const float HeldUpInside = 10f;
+
+    /// <summary>Metres, and seconds of their driving, that those who come the other way have to be off for somebody to cut across them.</summary>
+    private const float OncomingMetres = 3f, OncomingSeconds = 2.5f;
+    /// <summary>Seconds of its driving that a bus on the lane beside has to be behind for somebody to turn across that lane.</summary>
+    private const float BusLaneSeconds = 2f;
+
+    /// <summary>Share of the grip on the road that a driver uses up in a turn: it sets how fast he takes it.</summary>
+    private const float GripInTurns = 0.6f;
+    /// <summary>Metres a second for every metre left that a driver rolls up to where he stops, at most.</summary>
+    private const float RollUp = 2f;
+    /// <summary>Metres, and seconds of his driving, that a driver looks ahead for a bend, and how many radians the road has to turn by there for him to slow down.</summary>
+    private const float BendMetres = 4f, BendSeconds = 1.2f, BendTurn = 0.35f;
+
+    /// <summary>Metres a driver leaves to whoever stands before him.</summary>
+    private const float StandOff = 0.8f;
+    /// <summary>Share of the brakes a driver counts on behind somebody else, and share of the other's speed he keeps to when he is too close already.</summary>
+    private const float BrakeShare = 0.8f, TooCloseShare = 0.8f;
+    /// <summary>Seconds of standing after which one noses past somebody who stands across his way, and the metres a second he does that at.</summary>
+    private const float NoseAfter = 4f, NoseSpeed = 2f;
+    /// <summary>Seconds of standing stuck after which one backs off, steps between two tries, the seconds it lasts, what is added for some so that they do not all do the same, and its speed in metres a second.</summary>
+    private const float BackAfter = 8f, BackSeconds = 1.5f, BackSpread = 0.5f, BackSpeed = 2f;
+    private const int BackSteps = 150;
+    /// <summary>Seconds one backs to get round to what lies beside or behind him.</summary>
+    private const float BackToTurn = 1.5f;
+
+    /// <summary>Metres a second above which a vehicle counts as getting on, and how many times as fast as they came up its seconds of standing then go.</summary>
+    private const float GetsOn = 0.3f, StandingForgotten = 5f;
+    /// <summary>Lanes are changed above this many metres a second, no nearer to the stop line than so many metres, and only into a gap that lasts so many seconds at the speeds of the two.</summary>
+    private const float ChangeSpeed = 0.5f, ChangeBefore = 14f, ChangeSeconds = 1.5f;
+    /// <summary>Metres to the side for every metre driven while changing lanes.</summary>
+    private const float ChangeSlant = 0.2f;
+
     private sealed class Junction
     {
         public int Cell, Approach = -1;
@@ -160,8 +205,7 @@ public sealed class SolidTraffic
             return;
         }
         var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell };
-        // a car weighs 1.4 t, a lorry 8, a bus 13
-        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { VehicleKinds.Bus => 13f, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => 8f, VehicleKinds.Ambulance => 3f, _ => 1.4f });
+        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { VehicleKinds.Bus => BusTonnes, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => LorryTonnes, VehicleKinds.Ambulance => AmbulanceTonnes, _ => CarTonnes });
         if (_paths(kind).NextLink(origin, dest) < 0)
         {
             Lose(c, TripOutcome.NoRoute);
@@ -185,7 +229,7 @@ public sealed class SolidTraffic
         Now += StepSeconds;
         _steps++;
         if (_version != _roads.Version) Rebuild();
-        if (_steps % 5 == 0) Depart();
+        if (_steps % DepartSteps == 0) Depart();
         Direct();
         Wake();
         // each driver only looks at where the others are and sets his own controls: who drives on which core changes nothing
@@ -204,7 +248,7 @@ public sealed class SolidTraffic
             gone = false;
             if (c.Around >= 0)
             {
-                if (_steps % 5 == 0) TurnRound(c);
+                if (_steps % TurnSteps == 0) TurnRound(c);
                 continue;
             }
             if (c.Kind == VehicleKinds.Bus && c.Side == 0)
@@ -259,7 +303,7 @@ public sealed class SolidTraffic
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((RoadNetwork.LinkDir(c.Leg.End) ^ dir) & 1) == 1));
 
     /// <summary>How far down a link the line is at which they stop before the junction.</summary>
-    public float StopLine(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - 1.5f;
+    public float StopLine(int link) => RoadNetwork.LinkLength - HalfAcross(RoadNetwork.LinkTo(link), RoadNetwork.LinkDir(link)) - LineSetback;
 
     /// <summary>Whether a vehicle that stands at its stop is this owner's.</summary>
     public bool Stands(int owner) => _standing.ContainsKey(owner);
@@ -361,7 +405,7 @@ public sealed class SolidTraffic
     }
 
     /// <summary>Where the middle of a vehicle comes to rest before the junction ahead.</summary>
-    private float StopAt(Leg leg, float halfL) => leg.Length - HalfAcross(leg.Cell, RoadNetwork.LinkDir(leg.End)) - 1.5f - halfL;
+    private float StopAt(Leg leg, float halfL) => leg.Length - HalfAcross(leg.Cell, RoadNetwork.LinkDir(leg.End)) - LineSetback - halfL;
 
     private void Join(Car c, Leg leg, float along)
     {
@@ -503,7 +547,7 @@ public sealed class SolidTraffic
         {
             if (o.Off || o.C * u.X + o.S * u.Y > -0.5f) continue;
             float dx = x - o.X, dy = y - o.Y, off = Math.Abs(-dx * u.Y + dy * u.X), ahead = -(dx * u.X + dy * u.Y);
-            if (off < wide && ahead > -o.HalfL - 3 && ahead < o.HalfL + 3 + Math.Max(0, o.Forward) * 2.5f) return false;
+            if (off < wide && ahead > -o.HalfL - OncomingMetres && ahead < o.HalfL + OncomingMetres + Math.Max(0, o.Forward) * OncomingSeconds) return false;
         }
         return true;
     }
@@ -516,7 +560,7 @@ public sealed class SolidTraffic
         {
             if (ReferenceEquals(o, c) || o.Off || o.C * c.C + o.S * c.S < 0.5f) continue;
             float dx = o.X - c.X, dy = o.Y - c.Y, along = dx * c.C + dy * c.S, right = -dx * c.S + dy * c.C;
-            if (right > 1.5f && right < 6 && along < o.HalfL + 2 * c.HalfL + 4 && along > -o.HalfL - c.HalfL - 1 - Math.Max(0, o.Forward) * 2) return true;
+            if (right > 1.5f && right < 6 && along < o.HalfL + 2 * c.HalfL + 4 && along > -o.HalfL - c.HalfL - 1 - Math.Max(0, o.Forward) * BusLaneSeconds) return true;
         }
         return false;
     }
@@ -644,7 +688,7 @@ public sealed class SolidTraffic
                 // nobody who is still half in this lane may stand before it
                 if (list.Exists(o => o != first && !o.Crossing && o.Pull == Pull.None && o.Left < first.Left && Math.Abs(o.Lat - first.Lat) < o.HalfW + first.HalfW && !o.Granted)) continue;
                 var ahead = StopAt(first.Leg, first.HalfL) - first.Along;
-                if (ahead > first.Forward * first.Forward / (2 * Brake) + 6) continue;
+                if (ahead > first.Forward * first.Forward / (2 * Brake) + AskAhead) continue;
                 var cell = first.Leg.Cell;
                 if (!_junctions.TryGetValue(cell, out var j)) _junctions[cell] = j = new Junction { Cell = cell };
                 j.Heads.Add(first);
@@ -665,14 +709,14 @@ public sealed class SolidTraffic
                 if (!Choose(j, j.Heads[i])) j.Heads.RemoveAt(i);
             // whoever has been pushed over the line stands in everybody's way until he is gone
             for (var i = j.Heads.Count - 1; i >= 0; i--)
-                if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + 1.5f && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
+                if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + PushedOver && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
                 {
                     Grant(j, over);
                     j.Heads.RemoveAt(i);
                 }
             // somebody inside is held up by one who waits for him to be gone; neither goes where the other is going
             for (var i = j.Heads.Count - 1; i >= 0; i--)
-                if (j.Heads[i] is var by && j.Inside.Exists(o => o.Crossing && o.Still > 10 && Touching(o, by)) && !j.Inside.Exists(o => InWay(o, by)) && RoomFor(by, by.Then!, by.ThenLane))
+                if (j.Heads[i] is var by && j.Inside.Exists(o => o.Crossing && o.Still > HeldUpInside && Touching(o, by)) && !j.Inside.Exists(o => InWay(o, by)) && RoomFor(by, by.Then!, by.ThenLane))
                 {
                     Grant(j, by);
                     j.Heads.RemoveAt(i);
@@ -932,7 +976,7 @@ public sealed class SolidTraffic
             return;
         }
         var on = c.Moved;
-        c.Still = c.Forward > 0.3f ? Math.Max(0, c.Still - 5 * StepSeconds) : c.Still + StepSeconds;
+        c.Still = c.Forward > GetsOn ? Math.Max(0, c.Still - StandingForgotten * StepSeconds) : c.Still + StepSeconds;
         if (c.Pull != Pull.None)
         {
             c.Walked = Math.Max(0, c.Walked + on);
@@ -980,7 +1024,7 @@ public sealed class SolidTraffic
         }
         // change lanes one at a time, when there is a gap
         c.Lane = Math.Min(c.Lane, Kerb(link, c.Kind));
-        if (!c.Granted && c.Lane != c.Want && c.Forward > 0.5f && StopAt(c.Leg, c.HalfL) - c.Along > 14 && Math.Min(c.Want, Kerb(link, c.Kind)) != c.Lane)
+        if (!c.Granted && c.Lane != c.Want && c.Forward > ChangeSpeed && StopAt(c.Leg, c.HalfL) - c.Along > ChangeBefore && Math.Min(c.Want, Kerb(link, c.Kind)) != c.Lane)
         {
             var to = c.Lane + Math.Sign(c.Want - c.Lane);
             var clear = true;
@@ -988,13 +1032,13 @@ public sealed class SolidTraffic
             {
                 if (o == c || o.Lane != to) continue;
                 var gap = o.Left - c.Left;
-                var room = o.HalfL + c.HalfL + 1 + Math.Max(0, gap > 0 ? o.Forward - c.Forward : c.Forward - o.Forward) * 1.5f;
+                var room = o.HalfL + c.HalfL + 1 + Math.Max(0, gap > 0 ? o.Forward - c.Forward : c.Forward - o.Forward) * ChangeSeconds;
                 if (Math.Abs(gap) < room) clear = false;
             }
             if (clear) c.Lane = to;
         }
         var aim = _roads.Lateral(link, c.Lane);
-        c.Lat += Math.Clamp(aim - c.Lat, -1, 1) * Math.Min(1, 0.2f * Math.Max(0, c.Forward) * StepSeconds / Math.Max(0.01f, Math.Min(1, Math.Abs(aim - c.Lat))));
+        c.Lat += Math.Clamp(aim - c.Lat, -1, 1) * Math.Min(1, ChangeSlant * Math.Max(0, c.Forward) * StepSeconds / Math.Max(0.01f, Math.Min(1, Math.Abs(aim - c.Lat))));
     }
 
     /// <summary>The link a vehicle stands on and looks along, or -1.</summary>
@@ -1028,7 +1072,7 @@ public sealed class SolidTraffic
         {
             bend = bend < 0 ? -tightest : tightest;
             // what lies beside or behind within the turning circle can only be reached by backing
-            if (c.Back <= 0 && d2 < 4 / (tightest * tightest) && forward < 3) c.Back = 1.5f;
+            if (c.Back <= 0 && d2 < 4 / (tightest * tightest) && forward < 3) c.Back = BackToTurn;
         }
 
         var want = _roads.SpeedLimit(c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)]);
@@ -1041,19 +1085,19 @@ public sealed class SolidTraffic
             if (c.Arrive < float.PositiveInfinity) left = Exits[c.Dest] ? float.PositiveInfinity : c.Arrive - c.Along + (c.Side > 0 ? 4 : 2);
             else if (!c.Granted) left = StopAt(c.Leg, c.HalfL) - c.Along;
             left = Math.Max(0, left);
-            want = Math.Min(want, Math.Min(left * 2, MathF.Sqrt(2 * Brake * left)));
+            want = Math.Min(want, Math.Min(left * RollUp, MathF.Sqrt(2 * Brake * left)));
         }
         // slow down in time for a bend of the road
-        Point(c, 4 + forward * 1.2f, out _, out _, out var later);
-        if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > 0.35f) want = Math.Min(want, CornerSpeed);
+        Point(c, BendMetres + forward * BendSeconds, out _, out _, out var later);
+        if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > BendTurn) want = Math.Min(want, CornerSpeed);
         // and for the turn itself
-        want = Math.Min(want, MathF.Sqrt(Grip * 0.6f / Math.Max(0.001f, Math.Abs(bend))));
+        want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
         if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
         want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
         // stuck against somebody who stands across: back off a little and try again, not all at the same time
         if (c.Back > 0) c.Back -= StepSeconds;
-        else if (c.Still > 8 && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % 150 == 0) c.Back = 1.5f + c.Seed % 3 * 0.5f;
-        if (c.Back > 0 && Behind(c)) (want, bend) = (-2, -bend);
+        else if (c.Still > BackAfter && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % BackSteps == 0) c.Back = BackSeconds + c.Seed % 3 * BackSpread;
+        if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);
         // stands, is held where it stands, and nothing about it changes until something moves near it
         if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
             && c is { Pull: Pull.None, Crossing: false, Granted: false, Standing: false, Around: < 0 })
@@ -1155,14 +1199,14 @@ public sealed class SolidTraffic
             if (its > 0 && (its > along + 0.05f || its > along - 0.05f && c.Seed < o.Seed)) continue;
             // two that block each other's way: whoever has waited a while noses through
             if (cos < 0.9f && along < c.HalfL + o.HalfL + 2) wedged = true;
-            if (c.Still > 4 && cos < 0.85f)
+            if (c.Still > NoseAfter && cos < 0.85f)
             {
-                limit = Math.Min(limit, 2);
+                limit = Math.Min(limit, NoseSpeed);
                 continue;
             }
-            var gap = along - c.HalfL - ac * o.HalfL - sin * o.HalfW - 0.8f;
+            var gap = along - c.HalfL - ac * o.HalfL - sin * o.HalfW - StandOff;
             var away = Math.Max(0, o.Vx * c.C + o.Vy * c.S);
-            limit = Math.Min(limit, gap <= 0 ? away * 0.8f : MathF.Sqrt(away * away + 2 * Brake * 0.8f * gap));
+            limit = Math.Min(limit, gap <= 0 ? away * TooCloseShare : MathF.Sqrt(away * away + 2 * Brake * BrakeShare * gap));
         }
         return limit;
     }

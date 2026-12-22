@@ -9,6 +9,8 @@ public sealed class Pathfinder : ITravelTimes
     /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
     public const int CacheCapacity = 4096;
     public const float SignalPenaltySeconds = 4f;
+    /// <summary>However bad a jam is, a route through it is reckoned at no less than this, in metres per second.</summary>
+    private const float SlowestSpeed = 2f;
 
     private readonly RoadNetwork _roads;
     private readonly Func<int, float> _linkSpeed;
@@ -63,7 +65,7 @@ public sealed class Pathfinder : ITravelTimes
 
     public float LinkCost(int link)
     {
-        var s = Math.Max(2f, _linkSpeed(link));
+        var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
         return _roads.IsIntersection(RoadNetwork.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;
     }

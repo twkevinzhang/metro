@@ -20,6 +20,10 @@ public sealed partial class Traffic
     private const double GreenShared = 0.3;
     /// <summary>How much of a link's speed is taken from the last one to leave it.</summary>
     private const float SpeedWeight = 0.2f;
+    /// <summary>Cars that stand one behind the other on a lane of one link.</summary>
+    private const int CarsPerLink = 4;
+    /// <summary>Cars fewer that a lane takes for the stop line at its end, and when they come out of a junction, which they have to leave clear.</summary>
+    private const int LostAtLine = 1, LostToJunction = 2;
 
     private sealed class Trip
     {
@@ -101,7 +105,7 @@ public sealed partial class Traffic
 
         int QueuesAt(Trip t)
         {
-            var back = standing[t.Link]++ / (4 * Math.Max(1, LanesOpen(t.Link)));
+            var back = standing[t.Link]++ / (CarsPerLink * Math.Max(1, LanesOpen(t.Link)));
             return _now - t.Entered >= t.Drives ? RoadNetwork.LinkFrom(t.Road[Math.Max(0, t.Links - 1 - back)]) : Whereabouts(t);
         }
     }
@@ -271,7 +275,7 @@ public sealed partial class Traffic
 
     /// <summary>Cars a lane takes: fewer before a stop line, and out of a junction only as many as leave it clear.</summary>
     private int Fits(int link, bool outOfJunction) =>
-        _stretch[link].Length * 4 - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretch[link][^1])) ? 1 : 0) - (outOfJunction ? 2 : 0);
+        _stretch[link].Length * CarsPerLink - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretch[link][^1])) ? LostAtLine : 0) - (outOfJunction ? LostToJunction : 0);
 
     private bool OwnLane(int link, byte kind) => kind == VehicleKinds.Bus && _roads.BusLaneActive(link);
 

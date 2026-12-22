@@ -6,6 +6,8 @@ public sealed partial class Traffic
     /// <summary>Vehicles a minute each way on the highway: in the rush hours, by day, and at night.</summary>
     private const float ThroughRush = 3f, ThroughDay = 2f, ThroughNight = 0.5f;
     private const double ThroughLorries = 0.35;
+    /// <summary>Hours of the day between which it is day on the highway, and those of its two rush hours; each runs up to the second.</summary>
+    private const float DayFrom = 6, DayTo = 21, MorningRushFrom = 7, MorningRushTo = 9, EveningRushFrom = 17, EveningRushTo = 19;
 
     private readonly Random _throughRng = new(12345);
 
@@ -19,7 +21,7 @@ public sealed partial class Traffic
     {
         if (HighwayEnd < 0 || HighwayEnd2 < 0) return;
         var hour = minute / 60f;
-        var rate = hour is >= 6 and < 21 ? (hour is >= 7 and < 9 or >= 17 and < 19 ? ThroughRush : ThroughDay) : ThroughNight;
+        var rate = hour is >= DayFrom and < DayTo ? (hour is >= MorningRushFrom and < MorningRushTo or >= EveningRushFrom and < EveningRushTo ? ThroughRush : ThroughDay) : ThroughNight;
         for (var dir = 0; dir < 2; dir++)
         {
             var n = (int)rate + (_throughRng.NextDouble() < rate - (int)rate ? 1 : 0);

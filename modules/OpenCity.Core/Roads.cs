@@ -17,6 +17,8 @@ public sealed class RoadNetwork
     public readonly bool[] Highway = new bool[Grid.CellCount];
 
     public const float HighwaySpeed = 25f;
+    /// <summary>Speed limits of the city's streets by how many lanes they have, in metres per second.</summary>
+    private const float SixLaneSpeed = 17f, FourLaneSpeed = 14f, TwoLaneSpeed = 11f;
 
     public RoadNetwork() => Array.Fill(OneWay, (sbyte)-1);
 
@@ -77,7 +79,7 @@ public sealed class RoadNetwork
         var to = LinkTo(link);
         if (Highway[link >> 2] && Highway[to]) return HighwaySpeed;
         var l = LinkLanes(link >> 2, to);
-        return l >= 6 ? 17f : l >= 4 ? 14f : 11f;
+        return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
     }
 
     public int NeighborCount(int cell)
