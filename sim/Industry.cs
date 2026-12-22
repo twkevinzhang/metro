@@ -1,8 +1,5 @@
 namespace OpenCity.Sim;
 
-/// <summary>Why no firm will move onto a prepared cell.</summary>
-public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
-
 public static class IndustrySpecs
 {
     /// <summary>Highest tax rate a kind stays for.</summary>
