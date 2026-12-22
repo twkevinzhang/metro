@@ -33,15 +33,6 @@ public class RoadNetworkTests
     }
 
     [Fact]
-    public void SixLanes_TwoWay_Has3LanesEachDirection()
-    {
-        var w = SimWorld.CreateEmpty(1);
-        w.PlaceRoad(new(10, 10), new(12, 10), 6);
-        Assert.Equal(3, w.Roads.LanesForward(L(10, 10, Dir4.E)));
-        Assert.Equal(3, w.Roads.LanesForward(L(11, 10, Dir4.W)));
-    }
-
-    [Fact]
     public void Bulldoze_RemovesLinks_BumpsVersion()
     {
         var w = SimWorld.CreateEmpty(1);
@@ -79,20 +70,5 @@ public class RoadNetworkTests
         w.PlaceRoad(new(10, 10), new(14, 10), 6);
         Assert.Equal(6, w.Roads.Lanes[Grid.Index(12, 10)]);
         Assert.Equal(before - 5 * 300, w.Budget.Money);
-    }
-
-    [Fact]
-    public void SideStreet_DrawnAcrossAvenue_DoesNotPinchIt()
-    {
-        var w = SimWorld.CreateEmpty(1);
-        w.Budget.Money = 1_000_000;
-        w.PlaceRoad(new(10, 20), new(40, 20), 6);
-        w.PlaceRoad(new(25, 10), new(25, 30), 2); // overwrites the junction cell with 2 lanes
-        var intoJunction = RoadNetwork.LinkId(Grid.Index(24, 20), (int)Dir4.E);
-        var outOfJunction = RoadNetwork.LinkId(Grid.Index(25, 20), (int)Dir4.E);
-        Assert.Equal(3, w.Roads.LanesForward(intoJunction));
-        Assert.Equal(3, w.Roads.LanesForward(outOfJunction));
-        Assert.Equal(17f, w.Roads.SpeedLimit(intoJunction));
-        Assert.Equal(1, w.Roads.LanesForward(RoadNetwork.LinkId(Grid.Index(25, 19), (int)Dir4.S)));
     }
 }

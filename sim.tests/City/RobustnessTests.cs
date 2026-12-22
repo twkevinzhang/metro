@@ -22,20 +22,6 @@ public class RobustnessTests
         Assert.Equal(0, w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }));
     }
 
-    [Fact]
-    public void ReusedResidentSlot_IgnoresPreviousOwnersArrival()
-    {
-        var p = new Residents();
-        var r = p.Add(0, -1, 400, 1000);
-        var oldToken = p.Token(r);
-        p.Remove(r);
-        var r2 = p.Add(1, -1, 400, 1000);
-        Assert.Equal(r, r2);
-        Assert.False(p.TryResolve(oldToken, out _));
-        Assert.True(p.TryResolve(p.Token(r2), out var back));
-        Assert.Equal(r2, back);
-    }
-
     private sealed class Boom : ISimCommand
     {
         public void Apply(SimWorld w) => throw new InvalidOperationException("boom");

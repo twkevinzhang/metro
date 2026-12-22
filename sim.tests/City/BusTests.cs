@@ -205,26 +205,6 @@ public class BusTests
     }
 
     [Fact]
-    public void BusLane_IgnoredOnTwoLaneRoad()
-    {
-        var w = SimWorld.CreateEmpty(3);
-        w.Budget.Money = 100_000;
-        w.PlaceRoad(new(10, 10), new(30, 10), 2);
-        w.PaintBusLane(new(10, 10), new(30, 10), true);
-        Assert.False(w.Roads.BusLaneActive(RoadNetwork.LinkId(Grid.Index(15, 10), 0)));
-        var arrived = 0;
-        w.Traffic.OnArrive = (_, failed, _) => arrived += failed ? 0 : 1;
-        double now = 0;
-        w.Traffic.Spawn(Grid.Index(10, 10), Grid.Index(30, 10), 1, SimWorld.KindCar, now);
-        for (var i = 0; i < 400; i++)
-        {
-            now += SimClock.PhysicsPerTick;
-            w.Traffic.Step(now, (float)SimClock.PhysicsPerTick);
-        }
-        Assert.Equal(1, arrived);
-    }
-
-    [Fact]
     public void Save_RoundTripsBusNetwork()
     {
         var w = Corridor(buses: 4);

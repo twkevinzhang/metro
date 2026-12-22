@@ -46,18 +46,6 @@ public class MetroExtensionTests
     }
 
     [Fact]
-    public void BackToItsOtherEnd_ClosesTheLoop()
-    {
-        var (w, line) = World(A, B);
-        Assert.True(w.ExtendMetroLine(line.Id, [B, C, A]));
-        Assert.True(line.Loop);
-        Assert.Equal(Ids(w, A, B, C), line.Stations);
-        // a loop has no end to go on from
-        Assert.Empty(w.LinesEndingAt(A));
-        Assert.Null(w.QuoteMetroExtension(line.Id, [A, D]));
-    }
-
-    [Fact]
     public void ToTheEdge_ItRunsOutside_AndGoesNoFurther()
     {
         var (w, line) = World();

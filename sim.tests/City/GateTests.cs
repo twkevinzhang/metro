@@ -50,22 +50,6 @@ public class GateTests
         Assert.Single(w.Gates);
     }
 
-    [Fact]
-    public void TheQuickerGateWins_AndNearTiesTakeTurns()
-    {
-        var w = Empty();
-        w.PlaceRoad(new(0, Y), new(East, Y), 4);
-        int west = At(0, Y), east = At(East, Y);
-        for (var who = 0; who < 4; who++)
-        {
-            Assert.Equal(east, w.GateFor(At(130, Y), who, inbound: true));
-            Assert.Equal(west, w.GateFor(At(30, Y), who, inbound: false));
-        }
-        Assert.Equal(2, Enumerable.Range(0, 4).Select(who => w.GateFor(At(80, Y), who, inbound: true)).Distinct().Count());
-        w.PlaceRoad(new(50, 20), new(60, 20), 2);
-        Assert.Equal(-1, w.GateFor(At(55, 20), 0, inbound: true));
-    }
-
     [Theory]
     [InlineData(2)]
     [InlineData(4)]

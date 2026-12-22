@@ -174,8 +174,6 @@ public sealed class SolidTraffic
     public bool[] Exits { get; init; } = new bool[Grid.CellCount];
     /// <summary>What stands on each cell.</summary>
     public LotKind[] Lots { get; } = new LotKind[Grid.CellCount];
-    /// <summary>For tests, in place of <see cref="Lots"/>: whether a kind of vehicle that calls at a road cell (the first) drives into what stands on the cell next to it (the second); the last is its owner.</summary>
-    internal Func<int, int, byte, int, bool>? HasLot { get; set; }
     /// <summary>No road leads to the destination, or the road under the vehicle was torn up.</summary>
     public Action<Car>? OnLost { get; set; }
 
@@ -491,7 +489,7 @@ public sealed class SolidTraffic
         if (Exits[cell] || _roads.IsIntersection(cell) || _roads.IsBend(cell, out _, out _)) return 0;
         return At((dir + 1) & 3) ? 1 : At((dir + 3) & 3) ? -1 : 0;
         bool At(int d) => Grid.Neighbor(cell, d) is >= 0 and var lot && _roads.Lanes[lot] == 0
-            && (HasLot is { } has ? has(cell, lot, c.Kind, c.Owner) : c.Kind != VehicleKinds.Bus ? Lots[lot] != LotKind.None : Lots[lot] == LotKind.BusDepot && c.DepotCell == cell);
+            && (c.Kind != VehicleKinds.Bus ? Lots[lot] != LotKind.None : Lots[lot] == LotKind.BusDepot && c.DepotCell == cell);
     }
 
     /// <summary>The point so far on from the middle of a cell in a direction, and so far to the right.</summary>

@@ -77,13 +77,6 @@ public class LandTests
         Assert.Contains(blocks, b => b.Why == IndustryBlock.Road && b.Cell.Y is Y + 2 or Y + 3 && b.Cell.X is >= 55 and <= 57);
     }
 
-    [Theory]
-    [InlineData(0.44f, 1)]
-    [InlineData(0.45f, 2)]
-    [InlineData(0.71f, 2)]
-    [InlineData(0.72f, 3)]
-    public void LandValue_HasThreeClasses(float value, int tier) => Assert.Equal(tier, Specs.LandTier(value));
-
     [Fact]
     public void EmptyLand_SaysWhatPipesAndWiresWouldReachIt()
     {

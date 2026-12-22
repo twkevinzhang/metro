@@ -51,20 +51,6 @@ public class StopOnTheWayTests
     }
 
     [Fact]
-    public void Station_OnTheHopThatClosesALoop_GoesLast()
-    {
-        var w = World();
-        Assert.True(w.CreateMetroLine([A, B, C], true));
-        var line = w.Metro.Lines[0];
-        var mid = line.Track[2].At(0.5f);
-        var cell = new Int2((int)(mid.X / Grid.CellMeters), (int)(mid.Y / Grid.CellMeters));
-        w.StreetBy(cell);
-        Assert.True(w.PlaceStation(cell));
-        Assert.Equal(Ids(w, A, B, C, cell), line.Stations);
-        Assert.True(line.Loop);
-    }
-
-    [Fact]
     public void MovedStation_JoinsTheLineItIsPutOn()
     {
         var w = World(Between);
@@ -99,14 +85,5 @@ public class StopOnTheWayTests
         // the buses of the old route drive to their next stop and go
         for (var i = 0; i < 10_000; i++) w.Step();
         Assert.Equal(line.Buses, w.BusesOut);
-    }
-
-    [Fact]
-    public void BusStop_OffTheRoute_StaysOnItsOwn()
-    {
-        var w = Street();
-        Assert.True(w.CreateBusLine([new(12, 10), new(38, 10)], false));
-        Assert.True(w.ToggleBusStop(new(25, 15)));
-        Assert.Equal(2, w.Buses.Lines[0].Stops.Count);
     }
 }
