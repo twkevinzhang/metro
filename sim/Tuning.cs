@@ -3,8 +3,9 @@ namespace OpenCity.Sim;
 /// <summary>Balance figures a running city can be given other values of, to compare them without a rebuild. They are not saved with it.</summary>
 public sealed class Tuning
 {
-    /// <summary>People who fit in one shared car.</summary>
-    public int CarSeats { get; set; } = 6;
+    internal CarpoolSettings Carpool { get; } = new();
+    /// <inheritdoc cref="CarpoolSettings.Seats"/>
+    public int CarSeats { get => Carpool.Seats; set => Carpool.Seats = value; }
     /// <summary>Lorries of its own a logistics park may have out at once, at levels 1, 2 and 3.</summary>
     public int[] LogisticsLorries { get; set; } = [1, 1, 2];
     /// <summary>How many times as often as usual a logistics park sends out a lorry of its own.</summary>

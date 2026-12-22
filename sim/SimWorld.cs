@@ -55,6 +55,8 @@ public sealed partial class SimWorld
         _civic = NewCivicServices();
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
+        _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
+        _shopTimes = new ShopTimes(Roads);
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);

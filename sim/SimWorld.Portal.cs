@@ -53,7 +53,7 @@ public sealed partial class SimWorld
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)
             {
-                Share(gate, to, token, KindCommuter, true, (float)(Clock.PhysicsSeconds - start));
+                _carpool.Join(gate, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), KindCommuter, comesIn: true);
                 return;
             }
         }
@@ -62,7 +62,7 @@ public sealed partial class SimWorld
             if (to == OffMap) to = GateFor(from, token, inbound: false);
             if (from >= 0 && to >= 0)
             {
-                Share(from, to, token, KindCar, false, (float)(Clock.PhysicsSeconds - start));
+                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), KindCar, comesIn: false);
                 return;
             }
         }

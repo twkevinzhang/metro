@@ -3,9 +3,9 @@ namespace OpenCity.Sim;
 public static class CommerceSpecs
 {
     /// <summary>Side of the square blocks that travel times to the shops are kept for.</summary>
-    public const int BlockCells = 5;
-    /// <summary>Finding a space near the shops takes longer than at work. Without it the empty midday roads would make the car quickest everywhere.</summary>
-    public const float ShopParkingSeconds = 3 * MetroNetwork.ParkingSeconds;
+    public const int BlockCells = ShopTimes.BlockCells;
+    /// <inheritdoc cref="TripChooser.ShopParkingSeconds"/>
+    public const float ShopParkingSeconds = TripChooser.ShopParkingSeconds;
     /// <summary>Nobody goes shopping further away than this (game minutes, one way).</summary>
     public const float MaxTripMinutes = 45f;
     /// <summary>People go out to shop between these minutes of the day.</summary>
