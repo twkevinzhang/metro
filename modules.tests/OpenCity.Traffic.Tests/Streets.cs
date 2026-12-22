@@ -33,6 +33,13 @@ internal sealed class Streets
         return Changed();
     }
 
+    /// <summary>Puts a building on a cell, for those who call at the road beside it to drive into.</summary>
+    public Streets Building(int cell)
+    {
+        Traffic.SetLot(cell, LotKind.Building);
+        return this;
+    }
+
     public Streets OneWay(int cell, Dir4 dir)
     {
         Roads.SetOneWay(cell, (sbyte)dir);

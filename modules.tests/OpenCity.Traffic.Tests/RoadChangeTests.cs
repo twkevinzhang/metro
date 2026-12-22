@@ -4,7 +4,7 @@ namespace OpenCity.Sim.Tests;
 
 /// <summary>
 /// Roads change under those who are on them. Whatever somebody is doing just then, their trip ends once: never twice, and
-/// never without a word. There are no buildings here, so nobody is just turning off into one.
+/// never without a word.
 /// </summary>
 public class RoadChangeTests
 {
@@ -175,6 +175,38 @@ public class RoadChangeTests
         Assert.All(Ends(s, 12), e => Assert.Equal(TripOutcome.Arrived, e));
     }
 
+    // ---- turning off into a building ----
+
+    private static Streets TurningIn() => Until(Road().Building(At(50, Y + 1)), At(25, Y), At(50, Y), c => c.Pull == Pull.In);
+
+    [Theory]
+    [InlineData(21)]
+    [InlineData(58)]
+    public void WhoIsTurningIn_GetsThere_WhenTheChangeIsElsewhere(int cut)
+    {
+        var s = TurningIn();
+        s.Lay(cut, Y, cut, Y, 0);
+        Assert.Equal([TripOutcome.Arrived], Ends(s, 1));
+    }
+
+    [Fact]
+    public void WhoIsTurningIn_GoesWithTheRoadBeforeTheDoor()
+    {
+        var s = TurningIn();
+        s.Lay(48, Y, 52, Y, 0);
+        Assert.Equal([TripOutcome.RoadGone], Ends(s, 1));
+    }
+
+    [Fact]
+    public void WhoIsTurningIn_CanStillBeRecalled_AfterAChange()
+    {
+        var s = TurningIn();
+        s.Lay(21, Y, 21, Y, 0);
+        s.Traffic.Recall(new HashSet<TripOwner> { Person(0) });
+        s.Run(300);
+        Assert.Equal((0, 0), (s.Traffic.Count, s.Results.Count));
+    }
+
     // ---- standing at a stop ----
 
     private static readonly TripOwner Bus = new(TripPurpose.Bus, 0);
@@ -319,7 +351,8 @@ public class RoadChangeTests
     [Theory]
     [InlineData(1, false), InlineData(2, false), InlineData(3, false), InlineData(4, false), InlineData(5, false), InlineData(6, false)]
     [InlineData(1, true), InlineData(2, true), InlineData(3, true), InlineData(4, true)]
-    public void InATownAlwaysUnderRepair_EveryTripEndsExactlyOnce(int seed, bool leaps)
+    [InlineData(1, false, true), InlineData(2, false, true), InlineData(3, false, true), InlineData(4, true, true)]
+    public void InATownAlwaysUnderRepair_EveryTripEndsExactlyOnce(int seed, bool leaps, bool buildings = false)
     {
         const int O = 20, Block = 6, Blocks = 4, Size = Block * Blocks, Cars = 500, Buses = 6;
         var s = new Streets();
@@ -330,6 +363,9 @@ public class RoadChangeTests
         }
         var streets = Enumerable.Range(0, Grid.CellCount).Where(c => s.Roads.Lanes[c] > 0).ToArray();
         var was = streets.ToDictionary(c => c, c => s.Roads.Lanes[c]);
+        if (buildings)
+            for (var c = 0; c < Grid.CellCount; c++)
+                if (s.Roads.Lanes[c] == 0) s.Building(c);
         var rng = new Random(seed);
         int Any()
         {

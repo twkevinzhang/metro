@@ -275,7 +275,8 @@ public sealed class SolidTraffic
     {
         _gone.Add((c.X, c.Y));
         _bodies.All.RemoveAt(i);
-        _onLeg[c.Leg.End].Remove(c);
+        // who turns off into a building has left the street already, and since the streets changed there may be no list of those on it
+        if (c.Pull != Pull.In) _onLeg[c.Leg.End].Remove(c);
         if (c.Standing) _standing.Remove(c.Owner);
         if (c.Granted && _junctions.TryGetValue(c.Leg.Cell, out var j)) j.Inside.Remove(c);
     }
