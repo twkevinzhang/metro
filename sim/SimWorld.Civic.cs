@@ -71,7 +71,7 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is null || IsCivic(b.Kind) && !Specs.IsPark(b.Kind) && b.AccessCell < 0) continue;
-            if (Specs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Spread(b, radius, value, _placeLift);
+            if (Specs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Reach.Spread(b.Cell, b.Size, radius, value, _placeLift);
         }
         for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i], -Specs.LandSpoilMax, Specs.LandLiftMax);
     }
@@ -103,29 +103,29 @@ public sealed partial class SimWorld
             switch (b.Kind)
             {
                 case var k when Specs.IsPark(k):
-                    Spread(b, Specs.ParkRadius(k), Specs.ParkBonus(k), _parkBonus);
+                    Reach.Spread(b.Cell, b.Size, Specs.ParkRadius(k), Specs.ParkBonus(k), _parkBonus);
                     _parks.Add(b.Id);
                     break;
                 case BuildingKind.ElementarySchool when b.AccessCell >= 0:
                     seatsE += Specs.ElementarySeats;
-                    Mark(b, Specs.ElementaryRadius, _elementaryNear);
+                    Reach.Mark(b.Cell, b.Size, Specs.ElementaryRadius, _elementaryNear);
                     break;
                 case BuildingKind.HighSchool when b.AccessCell >= 0:
                     seatsH += Specs.HighSchoolSeats;
-                    Mark(b, Specs.HighSchoolRadius, _highNear);
+                    Reach.Mark(b.Cell, b.Size, Specs.HighSchoolRadius, _highNear);
                     break;
                 case BuildingKind.University when b.AccessCell >= 0: seatsU += Specs.UniversitySeats; break;
                 case BuildingKind.PoliceStation when b.AccessCell >= 0:
                     police += Specs.PoliceServes;
-                    Mark(b, Specs.ServiceRadius, _policeNear);
+                    Reach.Mark(b.Cell, b.Size, Specs.ServiceRadius, _policeNear);
                     break;
                 case BuildingKind.FireStation when b.AccessCell >= 0:
                     fire += Specs.FireStationServes;
-                    Mark(b, Specs.ServiceRadius, _fireNear);
+                    Reach.Mark(b.Cell, b.Size, Specs.ServiceRadius, _fireNear);
                     break;
                 case BuildingKind.Clinic when b.AccessCell >= 0:
                     clinic += Specs.ClinicServes;
-                    Mark(b, Specs.ServiceRadius, _clinicNear);
+                    Reach.Mark(b.Cell, b.Size, Specs.ServiceRadius, _clinicNear);
                     break;
             }
         }
@@ -155,41 +155,5 @@ public sealed partial class SimWorld
         Education = people > 0 ? (float)(sum / people) : 0;
         RecomputeCrime();
         RecomputeEmergency();
-    }
-
-    private static void Spread(Building park, int radius, float bonus, float[] into)
-    {
-        var mid = park.Size / 2f - 0.5f;
-        var reach = radius + park.Size / 2f;
-        for (var dy = -radius; dy < park.Size + radius; dy++)
-        for (var dx = -radius; dx < park.Size + radius; dx++)
-        {
-            var c = new Int2(park.Cell.X + dx, park.Cell.Y + dy);
-            if (!Grid.InBounds(c)) continue;
-            var d = MathF.Sqrt((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid));
-            if (d > reach) continue;
-            into[Grid.Index(c)] += bonus * (1 - 0.6f * d / reach);
-        }
-    }
-
-    /// <summary>Whether a cell lies within <paramref name="radius"/> of a lot, the way <see cref="Mark"/> counts it.</summary>
-    private static bool InReach(Building lot, Int2 c, int radius)
-    {
-        var mid = lot.Size / 2f - 0.5f;
-        float dx = c.X - lot.Cell.X - mid, dy = c.Y - lot.Cell.Y - mid;
-        return dx >= -radius - mid && dy >= -radius - mid && dx <= radius + mid && dy <= radius + mid
-            && dx * dx + dy * dy <= (radius + 1) * (radius + 1);
-    }
-
-    private static void Mark(Building school, int radius, bool[] near)
-    {
-        var mid = school.Size / 2f - 0.5f;
-        for (var dy = -radius; dy < school.Size + radius; dy++)
-        for (var dx = -radius; dx < school.Size + radius; dx++)
-        {
-            var c = new Int2(school.Cell.X + dx, school.Cell.Y + dy);
-            if (!Grid.InBounds(c)) continue;
-            if ((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid) <= (radius + 1) * (radius + 1)) near[Grid.Index(c)] = true;
-        }
     }
 }

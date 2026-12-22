@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Prepared industrial land: which firms would come, and why they stay away.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Owner id of a lorry: this minus the number of its round.</summary>
-    internal const int FreightOwnerBase = -500_000_000;
     private const int RoundWrap = 90_000_000;
     /// <summary>Seconds to pull out, get over a junction and pull in again, on every leg.</summary>
     private const float LegSeconds = 12f;
@@ -119,7 +117,7 @@ public sealed partial class SimWorld
         round.Free += Math.Max(1, Grid.FromIndex(round.At).ManhattanTo(Grid.FromIndex(dest))) * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed + LegSeconds;
         var from = round.At;
         round.At = dest;
-        Traffic.Spawn(from, dest, FreightOwnerBase - id, KindTruck, Clock.PhysicsSeconds);
+        Dispatch(new TripRequest(new(TripPurpose.Freight, id), KindTruck, from, dest));
     }
 
     private void OnLorryArrive(int id, bool failed, float travel)

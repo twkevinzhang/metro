@@ -70,7 +70,7 @@ public sealed partial class SimWorld
                 return;
             }
         }
-        OnArrive(token, true, 0);
+        FinishTrip(token, true, 0);
     }
 
     /// <summary>Every line from outside fills open jobs within a walk of the stations it leads to, changes included.</summary>

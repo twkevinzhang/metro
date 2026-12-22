@@ -25,8 +25,8 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is not { IsCornerShop: true, Abandoned: false }) continue;
-            Mark(b, CommerceSpecs.CornerShopRadius, _shopPlanned);
-            if (IsOpen(b)) Mark(b, CommerceSpecs.CornerShopRadius, _shopNear);
+            Reach.Mark(b.Cell, b.Size, CommerceSpecs.CornerShopRadius, _shopPlanned);
+            if (IsOpen(b)) Reach.Mark(b.Cell, b.Size, CommerceSpecs.CornerShopRadius, _shopNear);
         }
         return !_shopNear.AsSpan().SequenceEqual(_shopNearBefore);
     }

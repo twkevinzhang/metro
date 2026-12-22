@@ -118,7 +118,7 @@ public static class MetroTrack
 
     private static float Outward(Int2 cell)
     {
-        var d = Dirs.Offsets[(int)SimWorld.GateSide(Grid.Index(cell))];
+        var d = Dirs.Offsets[(int)Edge.SideOf(Grid.Index(cell))];
         return MathF.Atan2(d.Y, d.X);
     }
 

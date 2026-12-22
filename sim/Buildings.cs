@@ -1,22 +1,9 @@
 namespace OpenCity.Sim;
 
-public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industrial = 3 }
-
-public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
-    ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
-    PoliceStation = 11, FireStation = 12, Clinic = 13,
-    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18,
-}
-
-/// <summary>What a building still lacks to grow a level.</summary>
-[Flags]
-public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128,
-    /// <summary>Homes: the land would be good enough if there were a corner shop nearby.</summary>
-    Shop = 256,
-    /// <summary>Corner shops: too few people live around.</summary>
-    Homes = 512,
-}
-
+/// <summary>
+/// One building: what it is and where it stands, and what each module keeps about it. The figures are the modules' own;
+/// here they only go by one name, and a building that stands in no city has its own set as well.
+/// </summary>
 public sealed class Building
 {
     public int Id;
@@ -26,93 +13,89 @@ public sealed class Building
     public ZoneType Zone;
     /// <summary>What kind of industry an industrial building is; None for everything else.</summary>
     public IndustryKind Industry;
-    public byte Level = 1;
-    public int Occupants;
-    public float LandValue = 0.7f;
-    /// <summary>The part of <see cref="LandValue"/> the building earns itself by its commute and services; the rest comes from its surroundings.</summary>
-    public float OwnValue = 0.7f;
-    public int BadDays;
-    public int AbandonedDays;
-    public bool Abandoned;
-    public bool Powered;
-    public bool Watered;
-    public bool Sewered;
-    /// <summary>Garbage units waiting for a truck.</summary>
-    public int Garbage;
-    public int LastCollectedDay;
-    /// <summary>Uncollected for <see cref="Specs.TrashDays"/> days: bags pile up on the curb.</summary>
-    public bool TrashPile;
-    /// <summary>For a dump: units brought back today.</summary>
-    public int CollectedToday;
+    /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
+    public bool Low;
     public int Seed;
     public int AccessCell = -1;
 
-    // per-day accumulators
-    public int ArrivalsToday;
-    /// <summary>Staff whose working day began today, whether or not they could set out.</summary>
-    public int DueToday;
-    public float CommuteSumToday;
-    public int CommuteCountToday;
-    public float Attendance = 1f;
-    /// <summary>Industry: free-flow seconds its average lorry trip would take, and today's actual seconds and trips ended so far.</summary>
-    public float FreightMean, FreightActualToday;
-    public int FreightTripsToday;
-    /// <summary>Industry: how much longer than on empty streets its lorries took over the last full day (1 = none went out).</summary>
-    public float FreightRatio = 1f;
-    /// <summary>Logistics: restocking lorries sent to malls today, and how much longer than on empty streets the last one took.</summary>
-    public int DeliveriesToday;
-    public float LastDeliveryRatio = 1f;
-    /// <summary>Logistics: the malls it delivered to today (not saved).</summary>
-    public readonly HashSet<int> ServedMalls = [];
-    /// <summary>Industry: what made the last full day a bad one, or None.</summary>
-    public ExitReason Exit;
-    /// <summary>Homes: schooling its residents get, 0..1 (see <see cref="SimWorld.RecomputeCivic"/>).</summary>
-    public float Education;
-    /// <summary>Homes and industry: average commute of residents or staff over the last full day, in game minutes (0 = nobody commuted).</summary>
-    public float CommuteYesterday;
-    /// <summary>Homes, shops and industry: the tax paid for the last full day.</summary>
-    public long TaxPaid;
-    /// <summary>Parks: people who came today so far, and over the last full day.</summary>
-    public int VisitorsToday, VisitorsYesterday;
-    /// <summary>Metro stations: people who boarded a train here (transfers included), today so far and over the last full day.</summary>
-    public int BoardedToday, BoardedYesterday;
-    /// <summary>Zoned buildings: how crime-ridden the place is, 0..1 (see <see cref="SimWorld.CrimeAt"/>).</summary>
-    public float Crime;
-    /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>
-    public float CrimeHeat;
-    /// <summary>Zoned buildings: how likely a fire is here, 0..1 (see <see cref="SimWorld.FireRiskAt"/>).</summary>
-    public float FireRisk;
-    /// <summary>Homes: how healthy life is here, 0..1 (see <see cref="SimWorld.HealthAt"/>).</summary>
-    public float Health = 1f;
+    public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell);
 
-    /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
-    public bool Low;
+    public LandState LandState { get; } = new();
+    public byte Level { get => LandState.Level; set => LandState.Level = value; }
+    public float LandValue { get => LandState.LandValue; set => LandState.LandValue = value; }
+    public float OwnValue { get => LandState.OwnValue; set => LandState.OwnValue = value; }
+    public int BadDays { get => LandState.BadDays; set => LandState.BadDays = value; }
+    public int AbandonedDays { get => LandState.AbandonedDays; set => LandState.AbandonedDays = value; }
+    public bool Abandoned { get => LandState.Abandoned; set => LandState.Abandoned = value; }
+    public ExitReason Exit { get => LandState.Exit; set => LandState.Exit = value; }
+    public float Attendance { get => LandState.Attendance; set => LandState.Attendance = value; }
+    public float CommuteYesterday { get => LandState.CommuteYesterday; set => LandState.CommuteYesterday = value; }
+
+    public StaffState StaffState { get; } = new();
+    public int Occupants { get => StaffState.Occupants; set => StaffState.Occupants = value; }
+    public int ArrivalsToday { get => StaffState.ArrivalsToday; set => StaffState.ArrivalsToday = value; }
+    public int DueToday { get => StaffState.DueToday; set => StaffState.DueToday = value; }
+    public float CommuteSumToday { get => StaffState.CommuteSumToday; set => StaffState.CommuteSumToday = value; }
+    public int CommuteCountToday { get => StaffState.CommuteCountToday; set => StaffState.CommuteCountToday = value; }
+
+    public UtilityState UtilityState { get; } = new();
+    public bool Powered { get => UtilityState.Powered; set => UtilityState.Powered = value; }
+    public bool Watered { get => UtilityState.Watered; set => UtilityState.Watered = value; }
+    public bool Sewered { get => UtilityState.Sewered; set => UtilityState.Sewered = value; }
+
+    public GarbageState GarbageState { get; } = new();
+    public int Garbage { get => GarbageState.Garbage; set => GarbageState.Garbage = value; }
+    public int LastCollectedDay { get => GarbageState.LastCollectedDay; set => GarbageState.LastCollectedDay = value; }
+    public bool TrashPile { get => GarbageState.TrashPile; set => GarbageState.TrashPile = value; }
+    public int CollectedToday { get => GarbageState.CollectedToday; set => GarbageState.CollectedToday = value; }
+
+    public CivicState CivicState { get; } = new();
+    public float Education { get => CivicState.Education; set => CivicState.Education = value; }
+    public int VisitorsToday { get => CivicState.VisitorsToday; set => CivicState.VisitorsToday = value; }
+    public int VisitorsYesterday { get => CivicState.VisitorsYesterday; set => CivicState.VisitorsYesterday = value; }
+    public float Crime { get => CivicState.Crime; set => CivicState.Crime = value; }
+    public float CrimeHeat { get => CivicState.CrimeHeat; set => CivicState.CrimeHeat = value; }
+    public float FireRisk { get => CivicState.FireRisk; set => CivicState.FireRisk = value; }
+    public float Health { get => CivicState.Health; set => CivicState.Health = value; }
+
+    public FirmState FirmState { get; } = new();
+    public float FreightMean { get => FirmState.FreightMean; set => FirmState.FreightMean = value; }
+    public float FreightActualToday { get => FirmState.FreightActualToday; set => FirmState.FreightActualToday = value; }
+    public int FreightTripsToday { get => FirmState.FreightTripsToday; set => FirmState.FreightTripsToday = value; }
+    public float FreightRatio { get => FirmState.FreightRatio; set => FirmState.FreightRatio = value; }
+    public int DeliveriesToday { get => FirmState.DeliveriesToday; set => FirmState.DeliveriesToday = value; }
+    public float LastDeliveryRatio { get => FirmState.LastDeliveryRatio; set => FirmState.LastDeliveryRatio = value; }
+    public HashSet<int> ServedMalls => FirmState.ServedMalls;
+
+    public MallState MallState { get; } = new();
+    public int CustomersToday { get => MallState.CustomersToday; set => MallState.CustomersToday = value; }
+    public int CustomersBound { get => MallState.CustomersBound; set => MallState.CustomersBound = value; }
+    public int Stock { get => MallState.Stock; set => MallState.Stock = value; }
+    public int OnTheWay { get => MallState.OnTheWay; set => MallState.OnTheWay = value; }
+    public int EmptyToday { get => MallState.EmptyToday; set => MallState.EmptyToday = value; }
+    public int EmptyYesterday { get => MallState.EmptyYesterday; set => MallState.EmptyYesterday = value; }
+    public int OutsideLoadsToday { get => MallState.OutsideLoadsToday; set => MallState.OutsideLoadsToday = value; }
+    public int ParkLoadsToday { get => MallState.ParkLoadsToday; set => MallState.ParkLoadsToday = value; }
+    public int[] RecentOutsideLoads { get => MallState.RecentOutsideLoads; set => MallState.RecentOutsideLoads = value; }
+    public int[] RecentParkLoads { get => MallState.RecentParkLoads; set => MallState.RecentParkLoads = value; }
+    public int[] ArrivedBy { get => MallState.ArrivedBy; set => MallState.ArrivedBy = value; }
+    public int[] ArrivedByYesterday { get => MallState.ArrivedByYesterday; set => MallState.ArrivedByYesterday = value; }
+    public int[] RecentCustomers { get => MallState.RecentCustomers; set => MallState.RecentCustomers = value; }
+    public bool OpenAllDay { get => MallState.OpenAllDay; set => MallState.OpenAllDay = value; }
+    public int Grace { get => MallState.Grace; set => MallState.Grace = value; }
+    public int WeakDays { get => MallState.WeakDays; set => MallState.WeakDays = value; }
+
+    public TaxState TaxState { get; } = new();
+    public long TaxPaid { get => TaxState.TaxPaid; set => TaxState.TaxPaid = value; }
+
+    public BoardingState BoardingState { get; } = new();
+    public int BoardedToday { get => BoardingState.BoardedToday; set => BoardingState.BoardedToday = value; }
+    public int BoardedYesterday { get => BoardingState.BoardedYesterday; set => BoardingState.BoardedYesterday = value; }
 
     /// <summary>A large shop that lives off the customers who travel to it; low-density shops serve the homes around them instead.</summary>
     public bool IsMall => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && !Low;
     /// <summary>A small shop that the homes around it walk to.</summary>
     public bool IsCornerShop => Kind == BuildingKind.Zoned && Zone == ZoneType.Commercial && Low;
-    /// <summary>Malls: customers who came today so far, and those who set out for it today, still on their way included.</summary>
-    public int CustomersToday, CustomersBound;
-    /// <summary>Malls: shares on the shelves; each customer takes one.</summary>
-    public int Stock;
-    /// <summary>Malls: shares ordered and still on their way.</summary>
-    public int OnTheWay;
-    /// <summary>Malls: customers sent home empty-handed today.</summary>
-    public int EmptyToday;
-    /// <summary>Malls: customers sent home empty-handed yesterday.</summary>
-    public int EmptyYesterday;
-    /// <summary>Malls: lorries that arrived today from outside the map and from logistics parks, and the same for the last full days, newest first, three at most.</summary>
-    public int OutsideLoadsToday, ParkLoadsToday;
-    public int[] RecentOutsideLoads = [], RecentParkLoads = [];
-    /// <summary>Malls: today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
-    public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
-    /// <summary>Malls: customers on each of the last full days it was open, newest first, three at most.</summary>
-    public int[] RecentCustomers = [];
-    /// <summary>Malls: it was already open at the last midnight, so today will count as a full day.</summary>
-    public bool OpenAllDay;
-    /// <summary>Malls: full days it is still left in peace, and weak days in a row since.</summary>
-    public int Grace = CommerceSpecs.GraceDays, WeakDays;
 
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>
@@ -142,7 +125,7 @@ public static class Specs
     public const double BondInterest = 0.15;
     /// <summary>All bonds together may owe at most this many times yesterday's income.</summary>
     public const int BondCapIncomeMultiple = 15;
-    public const float CommuteFailMinutes = 90f;
+    public const float CommuteFailMinutes = Shared.CommuteFailMinutes;
     public const int SewagePlantCost = 12_000;
     public const int SewagePlantUpkeep = 180;
     public const int GarbageDumpCost = 10_000;

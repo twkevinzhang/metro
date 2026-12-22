@@ -1,8 +1,5 @@
 namespace OpenCity.Sim;
 
-/// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>
-public enum ShopMode : byte { Car, Bus, Metro }
-
 public static class CommerceSpecs
 {
     /// <summary>Side of the square blocks that travel times to the shops are kept for.</summary>
@@ -28,7 +25,7 @@ public static class CommerceSpecs
     public const float FullRate = 1.5f;
 
     /// <summary>Days a mall that just opened, grew or shrank is left in peace.</summary>
-    public const int GraceDays = 4;
+    public const int GraceDays = MallState.GraceDays;
     /// <summary>Below this share of the customers it needs a mall has a weak day; after so many in a row it may shrink, each day with this chance.</summary>
     public const float WeakRate = 0.5f;
     public const int WeakDaysToShrink = 4;

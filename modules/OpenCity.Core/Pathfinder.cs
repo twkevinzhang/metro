@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 /// Reverse-Dijkstra trees per destination cell: NextLink(from, dest) is O(1) after the tree is built.
 /// Costs are travel seconds from current congestion; trees refresh when the congestion epoch moves.
 /// </summary>
-public sealed class Pathfinder
+public sealed class Pathfinder : ITravelTimes
 {
     /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
     public const int CacheCapacity = 4096;

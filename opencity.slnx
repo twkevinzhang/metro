@@ -1,4 +1,34 @@
 <Solution>
+  <Folder Name="/modules.tests/">
+    <Project Path="modules.tests/OpenCity.Civic.Tests/OpenCity.Civic.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Core.Tests/OpenCity.Core.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Finance.Tests/OpenCity.Finance.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Garbage.Tests/OpenCity.Garbage.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Homes.Tests/OpenCity.Homes.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Industry.Tests/OpenCity.Industry.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Land.Tests/OpenCity.Land.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Residents.Tests/OpenCity.Residents.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Shops.Tests/OpenCity.Shops.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Traffic.Tests/OpenCity.Traffic.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Transit.Tests/OpenCity.Transit.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Travel.Tests/OpenCity.Travel.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Utilities.Tests/OpenCity.Utilities.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/">
+    <Project Path="modules/OpenCity.Civic/OpenCity.Civic.csproj" />
+    <Project Path="modules/OpenCity.Core/OpenCity.Core.csproj" />
+    <Project Path="modules/OpenCity.Finance/OpenCity.Finance.csproj" />
+    <Project Path="modules/OpenCity.Garbage/OpenCity.Garbage.csproj" />
+    <Project Path="modules/OpenCity.Homes/OpenCity.Homes.csproj" />
+    <Project Path="modules/OpenCity.Industry/OpenCity.Industry.csproj" />
+    <Project Path="modules/OpenCity.Land/OpenCity.Land.csproj" />
+    <Project Path="modules/OpenCity.Residents/OpenCity.Residents.csproj" />
+    <Project Path="modules/OpenCity.Shops/OpenCity.Shops.csproj" />
+    <Project Path="modules/OpenCity.Traffic/OpenCity.Traffic.csproj" />
+    <Project Path="modules/OpenCity.Transit/OpenCity.Transit.csproj" />
+    <Project Path="modules/OpenCity.Travel/OpenCity.Travel.csproj" />
+    <Project Path="modules/OpenCity.Utilities/OpenCity.Utilities.csproj" />
+  </Folder>
   <Folder Name="/sim.tests/">
     <Project Path="sim.tests/OpenCity.Sim.Tests.csproj" />
   </Folder>

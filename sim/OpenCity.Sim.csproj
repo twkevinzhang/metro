@@ -10,4 +10,20 @@
     <InternalsVisibleTo Include="OpenCity.Sim.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\modules\OpenCity.Core\OpenCity.Core.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Traffic\OpenCity.Traffic.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Transit\OpenCity.Transit.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Residents\OpenCity.Residents.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Travel\OpenCity.Travel.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Land\OpenCity.Land.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Homes\OpenCity.Homes.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Shops\OpenCity.Shops.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Industry\OpenCity.Industry.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Finance\OpenCity.Finance.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Civic\OpenCity.Civic.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Utilities\OpenCity.Utilities.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Garbage\OpenCity.Garbage.csproj" />
+  </ItemGroup>
+
 </Project>

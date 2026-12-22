@@ -93,11 +93,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Which way off the map a gate lies.</summary>
-    public static Dir4 GateSide(int gate)
-    {
-        var c = Grid.FromIndex(gate);
-        return c.Y == 0 ? Dir4.N : c.Y == Grid.Size - 1 ? Dir4.S : c.X == 0 ? Dir4.W : Dir4.E;
-    }
+    public static Dir4 GateSide(int gate) => Edge.SideOf(gate);
 
     private int LanesIn(int gate) => Roads.LanesForward(RoadNetwork.LinkId(gate, (int)GateSide(gate).Opposite()));
 

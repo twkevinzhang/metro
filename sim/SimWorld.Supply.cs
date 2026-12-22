@@ -3,9 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Malls order restocking lorries once stock runs low; for now they come from outside the map through a gate.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value (and above the freight base) are restocking lorries (owner = base - delivery id).</summary>
-    internal const int DeliveryOwnerBase = -400_000_000;
-
     private sealed class Delivery
     {
         public int Id, Mall, Gate, Load, Dest, ParkSeed;
@@ -54,8 +51,8 @@ public sealed partial class SimWorld
 
         var load = CommerceSpecs.LoadSize(mall.Level);
         var delivery = new Delivery { Id = _nextDeliveryId++, Mall = mall.Id, Load = load, Dest = mall.AccessCell };
-        var owner = DeliveryOwnerBase - delivery.Id;
-        // registered before the lorry sets out: a trip to the cell it starts from arrives inside Spawn
+        var owner = new TripOwner(TripPurpose.Delivery, delivery.Id);
+        // registered before the lorry sets out: a trip to the cell it starts from arrives inside Dispatch
         _deliveries[delivery.Id] = delivery;
         mall.OnTheWay += load;
         if (park is not null && parkEstimate <= gateEstimate)
@@ -65,13 +62,13 @@ public sealed partial class SimWorld
             delivery.Free = FreeSeconds(park.AccessCell, mall.AccessCell);
             park.DeliveriesToday++;
             NoteFreightSent(park, delivery.Free);
-            Traffic.Spawn(park.AccessCell, mall.AccessCell, owner, KindTruck, Clock.PhysicsSeconds);
+            Dispatch(new TripRequest(owner, KindTruck, park.AccessCell, mall.AccessCell));
         }
         else
         {
             delivery.Gate = gate;
             delivery.Free = FreeSeconds(gate, mall.AccessCell);
-            EnterCity(gate, mall.AccessCell, owner, KindTruck);
+            Dispatch(new TripRequest(owner, KindTruck, gate, mall.AccessCell, FromOutside: true));
         }
         return true;
     }
@@ -129,7 +126,7 @@ public sealed partial class SimWorld
             if (d.Mall == mallId && !d.Void)
             {
                 d.Void = true;
-                mine[DeliveryOwnerBase - d.Id] = d;
+                mine[new TripOwner(TripPurpose.Delivery, d.Id).Number] = d;
             }
         if (mine.Count == 0) return;
         Traffic.Redirect(mine.Values.Select(d => d.Dest).Distinct().ToArray(),

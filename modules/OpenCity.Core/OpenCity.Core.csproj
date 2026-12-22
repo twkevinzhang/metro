@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>OpenCity.Sim</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenCity.Sim" />
+    <InternalsVisibleTo Include="OpenCity.Sim.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Core.Tests" />
+    <!-- only the tests of a module may lay roads; the module itself just reads them -->
+    <InternalsVisibleTo Include="OpenCity.Traffic.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Transit.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Residents.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Travel.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Land.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Homes.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Shops.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Industry.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Finance.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Civic.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Utilities.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Garbage.Tests" />
+  </ItemGroup>
+
+</Project>

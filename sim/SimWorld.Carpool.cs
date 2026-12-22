@@ -6,8 +6,6 @@ namespace OpenCity.Sim;
 /// </summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Owner of a shared car: this minus the id of the party in it.</summary>
-    internal const int PartyOwnerBase = -1_500_000_000;
     private const int PartyIdWrap = 500_000_000;
     /// <summary>Cells between two homes, or two places of work, that still share a car.</summary>
     public const int ShareCells = 10;
@@ -67,17 +65,15 @@ public sealed partial class SimWorld
     private void SetOff(Party party)
     {
         _parties[party.Id] = party;
-        var owner = PartyOwnerBase - party.Id;
         // the gate may have gone while they were waiting for each other
         if (party.ComesIn && !IsGate(party.From)) party.From = GateFor(party.To, party.Id, inbound: true);
         if (party.From < 0) OnPartyArrive(party.Id, true, 0);
-        else if (party.ComesIn) EnterCity(party.From, party.To, owner, party.Kind);
-        else Traffic.Spawn(party.From, party.To, owner, party.Kind, Clock.PhysicsSeconds);
+        else Dispatch(new TripRequest(new(TripPurpose.Party, party.Id), party.Kind, party.From, party.To, FromOutside: party.ComesIn));
     }
 
     private void OnPartyArrive(int id, bool failed, float travel)
     {
         if (!_parties.Remove(id, out var party)) return;
-        foreach (var (token, lost) in party.People) OnArrive(token, failed, travel + lost);
+        foreach (var (token, lost) in party.People) FinishTrip(token, failed, travel + lost);
     }
 }

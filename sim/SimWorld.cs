@@ -4,8 +4,8 @@ public sealed partial class SimWorld
 {
     public const int CongestionRefreshTicks = 1500;
     public const int CityStepTicks = 300;
-    public const byte KindCar = 0, KindCommuter = 1, KindTruck = 2, KindGarbage = 3, KindBus = 4, KindPolice = 5;
-    public const byte KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
+    public const byte KindCar = VehicleKinds.Car, KindCommuter = VehicleKinds.Commuter, KindTruck = VehicleKinds.Truck, KindGarbage = VehicleKinds.Garbage, KindBus = VehicleKinds.Bus;
+    public const byte KindPolice = VehicleKinds.Police, KindVisitor = VehicleKinds.Visitor, KindFireEngine = VehicleKinds.FireEngine, KindAmbulance = VehicleKinds.Ambulance;
 
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
@@ -18,6 +18,8 @@ public sealed partial class SimWorld
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
+    /// <summary>The same buildings, the way the modules see them.</summary>
+    internal IBuildings View { get; }
     public List<SimEvent> Events { get; } = [];
 
     public float DemandR { get; private set; }
@@ -47,6 +49,8 @@ public sealed partial class SimWorld
         Seed = seed;
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
+        View = new BuildingView(Buildings);
+        _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads) { OnArrive = OnArrive, OnExit = OnExit, HasLot = HasLot };
         _lastDay = Clock.Day;
     }

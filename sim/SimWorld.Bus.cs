@@ -3,9 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Bus stops, lines and the buses that drive them as real traffic; riders queue at stops and board in order.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value are buses (owner = base - bus id). Far below the garbage range.</summary>
-    internal const int BusOwnerBase = -1_000_000_000;
-
     private sealed class BusVehicle
     {
         public int Id, Line, Color;
@@ -216,13 +213,13 @@ public sealed partial class SimWorld
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
-            v.Tag = _buses.TryGetValue(BusOwnerBase - v.Tag, out var bus) ? bus.Color : 0;
+            v.Tag = BusOf(v.Tag)?.Color ?? 0;
             output[i] = v;
         }
         foreach (var bus in _buses.Values)
         {
             // seen on the road already, unless time has just leapt
-            if (!bus.Dwelling || Traffic.Stands(BusOwnerBase - bus.Id) || Buses.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length) continue;
+            if (!bus.Dwelling || Traffic.Stands(OwnerOf(bus).Number) || Buses.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length) continue;
             var link = Traffic.BusPaths.NextLink(bus.AtCell, line.Route[(bus.Pos + 1) % line.Route.Length]);
             if (link < 0) continue;
             output.Add(Traffic.ViewAt(link, 0, KindBus, bus.Color, bus.Id));
@@ -246,12 +243,16 @@ public sealed partial class SimWorld
         return best;
     }
 
+    private static TripOwner OwnerOf(BusVehicle bus) => new(TripPurpose.Bus, bus.Id);
+
+    private BusVehicle? BusOf(int owner) => TripOwner.Of(owner) is { Purpose: TripPurpose.Bus } o ? _buses.GetValueOrDefault(o.Id) : null;
+
     /// <summary>Buses drive into their depot and nowhere else; everybody else to whatever building there is.</summary>
     private bool HasLot(int road, int lot, byte kind, int owner)
     {
         if (BuildingAt[lot] is not (>= 0 and var id)) return false;
         if (kind != KindBus) return true;
-        return Buildings[id]!.Kind == BuildingKind.BusDepot && _buses.TryGetValue(BusOwnerBase - owner, out var bus)
+        return Buildings[id]!.Kind == BuildingKind.BusDepot && BusOf(owner) is { } bus
             && (bus.Home ? bus.Heading : bus.Fresh ? bus.AtCell : -1) == road;
     }
 
@@ -294,7 +295,7 @@ public sealed partial class SimWorld
             if (NearestDepot(bus.Heading, from: true) is not { } depot) continue;
             bus.AtCell = depot.AccessCell;
             _buses[bus.Id] = bus;
-            Traffic.Spawn(bus.AtCell, bus.Heading, BusOwnerBase - bus.Id, KindBus, now);
+            Dispatch(new TripRequest(OwnerOf(bus), KindBus, bus.AtCell, bus.Heading, DepotCell: bus.AtCell));
         }
     }
 
@@ -449,7 +450,7 @@ public sealed partial class SimWorld
         while (_walkFromStop.TryPeek(out var done, out var at) && at <= now)
         {
             _walkFromStop.Dequeue();
-            OnArrive(done.token, false, done.travel);
+            FinishTrip(done.token, false, done.travel);
         }
         while (_busReady.TryPeek(out var id, out var at) && at <= now)
         {
@@ -472,7 +473,7 @@ public sealed partial class SimWorld
         bus.Pos = (bus.Pos + 1) % line.Route.Length;
         bus.Heading = line.Route[bus.Pos];
         bus.DepartedAt = now;
-        Traffic.Spawn(from, bus.Heading, BusOwnerBase - id, KindBus, now);
+        Dispatch(new TripRequest(OwnerOf(bus), KindBus, from, bus.Heading));
     }
 
     private void Scrap(BusVehicle bus, int cell, double now)
@@ -485,13 +486,14 @@ public sealed partial class SimWorld
             return;
         }
         (bus.Home, bus.Fresh, bus.AtCell, bus.Heading) = (true, false, cell, depot.AccessCell);
-        Traffic.Spawn(cell, bus.Heading, BusOwnerBase - bus.Id, KindBus, now);
+        Dispatch(new TripRequest(OwnerOf(bus), KindBus, cell, bus.Heading, DepotCell: bus.Heading));
     }
 
     private void TakeOff(BusVehicle bus)
     {
         _buses.Remove(bus.Id);
-        Traffic.RemoveOwners(o => o == BusOwnerBase - bus.Id);
+        var owner = OwnerOf(bus).Number;
+        Traffic.RemoveOwners(o => o == owner);
     }
 
     private void OnBusArrive(int id, bool failed)
