@@ -237,7 +237,7 @@ public class SupplyTests
         }
         Assert.Contains(seen, d => d != park.AccessCell && d != w.At(46).AccessCell);
         Assert.True(most > 1, $"a big park runs a fleet, saw {most} out at once");
-        Assert.True(most <= IndustrySpecs.Lorries(IndustryKind.Logistics, 3));
+        Assert.True(most <= w.Tuning.Lorries(IndustryKind.Logistics, 3));
     }
 
     [Fact] public void ParkDemolishedMidTrip_StillDelivers_ButIsNotScored()

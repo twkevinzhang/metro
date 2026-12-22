@@ -9,7 +9,6 @@ public sealed partial class SimWorld
     /// <summary>Owner of a shared car: this minus the id of the party in it.</summary>
     internal const int PartyOwnerBase = -1_500_000_000;
     private const int PartyIdWrap = 500_000_000;
-    public const int CarSeats = 6;
     /// <summary>Cells between two homes, or two places of work, that still share a car.</summary>
     public const int ShareCells = 10;
     /// <summary>Minutes a car waits for more people. They know when it leaves, so nobody loses that time.</summary>
@@ -48,7 +47,7 @@ public sealed partial class SimWorld
             _gathering.Add(party);
         }
         party.People.Add((token, lost));
-        if (party.People.Count < CarSeats) return;
+        if (party.People.Count < Tuning.CarSeats) return;
         _gathering.Remove(party);
         SetOff(party);
 

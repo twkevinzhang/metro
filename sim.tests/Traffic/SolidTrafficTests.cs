@@ -345,7 +345,7 @@ public class SolidTrafficTests
             {
                 longestWait = Math.Max(longestWait, c.Still);
                 if (c.Crossing && c.Leg.Cell == junction && crossing.Add(c))
-                    Assert.True(SolidTraffic.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now) || SolidTraffic.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now - 3), $"crossed on red at {s.Now:0.0}");
+                    Assert.True(s.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now) || s.GreenAt(junction, RoadNetwork.LinkDir(c.Leg.End), s.Now - 3), $"crossed on red at {s.Now:0.0}");
             }
         }
         Assert.Equal(sent, arrived);

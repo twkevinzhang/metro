@@ -14,6 +14,7 @@ public sealed partial class SimWorld
     public Residents People { get; } = new();
     public MetroNetwork Metro { get; } = new();
     public BusNetwork Buses { get; } = new();
+    public Tuning Tuning { get; } = new();
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];

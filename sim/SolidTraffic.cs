@@ -97,24 +97,24 @@ public sealed class SolidTraffic
     public double Now { get; set; }
 
     /// <summary>Seconds of a fixed light's round: each street has half of it green.</summary>
-    public const double SignalCycle = 40;
+    public double SignalCycle { get; set; } = 40;
     /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
     public bool FixedSignals { get; set; }
 
     /// <summary>Under fixed lights, whether the street running in this direction has green; junctions start their rounds apart.</summary>
-    public static bool GreenAt(int cell, int dir, double now) => (dir & 1) == GreenAxis(cell, now);
+    public bool GreenAt(int cell, int dir, double now) => (dir & 1) == GreenAxis(cell, now);
 
     /// <summary>Under fixed lights, the first moment from <paramref name="t"/> on when the street running in this direction has green.</summary>
-    public static double NextGreen(int cell, int dir, double t)
+    public double NextGreen(int cell, int dir, double t)
     {
         var into = (t + Offset(cell) - (dir & 1) * SignalCycle / 2) % SignalCycle;
         if (into < 0) into += SignalCycle;
         return into < SignalCycle / 2 ? t : t + SignalCycle - into;
     }
 
-    private static uint Offset(int cell) => (uint)cell * 2654435761u % (uint)SignalCycle;
+    private uint Offset(int cell) => (uint)cell * 2654435761u % (uint)SignalCycle;
 
-    private static int GreenAxis(int cell, double now)
+    private int GreenAxis(int cell, double now)
     {
         return (now + Offset(cell)) % SignalCycle < SignalCycle / 2 ? 0 : 1;
     }

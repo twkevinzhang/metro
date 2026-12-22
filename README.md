@@ -62,6 +62,7 @@ Needs the .NET SDK and Godot 4.8 .NET (`scripts/env.sh` points at `~/.dotnet` an
 . scripts/env.sh
 dotnet test                                         # simulation tests
 dotnet run -c Release --project tools/bench -- 5 40 # headless balance and performance check
+dotnet run -c Release --project tools/bench -- sweep --load=latest --seats=3,6 --lorries=1/1/2,1/3/8 --pace=1,3 --signal=auto,40 # compare traffic figures on the newest save
 $GODOT --path game                                  # run the game
 $GODOT --path game -- --shot=/tmp/shots             # automatic screenshots
 $GODOT --path game -- --playtest=/tmp/play          # build a small town with real mouse input

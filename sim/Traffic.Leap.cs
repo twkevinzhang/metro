@@ -166,7 +166,7 @@ public sealed partial class Traffic
             // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
             var dir = RoadNetwork.LinkDir(t.Link);
             var own = OwnLane(t.Link, t.Kind);
-            var turn = SolidTraffic.NextGreen(t.Cell, dir, own ? at : Math.Max(at, _nextOut[t.Link]));
+            var turn = _streets.NextGreen(t.Cell, dir, own ? at : Math.Max(at, _nextOut[t.Link]));
             if (!own) _nextOut[t.Link] = turn + Headway / LanesOpen(t.Link);
             t.HasTurn = true;
             if (turn > at)
