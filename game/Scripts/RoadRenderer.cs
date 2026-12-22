@@ -233,23 +233,22 @@ public partial class RoadRenderer : Node3D
             return;
         }
 
-        // asphalt
+        // asphalt; on the congestion map each arm has its own colour and the middle of the cell the worst of them
         var plain = highway ? HighwayAsphalt : Asphalt;
-        var core = Overlay ? Heat(0) : plain;
-        _kit.FlatRect(cx - hw, cz - hw, cx + hw, cz + hw, 0.02f + _lift, core);
+        var worst = 0f;
         for (var d = 0; d < 4; d++)
         {
             if (!conn[d]) continue;
             var col = plain;
             if (Overlay && d != way)
             {
-                var out1 = w.Traffic.Congestion(RoadNetwork.LinkId(i, d));
-                var nb = Grid.Neighbor(i, d);
-                var in1 = w.Traffic.Congestion(RoadNetwork.LinkId(nb, (d + 2) & 3));
-                col = Heat(Math.Max(out1, in1));
+                var jam = Math.Max(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)), w.Traffic.Congestion(RoadNetwork.LinkId(Grid.Neighbor(i, d), (d + 2) & 3)));
+                worst = Math.Max(worst, jam);
+                col = Heat(jam);
             }
             Arm(cx, cz, d, hw, H, -hw, hw, 0.02f, col);
         }
+        _kit.FlatRect(cx - hw, cz - hw, cx + hw, cz + hw, 0.02f + _lift, Overlay ? Heat(worst) : plain);
 
         // sidewalks; the highway has hard shoulders, guard rails and a central barrier instead
         const float sw = 2.4f;
