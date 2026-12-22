@@ -30,22 +30,17 @@ public sealed partial class SimWorld
                 continue;
             }
             bool bad, fullDay = false;
+            var day = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday);
             if (b.Zone == ZoneType.Residential)
             {
-                if (b.CommuteCountToday > 0)
+                var home = HomeValue.CloseDay(day, ServicePenalty(b), ServiceGap(b), b.Education);
+                if (home.Earned is { } earned)
                 {
-                    var avg = b.CommuteSumToday / b.CommuteCountToday;
-                    var target = Math.Clamp(1.15f - avg / 60f - ServicePenalty(b) - ServiceGap(b) + Specs.EducationLandValue * b.Education, 0.1f, 1f);
-                    b.OwnValue = b.OwnValue * 0.5f + target * 0.5f;
+                    LandValue.CloseDay(b.LandState, earned);
                     Revalue(b);
-                    b.CommuteYesterday = avg;
-                    bad = avg > 75;
                 }
-                else
-                {
-                    b.CommuteYesterday = 0;
-                    bad = false;
-                }
+                b.CommuteYesterday = home.Commute;
+                bad = home.Bad;
                 income += b.TaxPaid = TaxOf(b);
             }
             else
@@ -53,7 +48,7 @@ public sealed partial class SimWorld
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 fullDay = b.IsMall && CloseTheTill(b);
-                b.Attendance = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday).Attendance;
+                b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
