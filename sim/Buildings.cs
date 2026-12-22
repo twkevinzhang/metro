@@ -99,35 +99,32 @@ public sealed class Building
 
     public int Capacity => Industry != IndustryKind.None ? IndustrySpecs.Capacity(Industry, Level) : Specs.Capacity(Zone, Level, Low);
     /// <summary>Power, water and sewer units each level of this building takes.</summary>
-    public int LoadPerLevel => Industry != IndustryKind.None ? IndustrySpecs.LoadPerLevel(Industry) : Zone == ZoneType.Industrial ? 2 : 1;
-    public int UtilityLoad => Kind == BuildingKind.Zoned && !Abandoned ? Level * LoadPerLevel : 0;
+    public int LoadPerLevel => UtilitySpecs.LoadPerLevel(Zone, Industry);
+    public int UtilityLoad => UtilitySpecs.Load(Kind, Zone, Industry, Level, Abandoned);
     public bool HasUtilities => Powered && Watered;
 }
 
 public static class Specs
 {
-    public const long StartMoney = 100_000;
+    public const long StartMoney = FinanceSpecs.StartMoney;
     public const int RoadCostPer2Lanes = 100;
     public const int RoadUpkeepPer2Lanes = 2;
     public const int BulldozeCost = 20;
-    public const int PowerPlantCost = 20_000;
-    public const int WaterPumpCost = 15_000;
-    public const int PowerPlantUpkeep = 300;
-    public const int WaterPumpUpkeep = 200;
-    public const int UtilityCapacity = 400;
-    public const int LoanAmount = 50_000;
-    public const int MaxLoans = 3;
-    public const double LoanDailyInterest = 0.001;
-    /// <summary>Days in a row the books may close below zero before the city is bankrupt.</summary>
-    public const int BankruptDays = 5;
-    /// <summary>A construction bond is paid back in equal parts over this many days, with this much interest in all.</summary>
-    public const int BondDays = 30;
-    public const double BondInterest = 0.15;
-    /// <summary>All bonds together may owe at most this many times yesterday's income.</summary>
-    public const int BondCapIncomeMultiple = 15;
+    public const int PowerPlantCost = UtilitySpecs.PowerPlantCost;
+    public const int WaterPumpCost = UtilitySpecs.WaterPumpCost;
+    public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;
+    public const int WaterPumpUpkeep = UtilitySpecs.WaterPumpUpkeep;
+    public const int UtilityCapacity = UtilitySpecs.PlantCapacity;
+    public const int LoanAmount = FinanceSpecs.LoanAmount;
+    public const int MaxLoans = FinanceSpecs.MaxLoans;
+    public const double LoanDailyInterest = FinanceSpecs.LoanDailyInterest;
+    public const int BankruptDays = FinanceSpecs.BankruptDays;
+    public const int BondDays = FinanceSpecs.BondDays;
+    public const double BondInterest = FinanceSpecs.BondInterest;
+    public const int BondCapIncomeMultiple = FinanceSpecs.BondCapIncomeMultiple;
     public const float CommuteFailMinutes = Shared.CommuteFailMinutes;
-    public const int SewagePlantCost = 12_000;
-    public const int SewagePlantUpkeep = 180;
+    public const int SewagePlantCost = UtilitySpecs.SewagePlantCost;
+    public const int SewagePlantUpkeep = UtilitySpecs.SewagePlantUpkeep;
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
@@ -218,12 +215,10 @@ public static class Specs
     public const float ElementaryWeight = 0.4f, HighSchoolWeight = 0.35f, UniversityWeight = 0.25f;
     public const float EducationLandValue = 0.1f;
 
-    /// <summary>Tax of a building on land worth $, $$ and $$$: its level says how many people it holds, its land what each of them is worth.</summary>
-    public static readonly float[] LandTax = [0.7f, 1f, 1.3f];
+    public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
     public static int LandTier(float value) => value < 0.45f ? 1 : value < 0.72f ? 2 : 3;
-    /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
-    public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
+    public const float EducationHomeTax = TaxRules.EducationHomeTax, EducationJobTax = TaxRules.EducationJobTax;
 
     public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = 8_000;
     public const int FireStationCost = 12_000, FireStationUpkeep = 200, FireStationServes = 10_000;

@@ -118,19 +118,7 @@ public sealed partial class SimWorld
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
-        var bg = w.Budget;
-        bg.Money = d.Money;
-        (bg.TaxR, bg.TaxC) = (d.Taxes[0], d.Taxes[1]);
-        bg.SetTax(ZoneType.Industrial, d.Taxes[2]);
-        if (d.IndustryTaxes is { Length: IndustrySpecs.Kinds } it)
-            foreach (var k in IndustrySpecs.All) bg.SetIndustryTax(k, it[(int)k]);
-        bg.Loans = d.Loans;
-        bg.NegativeDays = d.NegativeDays;
-        bg.Bankrupt = d.Bankrupt;
-        (bg.LastIncome, bg.LastExpense) = (d.LastIncome, d.LastExpense);
-        foreach (var bond in d.Bonds ?? [])
-            if (bond is [> 0, > 0]) bg.Bonds.Add(new Budget.Bond { Daily = bond[0], DaysLeft = (int)bond[1] });
-        bg.DailyHistory.AddRange(d.History);
+        w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
         foreach (var rd in d.Residents)
         {
             var r = w.People.Add(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker);

@@ -171,7 +171,7 @@ public sealed partial class SimWorld
             if (float.IsNaN(known)) known = Estimate(block, level, null);
             customers = known;
         }
-        return customers * Math.Max(0, 1 - (Budget.TaxC - 9) * 0.04f);
+        return customers * Math.Max(0, 1 - TaxRules.Pressure(Budget.TaxC));
     }
 
     private float Estimate(int block, int level, Building? instead)

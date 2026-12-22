@@ -85,7 +85,7 @@ public sealed partial class SimWorld
             var access = w * CommuteScore(k) + (1 - w) * FreightScore(k);
             var vacancy = jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0;
             var shortage = Math.Max(0, vacancy - IndustrySpecs.VacancyTolerated) * 2;
-            _industryDemand[i] = Math.Clamp(Market(k) * (1.4f * access - 0.4f) - 0.04f * (Budget.Tax(k) - 9) - shortage, -1f, 1f);
+            _industryDemand[i] = Math.Clamp(Market(k) * (1.4f * access - 0.4f) - TaxRules.Pressure(Budget.Tax(k)) - shortage, -1f, 1f);
             if (Budget.Tax(k) > IndustrySpecs.TaxTolerance(k)) _industryDemand[i] = Math.Min(_industryDemand[i], 0);
             if (open[i] || !anyOpen) DemandI = Math.Max(DemandI, _industryDemand[i]);
         }
