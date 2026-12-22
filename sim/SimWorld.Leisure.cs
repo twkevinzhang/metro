@@ -16,6 +16,4 @@ public sealed partial class SimWorld
         long visitors = _civic.Visitors.CloseDay(park.Id);
         return park.Kind == BuildingKind.AmusementPark ? visitors * Specs.AmusementTicket : 0;
     }
-
-    private int ResidentsInReach(Building b, int radius) => _civic.Visitors.ResidentsInReach(b.Lot, radius);
 }

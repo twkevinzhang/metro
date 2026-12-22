@@ -40,8 +40,7 @@ public sealed partial class SimWorld
         // only industry grows on its own account
         var outsideLeft = Gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
         DemandR = HomeDemand.Of(new JobMarket(vacant, external, outsideLeft, unemployed, pop), TaxRules.Pressure(Budget.TaxR));
-        // shown to the player: shoppers no mall is there for yet
-        DemandC = Math.Clamp((pop * CommerceSpecs.ShopperShare - customers) / (30 + pop * 0.1f), -1, 1) - TaxRules.Pressure(Budget.TaxC);
+        DemandC = Malls.Demand(pop, customers, TaxRules.Pressure(Budget.TaxC));
         UpdateIndustryDemand();
         CountFootfall();
     }

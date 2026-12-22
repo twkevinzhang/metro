@@ -165,14 +165,6 @@ public static class SaveGame
         return SimWorld.Restore(d);
     }
 
-    private static int[]? SaveLoads(Building b)
-    {
-        int[] loads = [b.OutsideLoadsToday, b.ParkLoadsToday, .. Pad3(b.RecentOutsideLoads), .. Pad3(b.RecentParkLoads)];
-        return loads.All(n => n == 0) ? null : loads;
-    }
-
-    private static IEnumerable<int> Pad3(int[] recent) => recent.Take(3).Concat(Enumerable.Repeat(0, 3)).Take(3);
-
     internal static Data Capture(SimWorld w)
     {
         var d = new Data
@@ -220,7 +212,7 @@ public static class SaveGame
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
-                Mall = b.IsMall ? new() { Stock = b.Stock, Empty = [b.EmptyToday, b.EmptyYesterday], Loads = SaveLoads(b), Recent = [.. b.RecentCustomers], Today = [.. b.ArrivedBy], Yesterday = [.. b.ArrivedByYesterday], OpenAllDay = b.OpenAllDay, Grace = b.Grace, WeakDays = b.WeakDays } : null,
+                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays } : null,
             });
         }
         foreach (var r in w.Life.Capture())

@@ -166,7 +166,7 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
             lastLevel[b.Id] = b.Level;
         }
         var parksNow = w.Buildings.Where(b => b is { Industry: IndustryKind.Logistics, Abandoned: false }).Select(b => b!).ToList();
-        var ratios = ((Dictionary<int, float>)typeof(SimWorld).GetField("_gateRatio", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Values.ToList();
+        var ratios = w.GateRatios.ToList();
         var outLoads = open.Sum(b => b.RecentOutsideLoads.FirstOrDefault());
         var parkLoads = open.Sum(b => b.RecentParkLoads.FirstOrDefault());
         var closedNow = live.Count(b => b.Abandoned);
