@@ -9,8 +9,6 @@ public readonly record struct CrimeEvent(Int2 Cell, byte Kind, int StartTick)
 /// <summary>Crime at buildings, crimes in progress and the patrol cars that drive around to stop them.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value are patrol cars (owner = base - car id).</summary>
-    internal const int PoliceOwnerBase = -600_000_000;
     /// <summary>Patrol cars are looked up on the road this often.</summary>
     public const int PatrolSampleTicks = 25;
     private const int CrimeTicks = Specs.CrimeMinutes * SimClock.TicksPerGameMinute;
@@ -277,7 +275,7 @@ public sealed partial class SimWorld
         if (_patrols.Count == 0) return;
         Traffic.Locate(KindPolice, _located);
         foreach (var (owner, cell) in _located)
-            if (Patrol(PoliceOwnerBase - owner) is { } seen) seen.Cell = cell;
+            if (Patrol(TripOwner.Of(owner).Id) is { } seen) seen.Cell = cell;
         for (var i = 0; i < _patrols.Count; i++)
         {
             var car = _patrols[i];
@@ -285,6 +283,8 @@ public sealed partial class SimWorld
             if (!car.Driving) SendPatrol(car);
         }
     }
+
+    private static TripOwner OwnerOf(PatrolCar car) => new(TripPurpose.Patrol, car.Id);
 
     /// <summary>Next stop: the nearest crime in the station's reach that no other car is after, else some street in reach.</summary>
     private void SendPatrol(PatrolCar car)
@@ -321,7 +321,7 @@ public sealed partial class SimWorld
         car.Cell = from;
         car.Dest = dest;
         car.Driving = true;
-        Traffic.Spawn(from, dest, PoliceOwnerBase - car.Id, KindPolice, Clock.PhysicsSeconds);
+        Dispatch(new TripRequest(OwnerOf(car), KindPolice, from, dest));
     }
 
     private bool Chased(int accessCell)
@@ -346,7 +346,7 @@ public sealed partial class SimWorld
     {
         var gone = new HashSet<int>();
         foreach (var car in _patrols)
-            if (car.Station == stationId) gone.Add(PoliceOwnerBase - car.Id);
+            if (car.Station == stationId) gone.Add(OwnerOf(car).Number);
         if (gone.Count == 0) return;
         Traffic.RemoveOwners(gone.Contains);
         _patrols.RemoveAll(car => car.Station == stationId);

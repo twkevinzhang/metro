@@ -91,7 +91,7 @@ public sealed partial class SimWorld
             for (var k = 0; k < n; k++)
             {
                 var (from, to) = dir == 0 ? (OutsideCell, OutsideCell2) : (OutsideCell2, OutsideCell);
-                EnterCity(from, to, -1, _throughRng.NextDouble() < 0.35 ? KindTruck : KindCar);
+                Dispatch(new TripRequest(new(TripPurpose.Passing, 0), _throughRng.NextDouble() < 0.35 ? KindTruck : KindCar, from, to, FromOutside: true));
                 ThroughToday++;
             }
         }

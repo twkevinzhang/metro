@@ -464,7 +464,7 @@ public sealed partial class SimWorld
         if (minute % 60 == 0 && minute != 0) Budget.PayHour();
         SafetyMinute(minute);
         EmergencyMinute(minute);
-        LeisureMinute(minute, now);
+        LeisureMinute(minute);
         ShopTimesMinute(minute);
         ThroughTraffic(minute);
         BusMinute(minute);
@@ -485,7 +485,7 @@ public sealed partial class SimWorld
         if (start == -1 || end == -1)
         {
             People.Drives[r] = false; // nobody drove: nothing to remember
-            OnArrive(token, true, 0);
+            FinishTrip(token, true, 0);
             return;
         }
         var comingIn = place == Residents.Outside;
@@ -500,7 +500,7 @@ public sealed partial class SimWorld
         if (trip.Mode == ShopMode.Car)
         {
             People.Drives[r] = road;
-            if (!road) OnArrive(token, true, 0);
+            if (!road) FinishTrip(token, true, 0);
             else Share(from, to, token, kind, comingIn);
             return;
         }
@@ -541,48 +541,9 @@ public sealed partial class SimWorld
         return o.Metro < railLimit ? new(ShopMode.Metro, o.Metro, o.M1, o.M2) : new(ShopMode.Car, car);
     }
 
-    private void OnArrive(int token, bool failed, float travelPhysics)
+    /// <summary>A resident or commuter got where they were going, or failed to.</summary>
+    private void FinishTrip(int token, bool failed, float travelPhysics)
     {
-        if (token <= PartyOwnerBase)
-        {
-            OnPartyArrive(PartyOwnerBase - token, failed, travelPhysics);
-            return;
-        }
-        if (token <= BusOwnerBase)
-        {
-            OnBusArrive(BusOwnerBase - token, failed);
-            return;
-        }
-        if (token <= VisitorOwnerBase)
-        {
-            OnVisitorArrive(VisitorOwnerBase - token, failed);
-            return;
-        }
-        if (token <= FireOwnerBase)
-        {
-            OnResponderArrive(token, failed);
-            return;
-        }
-        if (token <= PoliceOwnerBase)
-        {
-            OnPatrolArrive(PoliceOwnerBase - token, failed);
-            return;
-        }
-        if (token <= FreightOwnerBase)
-        {
-            OnLorryArrive(FreightOwnerBase - token, failed, travelPhysics);
-            return;
-        }
-        if (token <= DeliveryOwnerBase)
-        {
-            OnDeliveryArrive(DeliveryOwnerBase - token, failed, travelPhysics);
-            return;
-        }
-        if (token <= GarbageOwnerBase)
-        {
-            OnGarbageTruckArrive(GarbageOwnerBase - token, failed);
-            return;
-        }
         if (token < 0) return;
         var p = People;
         if (!p.TryResolve(token, out var r)) return;

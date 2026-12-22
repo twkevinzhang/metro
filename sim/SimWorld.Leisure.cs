@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Park visitors: people nearby walk in, the big parks also draw real car trips from homes in reach.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value are park visitors (owner = base - trip id).</summary>
-    internal const int VisitorOwnerBase = -800_000_000;
     private const int VisitorIdWrap = 100_000_000;
     private const int VisitFromMinute = 10 * 60, VisitToMinute = 20 * 60, WalkFromHour = 8, WalkHours = 12;
 
@@ -19,14 +17,14 @@ public sealed partial class SimWorld
     /// <summary>Visitor cars on the road, to a park or back home.</summary>
     public int VisitorCarsOut => _visitorTrips.Count;
 
-    private void LeisureMinute(int minute, double now)
+    private void LeisureMinute(int minute)
     {
         while (_visiting.Count > 0 && _visiting.Peek().leaveTick <= Clock.Tick)
         {
             var (_, parkId, homeId) = _visiting.Dequeue();
             if (Buildings.ElementAtOrDefault(parkId) is not { AccessCell: >= 0 } park || !Specs.IsPark(park.Kind)) continue;
             if (Buildings.ElementAtOrDefault(homeId) is not { Zone: ZoneType.Residential, AccessCell: >= 0 } home) continue;
-            StartVisitorTrip(park.AccessCell, home.AccessCell, parkId, homeId, back: true, now);
+            StartVisitorTrip(park.AccessCell, home.AccessCell, parkId, homeId, back: true);
         }
         if (_parks.Count == 0) return;
         var walk = minute % 60 == 0 && minute / 60 >= WalkFromHour && minute / 60 < WalkFromHour + WalkHours;
@@ -44,16 +42,16 @@ public sealed partial class SimWorld
             }
             var every = Specs.VisitorCarMinutes(park.Kind);
             if (!drive || every == 0 || park.AccessCell < 0 || (minute + id * 3) % every != 0) continue;
-            if (HomeInReach(park) is { } home) StartVisitorTrip(home.AccessCell, park.AccessCell, id, home.Id, back: false, now);
+            if (HomeInReach(park) is { } home) StartVisitorTrip(home.AccessCell, park.AccessCell, id, home.Id, back: false);
         }
     }
 
-    private void StartVisitorTrip(int from, int to, int park, int home, bool back, double now)
+    private void StartVisitorTrip(int from, int to, int park, int home, bool back)
     {
         var trip = _nextVisitorId;
         _nextVisitorId = (_nextVisitorId + 1) % VisitorIdWrap;
         _visitorTrips[trip] = (park, home, back);
-        Traffic.Spawn(from, to, VisitorOwnerBase - trip, KindVisitor, now);
+        Dispatch(new TripRequest(new(TripPurpose.Visitor, trip), KindVisitor, from, to));
     }
 
     private void OnVisitorArrive(int trip, bool failed)

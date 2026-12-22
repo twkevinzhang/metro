@@ -3,9 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Sewage coverage effects and garbage trucks that drive real routes on the road network.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners at or below this value are garbage trucks (owner = base - truck id).</summary>
-    internal const int GarbageOwnerBase = -1000;
-
     private sealed class GarbageTruck
     {
         public int Id;
@@ -37,6 +34,8 @@ public sealed partial class SimWorld
         }
     }
 
+    private static TripOwner OwnerOf(GarbageTruck t) => new(TripPurpose.Garbage, t.Id);
+
     private void DispatchGarbageTrucks()
     {
         foreach (var dump in Buildings)
@@ -54,7 +53,7 @@ public sealed partial class SimWorld
                 _garbageTargeted.Add(target);
                 out_++;
                 committed += Specs.TruckCapacity;
-                Traffic.Spawn(dump.AccessCell, Buildings[target]!.AccessCell, GarbageOwnerBase - t.Id, KindGarbage, Clock.PhysicsSeconds);
+                Dispatch(new TripRequest(OwnerOf(t), KindGarbage, dump.AccessCell, Buildings[target]!.AccessCell));
             }
         }
     }
@@ -117,12 +116,12 @@ public sealed partial class SimWorld
             {
                 t.Target = next;
                 _garbageTargeted.Add(next);
-                Traffic.Spawn(from, Buildings[next]!.AccessCell, GarbageOwnerBase - t.Id, KindGarbage, Clock.PhysicsSeconds);
+                Dispatch(new TripRequest(OwnerOf(t), KindGarbage, from, Buildings[next]!.AccessCell));
                 return;
             }
         }
         t.Returning = true;
-        Traffic.Spawn(from, dump.AccessCell, GarbageOwnerBase - t.Id, KindGarbage, Clock.PhysicsSeconds);
+        Dispatch(new TripRequest(OwnerOf(t), KindGarbage, from, dump.AccessCell));
     }
 
     /// <summary>Trucks of a removed dump leave the road at once.</summary>
@@ -130,12 +129,12 @@ public sealed partial class SimWorld
     {
         var gone = new HashSet<int>();
         foreach (var t in _trucks.Values)
-            if (t.Dump == dumpId) gone.Add(GarbageOwnerBase - t.Id);
+            if (t.Dump == dumpId) gone.Add(OwnerOf(t).Number);
         if (gone.Count == 0) return;
         Traffic.RemoveOwners(gone.Contains);
         foreach (var owner in gone)
         {
-            var t = _trucks[GarbageOwnerBase - owner];
+            var t = _trucks[TripOwner.Of(owner).Id];
             if (t.Target >= 0) _garbageTargeted.Remove(t.Target);
             _trucks.Remove(t.Id);
         }

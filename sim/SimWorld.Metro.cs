@@ -525,7 +525,7 @@ public sealed partial class SimWorld
         while (Metro.InTransit.TryPeek(out var done, out var at) && at <= now)
         {
             Metro.InTransit.Dequeue();
-            OnArrive(done.owner, false, done.travel);
+            FinishTrip(done.owner, false, done.travel);
         }
         while (_trainEvents.TryPeek(out var id, out var at) && at <= now)
         {

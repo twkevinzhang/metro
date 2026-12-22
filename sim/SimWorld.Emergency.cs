@@ -9,8 +9,6 @@ public readonly record struct SickCall(Int2 Cell, int StartTick);
 /// <summary>Fire risk and fires, health and emergency calls, and the engines and ambulances that drive out to them.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Vehicle owners from here down to the visitors' range are fire engines, then ambulances (owner = base - vehicle id).</summary>
-    internal const int FireOwnerBase = -700_000_000, AmbulanceOwnerBase = -750_000_000;
     private const int FireFightTicks = Specs.FireFightMinutes * SimClock.TicksPerGameMinute;
     private const int FireBurnTicks = Specs.FireBurnMinutes * SimClock.TicksPerGameMinute;
     private const int TreatTicks = Specs.TreatMinutes * SimClock.TicksPerGameMinute;
@@ -280,7 +278,7 @@ public sealed partial class SimWorld
 
     // ---- engines and ambulances ----
 
-    private static int OwnerOf(Responder r) => (r.Kind == KindFireEngine ? FireOwnerBase : AmbulanceOwnerBase) - r.Id;
+    private static TripOwner OwnerOf(Responder r) => new(r.Kind == KindFireEngine ? TripPurpose.Fire : TripPurpose.Ambulance, r.Id);
 
     private Building? OpenBase(int id, byte kind) =>
         Buildings.ElementAtOrDefault(id) is { AccessCell: >= 0 } s && s.Kind == (kind == KindFireEngine ? BuildingKind.FireStation : BuildingKind.Clinic) ? s : null;
@@ -332,7 +330,7 @@ public sealed partial class SimWorld
         best.Duty = Duty.ToScene;
         best.Scene = scene;
         best.Dest = b.AccessCell;
-        Traffic.Spawn(OpenBase(best.Station, kind)!.AccessCell, best.Dest, OwnerOf(best), kind, Clock.PhysicsSeconds);
+        Dispatch(new TripRequest(OwnerOf(best), kind, OpenBase(best.Station, kind)!.AccessCell, best.Dest));
     }
 
     private void SendHome(Responder r)
@@ -343,13 +341,11 @@ public sealed partial class SimWorld
             return;
         }
         r.Duty = Duty.Returning;
-        Traffic.Spawn(r.Dest, s.AccessCell, OwnerOf(r), r.Kind, Clock.PhysicsSeconds);
+        Dispatch(new TripRequest(OwnerOf(r), r.Kind, r.Dest, s.AccessCell));
     }
 
-    private void OnResponderArrive(int owner, bool failed)
+    private void OnResponderArrive(byte kind, int id, bool failed)
     {
-        var kind = owner <= AmbulanceOwnerBase ? KindAmbulance : KindFireEngine;
-        var id = (kind == KindFireEngine ? FireOwnerBase : AmbulanceOwnerBase) - owner;
         Responder? r = null;
         foreach (var x in _responders)
             if (x.Id == id && x.Kind == kind) r = x;
@@ -389,7 +385,7 @@ public sealed partial class SimWorld
         foreach (var r in _responders)
         {
             if (r.Station != stationId) continue;
-            gone.Add(OwnerOf(r));
+            gone.Add(OwnerOf(r).Number);
             if (r.Kind == KindFireEngine && r.Duty == Duty.OnScene && FireIndex(r.Scene) is >= 0 and var at)
                 _fires[at] = _fires[at] with { Attended = false };
         }
