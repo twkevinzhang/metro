@@ -254,9 +254,6 @@ public sealed class BusService
     /// <summary>The colour of a bus's line; 0 when there is no such bus any more.</summary>
     public int ColorOf(int bus) => _buses.TryGetValue(bus, out var b) ? b.Color : 0;
 
-    /// <summary>The road cell of the depot a bus is driving out of or home to; -1 for one that is running its line.</summary>
-    public int DepotCellOf(int bus) => _buses.TryGetValue(bus, out var b) ? b.Home ? b.Heading : b.Fresh ? b.AtCell : -1 : -1;
-
     /// <summary>The buses that stand at a stop, whether or not the traffic has them on the road.</summary>
     public void Standing(List<StandingBus> into)
     {

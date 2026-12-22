@@ -138,7 +138,7 @@ public class BusTests
             if (trips.Count() > 1) Assert.Equal((depot, depot), (trips.Last().To, trips.Last().DepotCell));
             Assert.All(trips.Skip(1).SkipLast(1), trip => Assert.Equal(-1, trip.DepotCell));
         }
-        Assert.Equal((0, -1), (t.Buses.ColorOf(0), t.Buses.DepotCellOf(0)));
+        Assert.Equal(0, t.Buses.ColorOf(0));
     }
 
     [Fact]

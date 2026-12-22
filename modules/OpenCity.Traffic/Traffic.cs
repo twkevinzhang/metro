@@ -170,8 +170,8 @@ public sealed partial class Traffic
     /// </summary>
     public void Recall(IReadOnlySet<TripOwner> owners) => RemoveOwners(owners.Select(o => o.Number).ToHashSet().Contains);
 
-    /// <summary>The same by <see cref="TripOwner.Number"/>, for callers that do not use <see cref="Recall"/> yet.</summary>
-    public void RemoveOwners(Predicate<int> match)
+    /// <summary>The same by <see cref="TripOwner.Number"/>.</summary>
+    internal void RemoveOwners(Predicate<int> match)
     {
         _streets.Remove(c => match(c.Owner));
         ForgetTrips(match);

@@ -66,7 +66,6 @@ internal struct BusRider
 public struct ParkedBus
 {
     public int Cell;
-    public int NextCell;
     public int Color;
 }
 

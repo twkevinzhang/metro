@@ -132,12 +132,6 @@ public sealed class MetroNetwork
     public const float StationLandBonus = 0.25f;
     public const float WalkSpeed = 1.4f;
     public const float TrainSpeed = 22f;
-    public const float ParkingSeconds = 60f;
-    /// <summary>A trip longer than this many cells is worth so many extra seconds on a train per cell to a driver, up to a limit.</summary>
-    private const int SlackFromCells = 12;
-    private const float SlackPerCell = 10f, SlackMax = 90f;
-    /// <summary>Extra physics seconds a car owner accepts from the metro over driving: nothing on short hops, up to 90 on trips across town.</summary>
-    public static float DriverSlack(int cells) => Math.Clamp((cells - SlackFromCells) * SlackPerCell, 0f, SlackMax);
     public const int Fare = 3;
     /// <summary>Longest anyone stands on a platform before giving up, in game minutes.</summary>
     public const int MaxWaitMinutes = 20;

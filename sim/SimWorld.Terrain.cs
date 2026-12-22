@@ -13,7 +13,6 @@ public sealed partial class SimWorld
     public const int BridgeUpkeepFactor = 3;
     public const int WaterViewRadius = 3;
     public const float WaterViewBonus = LandSpecs.WaterViewBonus;
-    public const float LowDensityTaxFactor = TaxRules.LowDensityFactor;
 
     public bool[] Water { get; } = new bool[Grid.CellCount];
     /// <summary>Zoned cells limited to small buildings (level 1).</summary>

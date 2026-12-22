@@ -176,7 +176,6 @@ public static class Specs
     public const float ElementaryShare = CivicSpecs.ElementaryShare, HighSchoolShare = CivicSpecs.HighSchoolShare, UniversityShare = CivicSpecs.UniversityShare;
     /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
     public const float ElementaryWeight = CivicSpecs.ElementaryWeight, HighSchoolWeight = CivicSpecs.HighSchoolWeight, UniversityWeight = CivicSpecs.UniversityWeight;
-    public const float EducationLandValue = HomeSpecs.EducationValue;
 
     public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>

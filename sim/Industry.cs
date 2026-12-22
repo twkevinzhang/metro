@@ -17,8 +17,7 @@ public static class IndustrySpecs
     public static float EducationNeeded(IndustryKind k) => FirmSpecs.EducationNeeded(k);
     /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>
     public const int IdleBlockCells = FirmSpecs.IdleBlockCells, IdleDays = FirmSpecs.IdleDays;
-    /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
-    public const int LandValueRadius = LandSpecs.ValueRadius;
+    /// <summary>What empty land is worth with no buildings around.</summary>
     public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>
     public const float CommuteGood = FirmSpecs.CommuteGood, CommuteAwful = FirmSpecs.CommuteAwful;
