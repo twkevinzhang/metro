@@ -18,8 +18,7 @@ public sealed partial class SimWorld
 
     public int GarbageTrucksOut => _garbage.Out;
 
-    internal static float ServicePenalty(Building b) =>
-        (b.Sewered ? 0 : Specs.NoSewerPenalty) + (b.TrashPile ? Specs.TrashPenalty : 0);
+    internal static float ServicePenalty(Building b) => LandValue.ServicePenalty(b.Sewered, b.TrashPile);
 
     private void DailyGarbage(Building b)
     {

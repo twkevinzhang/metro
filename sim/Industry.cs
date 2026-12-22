@@ -6,9 +6,9 @@ public static class IndustrySpecs
     public static int TaxTolerance(IndustryKind k) => k switch { IndustryKind.Logistics => 13, IndustryKind.Electronics => 12, IndustryKind.Headquarters => 11, _ => 14 };
     /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
     public const float ExitAttendance = 0.5f;
-    public const int ExitDays = 4;
+    public const int ExitDays = LandSpecs.ExitDays;
     /// <summary>Chance per day that a building fed up with the traffic really moves out.</summary>
-    public const double JamExitChance = 0.1;
+    public const double JamExitChance = LandSpecs.JamExitChance;
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = 30;
     /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
@@ -17,8 +17,8 @@ public static class IndustrySpecs
     /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>
     public const int IdleBlockCells = 9, IdleDays = 5;
     /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
-    public const int LandValueRadius = 6;
-    public const float BareLandValue = 0.5f;
+    public const int LandValueRadius = LandSpecs.ValueRadius;
+    public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>
     public const float CommuteGood = 30f, CommuteAwful = 75f;
     /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets.</summary>

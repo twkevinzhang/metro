@@ -16,7 +16,7 @@ public sealed partial class SimWorld
     public MetroNetwork Metro => Transit.Metro.Network;
     public BusNetwork Buses => Transit.Buses.Network;
     public Tuning Tuning { get; } = new();
-    public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
+    public ZoneType[] Zones => _land.Zones;
     public int[] BuildingAt { get; } = new int[Grid.CellCount];
     public List<Building?> Buildings { get; } = [];
     /// <summary>The same buildings, the way the modules see them.</summary>
@@ -51,6 +51,7 @@ public sealed partial class SimWorld
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
+        _landStates = new StateView<LandState>(Buildings, b => b.LandState);
         Transit = new TransitSystem(Roads, View, OnTransit);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
@@ -82,12 +83,9 @@ public sealed partial class SimWorld
         {
             if (d.Lanes[i] > 0) w.Roads.Set(i, d.Lanes[i]);
             w.Roads.OneWay[i] = d.OneWay[i];
-            w.Zones[i] = (ZoneType)d.Zones[i];
             w.Water[i] = d.Water is { Length: Grid.CellCount } && d.Water[i] != 0;
-            w.LowDensity[i] = d.LowDensity is { Length: Grid.CellCount } && d.LowDensity[i] != 0 && d.Zones[i] != 0;
-            w.Industry[i] = w.Zones[i] != ZoneType.Industrial ? IndustryKind.None
-                : d.Industry is { Length: Grid.CellCount } && d.Industry[i] is >= 1 and < IndustrySpecs.Kinds ? (IndustryKind)d.Industry[i] : IndustryKind.Manufacturing;
         }
+        w._land.Restore(d.Zones, d.LowDensity, d.Industry);
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;

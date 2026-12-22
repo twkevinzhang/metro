@@ -3,6 +3,12 @@ namespace OpenCity.Sim;
 /// <summary>What may stand on a plot, why land set aside for building stays empty, and what a building on it pays.</summary>
 public sealed partial class SimWorld
 {
+    private readonly ZoneMap _land = new();
+    private readonly StateView<LandState> _landStates;
+
+    /// <summary>What land is worth with or without a building on it: what the buildings around earn on average, plus what its own surroundings do for it.</summary>
+    public float LandValueAt(int cell) => LandValue.At(cell, Zones[cell], LandLift(cell), _shopNear[cell], View, _landStates, BuildingAt);
+
     /// <summary>Whether this building may stand there, money aside: free land, and a street beside it unless it is a park.</summary>
     public bool CanPlace(Int2 cell, BuildingKind kind)
     {

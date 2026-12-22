@@ -10,14 +10,14 @@ public sealed partial class SimWorld
     public const int BridgeCostFactor = 5;
     public const int BridgeUpkeepFactor = 3;
     public const int WaterViewRadius = 3;
-    public const float WaterViewBonus = 0.08f;
+    public const float WaterViewBonus = LandSpecs.WaterViewBonus;
     public const float LowDensityTaxFactor = TaxRules.LowDensityFactor;
 
     public bool[] Water { get; } = new bool[Grid.CellCount];
     /// <summary>Zoned cells limited to small buildings (level 1).</summary>
-    public bool[] LowDensity { get; } = new bool[Grid.CellCount];
+    public bool[] LowDensity => _land.Low;
     /// <summary>Kind of industry each industrial cell is prepared for; None elsewhere.</summary>
-    public IndustryKind[] Industry { get; } = new IndustryKind[Grid.CellCount];
+    public IndustryKind[] Industry => _land.Industry;
     public bool HasWater { get; private set; }
     /// <summary>Second gate to the outside world (the highway's far end), or -1.</summary>
     public int OutsideCell2 { get => Traffic.HighwayEnd2; private set => Traffic.HighwayEnd2 = value; }

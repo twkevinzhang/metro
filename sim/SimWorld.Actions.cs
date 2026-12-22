@@ -58,9 +58,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
             Roads.Set(i, lanes);
         }
         AfterRoadsChanged();
@@ -90,9 +88,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
             if (Roads.Lanes[i] > 0 && !IsFixedGate(i) && !Roads.Highway[i])
             {
                 Roads.Set(i, 0);
@@ -166,10 +162,7 @@ public sealed partial class SimWorld
             // another zone or another density: what stands there makes way for what was asked for
             if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
         }
-        Zones[i] = zone;
-        LowDensity[i] = low && zone is not (ZoneType.None or ZoneType.Industrial);
-        // painting plain industry is the free path old callers use: it means factories, and leaves prepared land as it is
-        Industry[i] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[i] != IndustryKind.None ? Industry[i] : IndustryKind.Manufacturing;
+        _land.Paint(i, zone, low);
     }
 
     /// <summary>The zoning of a rectangle, cell by cell from its top-left corner; unzoned land, roads and hand-placed buildings are left out.</summary>
@@ -263,9 +256,7 @@ public sealed partial class SimWorld
     {
         if (Industry[i] == kind) return;
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-        Zones[i] = ZoneType.Industrial;
-        LowDensity[i] = false;
-        Industry[i] = kind;
+        _land.Prepare(i, kind);
     }
 
     /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
@@ -295,9 +286,7 @@ public sealed partial class SimWorld
         {
             var i = Grid.Index(c);
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-            Zones[i] = ZoneType.None;
-            LowDensity[i] = false;
-            Industry[i] = IndustryKind.None;
+            _land.Clear(i);
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) Occupy(Grid.Index(c), b.Id);

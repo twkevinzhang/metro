@@ -26,7 +26,7 @@ public sealed partial class SimWorld
             if (b.Abandoned)
             {
                 b.TaxPaid = 0;
-                if (++b.AbandonedDays >= 3) Demolish(b.Id);
+                if (DerelictClock.Decay(b.LandState)) Demolish(b.Id);
                 continue;
             }
             bool bad, fullDay = false;
@@ -53,20 +53,17 @@ public sealed partial class SimWorld
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
                 fullDay = b.IsMall && CloseTheTill(b);
-                b.Attendance = b.DueToday > 0 ? Math.Min(1f, b.ArrivalsToday / (float)b.DueToday) : 1f;
-                b.OwnValue = b.OwnValue * 0.5f + Math.Clamp(b.Attendance - ServicePenalty(b) - ServiceGap(b), 0.1f, 1f) * 0.5f;
+                b.Attendance = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday).Attendance;
+                LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
-                bad = b.Exit != ExitReason.None || b.Occupants > 0 && b.Attendance < 0.3f;
+                bad = DerelictClock.BadDayAtWork(b.LandState, b.Occupants);
                 income += b.TaxPaid = TaxOf(b);
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
-            b.BadDays = bad ? b.BadDays + 1 : 0;
-            // no water or power, or too much tax: they go at once. Bad traffic drives them out a few at a time,
-            // and each one that goes leaves the road a little emptier for the rest.
-            var jammed = b.HasUtilities && b.Exit != ExitReason.Tax;
-            if (b.BadDays >= IndustrySpecs.ExitDays && (!jammed || Rng.NextDouble() < IndustrySpecs.JamExitChance)) Abandon(b);
+            DerelictClock.CloseDay(b.LandState, bad);
+            if (DerelictClock.GivesUp(b.LandState, b.HasUtilities, Rng)) Abandon(b);
             else if (fullDay) ReviewMall(b);
             b.ArrivalsToday = 0;
             b.DeliveriesToday = 0;

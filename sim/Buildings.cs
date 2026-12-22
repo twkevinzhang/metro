@@ -132,8 +132,8 @@ public static class Specs
     public const int DumpTrucks = GarbageSpecs.DumpTrucks;
     public const int TruckCapacity = GarbageSpecs.TruckCapacity;
     public const int TrashDays = GarbageSpecs.TrashDays;
-    public const float NoSewerPenalty = 0.15f;
-    public const float TrashPenalty = 0.2f;
+    public const float NoSewerPenalty = LandSpecs.NoSewerPenalty;
+    public const float TrashPenalty = LandSpecs.TrashPenalty;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
@@ -182,7 +182,7 @@ public static class Specs
 
     public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
-    public static int LandTier(float value) => value < 0.45f ? 1 : value < 0.72f ? 2 : 3;
+    public static int LandTier(float value) => LandValue.Tier(value);
     public const float EducationHomeTax = TaxRules.EducationHomeTax, EducationJobTax = TaxRules.EducationJobTax;
 
     public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = CivicSpecs.PoliceServes;

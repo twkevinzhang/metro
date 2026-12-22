@@ -216,25 +216,6 @@ public sealed partial class SimWorld
         return _highwayDistance[cell];
     }
 
-    /// <summary>What land is worth with or without a building on it: what the buildings around earn on average, plus what its own surroundings do for it.</summary>
-    public float LandValueAt(int cell)
-    {
-        var c = Grid.FromIndex(cell);
-        const int radius = IndustrySpecs.LandValueRadius;
-        float sum = 0;
-        var n = 0;
-        for (var dy = -radius; dy <= radius; dy++)
-        for (var dx = -radius + Math.Abs(dy); dx <= radius - Math.Abs(dy); dx++)
-        {
-            var o = new Int2(c.X + dx, c.Y + dy);
-            if (!Grid.InBounds(o) || BuildingAt[Grid.Index(o)] < 0) continue;
-            if (Buildings[BuildingAt[Grid.Index(o)]] is not { Kind: BuildingKind.Zoned, Abandoned: false } b) continue;
-            sum += b.OwnValue;
-            n++;
-        }
-        return Math.Min(Math.Clamp((n > 0 ? sum / n : IndustrySpecs.BareLandValue) + LandLift(cell), 0f, 1f), LandCeiling(Zones[cell], cell));
-    }
-
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>
     public IndustryBlock IndustryBlockAt(int cell) => Industry[cell] switch
     {

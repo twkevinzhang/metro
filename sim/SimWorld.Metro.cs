@@ -44,9 +44,7 @@ public sealed partial class SimWorld
     {
         var i = Grid.Index(cell);
         if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
-        Zones[i] = ZoneType.None;
-        LowDensity[i] = false;
-        Industry[i] = IndustryKind.None;
+        _land.Clear(i);
         var b = NewBuilding(cell, kind, ZoneType.None, 1);
         Occupy(i, b.Id);
         b.AccessCell = FindAccess(b);
