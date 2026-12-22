@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     internal void AfterRoadsChanged()
     {
-        _highwayDistance = null;
+        _industryLand.RoadsChanged();
         _components.Recompute();
         Traffic.OnRoadsChanged();
         foreach (var b in Buildings)

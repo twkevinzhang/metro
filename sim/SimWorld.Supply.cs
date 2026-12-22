@@ -73,21 +73,6 @@ public sealed partial class SimWorld
         return true;
     }
 
-    /// <summary>The open logistics park a lorry from this cell reaches soonest, whatever its load; -1 when none can be reached.</summary>
-    private int NearestPark(int cell)
-    {
-        var best = float.PositiveInfinity;
-        var found = -1;
-        foreach (var p in Buildings)
-        {
-            if (p is not { Industry: IndustryKind.Logistics } || !IsOpen(p)) continue;
-            var time = Traffic.Paths.TravelSeconds(cell, p.AccessCell);
-            if (time >= best) continue;
-            (best, found) = (time, p.Id);
-        }
-        return found;
-    }
-
     private static float FreeSeconds(int from, int to) =>
         Math.Max(1, Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))) * Grid.CellMeters / IndustrySpecs.FreeFlowSpeed;
 

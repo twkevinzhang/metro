@@ -57,6 +57,9 @@ public sealed partial class SimWorld
         _lastDay = Clock.Day;
         _civic = NewCivicServices();
         _garbage = NewGarbageTrucks();
+        _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
+        _industryDemand = new IndustryDemand(seed);
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);

@@ -5,14 +5,15 @@ public sealed class Tuning
 {
     /// <summary>People who fit in one shared car.</summary>
     public int CarSeats { get; set; } = 6;
-    /// <summary>Lorries of its own a logistics park may have out at once, at levels 1, 2 and 3.</summary>
-    public int[] LogisticsLorries { get; set; } = [1, 1, 2];
-    /// <summary>How many times as often as usual a logistics park sends out a lorry of its own.</summary>
-    public double LogisticsPace { get; set; } = 1;
+    internal LorryFleet Fleet { get; } = new();
+    /// <inheritdoc cref="LorryFleet.LogisticsLorries"/>
+    public int[] LogisticsLorries { get => Fleet.LogisticsLorries; set => Fleet.LogisticsLorries = value; }
+    /// <inheritdoc cref="LorryFleet.LogisticsPace"/>
+    public double LogisticsPace { get => Fleet.LogisticsPace; set => Fleet.LogisticsPace = value; }
 
-    /// <summary>Lorries a firm may have out at once: a logistics park runs a fleet that grows with it.</summary>
-    public int Lorries(IndustryKind k, int level) => k == IndustryKind.Logistics ? LogisticsLorries[Math.Clamp(level, 1, 3) - 1] : 1;
+    /// <inheritdoc cref="LorryFleet.Lorries"/>
+    public int Lorries(IndustryKind k, int level) => Fleet.Lorries(k, level);
 
-    /// <summary>How many times as often as usual a firm sends out its lorry.</summary>
-    public double Pace(IndustryKind k) => k == IndustryKind.Logistics ? LogisticsPace : 1;
+    /// <inheritdoc cref="LorryFleet.Pace"/>
+    public double Pace(IndustryKind k) => Fleet.Pace(k);
 }

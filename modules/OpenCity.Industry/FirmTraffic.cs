@@ -1,0 +1,61 @@
+namespace OpenCity.Sim;
+
+/// <summary>The figures of <see cref="FirmTraffic"/> as a save keeps them, each by <see cref="IndustryKind"/>.</summary>
+public sealed record SavedFirmTraffic(float[] CommuteYesterday, float[] FreightYesterday, float[] CommuteSum, int[] CommuteCount);
+
+/// <summary>How staff and lorries of each kind of industry got through, day by day.</summary>
+public sealed class FirmTraffic
+{
+    private readonly float[] _commuteSum = new float[FirmSpecs.Kinds], _commuteYesterday = new float[FirmSpecs.Kinds], _freightYesterday = [1, 1, 1, 1, 1];
+    private readonly int[] _commuteCount = new int[FirmSpecs.Kinds];
+
+    /// <summary>Average commute to this kind's workplaces over the last full day, in game minutes (0 = nobody commuted).</summary>
+    public float CommuteMinutes(IndustryKind k) => _commuteYesterday[(int)k];
+    /// <summary>How much longer than on empty streets this kind's lorries took over the last full day (1 = none went out).</summary>
+    public float FreightRatio(IndustryKind k) => _freightYesterday[(int)k];
+
+    /// <summary>A worker's trip in. Workplaces other than industry are not counted.</summary>
+    public void CountCommute(IndustryKind kind, float minutes)
+    {
+        if (kind == IndustryKind.None) return;
+        _commuteSum[(int)kind] += minutes;
+        _commuteCount[(int)kind]++;
+    }
+
+    /// <summary>Turns the day's lorry trips and commutes into yesterday's figures, for every firm and for every kind.</summary>
+    /// <param name="firms">By building number.</param>
+    public void CloseDay(IBuildings buildings, IReadOnlyList<FirmState?> firms)
+    {
+        Span<float> actual = stackalloc float[FirmSpecs.Kinds], free = stackalloc float[FirmSpecs.Kinds];
+        for (var id = 0; id < buildings.Count; id++)
+        {
+            if (!buildings.Exists(id) || buildings.Lot(id).Industry is var kind && kind == IndustryKind.None) continue;
+            var firm = firms[id]!;
+            var expected = firm.FreightTripsToday * firm.FreightMean;
+            firm.FreightRatio = expected > 0 ? firm.FreightActualToday / expected : 1f;
+            actual[(int)kind] += firm.FreightActualToday;
+            free[(int)kind] += expected;
+            firm.FreightActualToday = 0;
+            firm.FreightTripsToday = 0;
+        }
+        for (var k = 0; k < FirmSpecs.Kinds; k++)
+        {
+            _freightYesterday[k] = free[k] > 0 ? actual[k] / free[k] : 1f;
+            _commuteYesterday[k] = _commuteCount[k] > 0 ? _commuteSum[k] / _commuteCount[k] : 0;
+            _commuteSum[k] = 0;
+            _commuteCount[k] = 0;
+        }
+    }
+
+    public SavedFirmTraffic Capture() => new([.. _commuteYesterday], [.. _freightYesterday], [.. _commuteSum], [.. _commuteCount]);
+
+    /// <summary>Takes up where a save left off; one made for other kinds of industry changes nothing.</summary>
+    public void Restore(SavedFirmTraffic d)
+    {
+        if (d is not { CommuteYesterday.Length: FirmSpecs.Kinds, FreightYesterday.Length: FirmSpecs.Kinds, CommuteSum.Length: FirmSpecs.Kinds, CommuteCount.Length: FirmSpecs.Kinds }) return;
+        d.CommuteYesterday.CopyTo(_commuteYesterday, 0);
+        d.FreightYesterday.CopyTo(_freightYesterday, 0);
+        d.CommuteSum.CopyTo(_commuteSum, 0);
+        d.CommuteCount.CopyTo(_commuteCount, 0);
+    }
+}
