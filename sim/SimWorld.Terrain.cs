@@ -7,6 +7,8 @@ public sealed partial class SimWorld
     public const int HighwayX = 10;
     /// <summary>Where the street that leads into the city from the highway stops on a new map.</summary>
     public const int StreetEndX = 13;
+    /// <summary>Lanes of the highway, and of that street.</summary>
+    private const byte HighwayLanes = 6, FirstStreetLanes = 4;
     public const int BridgeCostFactor = 5;
     public const int BridgeUpkeepFactor = 3;
     public const int WaterViewRadius = 3;
@@ -70,10 +72,10 @@ public sealed partial class SimWorld
         for (var y = 0; y < Grid.Size; y++)
         {
             var i = Grid.Index(HighwayX, y);
-            Roads.Set(i, 6);
+            Roads.Set(i, HighwayLanes);
             Roads.Highway[i] = true;
         }
-        for (var x = HighwayX + 1; x <= StreetEndX; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), 4);
+        for (var x = HighwayX + 1; x <= StreetEndX; x++) Roads.Set(Grid.Index(x, Grid.Size / 2), FirstStreetLanes);
         OutsideCell = Grid.Index(HighwayX, 0);
         OutsideCell2 = Grid.Index(HighwayX, Grid.Size - 1);
     }
