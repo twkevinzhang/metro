@@ -132,14 +132,13 @@ public static class Specs
     public const int DumpTrucks = GarbageSpecs.DumpTrucks;
     public const int TruckCapacity = GarbageSpecs.TruckCapacity;
     public const int TrashDays = GarbageSpecs.TrashDays;
-    public const float NoSewerPenalty = 0.15f;
-    public const float TrashPenalty = 0.2f;
+    public const float NoSewerPenalty = LandSpecs.NoSewerPenalty;
+    public const float TrashPenalty = LandSpecs.TrashPenalty;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
-        ZoneType.Residential when low => level switch { 1 => 8, 2 => 14, _ => 24 },
+        ZoneType.Residential => HomeSpecs.Capacity(level, low),
         ZoneType.Commercial when low => level switch { 1 => 4, 2 => 8, _ => 14 },
-        ZoneType.Residential => level switch { 1 => 8, 2 => 40, _ => 160 },
         ZoneType.Commercial => level switch { 1 => 4, 2 => 20, _ => 80 },
         ZoneType.Industrial => level switch { 1 => 10, 2 => 40, _ => 120 },
         _ => 0,
@@ -178,11 +177,11 @@ public static class Specs
     public const float ElementaryShare = CivicSpecs.ElementaryShare, HighSchoolShare = CivicSpecs.HighSchoolShare, UniversityShare = CivicSpecs.UniversityShare;
     /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
     public const float ElementaryWeight = CivicSpecs.ElementaryWeight, HighSchoolWeight = CivicSpecs.HighSchoolWeight, UniversityWeight = CivicSpecs.UniversityWeight;
-    public const float EducationLandValue = 0.1f;
+    public const float EducationLandValue = HomeSpecs.EducationValue;
 
     public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
-    public static int LandTier(float value) => value < 0.45f ? 1 : value < 0.72f ? 2 : 3;
+    public static int LandTier(float value) => LandValue.Tier(value);
     public const float EducationHomeTax = TaxRules.EducationHomeTax, EducationJobTax = TaxRules.EducationJobTax;
 
     public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = CivicSpecs.PoliceServes;

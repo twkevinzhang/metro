@@ -7,9 +7,9 @@ public static class IndustrySpecs
     public static int TaxTolerance(IndustryKind k) => FirmSpecs.TaxTolerance(k);
     /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
     public const float ExitAttendance = FirmSpecs.ExitAttendance;
-    public const int ExitDays = 4;
+    public const int ExitDays = LandSpecs.ExitDays;
     /// <summary>Chance per day that a building fed up with the traffic really moves out.</summary>
-    public const double JamExitChance = 0.1;
+    public const double JamExitChance = LandSpecs.JamExitChance;
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = FirmSpecs.LogisticsHighwayCells;
     /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
@@ -18,8 +18,8 @@ public static class IndustrySpecs
     /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>
     public const int IdleBlockCells = FirmSpecs.IdleBlockCells, IdleDays = FirmSpecs.IdleDays;
     /// <summary>Empty land is worth what the buildings within this many cells are worth on average, or <see cref="BareLandValue"/> where there are none.</summary>
-    public const int LandValueRadius = 6;
-    public const float BareLandValue = 0.5f;
+    public const int LandValueRadius = LandSpecs.ValueRadius;
+    public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>
     public const float CommuteGood = FirmSpecs.CommuteGood, CommuteAwful = FirmSpecs.CommuteAwful;
     /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets.</summary>

@@ -19,7 +19,7 @@ public sealed partial class SimWorld
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             if (!_grid.CanServe(road, load)) continue;
-            if (Rng.NextDouble() > demand * 0.12 * GrowthPace) continue;
+            if (Rng.NextDouble() > demand * LandSpecs.BuildChance * GrowthPace) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
             if (corner && CornerShopBlockAt(i) != IndustryBlock.None) continue;
@@ -30,7 +30,7 @@ public sealed partial class SimWorld
 
         foreach (var b in Buildings)
         {
-            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > 0.03 * GrowthPace) continue;
+            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > LandSpecs.UpgradeChance * GrowthPace) continue;
             _grid.Reserve(b.LoadPerLevel);
             b.Level++;
             if (b.IsMall) MallGrew(b);
@@ -54,26 +54,23 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
-    public bool CanGrow(Building b) =>
-        b is { Kind: BuildingKind.Zoned, Abandoned: false, Level: < 3 } && (b.Industry != IndustryKind.None || b.Low == LowDensity[Grid.Index(b.Cell)]);
+    public bool CanGrow(Building b) => UpgradeRules.CanGrow(b.Lot, b.LandState, LowDensity[Grid.Index(b.Cell)]);
 
     /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>
     public UpgradeNeed UpgradeNeeds(Building b)
     {
         if (!CanGrow(b)) return UpgradeNeed.None;
-        var need = UpgradeNeed.None;
-        if (b.Occupants < b.Capacity * 0.9f) need |= UpgradeNeed.Full;
+        var cell = Grid.Index(b.Cell);
+        var need = UpgradeRules.Lacks(b.LandState, b.Zone, b.Occupants, b.Capacity, LandLift(cell), _shopNear[cell]);
         if (b.IsMall)
         {
-            if (ExpectedCustomers(Grid.Index(b.Cell), b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
+            if (ExpectedCustomers(cell, b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
         }
         else if (b.IsCornerShop)
         {
             if (ResidentsServed(b) < (b.Level == 1 ? CommerceSpecs.ResidentsForLevel2 : CommerceSpecs.ResidentsForLevel3)) need |= UpgradeNeed.Homes;
         }
-        else if ((b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone)) < 0.25f) need |= UpgradeNeed.Demand;
-        var land = 0.45f + 0.15f * b.Level;
-        if (b.LandValue < land) need |= b.Zone == ZoneType.Residential && !_shopNear[Grid.Index(b.Cell)] && MeritOf(b) >= land ? UpgradeNeed.Shop : UpgradeNeed.LandValue;
+        else need |= UpgradeRules.Lacks(b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone));
         need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
         if (b.TrashPile) need |= UpgradeNeed.Trash;
         return need;
@@ -86,8 +83,7 @@ public sealed partial class SimWorld
     {
         if (b.IsMall) VoidDeliveries(b.Id);
         EvictOccupants(b);
-        b.Abandoned = true;
-        b.AbandonedDays = 0;
+        DerelictClock.Abandon(b.LandState);
         CityVersion++;
     }
 }

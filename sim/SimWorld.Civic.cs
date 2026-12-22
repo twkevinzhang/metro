@@ -68,7 +68,7 @@ public sealed partial class SimWorld
     /// <summary>What everything around a cell adds to its land value, or takes off it: water in view, parks, services, plants and dumps, and metro stations.</summary>
     public float LandLiftAt(Int2 c) => Grid.InBounds(c) ? LandLift(Grid.Index(c)) : 0;
 
-    private float LandLift(int cell) => (_waterView[cell] ? WaterViewBonus : 0) + _civic.Coverage.PlaceLift[cell] + _stationBonus[cell];
+    private float LandLift(int cell) => LandValue.Lift(_waterView[cell], _civic.Coverage.PlaceLift[cell], _stationBonus[cell]);
 
     /// <summary>The surroundings changed: every standing building is worth more or less at once.</summary>
     private void RevalueLand()
@@ -77,10 +77,11 @@ public sealed partial class SimWorld
             if (b is { Kind: BuildingKind.Zoned }) Revalue(b);
     }
 
-    private void Revalue(Building b) => b.LandValue = Math.Min(MeritOf(b), LandCeiling(b.Zone, Grid.Index(b.Cell)));
-
-    /// <summary>What the land under a building would be worth with every shop it needs.</summary>
-    private float MeritOf(Building b) => Math.Clamp(b.OwnValue + LandLift(Grid.Index(b.Cell)), 0.1f, 1f);
+    private void Revalue(Building b)
+    {
+        var cell = Grid.Index(b.Cell);
+        LandValue.Revalue(b.LandState, b.Zone, LandLift(cell), _shopNear[cell]);
+    }
 
     private static bool IsCivic(BuildingKind k) => CivicSpecs.IsCivic(k);
 

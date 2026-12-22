@@ -45,8 +45,6 @@ public sealed partial class SimWorld
         }
     }
 
-    private float LandCeiling(ZoneType zone, int cell) => zone == ZoneType.Residential && !_shopNear[cell] ? CommerceSpecs.NoShopLandValue : 1;
-
     /// <summary>Why no corner shop would open on this cell: the homes around have one, or there are none. None when one would come.</summary>
     private IndustryBlock CornerShopBlockAt(int cell)
     {
