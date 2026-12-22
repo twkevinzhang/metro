@@ -10,7 +10,7 @@ public sealed class MetroService
 
     private sealed class MetroTrain
     {
-        public int Id, Line, Color;
+        public int Id, Line;
         /// <summary>Route index of the station the train is at or heading to.</summary>
         public int Pos;
         /// <summary>People who got off at this stop.</summary>
@@ -330,7 +330,7 @@ public sealed class MetroService
         {
             var along = i * len / (float)line.Trains;
             var pos = (int)along % len;
-            var t = new MetroTrain { Id = _nextTrainId++, Line = line.Id, Color = line.Color, Pos = pos, Dwelling = true };
+            var t = new MetroTrain { Id = _nextTrainId++, Line = line.Id, Pos = pos, Dwelling = true };
             _trains[t.Id] = t;
             _trainEvents.Enqueue(t.Id, now + FirstTrainSeconds + (along - (int)along) * line.SegSeconds[pos]);
         }

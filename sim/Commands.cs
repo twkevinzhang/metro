@@ -70,11 +70,6 @@ public sealed record PlaceStation(Int2 Cell, bool Bond = false) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceStation(Cell, Bond);
 }
 
-public sealed record ConnectMetro(Int2 A, Int2 B) : ISimCommand
-{
-    public void Apply(SimWorld w) => w.ConnectMetro(A, B);
-}
-
 public sealed record CreateMetroLine(Int2[] Stations, bool Loop, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.CreateMetroLine(Stations, Loop, Bond);

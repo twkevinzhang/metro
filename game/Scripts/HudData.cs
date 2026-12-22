@@ -9,9 +9,9 @@ namespace OpenCity.Game;
 public sealed class HudData
 {
     public long Money, Income, Expense;
-    public int Population, Jobs, Employed, Cars, Day, Loans;
+    public int Population, Jobs, Day, Loans;
     public double Hour;
-    public float DemandR, DemandC, DemandI;
+    public float DemandR, DemandC;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public int TaxR, TaxC;
     public readonly int[] TaxI = new int[IndustrySpecs.Kinds];
@@ -21,15 +21,10 @@ public sealed class HudData
     /// <summary>Metro bonds: paid per day, owed in all, and days until the longest one is paid off.</summary>
     public long BondDaily, BondOwed;
     public int BondDays;
-    public int Riders;
-    public bool HasMetro;
     public readonly List<long> History = new();
     public readonly List<SimEvent> Events = new();
     public BuildingInfo? Selected;
-    public int BusRiders;
-    public bool HasBus;
     public LineInfo? Line;
-    public float Education;
 
     public sealed class LineInfo
     {
@@ -127,13 +122,10 @@ public sealed class HudData
         Expense = w.Budget.LastExpense;
         Population = w.Population;
         Jobs = w.Jobs;
-        Employed = w.Employed;
-        Cars = w.Traffic.Count;
         Day = w.Clock.Day + 1;
         Hour = w.Clock.HourOfDay;
         DemandR = w.DemandR;
         DemandC = w.DemandC;
-        DemandI = w.DemandI;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         TaxR = w.Budget.TaxR;
         TaxC = w.Budget.TaxC;
@@ -146,16 +138,11 @@ public sealed class HudData
         BondOwed = w.Budget.BondOutstanding;
         BondDays = 0;
         foreach (var bond in w.Budget.Bonds) BondDays = Math.Max(BondDays, bond.DaysLeft);
-        Riders = w.Metro.RidersToday;
-        HasMetro = w.Metro.Lines.Count > 0;
         History.Clear();
         History.AddRange(w.Budget.DailyHistory);
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();
-        BusRiders = w.Buses.RidersToday;
-        Education = w.Education;
-        HasBus = w.Buses.Lines.Count > 0;
         Line = null;
         if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
         {

@@ -62,13 +62,6 @@ internal struct BusRider
     public RidePlan? Onward;
 }
 
-/// <summary>Where a bus is parked at a stop, for drawing.</summary>
-public struct ParkedBus
-{
-    public int Cell;
-    public int Color;
-}
-
 public sealed class BusNetwork
 {
     private readonly ITravelTimes _drives;

@@ -157,13 +157,6 @@ public sealed partial class Traffic
     /// <summary>Vehicles that stand in each other by more than a scrape.</summary>
     public int Overlaps(float scrape) => _streets.Overlaps(scrape);
 
-    /// <summary>Drop every vehicle and pending trip without callbacks (used on load).</summary>
-    public void Clear()
-    {
-        _streets.Remove(_ => true);
-        ForgetTrips();
-    }
-
     /// <summary>
     /// Takes these owners' vehicles off the road, or out of the queue for it, without a report. Owners who go together must be
     /// named together: one at a time leaves the trips of a leap in another order.
