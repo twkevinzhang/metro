@@ -60,16 +60,23 @@ Needs the .NET SDK and Godot 4.8 .NET (`scripts/env.sh` points at `~/.dotnet` an
 
 ```bash
 . scripts/env.sh
-dotnet test                                         # simulation tests
+dotnet test modules.tests/OpenCity.Traffic.Tests    # one module on its own, in seconds; the same goes for the other modules
+dotnet test                                         # everything, whole-city tests included: about ten minutes
 dotnet run -c Release --project tools/bench -- 5 40 # headless balance and performance check
 dotnet run -c Release --project tools/bench -- sweep --load=latest --seats=3,6 --lorries=1/1/2,1/3/8 --pace=1,3 --signal=auto,40 # compare traffic figures on the newest save
+dotnet run -c Release --project tools/bench -- check --make=build/check    # grow the city that the next two lines start from
+dotnet run -c Release --project tools/bench -- check --write=build/check   # before a change that must not alter behaviour: record the city hour by hour
+dotnet run -c Release --project tools/bench -- check --against=build/check # after it: name the first hour that differs
 $GODOT --path game                                  # run the game
 $GODOT --path game -- --shot=/tmp/shots             # automatic screenshots
 $GODOT --path game -- --playtest=/tmp/play          # build a small town with real mouse input
 $GODOT --path game -- --fps                         # demo-city frame rate and per-frame cost
 ```
 
-- `sim/`: the simulation core (pure C#, no Godot dependency)
+- `modules/`: the rules of the simulation, one project per field (traffic, transit, residents, travel, land, homes, shops, industry, finance, civic services, utilities, garbage). A module refers to `OpenCity.Core` and to no other module, so it can be built and tested alone
+- `modules.tests/`: the tests of each module, on made-up input instead of a city
+- `sim/`: `SimWorld`, which runs the modules in order and hands the results of one to the next; also the player's actions and the saves (pure C#, no Godot dependency)
+- `sim.tests/`: tests of the whole city
 - `game/`: the Godot visuals, controls and HUD
 
 Design: `docs/superpowers/specs/`.
