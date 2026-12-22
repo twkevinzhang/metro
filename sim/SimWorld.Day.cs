@@ -105,8 +105,4 @@ public sealed partial class SimWorld
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }
-
-    /// <summary>Land value from what is nearby: the river, parks and metro stations.</summary>
-    /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
-    private float DensityTax(Building b) => b.Low ? LowDensityTaxFactor : 1f;
 }
