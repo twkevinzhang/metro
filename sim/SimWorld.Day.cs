@@ -8,6 +8,8 @@ public sealed partial class SimWorld
         long income = 0, expense = 0, tickets = 0, stolen = 0;
         SafetyDaily();
         EmergencyDaily();
+        // those who finish a stage tonight count as schooled from tonight
+        Life.SchoolDay(Clock.Day, SchoolsNow);
         RecomputeCivic();
         IndustryDaily();
         CountIdleLand();

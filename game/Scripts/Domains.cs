@@ -713,6 +713,7 @@ public partial class Domains : Node3D
     {
         void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
         static string Pct(float v) => $"{v * 100:0}%";
+        static string Seats(SchoolCount s) => $"{s.Studying:#,0}／{s.Seats:#,0}";
         static string Minutes(float v) => v > 0 ? $"{v:0} {L10n.T("minutes")}" : "–";
         switch (Current)
         {
@@ -749,9 +750,9 @@ public partial class Domains : Node3D
                 break;
             case Domain.Education:
                 Add("university", "stat.edu", Pct(w.Education));
-                Add("school1", "stat.seats1", Pct(w.ElementaryCover));
-                Add("school2", "stat.seats2", Pct(w.HighSchoolCover));
-                Add("university", "stat.seats3", Pct(w.UniversityCover));
+                Add("school1", "stat.seats1", Seats(w.SchoolCount(Schooling.Elementary)));
+                Add("school2", "stat.seats2", Seats(w.SchoolCount(Schooling.HighSchool)));
+                Add("university", "stat.seats3", Seats(w.SchoolCount(Schooling.University)));
                 break;
             case Domain.Parks:
             {

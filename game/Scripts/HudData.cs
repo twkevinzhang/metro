@@ -103,7 +103,7 @@ public sealed class HudData
             return n;
         }
         float Plants(int spare) => 1 - spare / (float)(Count(b.Kind) * Specs.UtilityCapacity);
-        float Pupils(float share, int seats) => w.Population * share / (Count(b.Kind) * seats);
+        float Pupils(Schooling stage) => w.SchoolCount(stage) is { Seats: > 0 } s ? s.Studying / (float)s.Seats : 0;
         float Served(int serves) => w.Population / (float)(Count(b.Kind) * serves);
         return b.Kind switch
         {
@@ -111,9 +111,9 @@ public sealed class HudData
             BuildingKind.WaterPump => Plants(w.WaterSpare),
             BuildingKind.SewagePlant => Plants(w.SewerSpare),
             BuildingKind.GarbageDump => b.CollectedToday / (float)Specs.DumpDailyCapacity,
-            BuildingKind.ElementarySchool => Pupils(Specs.ElementaryShare, Specs.ElementarySeats),
-            BuildingKind.HighSchool => Pupils(Specs.HighSchoolShare, Specs.HighSchoolSeats),
-            BuildingKind.University => Pupils(Specs.UniversityShare, Specs.UniversitySeats),
+            BuildingKind.ElementarySchool => Pupils(Schooling.Elementary),
+            BuildingKind.HighSchool => Pupils(Schooling.HighSchool),
+            BuildingKind.University => Pupils(Schooling.University),
             BuildingKind.PoliceStation => Served(Specs.PoliceServes),
             BuildingKind.FireStation => Served(Specs.FireStationServes),
             BuildingKind.Clinic => Served(Specs.ClinicServes),
@@ -191,7 +191,7 @@ public sealed class HudData
             {
                 Vacant = true, Block = w.LandBlockAt(i), Id = -1, Zone = w.Zones[i], Kind = BuildingKind.Zoned, Industry = w.Industry[i], Low = w.LowDensity[i], Cell = plot, Size = 1,
                 LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot), ShopNear = w.ShopNear(plot),
-                Elementary = w.ElementaryNear(plot) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(plot) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Elementary = w.ElementaryNear(plot) ? 1 : 0, HighSchool = w.HighSchoolNear(plot) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Police = w.PoliceAt(plot), Fire = w.FireAt(plot), Clinic = w.ClinicAt(plot), NeedsServices = w.NeedsServices,
             };
         }
@@ -202,7 +202,7 @@ public sealed class HudData
                 Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
-                Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
