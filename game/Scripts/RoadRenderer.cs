@@ -189,10 +189,10 @@ public partial class RoadRenderer : Node3D
             foreach (var end in new[] { -1, 1 })
             {
                 _kit.Quad(P(-half, 0, end * open), P(half, 0, end * open), P(half, Interchange.DeckHeight, end * open), P(-half, Interchange.DeckHeight, end * open), new Vector3(0, 0, -end), Concrete);
-                for (var z = 0f; z < Interchange.Half * Grid.CellMeters;)
+                for (var z = 0f; z < it.Raised * Grid.CellMeters;)
                 {
                     var next = z < open ? open : z + step;
-                    float h0 = Interchange.Height(z), h1 = Interchange.Height(next), z0 = end * z, z1 = end * next;
+                    float h0 = Interchange.Height(z, it.Raised), h1 = Interchange.Height(next, it.Raised), z0 = end * z, z1 = end * next;
                     // over the street only the bridge itself, beyond it a wall down to the ground
                     float b0 = z < open ? h0 - thick : 0, b1 = z < open ? h1 - thick : 0;
                     foreach (var side in new[] { -1, 1 })

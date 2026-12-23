@@ -783,6 +783,13 @@ public partial class ToolController : Node3D
                         foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : 0.3f));
                         if (fits) cost = w.QuoteInterchange(centre, shape);
                     }
+                    else
+                    {
+                        // anywhere else it says why: they only take the place of lights on the highway
+                        PreviewWhy = w.WhyNoInterchange(h, shape);
+                        cells.Add(h);
+                        tints.Add(new Color(1f, 0.2f, 0.2f, 0.55f));
+                    }
                     foreach (var site in w.InterchangeSites(shape))
                     {
                         if (site == here) continue;

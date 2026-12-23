@@ -7,6 +7,8 @@ namespace OpenCity.Sim;
 public static class SaveGame
 {
     public const int FormatVersion = 1;
+    /// <summary>How many numbers told what an interchange is while the cloverleaf was a cell longer at both ends.</summary>
+    internal const int Shortened = 4;
 
     public sealed class Data
     {
@@ -41,7 +43,7 @@ public static class SaveGame
         public int? OutsideCell2 { get; set; }
         /// <summary>The cells where the highway passes over a street; null in saves made before there were interchanges.</summary>
         public List<int>? Interchanges { get; set; }
-        /// <summary>What each of them is: kind, whether it is turned, cells of street laid with it to the west and to the east. Null if they are all diamonds.</summary>
+        /// <summary>What each of them is: kind, whether it is turned, cells of street laid with it to the west and to the east, and 1 since the cloverleaf was shortened. Null if they are all diamonds.</summary>
         public List<int[]>? InterchangeKinds { get; set; }
         /// <summary>Elevated roads: cell, lanes and, if it is one-way, the direction. Null in saves made before there were any.</summary>
         public List<int[]>? Decks { get; set; }
@@ -212,7 +214,7 @@ public static class SaveGame
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
             OutsideCell2 = w.OutsideCell2,
             Interchanges = [.. w.Roads.Interchanges.Select(i => Grid.Index(i.Centre))],
-            InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast })],
+            InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast, 1 })],
             Decks = [.. Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.IsCovered(i) && !w.Roads.IsRamp(RoadNetwork.Deck(i))).Select(i => (Cell: i, Lanes: (int)w.Roads.Lanes[RoadNetwork.Deck(i)], Way: (int)w.Roads.OneWay[RoadNetwork.Deck(i)])).Select(k => k.Way < 0 ? new[] { k.Cell, k.Lanes } : [k.Cell, k.Lanes, k.Way])],
             Ramps = [.. w.Roads.Ramps.Select(r => new[] { Grid.Index(r.Start), (int)r.Way, r.Down ? 1 : 0, r.Side ? 2 : 0, r.Lanes })],
             Industry = w.Industry.Select(k => (byte)k).ToArray(),

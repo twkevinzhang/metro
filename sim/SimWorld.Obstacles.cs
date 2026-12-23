@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
-    Highway, Interchange, Ramp, Deck, Road, Building, Water,
+    Highway, Interchange, Ramp, Deck, Road, Building, Water, NotOnHighway,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -128,7 +128,7 @@ public sealed partial class SimWorld
     /// <summary>What keeps an interchange away from a crossing: other roads, water, public buildings, the edge of the map. A trumpet is for a street that ends at the highway.</summary>
     public Obstacle WhyNoInterchange(Int2 centre, InterchangeKind kind)
     {
-        if (!HighwayAt(centre) || !Roads.HasLights(Grid.Index(centre))) return Obstacle.NoRoad;
+        if (!HighwayAt(centre) || !Roads.HasLights(Grid.Index(centre))) return Grid.InBounds(centre) && InterchangeAt(centre) is not null ? Obstacle.Interchange : Obstacle.NotOnHighway;
         if (kind == InterchangeKind.Trumpet && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.E]) && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.W])) return Obstacle.ThroughHighway;
         var it = InterchangeFor(centre, kind);
         // the highway has to go on beyond the ramps

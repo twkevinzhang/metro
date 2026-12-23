@@ -314,6 +314,7 @@ public static class L10n
         ["why.AlongHighway"] = ("不能緊貼高速公路並排", "Not right alongside the highway"),
         ["why.ThroughHighway"] = ("街道穿過高速公路，不能用喇叭型", "The street crosses the highway; a trumpet is for one that ends there"),
         ["why.Highway"] = ("高速公路上不能蓋", "Not on the highway"),
+        ["why.NotOnHighway"] = ("交流道只能蓋在高速公路上有紅綠燈的路口", "Interchanges only take the place of lights on the highway"),
         ["why.Interchange"] = ("有交流道擋住", "An interchange is in the way"),
         ["why.Ramp"] = ("有坡道擋住", "A ramp is in the way"),
         ["why.Deck"] = ("有高架擋住", "An elevated road is in the way"),

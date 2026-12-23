@@ -99,7 +99,11 @@ public sealed partial class SimWorld
         for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
         {
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
-            w.Roads.AddInterchange(new(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]));
+            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]);
+            // a save from before the cloverleaf was shortened has its ramps where they were
+            if (kind.Length <= SaveGame.Shortened)
+                foreach (var c in it.FormerRamps()) w.Roads.Set(Grid.Index(c), 0);
+            w.Roads.AddInterchange(it);
         }
         foreach (var deck in d.Decks ?? [])
         {

@@ -15,6 +15,8 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
 {
     /// <summary>Cells from the crossing over which the highway is not on the ground; no ramp meets it nearer than that.</summary>
     public const int Half = 8;
+    /// <summary>The same for this one: the loops of a cloverleaf meet the highway a cell nearer, so that it is no longer than a trumpet.</summary>
+    public int Raised => Kind == InterchangeKind.Cloverleaf ? Half - 1 : Half;
     public const byte RampLanes = 2;
     /// <summary>Metres the deck lies above the street, and cells from the crossing over which it is level before it slopes down.</summary>
     public const float DeckHeight = 6.5f;
@@ -32,12 +34,16 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
             [(0, 8), (2, 8), (2, 0)], [(2, 0), (2, -8), (0, -8)],
         ],
         [
-            [(0, -10), (-5, -10), (-5, 0)], [(-5, 0), (-5, 10), (0, 10)],
-            [(0, 10), (5, 10), (5, 0)], [(5, 0), (5, -10), (0, -10)],
-            [(-3, 0), (-3, -8), (0, -8)], [(0, 8), (-3, 8), (-3, 0)],
-            [(3, 0), (3, 8), (0, 8)], [(0, -8), (3, -8), (3, 0)],
+            [(0, -9), (-5, -9), (-5, 0)], [(-5, 0), (-5, 9), (0, 9)],
+            [(0, 9), (5, 9), (5, 0)], [(5, 0), (5, -9), (0, -9)],
+            [(-3, 0), (-3, -7), (0, -7)], [(0, 7), (-3, 7), (-3, 0)],
+            [(3, 0), (3, 7), (0, 7)], [(0, -7), (3, -7), (3, 0)],
         ],
     ];
+
+    /// <summary>The cloverleaf while it was a cell longer at both ends: saves from then still have its ramps as roads.</summary>
+    private static readonly (int X, int Y)[][] Longer =
+        [.. Ways[(int)InterchangeKind.Cloverleaf].Select(way => way.Select(p => (p.X, p.Y + Math.Sign(p.Y))).ToArray())];
 
     private Int2 At((int X, int Y) p) => Centre + (Turned ? new Int2(-p.X, -p.Y) : new Int2(p.X, p.Y));
 
@@ -70,9 +76,15 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
     }
 
     /// <summary>The cells of the ramps, each with the way one leaves it.</summary>
-    public IEnumerable<(Int2 Cell, Dir4 Way)> Ramps()
+    public IEnumerable<(Int2 Cell, Dir4 Way)> Ramps() => Along(Ways[(int)Kind]);
+
+    /// <summary>The cells its ramps took up in a save from before the cloverleaf was shortened, and no longer do.</summary>
+    public IEnumerable<Int2> FormerRamps() =>
+        Kind == InterchangeKind.Cloverleaf ? Along(Longer).Select(r => r.Cell).Except(Ramps().Select(r => r.Cell)) : [];
+
+    private IEnumerable<(Int2 Cell, Dir4 Way)> Along((int X, int Y)[][] ways)
     {
-        foreach (var way in Ways[(int)Kind])
+        foreach (var way in ways)
         {
             var c = At(way[0]);
             for (var k = 1; k < way.Length; k++)
@@ -86,10 +98,10 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
     }
 
     /// <summary>Height of the highway so many metres from the crossing.</summary>
-    public static float Height(float metres)
+    public static float Height(float metres, int raised = Half)
     {
         // it is down again a cell before the ramps
-        var t = Math.Clamp((Math.Abs(metres) / Grid.CellMeters - LevelCells) / (Half - 1 - LevelCells), 0, 1);
+        var t = Math.Clamp((Math.Abs(metres) / Grid.CellMeters - LevelCells) / (raised - 1 - LevelCells), 0, 1);
         return DeckHeight * (1 - t * t * (3 - 2 * t));
     }
 }
@@ -207,8 +219,8 @@ public sealed partial class RoadNetwork
         foreach (var i in _interchanges)
         {
             var at = i.Centre;
-            if (at.X == Grid.FromIndex(LinkFrom(link)).X && Math.Abs(at.Y - Grid.FromIndex(LinkFrom(link)).Y) <= Interchange.Half)
-                return Interchange.Height(z - (at.Y + 0.5f) * Grid.CellMeters);
+            if (at.X == Grid.FromIndex(LinkFrom(link)).X && Math.Abs(at.Y - Grid.FromIndex(LinkFrom(link)).Y) <= i.Raised)
+                return Interchange.Height(z - (at.Y + 0.5f) * Grid.CellMeters, i.Raised);
         }
         return 0;
     }
@@ -243,7 +255,7 @@ public sealed partial class RoadNetwork
         foreach (var c in i.Meetings())
             _meetings[Grid.Index(c)] = !there ? Meeting.Junction : c.X == centre.X ? Meeting.Merge : i.Kind == InterchangeKind.Diamond ? Meeting.Junction : Meeting.StreetMerge;
         _meetings[Grid.Index(centre)] = there ? Meeting.Over : Meeting.Junction;
-        for (var k = -Interchange.Half; k < Interchange.Half; k++) Both(centre + new Int2(0, k), Dir4.S, 1);
+        for (var k = -i.Raised; k < i.Raised; k++) Both(centre + new Int2(0, k), Dir4.S, 1);
         var (west, east) = i.Street;
         for (var x = west; x < east; x++) Both(new Int2(x, centre.Y), Dir4.E, -1);
         Version++;

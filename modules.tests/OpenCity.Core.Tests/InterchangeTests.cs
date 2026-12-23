@@ -118,6 +118,17 @@ public class InterchangeTests
     }
 
     [Fact]
+    public void ACloverleafIsDownACellSooner_WhereItsLoopsMeetTheHighway()
+    {
+        var roads = Cloverleaf();
+        float Height(int y) => roads.Height(L(X, y, Dir4.S), (y + 0.5f) * Grid.CellMeters);
+        Assert.Equal(Interchange.DeckHeight, Height(Y - 1), 0.01f);
+        Assert.Equal(0, Height(Y - Interchange.Half + 1), 0.01f);
+        Assert.Equal(0, roads.Level(L(X, Y - Interchange.Half, Dir4.S)));
+        Assert.Equal(1, roads.Level(L(X, Y - Interchange.Half + 1, Dir4.S)));
+    }
+
+    [Fact]
     public void TakenAway_TheCrossingHasLightsAgain()
     {
         var roads = Crossing();
@@ -135,7 +146,7 @@ public class InterchangeTests
     [Theory]
     [InlineData(InterchangeKind.Diamond, 5, 17)]
     [InlineData(InterchangeKind.Trumpet, 8, 19)]
-    [InlineData(InterchangeKind.Cloverleaf, 11, 21)]
+    [InlineData(InterchangeKind.Cloverleaf, 11, 19)]
     public void EachKindTakesItsRoom(InterchangeKind kind, int wide, int high)
     {
         foreach (var turned in new[] { false, true })

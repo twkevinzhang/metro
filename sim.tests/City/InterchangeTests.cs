@@ -309,6 +309,40 @@ public class InterchangeTests
         Assert.Null(w.HighwayJunctionNear(new(X - 5, Y - 10), Diamond));
         Assert.Equal(Entry, w.HighwayJunctionNear(new(X - 5, Y - 10), Trumpet));
         Assert.Null(w.HighwayJunctionNear(new(X + 5, Y - 10), Trumpet));
-        Assert.Equal(Entry, w.HighwayJunctionNear(new(X + 5, Y - 10), Cloverleaf));
+        Assert.Equal(Entry, w.HighwayJunctionNear(new(X + 5, Y - 9), Cloverleaf));
+        Assert.Null(w.HighwayJunctionNear(new(X + 5, Y - 10), Cloverleaf));
+    }
+
+    [Fact]
+    public void AwayFromTheLightsOnTheHighway_ItSaysSo()
+    {
+        var w = New();
+        Assert.True(w.PlaceRoad(new(X + 20, Y - 6), new(X + 20, Y + 6), 4));
+        // a crossing of two streets, however much room there is around it
+        Assert.Equal(Obstacle.NotOnHighway, w.WhyNoInterchange(new(X + 20, Y), Cloverleaf));
+        Assert.Equal(Obstacle.NotOnHighway, w.WhyNoInterchange(new(X, Y + 3), Cloverleaf));
+        Assert.True(w.PlaceInterchange(Entry, Cloverleaf));
+        Assert.Equal(Obstacle.Interchange, w.WhyNoInterchange(Entry, Diamond));
+        Assert.Equal(Obstacle.Interchange, w.WhyNoInterchange(new(X + 5, Y - 9), Diamond));
+    }
+
+    [Fact]
+    public void ACloverleafFromAnOlderSave_IsAsShortAsANewOne()
+    {
+        var w = Built(Cloverleaf);
+        var old = SaveGame.Capture(w);
+        // it was a cell longer at both ends: its ramps left the highway at 10 and its loops came back to it at 8
+        old.InterchangeKinds = [.. old.InterchangeKinds!.Select(k => k[..4])];
+        foreach (var (dx, dy) in new[] { (-2, -10), (5, 10), (-2, -8), (3, 8) })
+        {
+            var cell = Grid.Index(X + dx, Y + dy);
+            (old.Lanes[cell], old.OneWay[cell]) = (Interchange.RampLanes, (sbyte)Dir4.W);
+            old.Highway!.Add(cell);
+        }
+        var back = SimWorld.Restore(old);
+        Assert.Equal(w.Roads.Lanes, back.Roads.Lanes);
+        Assert.Equal(w.Roads.OneWay, back.Roads.OneWay);
+        Assert.Equal(w.Roads.Highway, back.Roads.Highway);
+        Assert.Null(back.InterchangeAt(new(X - 2, Y - 10)));
     }
 }
