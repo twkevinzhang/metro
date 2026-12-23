@@ -66,6 +66,9 @@ public sealed class HudData
         public bool Low;
         /// <summary>Homes: last day's average commute in game minutes; schooling reaching this home per stage (0..1); park lift.</summary>
         public float Commute, Elementary, HighSchool, University, Park;
+        /// <summary>Homes: share of its people who got out yesterday, and how much they have been getting out lately (0..1). Parks: people sent away yesterday because it was full.</summary>
+        public float OutShare = 1, Leisure = 1;
+        public int TurnedAway;
         /// <summary>Police, fire and health cover at the lot (0..1); NeedsServices = the city is big enough to miss them.</summary>
         public float Police, Fire, Clinic;
         public bool NeedsServices;
@@ -117,6 +120,7 @@ public sealed class HudData
             BuildingKind.PoliceStation => Served(Specs.PoliceServes),
             BuildingKind.FireStation => Served(Specs.FireStationServes),
             BuildingKind.Clinic => Served(Specs.ClinicServes),
+            var k when Specs.IsPark(k) => b.VisitorsNow / (float)Specs.ParkCapacity(k),
             _ => -1,
         };
     }
@@ -206,6 +210,7 @@ public sealed class HudData
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
+                OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday,
             };
             if (b.Industry == IndustryKind.Logistics)
             {

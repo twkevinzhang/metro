@@ -455,10 +455,6 @@ public partial class Domains : Node3D
         var tint = view.Ramp == 2 ? Boon : Look(Current).tint.Darkened(0.12f);
         var strong = tint.Darkened(0.3f);
         var needs = w.NeedsServices;
-        var most = 1;
-        if (key == "parks.visitors")
-            foreach (var p in w.Buildings)
-                if (p is not null && Specs.IsPark(p.Kind)) most = Math.Max(most, Math.Max(p.VisitorsYesterday, p.VisitorsToday));
 
         float[]? walk = null;
         if (key is "metro.lines" or "bus.routes")
@@ -598,10 +594,11 @@ public partial class Domains : Node3D
                 case "parks.visitors":
                     if (b is not null && Specs.IsPark(b.Kind))
                     {
-                        Put(i, tint.Lightened(0.5f).Lerp(strong, b.VisitorsYesterday / (float)most), 1);
-                        // today's count while the day runs, so a new park shows life at once
-                        var seen = Math.Max(b.VisitorsYesterday, b.VisitorsToday);
-                        if (first) Bar(CivicRenderer.Center(b.Cell, b.Size), Mathf.Min(b.Size * 10f, 22f), BarTop * seen / Math.Max(most, 1), ParkBar);
+                        // how full it is right now; a full one turns people away
+                        var full = Specs.ParkCapacity(b.Kind);
+                        var share = Mathf.Min(1, b.VisitorsNow / (float)full);
+                        Put(i, tint.Lightened(0.5f).Lerp(strong, share), 1);
+                        if (first) Bar(CivicRenderer.Center(b.Cell, b.Size), Mathf.Min(b.Size * 10f, 22f), BarTop * share, b.VisitorsNow >= full ? CrowdBar : ParkBar);
                     }
                     break;
                 case "parks.traffic":
@@ -759,6 +756,7 @@ public partial class Domains : Node3D
                 foreach (var b in w.Buildings)
                     if (b is not null && Specs.IsPark(b.Kind)) visitors += b.VisitorsYesterday;
                 Add("people", "stat.visitors", visitors.ToString("#,0"));
+                Add("parkL", "stat.outShare", Pct(w.OutShare));
                 Add("car", "stat.visitorCars", w.VisitorCarsOut.ToString());
                 break;
             }
