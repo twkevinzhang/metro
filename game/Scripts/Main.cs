@@ -20,6 +20,17 @@ public partial class Main : Node3D
     private SignalRenderer _signals = null!;
     private BuildingRenderer _buildings = null!;
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
+
+    /// <summary>A cell was clicked while an event is in hand: the building on it may be where it is held.</summary>
+    internal void PickEventVenue(Int2 cell)
+    {
+        var (id, kind) = (-1, BuildingKind.Zoned);
+        Host.ReadLocked(w =>
+        {
+            if (w.BuildingOn(cell) is { AccessCell: >= 0 } b) (id, kind) = (b.Id, b.Kind);
+        });
+        if (id >= 0) _hud.PickEventVenue(id, kind);
+    }
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
@@ -455,6 +466,8 @@ public partial class Main : Node3D
                 SimEvent.Built => Sfx.Build,
                 SimEvent.NotEnoughMoney => Sfx.NoMoney,
                 SimEvent.Bankrupt => Sfx.Bankrupt,
+                SimEvent.EventBooked => Sfx.Loan,
+                SimEvent.EventOver => Sfx.Cash,
                 _ => Sfx.Invalid,
             });
         // a new day that left the city richer than the last one

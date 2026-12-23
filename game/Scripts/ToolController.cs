@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -237,7 +237,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -458,6 +458,12 @@ public partial class ToolController : Node3D
         if (Tool == Tool.Move)
         {
             CommitMove(h);
+            return;
+        }
+        if (Tool == Tool.Event)
+        {
+            // an event is held at a place that stands already: the click says which
+            _main.PickEventVenue(h);
             return;
         }
         if (Tool == Tool.CopyZones)

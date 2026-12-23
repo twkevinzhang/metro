@@ -6,7 +6,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People }
+public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People, Events }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
@@ -39,10 +39,14 @@ public partial class Domains : Node3D
         [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
         [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
         [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Ramp: 2), new("metro.value", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.Events] = [new("events.normal", Clay: false), new("events.venues", Highlight: KindVisitor, Live: true)],
         [Domain.Bus] = [new("bus.normal", Clay: false), new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
     };
 
     public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
+
+    /// <summary>The kinds of building an event can be held at.</summary>
+    private static readonly BuildingKind[] EventVenues = [EventSpecs.Venue(EventKind.Election), EventSpecs.Venue(EventKind.Sports), EventSpecs.Venue(EventKind.Concert)];
 
     /// <summary>The kinds of land (rows of <see cref="Palette.Use"/>) a land-use view paints.</summary>
     public static int[] UseRows(string view) => view switch
@@ -69,6 +73,7 @@ public partial class Domains : Node3D
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
         Tool.BusDepot or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        Tool.Event => Domain.Events,
         _ => Domain.None,
     };
 
@@ -92,7 +97,7 @@ public partial class Domains : Node3D
     /// <summary>What the bulldozer is kept to while a domain's map is open; null, for everything, without one or on those about the whole city.</summary>
     public static Scope? ScopeOf(Domain d) => d switch
     {
-        Domain.None or Domain.Money or Domain.People => null,
+        Domain.None or Domain.Money or Domain.People or Domain.Events => null,
         Domain.Homes => new Scope(Zone: ZoneType.Residential),
         Domain.Shops => new Scope(Zone: ZoneType.Commercial),
         Domain.Industry => new Scope(Zone: ZoneType.Industrial),
@@ -118,6 +123,7 @@ public partial class Domains : Node3D
         Domain.Bus => ("bus", Palette.Bus),
         Domain.Money => ("coin", new Color(1f, 0.82f, 0.3f)),
         Domain.People => ("people", new Color(0.62f, 0.85f, 1f)),
+        Domain.Events => ("event", EventPanel.Tint),
         _ => ("inspect", Colors.White),
     };
 
@@ -598,6 +604,10 @@ public partial class Domains : Node3D
                 case "parks.traffic":
                     if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
                     break;
+                case "events.venues":
+                    // wherever something can be held; the place of the event under way stands out
+                    if (b is { AccessCell: >= 0 } && Array.Exists(EventVenues, k => k == b.Kind)) Put(i, w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == EventSpecs.Venue(on.Kind)) ? strong : tint, 1);
+                    break;
                 case "police.crime" or "police.live":
                     // while something happens only that has a colour
                     if (zoned && !view.Live) Put(i, Grade(1 - b!.Crime * 1.7f), 1);
@@ -781,6 +791,11 @@ public partial class Domains : Node3D
                 Add("people", "stat.waiting", w.Metro.WaitingTotal.ToString("#,0"));
                 Add("metroLine", "stat.lines", w.Metro.Lines.Count.ToString());
                 Add("metro", "stat.trains", w.Metro.TotalTrains.ToString());
+                break;
+            case Domain.Events:
+                if (w.Crowd.Running is not null) Add("people", "stat.event.in", $"{w.Crowd.Admitted:#,0} / {w.Crowd.Planned:#,0}");
+                Add("event", "stat.event.booked", w.Bookings.Booked.Count.ToString());
+                Add("coin", "stat.event.takings", w.Budget.LastEvents.ToString("#,0"));
                 break;
             case Domain.Bus:
             {

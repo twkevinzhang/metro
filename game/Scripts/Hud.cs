@@ -17,7 +17,8 @@ public partial class Hud : CanvasLayer
     private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private MoneyGraph _graph = null!;
-    private Label _income = null!, _expense = null!;
+    private Label _income = null!, _expense = null!, _eventTakings = null!;
+    private HBoxContainer _eventRow = null!;
     /// <summary>Loans a save from before they were done away with may carry.</summary>
     private const int OldLoansAtMost = 3;
     private HBoxContainer _loans = null!, _loanPips = null!, _bonds = null!, _broke = null!;
@@ -193,6 +194,23 @@ public partial class Hud : CanvasLayer
             FocusMode = Control.FocusModeEnum.None,
             IconAlignment = HorizontalAlignment.Center,
         };
+        Dress(b);
+        parent.AddChild(b);
+        return b;
+    }
+
+    /// <summary>A button with words on it and no picture, dressed like the others.</summary>
+    internal static Button NewTextButton(Control parent, int size = 15, bool toggle = false)
+    {
+        var b = new Button { ToggleMode = toggle, FocusMode = Control.FocusModeEnum.None };
+        b.AddThemeFontSizeOverride("font_size", size);
+        Dress(b);
+        parent.AddChild(b);
+        return b;
+    }
+
+    private static void Dress(Button b)
+    {
         var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.04f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 8, ContentMarginBottom = 8 };
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(1, 1, 1, 0.14f);
@@ -203,8 +221,6 @@ public partial class Hud : CanvasLayer
         b.AddThemeStyleboxOverride("pressed", pressed);
         b.AddThemeStyleboxOverride("hover_pressed", pressed);
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        parent.AddChild(b);
-        return b;
     }
 
     private static string Fmt(long v) => v.ToString("#,0");
@@ -461,12 +477,73 @@ public partial class Hud : CanvasLayer
         Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         row.AddChild(new VSeparator());
+        Events(row, root, group);
+        row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
         _toolButtons[(Tool.Inspect, false)].ButtonPressed = true;
     }
 
     private Button _turn = null!;
+
+    private EventPanel _events = null!;
+    private PanelContainer _eventChip = null!;
+    private Label _eventChipText = null!;
+    private TextureRect _eventChipIcon = null!;
+
+    /// <summary>The toolbar button of events and its tray. Nothing is built with it: an event is held at a place that stands already.</summary>
+    private void Events(Control row, Control root, ButtonGroup group)
+    {
+        var open = NewButton(row, "event", EventPanel.Tint, 28, toggle: true);
+        open.ButtonGroup = group;
+        Tip(open, "Events");
+        var fly = NewPanel(root, 0.92f);
+        fly.Visible = false;
+        _events = new EventPanel(
+            picked: () => _main.Tools.SetTool(Tool.Event),
+            dropped: () => _main.Tools.Browse(Domain.Events),
+            send: command => _main.Host.Enqueue(command));
+        fly.AddChild(_events);
+        _toolButtons[(Tool.Event, false)] = open;
+        open.Pressed += () =>
+        {
+            if (fly.Visible)
+            {
+                _main.Tools.PutAway();
+                return;
+            }
+            _tray = open;
+            _main.Tools.Browse(Domain.Events);
+        };
+        _flyouts.Add((open, fly));
+
+        // while an event is on, a chip over its venue counts who has got in
+        _eventChip = NewPanel(root, 0.9f);
+        _eventChip.Visible = false;
+        _eventChip.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var chip = new HBoxContainer();
+        chip.AddThemeConstantOverride("separation", 6);
+        _eventChip.AddChild(chip);
+        _eventChipIcon = NewIcon(chip, "music", 18, EventPanel.Tint);
+        _eventChipText = NewLabel(chip, 15);
+    }
+
+    /// <summary>A building was clicked while an event is in hand.</summary>
+    internal void PickEventVenue(int building, BuildingKind kind) => _events.PickVenue(building, kind);
+
+    private void ShowEvents(HudData d)
+    {
+        _events.Show(d);
+        _eventChip.Visible = d.EventOn is not null && d.EventAt is not null;
+        if (d.EventOn is not { } on || d.EventAt is not { } at) return;
+        _eventChipIcon.Texture = Icons.Texture(EventPanel.Icon(on.Kind), 36, EventPanel.Tint);
+        _eventChipText.Text = $"{d.EventAdmitted:#,0} / {d.EventPlanned:#,0}";
+        _eventChip.Size = Vector2.Zero;
+        var world = CivicRenderer.Center(at.Cell, at.Size) + Vector3.Up * 60;
+        var cam = _main.Rig.Camera;
+        _eventChip.Visible = !cam.IsPositionBehind(world);
+        _eventChip.Position = cam.UnprojectPosition(world) - new Vector2(_eventChip.Size.X / 2, _eventChip.Size.Y);
+    }
 
     /// <summary>A toolbar button that shows a red dot while too many people are out of reach of its service.</summary>
     private sealed record Call(BuildingKind Service, string Key, Button Button, Control Dot);
@@ -595,6 +672,7 @@ public partial class Hud : CanvasLayer
 
     public void OnToolChanged(Tool t)
     {
+        if (t != Tool.Event) _events.Drop();
         if (!_toolButtons.TryGetValue((t == Tool.Move ? Tool.Inspect : t, _main.Tools.Variant), out var b)) return;
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
@@ -801,6 +879,13 @@ public partial class Hud : CanvasLayer
         io.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         NewIcon(io, "arrowDown", 14, Palette.Bad);
         _expense = NewLabel(io, 18, Palette.Bad);
+
+        _eventRow = new HBoxContainer();
+        _eventRow.AddThemeConstantOverride("separation", 8);
+        col.AddChild(_eventRow);
+        Hint(NewIcon(_eventRow, "event", 18, EventPanel.Tint), "event.takings");
+        _eventRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        _eventTakings = NewLabel(_eventRow, 18, Palette.Good);
 
         _bonds = new HBoxContainer();
         _bonds.AddThemeConstantOverride("separation", 10);
@@ -1208,6 +1293,7 @@ public partial class Hud : CanvasLayer
     // ---------- per-frame ----------
     public void Refresh(HudData d, double delta)
     {
+        ShowEvents(d);
         Layout();
         _money.Text = Fmt(d.Money);
         var net = d.Income - d.Expense;
@@ -1247,6 +1333,8 @@ public partial class Hud : CanvasLayer
             _graph.Set(d.History, d.Money);
             _income.Text = Fmt(d.Income);
             _expense.Text = Fmt(d.Expense);
+            _eventRow.Visible = d.EventTakings > 0;
+            _eventTakings.Text = Fmt(d.EventTakings);
             _bonds.Visible = d.BondOwed > 0;
             _bondDaily.Text = $"−{Fmt(d.BondDaily)}{L10n.T("perDay")}";
             _bondLeft.Text = $"{string.Format(L10n.T("bond.days"), d.BondDays)}   ${d.BondOwed:#,0}";

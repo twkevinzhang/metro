@@ -21,6 +21,19 @@ public sealed class HudData
     public int BondDays;
     public readonly List<long> History = new();
     public readonly List<SimEvent> Events = new();
+    /// <summary>The events to come and those held, the one under way and how many have got in, and the lot it is held on (none for an election).</summary>
+    public readonly List<Booking> Booked = new();
+    public readonly List<EventReport> Held = new();
+    public Booking? EventOn;
+    public int EventAdmitted, EventPlanned;
+    public (Int2 Cell, int Size)? EventAt;
+    /// <summary>What events brought in over the last full day.</summary>
+    public long EventTakings;
+    /// <summary>By <see cref="EventKind"/>: whether there is a place to hold one.</summary>
+    public readonly bool[] EventVenue = new bool[EventSpecs.Kinds];
+    /// <summary>What the player is about to book, set by the tray; <see cref="EventDays"/> then says for each day that could be booked what stands in the way.</summary>
+    public (EventKind Kind, EventSize Size, int Venue)? EventPick;
+    public readonly BookRefusal[] EventDays = new BookRefusal[EventPanel.Days];
     public BuildingInfo? Selected;
     public LineInfo? Line;
 
@@ -146,6 +159,24 @@ public sealed class HudData
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();
+        Booked.Clear();
+        Booked.AddRange(w.Bookings.Booked);
+        Held.Clear();
+        Held.AddRange(w.Bookings.Recent);
+        EventOn = w.Crowd.Running;
+        (EventAdmitted, EventPlanned) = (w.Crowd.Admitted, w.Crowd.Planned);
+        EventAt = EventOn is { Venue: >= 0 } on && w.Buildings[on.Venue] is { } venue ? (venue.Cell, venue.Size) : null;
+        EventTakings = w.Budget.LastEvents;
+        Array.Clear(EventVenue);
+        foreach (var b in w.Buildings)
+        {
+            if (b is not { AccessCell: >= 0 }) continue;
+            for (var k = 0; k < EventSpecs.Kinds; k++)
+                if (b.Kind == EventSpecs.Venue((EventKind)k)) EventVenue[k] = true;
+        }
+        if (EventPick is { } pick)
+            for (var i = 0; i < EventDays.Length; i++)
+                EventDays[i] = w.CanBook(new(pick.Kind, pick.Size, pick.Venue, w.Clock.Day + EventSpecs.BookFromDays + i));
         Line = null;
         if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
         {
