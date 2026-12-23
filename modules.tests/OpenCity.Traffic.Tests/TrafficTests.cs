@@ -201,4 +201,16 @@ public class TrafficTests
         s.Traffic.Redirect([At(30, 10)], new Dictionary<TripOwner, int> { [Person(1)] = At(22, 10), [Person(2)] = At(22, 10) });
         Assert.Equal([(1, At(22, 10)), (2, At(28, 10)), (3, At(30, 10))], s.Traffic.Cars.Select(c => (c.Owner, c.Dest)).Order());
     }
+
+    [Fact]
+    public void WhoIsCalledHomeBeforeSettingOut_IsBackAtOnce_AndHoldsNobodyUp()
+    {
+        var s = Road();
+        for (var id = 0; id < 6; id++) s.Go(At(12, 10), At(30, 10), id);
+        s.Go(At(12, 10), At(28, 10), 6);
+        Assert.True(s.Traffic.PendingCount > 1);
+        s.Traffic.Redirect([At(30, 10)], Enumerable.Range(0, 6).ToDictionary(Person, _ => At(12, 10)));
+        s.RunUntil(() => s.Results.Count == 7);
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+    }
 }

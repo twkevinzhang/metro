@@ -179,8 +179,15 @@ public sealed partial class Traffic
     /// Gives these owners' vehicles a new destination, or <see cref="NearestGate"/>, if they are bound for one of the cells;
     /// -1 leaves one as it is. Estimated trips keep theirs.
     /// </summary>
-    public void Redirect(IReadOnlyCollection<int> dests, IReadOnlyDictionary<TripOwner, int> to) =>
+    public void Redirect(IReadOnlyCollection<int> dests, IReadOnlyDictionary<TripOwner, int> to)
+    {
         Redirect(dests.ToArray(), (at, owner) => !to.TryGetValue(TripOwner.Of(owner), out var cell) ? -1 : cell == NearestGate ? GateFor(at, owner, inbound: false) : cell);
+        // called home before it pulled out: it would wait there for ever, with everybody behind it
+        var home = _streets.Parked.Where(c => c.Origin == c.Dest).Select(c => c.Owner).ToHashSet();
+        if (home.Count == 0) return;
+        _streets.Remove(c => home.Contains(c.Owner));
+        foreach (var owner in home) Report(owner, TripOutcome.Arrived, 0);
+    }
 
     /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is. Comes before the streets are rebuilt, which finds them their new way.</summary>
     private void Redirect(int[] dests, Func<int, int, int> pick) =>
