@@ -52,6 +52,17 @@ public class SaveGameTests
     }
 
     [Fact]
+    public void OldSave_WithAFirmLeavingOverTaxes_LoadsWithNothingDrivingItOut()
+    {
+        var w = MallTown.Create(homes: 8, factories: 4);
+        var d = SaveGame.Capture(w);
+        var firm = d.Buildings.First(b => b.Zone == (byte)ZoneType.Industrial);
+        (firm.Exit, firm.BadDays) = ((byte)ExitReason.Tax, 2);
+        var loaded = SimWorld.Restore(d).Buildings[firm.Id]!;
+        Assert.Equal((ExitReason.None, 2), (loaded.Exit, loaded.BadDays));
+    }
+
+    [Fact]
     public void OldSave_WithItsOwnTaxRates_LoadsAtTheUsualRate_AndNobodyCanSetThem()
     {
         var d = SaveGame.Capture(SimWorld.CreateNew(3));

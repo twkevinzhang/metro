@@ -38,6 +38,11 @@ public partial class EventPanel : VBoxContainer
     private EventKind? _kind;
     private int _venue = -1;
     private BuildingKind _venueKind;
+    /// <summary>Why the last click on the map did not give a venue, to be read where its name would stand.</summary>
+    private string? _venueNote;
+
+    /// <summary>The building picked to hold the event at, -1 for none.</summary>
+    public int Venue => _venue;
     /// <summary>The first day that can be booked, as the clock counts them.</summary>
     private int _firstDay;
     private string _listed = "";
@@ -141,11 +146,12 @@ public partial class EventPanel : VBoxContainer
 
     private void Pick(EventKind k, EventSize s)
     {
-        if (_kind != k) _venue = -1;
+        if (_kind != k) (_venue, _venueNote) = (-1, null);
         _kind = k;
         var row = _rows[(int)k];
         row.Size = s;
-        row.Name.SetPressedNoSignal(true);
+        // pressing a size picks its kind as well: the name of whichever kind was in hand lets go
+        foreach (var other in _rows) other.Name.SetPressedNoSignal(other == row);
         if (row.Sizes.Length > 0) row.Sizes[(int)s].SetPressedNoSignal(true);
         _picked();
     }
@@ -158,15 +164,17 @@ public partial class EventPanel : VBoxContainer
         if (_kind is null) return;
         _rows[(int)_kind.Value].Name.SetPressedNoSignal(false);
         _kind = null;
-        _venue = -1;
+        (_venue, _venueNote) = (-1, null);
         if (tell) _dropped();
     }
 
-    /// <summary>A building was clicked on the map while an event is in hand: it is the venue, if it is of the right kind.</summary>
-    public void PickVenue(int building, BuildingKind kind)
+    /// <summary>A building was clicked on the map while an event is in hand: it is the venue if it is of the right kind and on a road; if not, the tray says which it is.</summary>
+    public void PickVenue(int building, BuildingKind kind, bool road)
     {
-        if (_kind is not { } k || k == EventKind.Election || kind != EventSpecs.Venue(k)) return;
-        (_venue, _venueKind) = (building, kind);
+        if (_kind is not { } k || k == EventKind.Election) return;
+        var wanted = EventSpecs.Venue(k);
+        if (kind == wanted && road) (_venue, _venueKind, _venueNote) = (building, kind, null);
+        else (_venue, _venueNote) = (-1, kind == wanted ? L10n.T("event.refuse.NoVenue") : string.Format(L10n.T("event.needs"), L10n.T(wanted.ToString())));
     }
 
     private void Book(int day)
@@ -193,7 +201,7 @@ public partial class EventPanel : VBoxContainer
             foreach (var b in row.Sizes) b.Disabled = !can;
             row.Fee.Text = EventSpecs.Fee(k, row.Size).ToString("#,0");
             row.People.Text = k == EventKind.Election ? $"{EventSpecs.ElectionTurnout * 100:0}%" : EventSpecs.Audience(k, row.Size).ToString("#,0");
-            row.Why.Text = can ? "" : string.Format(L10n.T("event.needs"), L10n.T(EventSpecs.Venue(k).ToString()));
+            row.Why.Text = can ? "" : d.EventVenueCutOff[(int)k] ? L10n.T("event.refuse.NoVenue") : string.Format(L10n.T("event.needs"), L10n.T(EventSpecs.Venue(k).ToString()));
             if (!relabel) continue;
             row.Name.Text = L10n.T("event." + k);
             row.Name.TooltipText = L10n.Tip("event." + k);
@@ -208,7 +216,7 @@ public partial class EventPanel : VBoxContainer
         d.EventPick = wanted;
 
         _where.Visible = _kind is not null and not EventKind.Election;
-        _venueName.Text = _venue >= 0 ? L10n.T(_venueKind.ToString()) : "–";
+        _venueName.Text = _venue >= 0 ? L10n.T(_venueKind.ToString()) : _venueNote ?? "–";
         _days.Visible = wanted is not null;
         _firstDay = d.Day - 1 + EventSpecs.BookFromDays;
         for (var i = 0; i < Days && _days.Visible; i++)
@@ -234,6 +242,7 @@ public partial class EventPanel : VBoxContainer
     private void List(HudData d, bool relabel)
     {
         var key = new StringBuilder();
+        key.Append(d.Day).Append(';');
         foreach (var b in d.Booked) key.Append(b).Append(';');
         foreach (var r in d.Held) key.Append(r).Append(';');
         if (!relabel && key.ToString() == _listed) return;
@@ -245,6 +254,8 @@ public partial class EventPanel : VBoxContainer
             var line = NewLine(b.Kind);
             Hud.NewLabel(line, 15).Text = $"{L10n.Date(b.Day + 1)} {L10n.Weekday(b.Day + 1)}";
             Hud.NewLabel(line, 15, Soft).Text = Name(b.Kind, b.Size);
+            line.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            Hud.NewLabel(line, 14, Soft).Text = string.Format(L10n.T("event.inDays"), b.Day + 1 - d.Day);
         }
         foreach (var r in d.Held)
         {

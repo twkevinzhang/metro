@@ -24,12 +24,12 @@ public partial class Main : Node3D
     /// <summary>A cell was clicked while an event is in hand: the building on it may be where it is held.</summary>
     internal void PickEventVenue(Int2 cell)
     {
-        var (id, kind) = (-1, BuildingKind.Zoned);
+        var (id, kind, road) = (-1, BuildingKind.Zoned, false);
         Host.ReadLocked(w =>
         {
-            if (w.BuildingOn(cell) is { AccessCell: >= 0 } b) (id, kind) = (b.Id, b.Kind);
+            if (w.BuildingOn(cell) is { } b) (id, kind, road) = (b.Id, b.Kind, b.AccessCell >= 0);
         });
-        if (id >= 0) _hud.PickEventVenue(id, kind);
+        if (id >= 0) _hud.PickEventVenue(id, kind, road);
     }
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;

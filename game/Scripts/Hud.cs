@@ -529,11 +529,12 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>A building was clicked while an event is in hand.</summary>
-    internal void PickEventVenue(int building, BuildingKind kind) => _events.PickVenue(building, kind);
+    internal void PickEventVenue(int building, BuildingKind kind, bool road) => _events.PickVenue(building, kind, road);
 
     private void ShowEvents(HudData d)
     {
         _events.Show(d);
+        _main.Domains.EventVenue = _events.Venue;
         _eventChip.Visible = d.EventOn is not null && d.EventAt is not null;
         if (d.EventOn is not { } on || d.EventAt is not { } at) return;
         _eventChipIcon.Texture = Icons.Texture(EventPanel.Icon(on.Kind), 36, EventPanel.Tint);

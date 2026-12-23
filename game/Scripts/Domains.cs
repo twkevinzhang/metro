@@ -45,6 +45,14 @@ public partial class Domains : Node3D
 
     public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
 
+    /// <summary>The building picked to hold an event at, which stands out among the others; -1 for none.</summary>
+    public int EventVenue
+    {
+        get => _eventVenue;
+        set { if (_eventVenue != value) { _eventVenue = value; _dirty = true; } }
+    }
+    private int _eventVenue = -1;
+
     /// <summary>The kinds of building an event can be held at.</summary>
     private static readonly BuildingKind[] EventVenues = [EventSpecs.Venue(EventKind.Election), EventSpecs.Venue(EventKind.Sports), EventSpecs.Venue(EventKind.Concert)];
 
@@ -605,8 +613,12 @@ public partial class Domains : Node3D
                     if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
                     break;
                 case "events.venues":
-                    // wherever something can be held; the place of the event under way stands out
-                    if (b is { AccessCell: >= 0 } && Array.Exists(EventVenues, k => k == b.Kind)) Put(i, w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == EventSpecs.Venue(on.Kind)) ? strong : tint, 1);
+                    // wherever something can be held; the place picked, and that of the event under way, stand out
+                    if (b is { AccessCell: >= 0 } && Array.Exists(EventVenues, k => k == b.Kind))
+                    {
+                        var marked = b.Id == _eventVenue || w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == EventSpecs.Venue(on.Kind));
+                        Put(i, marked ? strong : tint.Lightened(0.35f), 1);
+                    }
                     break;
                 case "police.crime" or "police.live":
                     // while something happens only that has a colour

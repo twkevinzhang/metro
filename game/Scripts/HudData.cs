@@ -29,8 +29,8 @@ public sealed class HudData
     public (Int2 Cell, int Size)? EventAt;
     /// <summary>What events brought in over the last full day.</summary>
     public long EventTakings;
-    /// <summary>By <see cref="EventKind"/>: whether there is a place to hold one.</summary>
-    public readonly bool[] EventVenue = new bool[EventSpecs.Kinds];
+    /// <summary>By <see cref="EventKind"/>: whether there is a place to hold one; and whether there is one, but none of them on a road.</summary>
+    public readonly bool[] EventVenue = new bool[EventSpecs.Kinds], EventVenueCutOff = new bool[EventSpecs.Kinds];
     /// <summary>What the player is about to book, set by the tray; <see cref="EventDays"/> then says for each day that could be booked what stands in the way.</summary>
     public (EventKind Kind, EventSize Size, int Venue)? EventPick;
     public readonly BookRefusal[] EventDays = new BookRefusal[EventPanel.Days];
@@ -168,12 +168,14 @@ public sealed class HudData
         EventAt = EventOn is { Venue: >= 0 } on && w.Buildings[on.Venue] is { } venue ? (venue.Cell, venue.Size) : null;
         EventTakings = w.Budget.LastEvents;
         Array.Clear(EventVenue);
+        Array.Clear(EventVenueCutOff);
         foreach (var b in w.Buildings)
         {
-            if (b is not { AccessCell: >= 0 }) continue;
+            if (b is null) continue;
             for (var k = 0; k < EventSpecs.Kinds; k++)
-                if (b.Kind == EventSpecs.Venue((EventKind)k)) EventVenue[k] = true;
+                if (b.Kind == EventSpecs.Venue((EventKind)k)) (b.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
         }
+        for (var k = 0; k < EventSpecs.Kinds; k++) EventVenueCutOff[k] &= !EventVenue[k];
         if (EventPick is { } pick)
             for (var i = 0; i < EventDays.Length; i++)
                 EventDays[i] = w.CanBook(new(pick.Kind, pick.Size, pick.Venue, w.Clock.Day + EventSpecs.BookFromDays + i));
