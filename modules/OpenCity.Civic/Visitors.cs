@@ -30,7 +30,8 @@ public sealed class Visitors
     public int CarsOut => _trips.Count;
 
     /// <param name="parks">Parks by number, in the order they get their turn; those gone since are passed over.</param>
-    internal void Minute(int minute, IReadOnlyList<int> parks)
+    /// <param name="closed">A park nobody walks or drives to today, or -1; whoever is inside still goes home.</param>
+    internal void Minute(int minute, IReadOnlyList<int> parks, int closed = -1)
     {
         while (_visiting.Count > 0 && _visiting.Peek().leaveTick <= _clock.Tick)
         {
@@ -45,7 +46,7 @@ public sealed class Visitors
         if (!walk && !drive) return;
         foreach (var id in parks)
         {
-            if (_map.Find(id) is not { } park || !CivicSpecs.IsPark(park.Kind)) continue;
+            if (id == closed || _map.Find(id) is not { } park || !CivicSpecs.IsPark(park.Kind)) continue;
             if (walk)
             {
                 // the day's walkers spread evenly over the hours, whole people only

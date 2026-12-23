@@ -228,4 +228,39 @@ public class EventTests
         Assert.True(seen);
         Assert.Equal(states.Length, w.People.State.Length);
     }
+
+    // ---- beside the outings of design section 28 ----
+
+    /// <summary>A town with neither mall nor park but an amusement park far from its homes, which holds a small concert on Saturday. Run once, to Sunday.</summary>
+    private static readonly Lazy<(SimWorld w, Building park, Dictionary<int, int> wentIn)> ConcertSaturday = new(() =>
+    {
+        var w = MallTown.Create(homes: 16, factories: 8);
+        Assert.True(w.PlaceUtility(new(104, Y + 1), BuildingKind.AmusementPark));
+        var park = w.BuildingOn(new(104, Y + 1))!;
+        new BookEvent(EventKind.Concert, EventSize.Small, park.Id, 5).Apply(w);
+        Assert.Equal(park.Id, w.Bookings.On(5)?.Venue);
+        RunTo(w, 5, 23.9);
+        var wentIn = w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).ToDictionary(b => b!.Id, b => w.Crowd.WentOutFrom(b!.Id));
+        RunTo(w, 6, 0.05);
+        return (w, park, wentIn);
+    });
+
+    [Fact]
+    public void OnTheDay_TheVenueTakesNoOrdinaryVisitors()
+    {
+        var (w, park, _) = ConcertSaturday.Value;
+        Assert.Equal(0, park.VisitorsYesterday);
+        Assert.Equal(0, w.Budget.LastTickets);
+        Assert.True(w.Budget.LastEvents > 0, "the concert itself took place");
+    }
+
+    [Fact]
+    public void ConcertGoers_CountAsOut()
+    {
+        var (w, _, wentIn) = ConcertSaturday.Value;
+        var homes = w.Buildings.Where(b => b is { Zone: ZoneType.Residential, Abandoned: false, Occupants: > 0 } && wentIn.GetValueOrDefault(b.Id) > 0).ToList();
+        Assert.NotEmpty(homes);
+        // nothing else got anybody out: no mall, and the only park was taken
+        Assert.All(homes, h => Assert.Equal(Math.Min(1f, wentIn[h!.Id] / (float)h.Occupants), h.OutShareYesterday, 2));
+    }
 }

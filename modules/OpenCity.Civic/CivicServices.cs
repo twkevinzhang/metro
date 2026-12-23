@@ -47,7 +47,8 @@ public sealed class CivicServices
         Emergency.Assess(IsTown(population), conditions, Safety.Blight, Coverage.ParkBonus, Coverage.Fire, Coverage.Clinic);
 
     /// <summary>Park visitors' minute; the other services have their own.</summary>
-    public void VisitorsMinute(int minute) => Visitors.Minute(minute, Coverage.Parks);
+    /// <param name="closed">A park that takes no visitors today, or -1.</param>
+    public void VisitorsMinute(int minute, int closed = -1) => Visitors.Minute(minute, Coverage.Parks, closed);
 
     /// <summary>Closes a home's day out: its people have been to a mall or a park, or have a park next door to walk to.</summary>
     /// <param name="wentOut">How many of them got to a mall or a park today.</param>

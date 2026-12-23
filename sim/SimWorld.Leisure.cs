@@ -6,7 +6,10 @@ public sealed partial class SimWorld
     /// <summary>Visitor cars on the road, to a park or back home.</summary>
     public int VisitorCarsOut => _civic.Visitors.CarsOut;
 
-    private void LeisureMinute(int minute) => _civic.VisitorsMinute(minute);
+    private void LeisureMinute(int minute) => _civic.VisitorsMinute(minute, Bookings.On(Clock.Day) is { } today ? today.Venue : -1);
+
+    /// <summary>Whether a park is given over to an event today: nobody else gets in, and nobody is sent there.</summary>
+    private bool HoldsEvent(int park) => Bookings.On(Clock.Day) is { } today && today.Venue == park;
 
     private void OnVisitorArrive(int trip, bool failed) => _civic.Visitors.Arrived(trip, failed);
 
@@ -34,7 +37,7 @@ public sealed partial class SimWorld
     {
         _outingParks.Clear();
         foreach (var id in _civic.Coverage.Parks)
-            if (Buildings[id] is { AccessCell: >= 0 }) _outingParks.Add(id);
+            if (Buildings[id] is { AccessCell: >= 0 } && !HoldsEvent(id)) _outingParks.Add(id);
         // everybody in a block takes as long to the parks
         var known = new Dictionary<(int Block, bool CarFree), float[]>();
         Life.PlanOutings(_outingParks, Nearness, fromMinute);
@@ -53,7 +56,7 @@ public sealed partial class SimWorld
     private float ParkNearness(int homeBlock, int park, bool carFree) =>
         Buildings[park] is { AccessCell: >= 0 and var door } ? ShopSpecs.Nearness(ShopMinutes(homeBlock, BlockOf(door), carFree)) : 0;
 
-    private bool IsParkWithRoom(int id) => id >= 0 && id < Buildings.Count && Buildings[id] is { } b && Specs.IsPark(b.Kind) && b.VisitorsNow < Specs.ParkCapacity(b.Kind);
+    private bool IsParkWithRoom(int id) => id >= 0 && id < Buildings.Count && Buildings[id] is { } b && Specs.IsPark(b.Kind) && b.VisitorsNow < Specs.ParkCapacity(b.Kind) && !HoldsEvent(id);
 
     /// <summary>
     /// Somebody would like to go to a park. One they live beside they stroll into, and are back before anybody notices. Otherwise they set out
@@ -62,7 +65,7 @@ public sealed partial class SimWorld
     private void SendToPark(WantsToVisit who)
     {
         if (Buildings[who.Home] is not { } home || who.Park >= Buildings.Count || Buildings[who.Park] is not { } park || !Specs.IsPark(park.Kind)) return;
-        if (Reach.Covers(park.Cell, park.Size, home.Cell, Specs.ParkRadius(park.Kind)))
+        if (!HoldsEvent(park.Id) && Reach.Covers(park.Cell, park.Size, home.Cell, Specs.ParkRadius(park.Kind)))
         {
             _civic.Visitors.WalkIn(park.Id);
             Life.WentOut(who.Resident);
@@ -83,7 +86,7 @@ public sealed partial class SimWorld
     /// <summary>At the gate: in while there is room, home again otherwise.</summary>
     private void ArriveAtPark(ReachedPark visit)
     {
-        if (_civic.Visitors.Admit(visit.Park)) Life.StayAtPark(visit.Resident);
+        if (!HoldsEvent(visit.Park) && _civic.Visitors.Admit(visit.Park)) Life.StayAtPark(visit.Resident);
         else Life.LeavePark(visit.Resident);
     }
 }

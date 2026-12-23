@@ -180,9 +180,10 @@ public sealed partial class SimWorld
         w.RecomputeCivic();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
+        // before the outings: a park that holds an event today takes none
+        w.RestoreEvents(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
-        w.RestoreEvents(d);
         return w;
     }
 

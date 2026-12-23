@@ -46,7 +46,7 @@ public sealed partial class SimWorld
                 }
                 b.CommuteYesterday = home.Commute;
                 bad = home.Bad;
-                if (outingsKnown) CivicServices.CloseOutings(b.CivicState, _civic.Coverage.ParkNear(b.Cell), _wentOut[b.Id], b.Occupants, NeedsServices);
+                if (outingsKnown) CivicServices.CloseOutings(b.CivicState, _civic.Coverage.ParkNear(b.Cell), _wentOut[b.Id] + Crowd.WentOutFrom(b.Id), b.Occupants, NeedsServices);
                 outPeople += (long)MathF.Round(b.OutShareYesterday * b.Occupants);
                 allPeople += b.Occupants;
                 income += b.TaxPaid = TaxOf(b);
