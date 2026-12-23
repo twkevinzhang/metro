@@ -21,8 +21,9 @@ public static class SaveGame
         public byte[] Zones { get; set; } = [];
         public List<BuildingData> Buildings { get; set; } = [];
         public long Money { get; set; }
+        /// <summary>Rates of homes, shops and industry from when they could be set. Written at the one rate there is; not taken up on loading.</summary>
         public int[] Taxes { get; set; } = [];
-        /// <summary>Rate per kind of industry, by <see cref="IndustryKind"/>; null in older saves, where Taxes[2] applies to all.</summary>
+        /// <summary>Likewise the rate per kind of industry, by <see cref="IndustryKind"/>; null in older saves.</summary>
         public int[]? IndustryTaxes { get; set; }
         public int Loans { get; set; }
         public int NegativeDays { get; set; }
@@ -202,8 +203,9 @@ public static class SaveGame
             OneWay = w.Roads.OneWay[..Grid.CellCount],
             Zones = w.Zones.Select(z => (byte)z).ToArray(),
             Money = w.Budget.Money,
-            Taxes = [w.Budget.TaxR, w.Budget.TaxC, w.Budget.TaxI],
-            IndustryTaxes = [.. w.Budget.IndustryTax],
+            // nobody reads these any more; a game from before taxes were fixed still can
+            Taxes = [TaxRules.Rate, TaxRules.Rate, TaxRules.Rate],
+            IndustryTaxes = [.. Enumerable.Repeat(TaxRules.Rate, IndustrySpecs.Kinds)],
             Loans = w.Budget.Loans,
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,

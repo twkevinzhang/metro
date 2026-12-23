@@ -314,7 +314,6 @@ internal static class Scenarios
         w.PlaceUtility(new(57, 82), BuildingKind.ElementarySchool);
         w.PlaceUtility(new(57, 87), BuildingKind.ElementarySchool);
         w.PlaceUtility(new(47, 87), BuildingKind.HighSchool);
-        foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 6);
         w.Budget.Money = 150_000;
         return w;
     }

@@ -1,13 +1,10 @@
 namespace OpenCity.Sim;
 
-/// <summary>What a tax rate does to those who pay it, and what a building's tax is made of.</summary>
+/// <summary>What a building's tax is made of.</summary>
 public static class TaxRules
 {
-    /// <summary>The rate nobody minds: above it demand falls, below it demand rises.</summary>
-    public const int NeutralRate = 9;
-    public const int MaxRate = 20;
-    /// <summary>Demand lost for every percent above <see cref="NeutralRate"/>.</summary>
-    public const float PressurePerPoint = 0.04f;
+    /// <summary>What everybody pays, in percent.</summary>
+    public const int Rate = 9;
 
     /// <summary>What one resident, and one member of staff who came to work, pays a day for each percent.</summary>
     public const double PerResident = 0.25, PerStaff = 0.35;
@@ -17,9 +14,6 @@ public static class TaxRules
     public static readonly float[] LandTax = [0.7f, 1f, 1.3f];
     /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
     public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
-
-    /// <summary>How much a rate takes off the demand of those who pay it; less than nothing below <see cref="NeutralRate"/>.</summary>
-    public static float Pressure(int rate) => (rate - NeutralRate) * PressurePerPoint;
 }
 
 /// <summary>What there is to tax about a building at the end of a day.</summary>

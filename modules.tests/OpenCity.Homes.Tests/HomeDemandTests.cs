@@ -2,8 +2,8 @@ namespace OpenCity.Sim.Tests;
 
 public class HomeDemandTests
 {
-    private static float Demand(int vacant = 0, int external = 0, int outside = 0, int unemployed = 0, int population = 0, float taxPressure = 0) =>
-        HomeDemand.Of(new JobMarket(vacant, external, outside, unemployed, population), taxPressure);
+    private static float Demand(int vacant = 0, int external = 0, int outside = 0, int unemployed = 0, int population = 0) =>
+        HomeDemand.Of(new JobMarket(vacant, external, outside, unemployed, population));
 
     [Fact]
     public void JobsForNobody_DrawPeople_ToTheTop()
@@ -30,11 +30,4 @@ public class HomeDemandTests
 
     [Fact]
     public void ALargeCity_TakesMoreJobsToImpress() => Assert.Equal(30 / (60 + 400 * 0.15f), Demand(vacant: 30, population: 400));
-
-    [Fact]
-    public void Taxes_ComeOffAfterwards_SoEvenTheKeenestCityFeelsThem()
-    {
-        Assert.Equal(1f - 0.2f, Demand(vacant: 1000, taxPressure: 0.2f));
-        Assert.Equal(1f + 0.2f, Demand(vacant: 1000, taxPressure: -0.2f));
-    }
 }

@@ -179,18 +179,6 @@ public class FootfallTests
     }
 
     [Fact]
-    public void HighShopTax_DrivesCustomersDown()
-    {
-        var w = MallTown.Create(homes: 4, factories: 4);
-        var cell = Grid.Index(46, Y - 1);
-        var usual = w.ExpectedCustomers(cell);
-        w.Budget.TaxC = 14;
-        Assert.Equal(usual * 0.8f, w.ExpectedCustomers(cell), 2);
-        w.Budget.TaxC = 20;
-        Assert.True(w.ExpectedCustomers(cell) >= 0);
-    }
-
-    [Fact]
     public void EstimateIsClose()
     {
         var w = MallTown.Create(metro: true, malls: [(46, 2), (48, 2), (50, 2), (52, 3), (84, 3), (88, 2), (110, 2), (116, 3)]);

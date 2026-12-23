@@ -57,7 +57,7 @@ public sealed partial class SimWorld
     public float ExpectedCustomers(int cell, Building? here = null)
     {
         var road = here is { AccessCell: >= 0 } ? here.AccessCell : AdjacentRoad(cell);
-        return _malls.Expected(road, here is not null, TaxRules.Pressure(Budget.TaxC));
+        return _malls.Expected(road, here is not null);
     }
 
     /// <summary>The largest mall this cell has customers for, 0 = not even the smallest; -1 = no street beside it, or its travel times are not known yet.</summary>
@@ -65,6 +65,6 @@ public sealed partial class SimWorld
     {
         var here = BuildingAt[cell] >= 0 && Buildings[BuildingAt[cell]] is { IsMall: true, Abandoned: false } b ? b : null;
         var road = here?.AccessCell ?? AdjacentRoad(cell);
-        return road < 0 || !_shopTimes.Known(BlockOf(road)) ? -1 : _malls.LevelFor(road, here is not null, TaxRules.Pressure(Budget.TaxC));
+        return road < 0 || !_shopTimes.Known(BlockOf(road)) ? -1 : _malls.LevelFor(road, here is not null);
     }
 }

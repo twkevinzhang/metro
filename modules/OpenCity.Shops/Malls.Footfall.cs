@@ -33,21 +33,20 @@ public sealed partial class Malls
     /// <summary>Customers a day who would come to a mall here if it had room for all of them, next to the malls there are. 0 where nobody can get to or nothing is known yet.</summary>
     /// <param name="door">The road cell it opens onto, -1 for none.</param>
     /// <param name="stands">Whether it is one of those that stand, not one more.</param>
-    /// <param name="taxPressure">What the tax on shops takes off, as a share.</param>
-    public float Expected(int door, bool stands, float taxPressure)
+    public float Expected(int door, bool stands)
     {
         if (door < 0) return 0;
         var block = map.BlockOf(door);
         ref var known = ref _estimates[stands ? block : block + map.Blocks];
         if (float.IsNaN(known)) known = Estimate(block, stands);
-        return known * Math.Max(0, 1 - taxPressure);
+        return known;
     }
 
     /// <summary>The largest mall there are customers for, 0 = not even the smallest. Goes by the same as <see cref="Expected"/>.</summary>
-    public int LevelFor(int door, bool stands, float taxPressure)
+    public int LevelFor(int door, bool stands)
     {
         for (var level = 3; level > 0; level--)
-            if (Expected(door, stands, taxPressure) >= ShopSpecs.CustomersNeeded(level)) return level;
+            if (Expected(door, stands) >= ShopSpecs.CustomersNeeded(level)) return level;
         return 0;
     }
 

@@ -37,24 +37,6 @@ public class RobustnessTests
     }
 
     [Fact]
-    public void AllIndustryTaxesAtTwenty_FirmsLeave_AndShopsCarryTheCity()
-    {
-        var w = DemoCity.Create(42, 20);
-        for (var i = 0; i < 72000 * 2; i++) w.Step();
-        int Firms() => w.Buildings.Count(b => b is { Abandoned: false } && b.Industry != IndustryKind.None);
-        var firms = Firms();
-        foreach (var k in IndustrySpecs.All) w.Budget.SetIndustryTax(k, 20);
-        for (var i = 0; i < 72000 * 20; i++) w.Step();
-        Assert.True(firms > 20);
-        Assert.Equal(0, Firms());
-        // malls do not compete, so they grow and hire: people need not leave
-        Assert.True(w.Population > 0);
-        Assert.True(w.Buildings.Where(b => b is { IsMall: true, Abandoned: false }).Sum(b => b!.Occupants) > 0);
-        Assert.True(w.Unemployed >= 0);
-        Assert.All(w.Buildings, b => Assert.True(b is null || b.Occupants >= 0));
-    }
-
-    [Fact]
     public void DemoCity_HasTwoIndustryKinds_AndStaysSolvent()
     {
         var w = DemoCity.Create(42, 20);

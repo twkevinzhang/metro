@@ -39,8 +39,8 @@ public sealed partial class SimWorld
         // people come for jobs (those who commute in from outside would rather live here), shops come for people:
         // only industry grows on its own account
         var outsideLeft = Gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
-        DemandR = HomeDemand.Of(new JobMarket(vacant, external, outsideLeft, unemployed, pop), TaxRules.Pressure(Budget.TaxR));
-        DemandC = Malls.Demand(pop, customers, TaxRules.Pressure(Budget.TaxC));
+        DemandR = HomeDemand.Of(new JobMarket(vacant, external, outsideLeft, unemployed, pop));
+        DemandC = Malls.Demand(pop, customers);
         UpdateIndustryDemand();
         CountFootfall();
     }

@@ -13,8 +13,6 @@ public sealed class HudData
     public double Hour;
     public float DemandR, DemandC;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
-    public int TaxR, TaxC;
-    public readonly int[] TaxI = new int[IndustrySpecs.Kinds];
     public long Tick;
     public bool Bankrupt;
     public int NegativeDays;
@@ -83,8 +81,6 @@ public sealed class HudData
         /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
-        /// <summary>A home that may give up a level any night, as the tax is too high.</summary>
-        public bool Overtaxed;
         /// <summary>Malls: shares on the shelves and the most they hold, the part of the last three days' lorries that came from outside the map (0..1; 0 with none), and yesterday's customers sent home empty-handed.</summary>
         public int Stock, StockCap, EmptyYesterday;
         public float OutsideShare;
@@ -137,9 +133,6 @@ public sealed class HudData
         DemandR = w.DemandR;
         DemandC = w.DemandC;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
-        TaxR = w.Budget.TaxR;
-        TaxC = w.Budget.TaxC;
-        w.Budget.IndustryTax.CopyTo(TaxI, 0);
         Tick = w.Clock.Tick;
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
@@ -214,7 +207,6 @@ public sealed class HudData
                 (Selected.LorriesBusy, Selected.Lorries) = w.FleetOf(b);
                 Selected.ServedMalls = b.ServedMalls.Count;
             }
-            Selected.Overtaxed = b.Zone == ZoneType.Residential && b.Level > 1 && w.Budget.TaxR > HomeTax.Tolerated;
             if (b.IsMall)
             {
                 var rate = SimWorld.CustomerRate(b);

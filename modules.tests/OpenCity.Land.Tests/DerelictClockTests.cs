@@ -36,8 +36,7 @@ public class DerelictClockTests
     [Theory]
     [InlineData(false, ExitReason.None)]
     [InlineData(false, ExitReason.Utilities)]
-    [InlineData(true, ExitReason.Tax)]
-    public void WithoutPower_OrOvertaxed_TheyGoOnTheFourthDay_WithoutADice(bool hasUtilities, ExitReason exit)
+    public void WithoutPower_TheyGoOnTheFourthDay_WithoutADice(bool hasUtilities, ExitReason exit)
     {
         var dice = new LoadedDice(0.99);
         Assert.False(DerelictClock.GivesUp(new LandState { BadDays = 3, Exit = exit }, hasUtilities, dice));

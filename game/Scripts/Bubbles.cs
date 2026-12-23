@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -22,7 +22,6 @@ public partial class Bubbles : Node3D
         Problem.Sewage => ("sewage", new Color(0.6f, 0.4f, 0.2f)),
         Problem.Trash => ("garbage", new Color(0.35f, 0.6f, 0.2f)),
         // a firm on its way out: red, with what drives it away
-        Problem.Overtaxed => ("dollar", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Unstaffed => ("empty", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Stranded => ("truck", new Color(0.86f, 0.16f, 0.16f)),
         Problem.CutOff => ("power", new Color(0.86f, 0.16f, 0.16f)),
@@ -60,7 +59,7 @@ public partial class Bubbles : Node3D
             if (b.CommuteYesterday > 60) m |= 1 << (int)Problem.Jam;
         }
         else if (b.BadDays > 0 && b.Exit != ExitReason.None)
-            m |= 1 << (int)(b.Exit switch { ExitReason.Tax => Problem.Overtaxed, ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
+            m |= 1 << (int)(b.Exit switch { ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
         else if (b.Occupants > 0 && b.Attendance < 0.3f && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
         return m;
     }

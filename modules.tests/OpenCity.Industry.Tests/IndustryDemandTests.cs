@@ -3,7 +3,7 @@ namespace OpenCity.Sim.Tests;
 public class IndustryDemandTests
 {
     private const int Day = 5;
-    private static readonly KindOutlook Easy = new(CommuteMinutes: 0, FreightRatio: 1, TaxRate: 9, TaxPressure: 0);
+    private static readonly KindOutlook Easy = new(CommuteMinutes: 0, FreightRatio: 1);
 
     private static KindOutlook[] AllEasy() => [Easy, Easy, Easy, Easy, Easy];
 
@@ -47,30 +47,6 @@ public class IndustryDemandTests
     }
 
     [Fact]
-    public void HigherTax_LowersThatKindOnly()
-    {
-        var outlook = AllEasy();
-        outlook[(int)IndustryKind.Manufacturing] = Easy with { TaxRate = 13, TaxPressure = 0.16f };
-        var (before, after) = (After(AllEasy()), After(outlook));
-        Assert.Equal(before.Of(IndustryKind.Manufacturing) - 0.16f, after.Of(IndustryKind.Manufacturing), 5);
-        Assert.Equal(before.Of(IndustryKind.Electronics), after.Of(IndustryKind.Electronics));
-    }
-
-    [Fact]
-    public void TaxBeyondWhatAKindBears_StopsItComing()
-    {
-        foreach (var k in FirmSpecs.All)
-        {
-            var outlook = AllEasy();
-            outlook[(int)k] = Easy with { TaxRate = FirmSpecs.TaxTolerance(k) };
-            Assert.True(After(outlook).Of(k) > 0);
-            // the rate alone decides, however little it presses
-            outlook[(int)k] = Easy with { TaxRate = FirmSpecs.TaxTolerance(k) + 1 };
-            Assert.Equal(0, After(outlook).Of(k));
-        }
-    }
-
-    [Fact]
     public void BadTraffic_HurtsEachKindByWhatItLivesOff()
     {
         var market = After(AllEasy());
@@ -106,7 +82,7 @@ public class IndustryDemandTests
     public void Keenest_SpeaksForTheKindsThatHaveLand()
     {
         var outlook = AllEasy();
-        outlook[(int)IndustryKind.Manufacturing] = Easy with { TaxRate = 20, TaxPressure = 0.44f };
+        outlook[(int)IndustryKind.Manufacturing] = Easy with { CommuteMinutes = 60 };
         Assert.True(After(outlook).Keenest > 0); // nothing prepared yet: some kind would come
 
         var land = new IndustryKind[Grid.CellCount];

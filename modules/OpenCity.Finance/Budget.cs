@@ -1,21 +1,20 @@
 namespace OpenCity.Sim;
 
-/// <summary>A city's books as a save holds them. Saves from before each industry had its own rate, or from before bonds, have null there.</summary>
-/// <param name="Taxes">Rates of homes, shops and industry.</param>
-/// <param name="IndustryTaxes">Rate of each kind of industry, by <see cref="IndustryKind"/>.</param>
+/// <summary>A city's books as a save holds them. Saves from before bonds have null there.</summary>
+/// <param name="Taxes">Rates of homes, shops and industry, from when they could be set: no longer taken up.</param>
+/// <param name="IndustryTaxes">Likewise the rate of each kind of industry.</param>
 /// <param name="Bonds">Daily payment and days left of each.</param>
 public readonly record struct SavedBudget(long Money, int[] Taxes, int[]? IndustryTaxes, int Loans, int NegativeDays, bool Bankrupt,
     long LastIncome, long LastExpense, IEnumerable<long[]>? Bonds, IEnumerable<long> History);
 
-/// <summary>The city's purse: tax rates, what buildings pay, loans and bonds, and the books closed every midnight.</summary>
+/// <summary>The city's purse: what buildings pay, bonds, and the books closed every midnight.</summary>
 public sealed class Budget
 {
     public long Money = FinanceSpecs.StartMoney;
-    public int TaxR = TaxRules.NeutralRate, TaxC = TaxRules.NeutralRate;
-    /// <summary>Tax rate of each kind of industry, by <see cref="IndustryKind"/>.</summary>
-    public readonly int[] IndustryTax = [TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate];
-    /// <summary>The factories' rate, for callers that know one industrial tax only.</summary>
-    public int TaxI => IndustryTax[(int)IndustryKind.Manufacturing];
+    /// <summary>What homes, shops and industry pay, in percent. Everybody pays the same rate, and nobody can change it.</summary>
+    public int TaxR => TaxRules.Rate;
+    public int TaxC => TaxRules.Rate;
+    public int TaxI => TaxRules.Rate;
     /// <summary>Loans of 50,000 taken before they were done away with: they cost interest until paid back.</summary>
     public int Loans;
     public int NegativeDays;
@@ -55,31 +54,9 @@ public sealed class Budget
         return true;
     }
 
-    public int Tax(ZoneType z) => z switch
-    {
-        ZoneType.Residential => TaxR,
-        ZoneType.Commercial => TaxC,
-        ZoneType.Industrial => TaxI,
-        _ => 0,
-    };
+    public int Tax(ZoneType z) => z == ZoneType.None ? 0 : TaxRules.Rate;
 
-    public int Tax(IndustryKind k) => IndustryTax[(int)k];
-
-    public void SetIndustryTax(IndustryKind k, int percent)
-    {
-        if (k != IndustryKind.None) IndustryTax[(int)k] = Math.Clamp(percent, 0, TaxRules.MaxRate);
-    }
-
-    public void SetTax(ZoneType z, int percent)
-    {
-        percent = Math.Clamp(percent, 0, TaxRules.MaxRate);
-        switch (z)
-        {
-            case ZoneType.Residential: TaxR = percent; break;
-            case ZoneType.Commercial: TaxC = percent; break;
-            case ZoneType.Industrial: Array.Fill(IndustryTax, percent); break;
-        }
-    }
+    public int Tax(IndustryKind k) => TaxRules.Rate;
 
     /// <summary>What a building pays for the day so far: its people or the staff who came, at its rate, by what its land is worth; a mall also by how many customers it has.</summary>
     public long TaxOf(in TaxBase b)
@@ -141,10 +118,6 @@ public sealed class Budget
     public void Restore(in SavedBudget d)
     {
         Money = d.Money;
-        (TaxR, TaxC) = (d.Taxes[0], d.Taxes[1]);
-        SetTax(ZoneType.Industrial, d.Taxes[2]);
-        if (d.IndustryTaxes is { } rates && rates.Length == IndustryTax.Length)
-            for (var k = 1; k < rates.Length; k++) SetIndustryTax((IndustryKind)k, rates[k]);
         Loans = d.Loans;
         NegativeDays = d.NegativeDays;
         Bankrupt = d.Bankrupt;

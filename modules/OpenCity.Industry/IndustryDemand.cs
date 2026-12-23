@@ -3,9 +3,7 @@ namespace OpenCity.Sim;
 /// <summary>What firms of one kind hear of the city before they make up their minds.</summary>
 /// <param name="CommuteMinutes">Average commute to the kind's workplaces.</param>
 /// <param name="FreightRatio">How much longer than on empty streets its lorries take.</param>
-/// <param name="TaxRate">In percent; past what the kind tolerates nobody comes.</param>
-/// <param name="TaxPressure">What that rate takes off the demand.</param>
-public readonly record struct KindOutlook(float CommuteMinutes, float FreightRatio, int TaxRate, float TaxPressure);
+public readonly record struct KindOutlook(float CommuteMinutes, float FreightRatio);
 
 /// <summary>How much each kind of industry wants to come or expand. Nothing here depends on how many people live in the city.</summary>
 /// <param name="seed">The map's: it sets when each market booms.</param>
@@ -56,8 +54,7 @@ public sealed class IndustryDemand(int seed)
             var access = w * FirmRules.CommuteScore(o.CommuteMinutes) + (1 - w) * FirmRules.FreightScore(o.FreightRatio);
             var vacancy = jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0;
             var shortage = Math.Max(0, vacancy - FirmSpecs.VacancyTolerated) * FirmSpecs.ShortageWeight;
-            _demand[i] = Math.Clamp(Market(k, day) * (FirmSpecs.AccessGain * access - FirmSpecs.NoAccess) - o.TaxPressure - shortage, -1f, 1f);
-            if (o.TaxRate > FirmSpecs.TaxTolerance(k)) _demand[i] = Math.Min(_demand[i], 0);
+            _demand[i] = Math.Clamp(Market(k, day) * (FirmSpecs.AccessGain * access - FirmSpecs.NoAccess) - shortage, -1f, 1f);
             if (open[i] || !anyOpen) Keenest = Math.Max(Keenest, _demand[i]);
         }
     }

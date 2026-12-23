@@ -709,8 +709,6 @@ public partial class Main : Node3D
         });
         Domains.Set(Domain.Industry, "industry.open");
         await Shot("6-map-industry-blocked", At(plot.X + 5, plot.Y + 2), 330, 48, 0, new Int2(plot.X + 2, plot.Y + 2));
-        // a tax no haulier will bear: by the next morning they are packing
-        Host.ReadLocked(w => w.Budget.SetIndustryTax(IndustryKind.Logistics, 20));
         JumpToHour(0.5);
         // and one of each other reason to go
         Host.ReadLocked(w =>
@@ -1567,7 +1565,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Unvisited => view?.Key == "shops.use",
             Bubbles.Problem.Roadless => view?.Key is "homes.use" or "shops.use" or "industry.kind",
             Bubbles.Problem.Unschooled or Bubbles.Problem.Remote or Bubbles.Problem.Cheap => d is Domain.Homes or Domain.Shops or Domain.Industry,
-            Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.Overtaxed or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
+            Bubbles.Problem.Unstaffed or Bubbles.Problem.Stranded or Bubbles.Problem.CutOff or Bubbles.Problem.IdleLand => d == Domain.Industry,
             _ => false,
         });
     }

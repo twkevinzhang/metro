@@ -23,11 +23,10 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
     /// <summary>Counts a mall that is not derelict.</summary>
     public void Add(int mall) => _standing.Add(mall);
 
-    /// <summary>How much the city wants malls, for the player to see: how many more its people could staff, about a quarter of them at most. -1..1 before taxes come off.</summary>
+    /// <summary>How much the city wants malls, for the player to see: how many more its people could staff, about a quarter of them at most. -1..1.</summary>
     /// <param name="customersNeeded">By all malls that stand.</param>
-    /// <param name="taxPressure">What the tax on shops takes off demand; less than nothing when it is low.</param>
-    public static float Demand(int population, int customersNeeded, float taxPressure) =>
-        Math.Clamp((population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident), -1, 1) - taxPressure;
+    public static float Demand(int population, int customersNeeded) =>
+        Math.Clamp((population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident), -1, 1);
 
     // ---- customers ----
 

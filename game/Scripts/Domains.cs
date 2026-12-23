@@ -23,7 +23,7 @@ public partial class Domains : Node3D
 {
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
-        [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.rate", Ramp: 3), new("money.cost")],
+        [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
         [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.fill", Ramp: 1)],
@@ -267,7 +267,7 @@ public partial class Domains : Node3D
         _tall.Clear();
         if (key is "people.now" or "people.work") w.CountPeople(ref _inside, ref _jobless);
         // a scale of its own where there is one; otherwise the tallest is whoever has most
-        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, "shops.footfall" => CommerceSpecs.TopTrade, _ => 0 };
+        float full = key switch { "people.commute" => Specs.CommuteFailMinutes, "shops.footfall" => CommerceSpecs.TopTrade, _ => 0 };
         foreach (var b in w.Buildings)
         {
             if (b is null || b.Abandoned) continue;
@@ -278,7 +278,6 @@ public partial class Domains : Node3D
                 // a mall that took nobody in still shows a red stump
                 "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Clamp(rate, 0.01f, CommerceSpecs.TopTrade), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
-                "money.rate" when zoned => RateOf(w, b),
                 "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),
                 "people.now" when zoned => (_inside[b.Id], BarOf(b)),
                 "people.homes" when home => (b.Occupants, HomeBar),
@@ -298,14 +297,6 @@ public partial class Domains : Node3D
             // a mall with nothing on the shelves has a sign beside the top of its column
             if (key == "zones.footfall" && b.IsMall && b.Stock == 0) _unstockedAt.Add(foot + new Vector3(LotBarSide, Mathf.Max(height, 1.5f), 0));
         }
-    }
-
-    /// <summary>The rate a building pays. Red from where firms of its kind stay away, or where people and shops clearly do.</summary>
-    private static (float, Color) RateOf(SimWorld w, Building b)
-    {
-        var firm = b.Industry != IndustryKind.None;
-        float rate = firm ? w.Budget.Tax(b.Industry) : w.Budget.Tax(b.Zone);
-        return (rate, Grade(1 - (rate - 4) / ((firm ? IndustrySpecs.TaxTolerance(b.Industry) : 14) - 1f)));
     }
 
     private MultiMesh NewMarks(string icon, Color tint)

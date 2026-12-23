@@ -88,25 +88,6 @@ public class BudgetTests
     }
 
     [Fact]
-    public void SetIndustryTax_IsPerKind_AndClamped()
-    {
-        var b = new Budget();
-        b.SetIndustryTax(IndustryKind.Electronics, 4);
-        b.SetIndustryTax(IndustryKind.Headquarters, 99);
-        Assert.Equal(4, b.Tax(IndustryKind.Electronics));
-        Assert.Equal(20, b.Tax(IndustryKind.Headquarters));
-        Assert.Equal(9, b.Tax(IndustryKind.Manufacturing));
-    }
-
-    [Fact]
-    public void SetTaxIndustrial_SetsAllKinds()
-    {
-        var b = new Budget();
-        b.SetTax(ZoneType.Industrial, 12);
-        foreach (var k in new[] { IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters }) Assert.Equal(12, b.Tax(k));
-    }
-
-    [Fact]
     public void WhatTheHoursPaidIn_ComesOffAtMidnight()
     {
         var b = new Budget { Money = 0, LastIncome = 2_410, LastExpense = 0 };
@@ -132,20 +113,29 @@ public class BudgetTests
     {
         var b = new Budget();
         b.Restore(Saved([0, 10, 5, 12, 11], [[23_000, 7], [0, 5], [40, 0]]));
-        Assert.Equal((1_234, 7, 8, 2, 3, false), (b.Money, b.TaxR, b.TaxC, b.Loans, b.NegativeDays, b.Bankrupt));
+        Assert.Equal((1_234, 2, 3, false), (b.Money, b.Loans, b.NegativeDays, b.Bankrupt));
         Assert.Equal((500, 200), (b.LastIncome, b.LastExpense));
-        Assert.Equal((10, 5, 12, 11), (b.Tax(IndustryKind.Manufacturing), b.Tax(IndustryKind.Logistics), b.Tax(IndustryKind.Electronics), b.Tax(IndustryKind.Headquarters)));
         var bond = Assert.Single(b.Bonds); // one that is paid off, or owes nothing, is no bond
         Assert.Equal((23_000, 7), (bond.Daily, bond.DaysLeft));
         Assert.Equal([10, 20], b.DailyHistory);
     }
 
     [Fact]
-    public void Restore_OfAnOldSave_TaxesAllIndustryAlike_AndKnowsNoBonds()
+    public void Restore_OfAnOldSave_KnowsNoBonds()
     {
         var b = new Budget();
         b.Restore(Saved());
-        Assert.Equal([13, 13, 13, 13, 13], b.IndustryTax);
         Assert.Empty(b.Bonds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OldSave_WithItsOwnTaxRates_LoadsAtTheUsualRate(bool perKind)
+    {
+        var b = new Budget();
+        b.Restore(Saved(perKind ? [0, 10, 5, 12, 11] : null)); // homes 7, shops 8, industry 13
+        Assert.Equal((9, 9, 9), (b.TaxR, b.TaxC, b.TaxI));
+        foreach (var k in new[] { IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters }) Assert.Equal(9, b.Tax(k));
     }
 }

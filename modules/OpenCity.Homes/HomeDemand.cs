@@ -9,8 +9,7 @@ public readonly record struct JobMarket(int Vacant, int External, int OutsideLef
 /// <summary>How much people want to move to the city: they come for jobs.</summary>
 public static class HomeDemand
 {
-    /// <summary>-1..1 for the jobs alone; taxes come off after that.</summary>
-    /// <param name="taxPressure">What the tax on homes takes off demand; less than nothing when it is low.</param>
-    public static float Of(in JobMarket jobs, float taxPressure) =>
-        Math.Clamp((jobs.Vacant + jobs.External + jobs.OutsideLeft - jobs.Unemployed) / (HomeSpecs.KeenJobs + jobs.Population * HomeSpecs.KeenJobsPerResident), -1, 1) - taxPressure;
+    /// <summary>-1..1.</summary>
+    public static float Of(in JobMarket jobs) =>
+        Math.Clamp((jobs.Vacant + jobs.External + jobs.OutsideLeft - jobs.Unemployed) / (HomeSpecs.KeenJobs + jobs.Population * HomeSpecs.KeenJobsPerResident), -1, 1);
 }

@@ -18,14 +18,6 @@ public partial class Hud : CanvasLayer
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!;
-    private sealed class TaxRow
-    {
-        public HSlider Slider = null!;
-        public Label Text = null!;
-        public Func<HudData, int> Rate = null!;
-        public double Held;
-    }
-    private readonly List<TaxRow> _taxes = new();
     /// <summary>Loans a save from before they were done away with may carry.</summary>
     private const int OldLoansAtMost = 3;
     private HBoxContainer _loans = null!, _loanPips = null!, _bonds = null!, _broke = null!;
@@ -695,7 +687,7 @@ public partial class Hud : CanvasLayer
 
         if (maps.Current == Domain.Industry)
         {
-            _industry = new IndustryPanel((k, percent) => _main.Host.Enqueue(new SetIndustryTax(k, percent)));
+            _industry = new IndustryPanel();
             _domainBody.AddChild(_industry);
         }
         else _industry = null;
@@ -809,37 +801,6 @@ public partial class Hud : CanvasLayer
         io.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         NewIcon(io, "arrowDown", 14, Palette.Bad);
         _expense = NewLabel(io, 18, Palette.Bad);
-
-        _taxes.Clear();
-        // homes and shops on top, the four industries below them, two to a row
-        var rates = new GridContainer { Columns = 2 };
-        rates.AddThemeConstantOverride("h_separation", 12);
-        rates.AddThemeConstantOverride("v_separation", 4);
-        col.AddChild(rates);
-        void Tax(string icon, Color tint, string name, Func<HudData, int> rate, Func<int, ISimCommand> set)
-        {
-            var r = new HBoxContainer();
-            r.AddThemeConstantOverride("separation", 6);
-            rates.AddChild(r);
-            Hint(NewIcon(r, icon, 20, tint), name);
-            var s = new HSlider { MinValue = 0, MaxValue = 20, Step = 1, Value = 9, CustomMinimumSize = new Vector2(94, 22), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-            r.AddChild(s);
-            var v = NewLabel(r, 15);
-            v.CustomMinimumSize = new Vector2(34, 0);
-            var row = new TaxRow { Slider = s, Text = v, Rate = rate };
-            s.ValueChanged += val =>
-            {
-                if (_syncingSliders) return;
-                row.Held = 0.5;
-                v.Text = $"{val:0}%";
-                _main.Host.Enqueue(set((int)val));
-            };
-            _taxes.Add(row);
-        }
-        Tax("zoneR", Palette.ZoneR, "key.homes", d => d.TaxR, p => new SetTax(ZoneType.Residential, p));
-        Tax("zoneC", Palette.ZoneC, "key.shops", d => d.TaxC, p => new SetTax(ZoneType.Commercial, p));
-        foreach (var k in IndustrySpecs.All)
-            Tax("zoneI", Palette.Industry(k), IndustryPanel.KeyOf(k), d => d.TaxI[(int)k], p => new SetIndustryTax(k, p));
 
         _bonds = new HBoxContainer();
         _bonds.AddThemeConstantOverride("separation", 10);
@@ -1286,15 +1247,6 @@ public partial class Hud : CanvasLayer
             _graph.Set(d.History, d.Money);
             _income.Text = Fmt(d.Income);
             _expense.Text = Fmt(d.Expense);
-            _syncingSliders = true;
-            foreach (var row in _taxes)
-            {
-                // a slider the player has just moved keeps its value until the city has caught up
-                if ((row.Held -= delta) > 0) continue;
-                row.Slider.Value = row.Rate(d);
-                row.Text.Text = row.Rate(d) + "%";
-            }
-            _syncingSliders = false;
             _bonds.Visible = d.BondOwed > 0;
             _bondDaily.Text = $"−{Fmt(d.BondDaily)}{L10n.T("perDay")}";
             _bondLeft.Text = $"{string.Format(L10n.T("bond.days"), d.BondDays)}   ${d.BondOwed:#,0}";

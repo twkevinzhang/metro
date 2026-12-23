@@ -162,7 +162,6 @@ public class CornerShopTests
     public void NoDemandNeeded()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(46, 3), (47, 3)]);
-        w.Budget.TaxC = 20;
         w.PaintZone(new(32, Y - 1), new(34, Y - 1), ZoneType.Commercial, low: true);
         w.Prebuild(60);
         Assert.True(w.DemandC < 0);

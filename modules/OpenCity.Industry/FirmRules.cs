@@ -1,10 +1,9 @@
 namespace OpenCity.Sim;
 
 /// <summary>A firm at the end of a day.</summary>
-/// <param name="TaxRate">What its kind pays, in percent.</param>
 /// <param name="Attendance">Share of those due who came to work; see <see cref="WorkDay.Attendance"/>.</param>
 /// <param name="FreightRatio">How much longer than on empty streets its lorries took.</param>
-public readonly record struct FirmDay(IndustryKind Kind, bool HasUtilities, int TaxRate, int Staff, float Attendance, float FreightRatio);
+public readonly record struct FirmDay(IndustryKind Kind, bool HasUtilities, int Staff, float Attendance, float FreightRatio);
 
 /// <summary>What brings a firm to a place, and what drives it out again.</summary>
 public static class FirmRules
@@ -31,7 +30,6 @@ public static class FirmRules
     /// <summary>Why a firm would rather leave, the gravest reason first.</summary>
     public static ExitReason ExitReasonOf(in FirmDay day) =>
         !day.HasUtilities ? ExitReason.Utilities
-        : day.TaxRate > FirmSpecs.TaxTolerance(day.Kind) ? ExitReason.Tax
         : day.Staff > 0 && day.Attendance < FirmSpecs.ExitAttendance ? ExitReason.Attendance
         : day.FreightRatio >= Shared.FreightAwful ? ExitReason.Freight
         : ExitReason.None;

@@ -9,7 +9,7 @@ public struct IndustryFigures
 {
     public const int MarketDays = 30;
 
-    public int Jobs, Staff, Tax;
+    public int Jobs, Staff;
     public IndustryBlock Block;
     /// <summary>How much firms want to come, -1..1.</summary>
     public float Demand;
@@ -23,7 +23,6 @@ public struct IndustryFigures
         {
             ref var f = ref into[(int)k];
             f.Jobs = f.Staff = 0;
-            f.Tax = w.Budget.Tax(k);
             f.Block = w.KindBlock(k);
             f.Demand = w.IndustryDemand(k);
             f.Commute = w.CommuteMinutes(k);
@@ -40,29 +39,24 @@ public struct IndustryFigures
     }
 }
 
-/// <summary>The industry map's table: a row per kind with its market, jobs, vacancies and tax, then the city's worst commute and freight.</summary>
+/// <summary>The industry map's table: a row per kind with its market, jobs and vacancies, then the city's worst commute and freight.</summary>
 public partial class IndustryPanel : VBoxContainer
 {
     private sealed class Row
     {
         public Control Figures = null!, Closed = null!;
         public MarketLine Market = null!;
-        public Label Demand = null!, Jobs = null!, Open = null!, Tax = null!, Why = null!;
+        public Label Demand = null!, Jobs = null!, Open = null!, Why = null!;
         public TextureRect Arrow = null!;
-        public HSlider Slider = null!;
-        public double Held;
     }
 
     private static readonly Color Soft = new(0.8f, 0.85f, 0.92f);
     private readonly Row[] _rows = new Row[IndustrySpecs.Kinds];
-    private readonly Action<IndustryKind, int> _setTax;
     private readonly TextureRect _commuteFace, _freightFace;
     private readonly Label _commute, _freight;
-    private bool _syncing;
 
-    public IndustryPanel(Action<IndustryKind, int> setTax)
+    public IndustryPanel()
     {
-        _setTax = setTax;
         AddThemeConstantOverride("separation", 6);
         foreach (var k in IndustrySpecs.All) _rows[(int)k] = NewRow(k);
 
@@ -123,19 +117,6 @@ public partial class IndustryPanel : VBoxContainer
         row.Demand = Hud.NewLabel(demand, 15);
         Pair(figures, "job", "ind.jobs", 74, out row.Jobs);
         Pair(figures, "empty", "ind.open", 60, out row.Open);
-        row.Slider = Hint(new HSlider { MinValue = 0, MaxValue = 20, Step = 1, CustomMinimumSize = new Vector2(110, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter, FocusMode = FocusModeEnum.None }, "ind.tax");
-        row.Slider.MouseFilter = MouseFilterEnum.Stop;
-        figures.AddChild(row.Slider);
-        row.Tax = Hud.NewLabel(figures, 15);
-        row.Tax.CustomMinimumSize = new Vector2(34, 0);
-        row.Slider.ValueChanged += v =>
-        {
-            if (_syncing) return;
-            row.Held = 1;
-            row.Tax.Text = $"{v:0}%";
-            _setTax(k, (int)v);
-        };
-
         var closed = Hint(new HBoxContainer { Visible = false }, "ind.closed");
         closed.AddThemeConstantOverride("separation", 6);
         line.AddChild(closed);
@@ -151,24 +132,16 @@ public partial class IndustryPanel : VBoxContainer
     public static (string icon, Color tint) Face(float score) =>
         (score >= 0.67f ? "faceGood" : score >= 0.34f ? "faceMid" : "faceBad", Domains.Grade(score).Lightened(0.15f));
 
-    // a slider the player has just moved keeps its value until the figures have caught up
-    public override void _Process(double delta)
-    {
-        foreach (var row in _rows)
-            if (row is not null) row.Held = Math.Max(0, row.Held - delta);
-    }
-
     public void Show(IndustryFigures[] all)
     {
         float commute = 0, freight = 1;
-        _syncing = true;
         foreach (var k in IndustrySpecs.All)
         {
             var f = all[(int)k];
             var row = _rows[(int)k];
             commute = Math.Max(commute, f.Commute);
             freight = Math.Max(freight, f.Freight);
-            // firms that are already here keep their figures and their tax even when no more would come
+            // firms that are already here keep their figures even when no more would come
             var closed = f.Block != IndustryBlock.None && f.Jobs == 0;
             row.Closed.Visible = closed;
             row.Figures.Visible = !closed;
@@ -179,12 +152,7 @@ public partial class IndustryPanel : VBoxContainer
             row.Demand.Text = $"{f.Demand * 100:0}%";
             row.Jobs.Text = f.Jobs.ToString("#,0");
             row.Open.Text = f.Jobs > 0 ? $"{(f.Jobs - f.Staff) * 100f / f.Jobs:0}%" : "–";
-            if (row.Held > 0) continue;
-            row.Slider.Value = f.Tax;
-            row.Tax.Text = f.Tax + "%";
-            row.Tax.AddThemeColorOverride("font_color", f.Tax > IndustrySpecs.TaxTolerance(k) ? Palette.Bad.Lightened(0.2f) : Colors.White);
         }
-        _syncing = false;
         Put(_commuteFace, _commute, SimWorld.CommuteScoreOf(commute), commute > 0 ? $"{commute:0} {L10n.T("minutes")}" : "–");
         Put(_freightFace, _freight, SimWorld.FreightScoreOf(freight), $"{freight:0.0}×");
     }

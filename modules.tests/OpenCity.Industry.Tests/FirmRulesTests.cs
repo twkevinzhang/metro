@@ -2,7 +2,7 @@ namespace OpenCity.Sim.Tests;
 
 public class FirmRulesTests
 {
-    private static readonly FirmDay Good = new(IndustryKind.Logistics, HasUtilities: true, TaxRate: 9, Staff: 10, Attendance: 1f, FreightRatio: 1f);
+    private static readonly FirmDay Good = new(IndustryKind.Logistics, HasUtilities: true, Staff: 10, Attendance: 1f, FreightRatio: 1f);
 
     [Theory]
     [InlineData(10, 4, ExitReason.Attendance)]
@@ -21,20 +21,7 @@ public class FirmRulesTests
         day = day with { Attendance = 0.49f };
         Assert.Equal(ExitReason.Attendance, FirmRules.ExitReasonOf(day));
         Assert.Equal(ExitReason.Freight, FirmRules.ExitReasonOf(day with { Staff = 0 })); // nobody works there who could stay away
-        day = day with { TaxRate = 14 };
-        Assert.Equal(ExitReason.Tax, FirmRules.ExitReasonOf(day));
         Assert.Equal(ExitReason.Utilities, FirmRules.ExitReasonOf(day with { HasUtilities = false }));
-    }
-
-    [Theory]
-    [InlineData(IndustryKind.Manufacturing, 14)]
-    [InlineData(IndustryKind.Logistics, 13)]
-    [InlineData(IndustryKind.Electronics, 12)]
-    [InlineData(IndustryKind.Headquarters, 11)]
-    public void FirmBearsTaxUpToWhatItsKindTolerates(IndustryKind kind, int rate)
-    {
-        Assert.Equal(ExitReason.None, FirmRules.ExitReasonOf(Good with { Kind = kind, TaxRate = rate }));
-        Assert.Equal(ExitReason.Tax, FirmRules.ExitReasonOf(Good with { Kind = kind, TaxRate = rate + 1 }));
     }
 
     [Theory]

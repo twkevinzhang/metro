@@ -52,13 +52,17 @@ public class SaveGameTests
     }
 
     [Fact]
-    public void IndustryTaxes_RoundTrip_AndOldSaveCopiesTaxI()
+    public void OldSave_WithItsOwnTaxRates_LoadsAtTheUsualRate_AndNobodyCanSetThem()
     {
-        var w = SimWorld.CreateNew(3);
-        w.Budget.SetIndustryTax(IndustryKind.Logistics, 5);
-        Assert.Equal(5, SimWorld.Restore(SaveGame.Capture(w)).Budget.Tax(IndustryKind.Logistics));
-        var d = SaveGame.Capture(w); d.IndustryTaxes = null; d.Taxes = [9, 9, 13];
-        Assert.Equal(13, SimWorld.Restore(d).Budget.Tax(IndustryKind.Headquarters));
+        var d = SaveGame.Capture(SimWorld.CreateNew(3));
+        // what a game from before taxes were fixed still reads
+        Assert.Equal([9, 9, 9], d.Taxes);
+        Assert.Equal([9, 9, 9, 9, 9], d.IndustryTaxes!);
+        (d.Taxes, d.IndustryTaxes) = ([3, 20, 13], [0, 5, 20, 12, 11]);
+        var b = SimWorld.Restore(d).Budget;
+        Assert.Equal((9, 9), (b.TaxR, b.TaxC));
+        foreach (var k in IndustrySpecs.All) Assert.Equal(9, b.Tax(k));
+        Assert.DoesNotContain(typeof(ISimCommand).Assembly.GetTypes(), t => t.Name is "SetTax" or "SetIndustryTax");
     }
 
     [Fact]

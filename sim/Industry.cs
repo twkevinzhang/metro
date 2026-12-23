@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Figures of industry under one name. Those of the firms are <see cref="FirmSpecs"/>; the rest belong to the land, the grid and the residents.</summary>
 public static class IndustrySpecs
 {
-    /// <summary>Highest tax rate a kind stays for.</summary>
-    public static int TaxTolerance(IndustryKind k) => FirmSpecs.TaxTolerance(k);
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = FirmSpecs.LogisticsHighwayCells;
     /// <summary>What empty land is worth with no buildings around.</summary>

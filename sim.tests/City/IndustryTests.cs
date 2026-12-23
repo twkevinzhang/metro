@@ -187,33 +187,10 @@ public class IndustryTests
     }
 
     [Fact]
-    public void HigherIndustryTax_LowersThatKindOnly()
-    {
-        var w = Town(); Ticks(w, SimWorld.CityStepTicks);
-        var m = w.IndustryDemand(IndustryKind.Manufacturing); var e = w.IndustryDemand(IndustryKind.Electronics);
-        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 13); Ticks(w, SimWorld.CityStepTicks);
-        Assert.Equal(m - 0.16f, w.IndustryDemand(IndustryKind.Manufacturing), 2);
-        Assert.Equal(e, w.IndustryDemand(IndustryKind.Electronics), 2);
-    }
-
-    [Fact]
-    public void TaxBeyondWhatAKindBears_StopsItComing()
-    {
-        var w = Town();
-        foreach (var k in IndustrySpecs.All)
-        {
-            w.Budget.SetIndustryTax(k, IndustrySpecs.TaxTolerance(k)); Ticks(w, SimWorld.CityStepTicks);
-            Assert.True(w.IndustryDemand(k) > 0, $"{k} at a rate it accepts");
-            w.Budget.SetIndustryTax(k, IndustrySpecs.TaxTolerance(k) + 1); Ticks(w, SimWorld.CityStepTicks);
-            Assert.True(w.IndustryDemand(k) <= 0, $"{k} at a rate it leaves for");
-        }
-    }
-
-    [Fact]
     public void CityDemand_SpeaksForTheKindsThatHaveLand()
     {
         var w = Town(); var y = Grid.Size / 2;
-        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 20); Ticks(w, SimWorld.CityStepTicks);
+        Ticks(w, SimWorld.CityStepTicks);
         Assert.True(w.DemandI > 0); // nothing prepared yet: some kind would come
         w.PaintIndustry(new(40, y - 1), new(49, y - 1), IndustryKind.Manufacturing); Ticks(w, SimWorld.CityStepTicks);
         Assert.Equal(w.IndustryDemand(IndustryKind.Manufacturing), w.DemandI);
@@ -282,42 +259,16 @@ public class IndustryTests
     }
 
     [Fact]
-    public void TaxAboveTolerance_FirmsLeaveAfterFourDays()
-    {
-        var w = IndustryTown(IndustryKind.Manufacturing);
-        WithPark(w);
-        Ticks(w, Day * 3);
-        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: false });
-        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 15);
-        Ticks(w, Day * 3);
-        Assert.DoesNotContain(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: true });
-        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Exit: ExitReason.Tax, BadDays: 3 });
-        Ticks(w, Day * 2);
-        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: true, Exit: ExitReason.Tax });
-    }
-
-    [Fact]
-    public void TaxAtTolerance_NobodyLeavesOverIt()
-    {
-        var w = IndustryTown(IndustryKind.Manufacturing);
-        w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 14);
-        Ticks(w, Day * 6);
-        Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial });
-        Assert.DoesNotContain(w.Buildings, b => b is { Exit: ExitReason.Tax });
-    }
-
-    [Fact]
     public void ExitReason_FollowsTheWorstTroubleFirst()
     {
         var b = new Building { Zone = ZoneType.Industrial, Industry = IndustryKind.Logistics, Powered = true, Watered = true, Occupants = 5, Attendance = 1f };
-        Assert.Equal(ExitReason.None, SimWorld.ExitReasonOf(b, tax: 9));
+        Assert.Equal(ExitReason.None, SimWorld.ExitReasonOf(b));
         b.FreightRatio = 4f;
-        Assert.Equal(ExitReason.Freight, SimWorld.ExitReasonOf(b, tax: 9));
+        Assert.Equal(ExitReason.Freight, SimWorld.ExitReasonOf(b));
         b.Attendance = 0.49f;
-        Assert.Equal(ExitReason.Attendance, SimWorld.ExitReasonOf(b, tax: 9));
-        Assert.Equal(ExitReason.Tax, SimWorld.ExitReasonOf(b, tax: 14));
+        Assert.Equal(ExitReason.Attendance, SimWorld.ExitReasonOf(b));
         b.Powered = false;
-        Assert.Equal(ExitReason.Utilities, SimWorld.ExitReasonOf(b, tax: 14));
+        Assert.Equal(ExitReason.Utilities, SimWorld.ExitReasonOf(b));
     }
 
     [Fact]

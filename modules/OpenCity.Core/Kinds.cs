@@ -15,7 +15,13 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
 
 /// <summary>What drives a firm out; four such days in a row and it closes. Customers: what closed a mall.</summary>
-public enum ExitReason : byte { None, Attendance, Freight, Utilities, Tax, Customers }
+public enum ExitReason : byte
+{
+    None, Attendance, Freight, Utilities,
+    /// <summary>No longer given, now that taxes cannot be set; it stays so that saves keep their numbers.</summary>
+    Tax,
+    Customers,
+}
 
 /// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>
 public enum ShopMode : byte { Car, Bus, Metro }

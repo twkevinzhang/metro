@@ -7,15 +7,6 @@ public class TaxTests
     private static readonly TaxBase Firm = Mall with { Zone = ZoneType.Industrial, Industry = IndustryKind.Electronics, JobFactor = 2.2f };
 
     [Fact]
-    public void Pressure_IsNothingAtTheUsualRate_AndGrowsByThePoint()
-    {
-        Assert.Equal(0f, TaxRules.Pressure(9));
-        Assert.Equal(0.04f, TaxRules.Pressure(10));
-        Assert.Equal(11 * 0.04f, TaxRules.Pressure(20));
-        Assert.Equal(-9 * 0.04f, TaxRules.Pressure(0));
-    }
-
-    [Fact]
     public void ANewCity_ChargesTheUsualRate()
     {
         var b = new Budget();
@@ -34,14 +25,22 @@ public class TaxTests
     }
 
     [Fact]
-    public void EachPaysAtItsOwnRate()
+    public void EveryKindOfIndustry_PaysTheUsualRate_ByWhatItsJobsPay()
     {
         var b = new Budget();
-        b.SetTax(ZoneType.Residential, 10);
-        b.SetIndustryTax(IndustryKind.Electronics, 20);
-        Assert.Equal(2_500, b.TaxOf(Home));
-        Assert.Equal(3_150, b.TaxOf(Mall));
-        Assert.Equal(15_400, b.TaxOf(Firm), 1.0); // 1000 × 0.35 × 20 × 2.2
+        foreach (var k in new[] { IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters }) Assert.Equal(9, b.Tax(k));
+        Assert.Equal(6_930, b.TaxOf(Firm), 1.0); // 1000 × 0.35 × 9 × 2.2
+    }
+
+    [Fact]
+    public void NobodyCanSetTaxes()
+    {
+        Assert.Null(typeof(Budget).GetMethod("SetTax"));
+        Assert.Null(typeof(Budget).GetMethod("SetIndustryTax"));
+        Assert.Null(typeof(TaxRules).GetMethod("Pressure"));
+        Assert.Null(typeof(TaxRules).GetField("MaxRate"));
+        Assert.False(typeof(Budget).GetField("TaxR") is { IsInitOnly: false, IsLiteral: false });
+        Assert.False(typeof(Budget).GetField("TaxC") is { IsInitOnly: false, IsLiteral: false });
     }
 
     [Theory]

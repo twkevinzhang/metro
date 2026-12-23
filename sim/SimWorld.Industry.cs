@@ -29,14 +29,14 @@ public sealed partial class SimWorld
     {
         Span<KindOutlook> outlook = stackalloc KindOutlook[IndustrySpecs.Kinds];
         foreach (var k in IndustrySpecs.All)
-            outlook[(int)k] = new(CommuteMinutes(k), FreightRatio(k), Budget.Tax(k), TaxRules.Pressure(Budget.Tax(k)));
+            outlook[(int)k] = new(CommuteMinutes(k), FreightRatio(k));
         _industryDemand.Update(Clock.Day, View, Industry, IndustryBlocks(), outlook);
         DemandI = _industryDemand.Keenest;
     }
 
-    /// <summary>Why a firm taxed at this rate would rather leave, the gravest reason first.</summary>
-    internal static ExitReason ExitReasonOf(Building b, int tax) =>
-        FirmRules.ExitReasonOf(new FirmDay(b.Industry, b.HasUtilities, tax, b.Occupants, b.Attendance, b.FreightRatio));
+    /// <summary>Why a firm would rather leave, the gravest reason first.</summary>
+    internal static ExitReason ExitReasonOf(Building b) =>
+        FirmRules.ExitReasonOf(new FirmDay(b.Industry, b.HasUtilities, b.Occupants, b.Attendance, b.FreightRatio));
 
     /// <summary>A worker's trip in: the workplace has counted it already, and each kind of industry keeps its total.</summary>
     private void CountJobCommute(Building job, float minutes)

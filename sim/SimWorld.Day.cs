@@ -50,7 +50,7 @@ public sealed partial class SimWorld
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);
-                b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
+                b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b) : ExitReason.None;
                 bad = DerelictClock.BadDayAtWork(b.LandState, b.Occupants);
                 var due = TaxOf(b);
                 var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
@@ -64,11 +64,6 @@ public sealed partial class SimWorld
             var level = b.Level;
             if (DerelictClock.GivesUp(b.LandState, b.HasUtilities, Rng)) Abandon(b);
             else if (fullDay) ReviewMall(b);
-            else if (b.Zone == ZoneType.Residential && HomeTax.Shrinks(b.Level, Budget.TaxR, Rng))
-            {
-                b.Level--;
-                Life.MoveOut(b.Id, keep: b.Capacity);
-            }
             if (!b.Abandoned) CloseGoodDay(b, bad, level);
             Life.Close(b.Id);
             b.DeliveriesToday = 0;

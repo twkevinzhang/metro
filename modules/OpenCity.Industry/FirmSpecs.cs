@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>The figures firms go by, kind by kind.</summary>
 public static class FirmSpecs
 {
-    /// <summary>Highest tax rate a kind stays for.</summary>
-    public static int TaxTolerance(IndustryKind k) => k switch { IndustryKind.Logistics => 13, IndustryKind.Electronics => 12, IndustryKind.Headquarters => 11, _ => 14 };
     /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
     public const float ExitAttendance = 0.5f;
     /// <summary>Logistics wants the highway within this many cells.</summary>
