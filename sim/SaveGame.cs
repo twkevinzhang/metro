@@ -56,7 +56,7 @@ public static class SaveGame
         /// <summary>Yesterday's income sets how much the city may borrow; 0 in older saves until the first midnight.</summary>
         public long LastIncome { get; set; }
         public long LastExpense { get; set; }
-        /// <summary>Tax lost to thieves last month; 0 in older saves.</summary>
+        /// <summary>Tax lost to thieves yesterday; 0 in older saves.</summary>
         public long TheftLoss { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
@@ -128,7 +128,7 @@ public static class SaveGame
         /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Deliveries { get; set; }
-        /// <summary>Shops and firms: thefts this month that nobody stopped.</summary>
+        /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

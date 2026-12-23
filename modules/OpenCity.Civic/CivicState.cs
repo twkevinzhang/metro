@@ -11,7 +11,7 @@ public sealed class CivicState
     public float Crime;
     /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>
     public float CrimeHeat;
-    /// <summary>Shops and firms: thefts and burglaries this month that nobody stopped.</summary>
+    /// <summary>Shops and firms: thefts and burglaries today that nobody stopped.</summary>
     public int Thefts;
     /// <summary>Zoned buildings: how likely a fire is here, 0..1.</summary>
     public float FireRisk;
