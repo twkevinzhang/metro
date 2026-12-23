@@ -10,12 +10,7 @@ public sealed partial class SimWorld
     public float LandValueAt(int cell) => LandValue.At(cell, Zones[cell], LandLift(cell), _shopNear[cell], View, _landStates, BuildingAt);
 
     /// <summary>Whether this building may stand there, money aside: free land, and a street beside it unless it is a park.</summary>
-    public bool CanPlace(Int2 cell, BuildingKind kind)
-    {
-        foreach (var c in Lot(cell, Specs.Size(kind)))
-            if (!CanBuildOn(c)) return false;
-        return HasStreet(cell, kind);
-    }
+    public bool CanPlace(Int2 cell, BuildingKind kind) => WhyNoLot(cell, kind) == Obstacle.None;
 
     /// <summary>Whether the lot opens onto a street, or is for a kind that needs none.</summary>
     public bool HasStreet(Int2 cell, BuildingKind kind) => Specs.IsPark(kind) || kind == BuildingKind.MetroPortal || AccessFor(cell, Specs.Size(kind)) >= 0;

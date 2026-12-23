@@ -89,6 +89,16 @@ public partial class Domains : Node3D
         _ => Domain.None,
     };
 
+    /// <summary>What the bulldozer is kept to while a domain's map is open; null, for everything, without one or on those about the whole city.</summary>
+    public static Scope? ScopeOf(Domain d) => d switch
+    {
+        Domain.None or Domain.Money or Domain.People => null,
+        Domain.Homes => new Scope(Zone: ZoneType.Residential),
+        Domain.Shops => new Scope(Zone: ZoneType.Commercial),
+        Domain.Industry => new Scope(Zone: ZoneType.Industrial),
+        _ => new Scope(Roads: d == Domain.Roads, Buses: d == Domain.Bus, Kinds: Array.FindAll(Enum.GetValues<BuildingKind>(), k => Of(k) == d)),
+    };
+
     public static (string icon, Color tint) Look(Domain d) => d switch
     {
         Domain.Roads => ("road4", new Color(0.86f, 0.88f, 0.92f)),

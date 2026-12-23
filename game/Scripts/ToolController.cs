@@ -81,14 +81,19 @@ public partial class ToolController : Node3D
     public Int2? Hover { get; private set; }
     public long PreviewCost { get; private set; }
     public bool PreviewAffordable { get; private set; } = true;
-    /// <summary>The spot under the mouse would do, but has no street beside it.</summary>
-    public bool PreviewRoadless { get; private set; }
+    /// <summary>What keeps the thing in hand from being built under the mouse.</summary>
+    public Obstacle PreviewWhy { get; private set; }
+    /// <summary>What the bulldozer is kept to: the field whose map is open, or null for everything.</summary>
+    private Scope? Only => Domains.ScopeOf(_main.Domains.Current);
 
     /// <summary>Placed buildings that cost at least this much are not bulldozed without asking.</summary>
     public const int DearFrom = 5_000;
     private Main _main = null!;
-    /// <summary>World rectangle (x, z) the bulldozer is about to clear, shown as a glow on everything in it.</summary>
+    /// <summary>World rectangle (x, z) around all the bulldozer is about to clear; the cells of the global <c>spot_map</c> in it glow.</summary>
     public Rect2? Spot { get; private set; }
+    private readonly byte[] _spotCells = new byte[Grid.CellCount];
+    private ImageTexture _spotMap = null!;
+    private Domain _lastDomain;
     private Int2? _dragStart;
     private MultiMesh _ghost = null!;
     private MeshInstance3D _model = null!, _reach = null!;
@@ -114,6 +119,8 @@ public partial class ToolController : Node3D
     public override void _Ready()
     {
         _main = GetParent<Main>();
+        _spotMap = ImageTexture.CreateFromImage(Image.CreateFromData(Grid.Size, Grid.Size, false, Image.Format.R8, _spotCells));
+        RenderingServer.GlobalShaderParameterSet("spot_map", _spotMap.GetRid());
         var box = new MeshKit();
         box.Box(new Vector3(-11.6f, 0, -11.6f), new Vector3(11.6f, 1, 11.6f), Colors.White);
         _ghost = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = box.ToMesh(Shaders.VertexColor(0.5f, unshaded: true, transparent: true)) };
@@ -460,7 +467,7 @@ public partial class ToolController : Node3D
         }
         ISimCommand? cmd = Placed(Tool) is { } placed ? (placed == BuildingKind.MetroStation ? new PlaceStation(h) : new PlaceUtility(h, placed)) : Tool switch
         {
-            Tool.Bulldoze => new Bulldoze(a, h),
+            Tool.Bulldoze => new Bulldoze(a, h, Only),
             Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
@@ -492,15 +499,14 @@ public partial class ToolController : Node3D
             var names = new List<string>();
             _main.Host.ReadLocked(w =>
             {
-                var seen = new HashSet<int>();
-                for (var y = Math.Min(a.Y, h.Y); y <= Math.Max(a.Y, h.Y); y++)
-                for (var x = Math.Min(a.X, h.X); x <= Math.Max(a.X, h.X); x++)
-                    if (w.BuildingOn(new Int2(x, y)) is { } b && b.Kind != BuildingKind.Zoned && seen.Add(b.Id) && Specs.UtilityCost(b.Kind) >= DearFrom)
+                var gone = w.Doomed(a, h, Only);
+                foreach (var id in gone.Buildings)
+                    if (w.Buildings[id] is { } b && b.Kind != BuildingKind.Zoned && Specs.UtilityCost(b.Kind) >= DearFrom)
                     {
                         worth += Specs.UtilityCost(b.Kind);
                         names.Add(L10n.T(b.Kind.ToString()));
                     }
-                foreach (var it in InterchangesIn(w, a, h))
+                foreach (var it in gone.Interchanges)
                 {
                     worth += Specs.InterchangeCost(it.Kind);
                     names.Add(L10n.T(it.Kind.ToString()));
@@ -550,20 +556,11 @@ public partial class ToolController : Node3D
     {
         Int2? On(float height) => _main.Rig.GroundHit(mouse, height) is { } p && Grid.InBounds(CellAt(p)) ? CellAt(p) : null;
         if (IsRoad(Tool)) return On(Raised ? Interchange.DeckHeight : 0);
-        if (Tool is not (Tool.Ramp or Tool.Bulldoze or Tool.Inspect) || On(Interchange.DeckHeight) is not { } above) return On(0);
+        // among anything but roads the bulldozer reaches for what stands on the ground
+        if (Tool is not (Tool.Ramp or Tool.Bulldoze or Tool.Inspect) || Tool == Tool.Bulldoze && Only is { Roads: false } || On(Interchange.DeckHeight) is not { } above) return On(0);
         var hit = false;
         _main.Host.ReadLocked(w => hit = Tool == Tool.Ramp ? StartsOnDeck(w, _dragStart ?? above) : w.Roads.IsCovered(Grid.Index(above)));
         return hit ? above : On(0);
-    }
-
-    /// <summary>The interchanges any part of which lies in a rectangle.</summary>
-    private static HashSet<Interchange> InterchangesIn(SimWorld w, Int2 a, Int2 b)
-    {
-        var found = new HashSet<Interchange>();
-        for (var y = Math.Min(a.Y, b.Y); y <= Math.Max(a.Y, b.Y); y++)
-        for (var x = Math.Min(a.X, b.X); x <= Math.Max(a.X, b.X); x++)
-            if (w.InterchangeAt(new Int2(x, y)) is { } it) found.Add(it);
-        return found;
     }
 
     /// <summary>Puts the carried building down, after asking how to pay when it is a station. A place it cannot stand on keeps it in hand.</summary>
@@ -646,7 +643,7 @@ public partial class ToolController : Node3D
             _model.Visible = false;
             HideReach();
             PreviewCost = 0;
-            PreviewRoadless = false;
+            PreviewWhy = Obstacle.None;
             _lastPreviewEnd = null;
             return;
         }
@@ -661,7 +658,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones || Shape(Tool) is not null || Tool == Tool.Ramp || Raised && IsRoad(Tool))
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.OneWay)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -669,6 +666,8 @@ public partial class ToolController : Node3D
             if (version != _lastCityVersion) _lastPreviewEnd = null;
             _lastCityVersion = version;
         }
+        if (_lastDomain != _main.Domains.Current) _lastPreviewEnd = null;
+        _lastDomain = _main.Domains.Current;
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
         _model.Visible = false;
         HideReach();
@@ -686,7 +685,7 @@ public partial class ToolController : Node3D
         // how far above the ground each of them is shown
         Func<Int2, float>? lift = null;
         var blocked = false;
-        PreviewRoadless = false;
+        PreviewWhy = Obstacle.None;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -698,7 +697,12 @@ public partial class ToolController : Node3D
                 _main.Host.ReadLocked(w =>
                 {
                     foreach (var (la, lb) in _legs) cost += Raised ? w.QuoteDeck(la, lb, lanes) : w.QuoteRoad(la, lb, lanes);
-                    if (!Raised) return;
+                    PreviewWhy = _legs.Select(l => Raised ? w.WhyNoDeck(l.Item1, l.Item2, lanes) : w.WhyNoRoad(l.Item1, l.Item2, lanes)).FirstOrDefault(o => o != Obstacle.None);
+                    if (!Raised)
+                    {
+                        blocked = PreviewWhy != Obstacle.None;
+                        return;
+                    }
                     // all of it stays unbuilt if ramps are in its way
                     var fits = _legs.TrueForAll(l => w.CanPlaceDeck(l.Item1, l.Item2, lanes));
                     tints = cells.ConvertAll(c => w.CanPlaceDeck(c) && (fits || !w.Roads.IsBeside(Grid.Index(c))) ? new Color(0.55f, 0.8f, 1f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.7f));
@@ -713,9 +717,8 @@ public partial class ToolController : Node3D
                 {
                     cells.Add(ramp.Start);
                     foreach (var c in ramp.Cells.Append(ramp.End)) if (Grid.InBounds(c) && !cells.Contains(c)) cells.Add(c);
-                    var fits = false;
-                    _main.Host.ReadLocked(w => (fits, cost) = w.CanPlaceRamp(ramp) ? (true, w.QuoteRamp(ramp)) : (false, 0));
-                    col = fits ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
+                    _main.Host.ReadLocked(w => (PreviewWhy, cost) = w.WhyNoRamp(ramp) is var why and not Obstacle.None ? (why, 0) : (Obstacle.None, w.QuoteRamp(ramp)));
+                    col = PreviewWhy == Obstacle.None ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
                     lift = c => ramp.Height((c.X + 0.5f) * Grid.CellMeters, (c.Y + 0.5f) * Grid.CellMeters);
                 }
                 else
@@ -738,7 +741,8 @@ public partial class ToolController : Node3D
                     var here = w.HighwayJunctionNear(h, shape);
                     if (here is { } centre)
                     {
-                        var fits = w.CanPlaceInterchange(centre, shape);
+                        PreviewWhy = w.WhyNoInterchange(centre, shape);
+                        var fits = PreviewWhy == Obstacle.None;
                         var it = w.InterchangeFor(centre, shape);
                         var ramps = it.Ramps().Select(r => r.Cell).ToHashSet();
                         col = fits ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.2f, 0.2f);
@@ -760,33 +764,22 @@ public partial class ToolController : Node3D
                 Rect(a, h, cells);
                 col = new Color(1f, 0.3f, 0.25f, 0.4f);
                 height = 3;
-                // everything that would go lights up whole: a building under the pointer counts with its full lot
-                var lo = new Int2(Math.Min(a.X, h.X), Math.Min(a.Y, h.Y));
-                var hi = new Int2(Math.Max(a.X, h.X), Math.Max(a.Y, h.Y));
+                // everything that would go lights up whole, and nothing else: a building counts with its full lot
+                HashSet<Int2> gone = [], above = [];
                 _main.Host.ReadLocked(w =>
                 {
-                    for (var y = lo.Y; y <= hi.Y; y++)
-                    for (var x = lo.X; x <= hi.X; x++)
-                        if (w.BuildingOn(new Int2(x, y)) is { } b)
-                        {
-                            lo = new Int2(Math.Min(lo.X, b.Cell.X), Math.Min(lo.Y, b.Cell.Y));
-                            hi = new Int2(Math.Max(hi.X, b.Cell.X + b.Size - 1), Math.Max(hi.Y, b.Cell.Y + b.Size - 1));
-                        }
-                    var on = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
-                    lift = c => on.Contains(c) ? Interchange.DeckHeight : 0;
-                    foreach (var ramp in cells.Select(w.Roads.RampAt).OfType<Ramp>().Concat(cells.SelectMany(w.Roads.RampsBeside)).Distinct().ToArray())
-                        foreach (var c in ramp.Cells)
-                        {
-                            lo = new Int2(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y));
-                            hi = new Int2(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y));
-                        }
-                    foreach (var it in InterchangesIn(w, a, h))
-                    {
-                        lo = new Int2(Math.Min(lo.X, it.Low.X), Math.Min(lo.Y, it.Low.Y));
-                        hi = new Int2(Math.Max(hi.X, it.High.X), Math.Max(hi.Y, it.High.Y));
-                    }
+                    gone = w.Doomed(a, h, Only).Cells;
+                    if (Only is null or { Roads: true }) above = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
                 });
-                Spot = new Rect2(lo.X * Grid.CellMeters, lo.Y * Grid.CellMeters, (hi.X - lo.X + 1) * Grid.CellMeters, (hi.Y - lo.Y + 1) * Grid.CellMeters);
+                lift = c => above.Contains(c) ? Interchange.DeckHeight : 0;
+                tints = cells.ConvertAll(c => gone.Contains(c) ? col : new Color(1, 1, 1, 0.12f));
+                Array.Clear(_spotCells);
+                Spot = null;
+                if (gone.Count == 0) break;
+                foreach (var c in gone) _spotCells[Grid.Index(c)] = 255;
+                _spotMap.Update(Image.CreateFromData(Grid.Size, Grid.Size, false, Image.Format.R8, _spotCells));
+                int x0 = gone.Min(c => c.X), y0 = gone.Min(c => c.Y), x1 = gone.Max(c => c.X), y1 = gone.Max(c => c.Y);
+                Spot = new Rect2(x0 * Grid.CellMeters, y0 * Grid.CellMeters, (x1 - x0 + 1) * Grid.CellMeters, (y1 - y0 + 1) * Grid.CellMeters);
                 break;
             }
             case Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH:
@@ -826,7 +819,7 @@ public partial class ToolController : Node3D
                 {
                     if (Tool == Tool.Move) (free, cost) = (w.CanMove(_moving, h), w.QuoteMove(_moving, h));
                     else free = w.CanPlace(h, kind);
-                    PreviewRoadless = !free && !w.HasStreet(h, kind);
+                    if (!free && !(Tool == Tool.Move && w.BuildingOn(h) is { } here && here.Id == _moving && here.Cell == h)) PreviewWhy = w.WhyNoLot(h, kind, Tool == Tool.Move ? _moving : -1);
                     access = w.AccessFor(h, size);
                     if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
@@ -877,7 +870,10 @@ public partial class ToolController : Node3D
                 height = 3;
                 _main.Host.ReadLocked(w =>
                 {
-                    if (!w.Roads.IsRoad(h) || w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
+                    if (w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
+                    PreviewWhy = w.WhyNoBusStop(h);
+                    blocked = PreviewWhy != Obstacle.None;
+                    if (blocked) return;
                     cost = BusNetwork.StopCost;
                     if (w.BusLinesThrough(h) is { Count: > 0 } past) col = new Color(Palette.BusLine(w.Buses.Line(past[0])!.Color), 0.8f);
                 });
@@ -891,11 +887,20 @@ public partial class ToolController : Node3D
                 _main.Host.ReadLocked(w =>
                 {
                     if (w.Roads.BusLane[Grid.Index(a)]) return;
+                    if (!cells.Exists(c => w.Roads.IsRoad(c) && !w.Roads.Highway[Grid.Index(c)])) PreviewWhy = cells.Exists(w.Roads.IsRoad) ? Obstacle.Highway : Obstacle.NoRoad;
+                    blocked = PreviewWhy != Obstacle.None;
+                    if (blocked) return;
                     foreach (var c in cells)
                         if (w.Roads.IsRoad(c) && !w.Roads.BusLane[Grid.Index(c)]) cost += BusNetwork.LaneCostPerCell;
                 });
                 break;
             }
+            case Tool.OneWay:
+                cells.Add(h);
+                col = new Color(1, 1, 1, 0.35f);
+                _main.Host.ReadLocked(w => PreviewWhy = w.WhyNoOneWay(h));
+                blocked = PreviewWhy != Obstacle.None;
+                break;
             case Tool.CopyZones when _copied is null:
                 Rect(a, h, cells);
                 col = new Color(1, 1, 1, 0.3f);

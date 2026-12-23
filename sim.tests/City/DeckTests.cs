@@ -119,6 +119,96 @@ public class DeckTests
         Assert.Equal(At(40), w.RampFor(At(40), Dir4.E, down: false).Start);
     }
 
+    /// <summary>Between two streets four cells apart there is one place for it; a drag from anywhere there finds it.</summary>
+    [Fact]
+    public void ARampFindsItsPlaceBetweenTwoStreets()
+    {
+        var w = New();
+        foreach (var x in new[] { 34, 39, 44, 49 }) Assert.True(w.PlaceRoad(At(x, Y - 3), At(x, Y + 3), 2));
+        Assert.True(w.PlaceDeck(At(West), At(East), 4));
+        for (var x = 35; x <= 38; x++)
+        {
+            Assert.Equal(At(35), w.RampFor(At(x), Dir4.E, down: true).Start);
+            Assert.Equal(At(38), w.RampFor(At(x), Dir4.W, down: false).Start);
+            Assert.True(w.CanPlaceRamp(w.RampFor(At(x), Dir4.E, down: true)));
+        }
+        // from the crossing itself it is the street ahead
+        Assert.Equal(At(40), w.RampFor(At(39), Dir4.E, down: true).Start);
+        Assert.Equal(At(38), w.RampFor(At(39), Dir4.W, down: true).Start);
+        // what it is moved to is what is built
+        var ramp = w.RampFor(At(37), Dir4.E, down: true);
+        Assert.Equal(ramp, w.RampFor(ramp.Start, ramp.Way, ramp.Down));
+
+        // a bus stop keeps it off that street, and it does not go looking for another
+        Assert.True(w.ToggleBusStop(At(41)));
+        for (var x = 40; x <= 43; x++) Assert.Equal(Obstacle.BusStop, w.WhyNoRamp(w.RampFor(At(x), Dir4.E, down: true)));
+    }
+
+    [Fact]
+    public void ItSaysWhatKeepsARampOff()
+    {
+        var w = Stacked();
+        Obstacle Why(int x, Dir4 way = Dir4.E, bool down = true) => w.WhyNoRamp(w.RampFor(At(x), way, down));
+        Assert.Equal(Obstacle.None, Why(43));
+        Assert.Equal(Obstacle.NoDeck, Why(33));
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.Equal(Obstacle.Ramp, Why(43));
+
+        w = Stacked();
+        Assert.True(w.ToggleOneWay(At(45)));
+        Assert.Equal(Obstacle.OneWay, Why(43));
+
+        w = New();
+        Assert.True(w.PlaceDeck(At(40), At(50), 6));
+        Assert.Equal(Obstacle.WideDeck, Why(43));
+
+        // three cells between two streets
+        w = New();
+        foreach (var x in new[] { 40, 44 }) Assert.True(w.PlaceRoad(At(x, Y - 3), At(x, Y + 3), 2));
+        Assert.True(w.PlaceDeck(At(36), At(48), 4));
+        Assert.Equal(Obstacle.Junction, Why(42));
+    }
+
+    [Fact]
+    public void ItSaysWhatKeepsADeckOff()
+    {
+        var w = Stacked();
+        Assert.Equal(Obstacle.None, w.WhyNoDeck(At(35), At(39), 4));
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.Equal(Obstacle.WideDeck, w.WhyNoDeck(At(40), At(50), 6));
+        Assert.Equal(Obstacle.Ramp, w.WhyNoDeck(At(45, 35), At(45, 45), 2));
+        Assert.True(w.PlaceUtility(At(35, 41), BuildingKind.PowerPlant));
+        Assert.Equal(Obstacle.Building, w.WhyNoDeck(At(33, 41), At(38, 41), 2));
+        Assert.Equal(Obstacle.Building, w.WhyNoRoad(At(33, 41), At(38, 41), 2));
+        Assert.Equal(Obstacle.Ramp, w.WhyNoRoad(At(45, 35), At(45, 45), 2));
+        Assert.Equal(Obstacle.None, w.WhyNoRoad(At(West), At(East), 6));
+    }
+
+    [Fact]
+    public void ItSaysWhatKeepsTheOthersOff()
+    {
+        var w = Stacked();
+        Assert.True(w.PlaceRoad(At(35, Y - 3), At(35, Y + 3), 2));
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.Equal(Obstacle.None, w.WhyNoBusStop(At(33)));
+        Assert.Equal(Obstacle.Junction, w.WhyNoBusStop(At(35)));
+        Assert.Equal(Obstacle.Ramp, w.WhyNoBusStop(At(44)));
+        Assert.Equal(Obstacle.NoRoad, w.WhyNoBusStop(At(33, Y + 2)));
+        Assert.Equal(Obstacle.None, w.WhyNoOneWay(At(32)));
+        Assert.Equal(Obstacle.Junction, w.WhyNoOneWay(At(35)));
+        Assert.Equal(Obstacle.Ramp, w.WhyNoOneWay(At(44)));
+        Assert.Equal(Obstacle.None, w.WhyNoLot(At(33, Y + 1), BuildingKind.Clinic));
+        Assert.Equal(Obstacle.Road, w.WhyNoLot(At(33), BuildingKind.Clinic));
+        Assert.Equal(Obstacle.NoStreet, w.WhyNoLot(At(33, Y + 20), BuildingKind.Clinic));
+
+        w = SimWorld.CreateNew(5);
+        var crossing = At(SimWorld.HighwayX, Grid.Size / 2);
+        Assert.Equal(Obstacle.None, w.WhyNoInterchange(crossing, InterchangeKind.Diamond));
+        w.Budget.Money = 1_000_000;
+        Assert.True(w.PlaceDeck(crossing + new Int2(-3, 3), crossing + new Int2(3, 3), 2));
+        Assert.Equal(Obstacle.Deck, w.WhyNoInterchange(crossing, InterchangeKind.Diamond));
+    }
+
     [Fact]
     public void ARampNeedsAPlainStretchOfRoad_AndItsMoney()
     {

@@ -33,30 +33,7 @@ public sealed partial class SimWorld
         return best;
     }
 
-    /// <summary>
-    /// Whether a street meets the highway here, with nothing in the way that does not give way: other roads, water, public buildings,
-    /// the edge of the map. A trumpet is for a street that ends at the highway.
-    /// </summary>
-    public bool CanPlaceInterchange(Int2 centre, InterchangeKind kind)
-    {
-        if (!HighwayAt(centre) || !Roads.HasLights(Grid.Index(centre))) return false;
-        if (kind == InterchangeKind.Trumpet && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.E]) && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.W])) return false;
-        var it = InterchangeFor(centre, kind);
-        // the highway has to go on beyond the ramps
-        if (!HighwayAt(new(centre.X, it.Low.Y - 1)) || !HighwayAt(new(centre.X, it.High.Y + 1))) return false;
-        foreach (var c in Box(it))
-        {
-            if (!Grid.InBounds(c) || Roads.IsCovered(Grid.Index(c))) return false;
-            if (c.X == centre.X || c.Y == centre.Y && Roads.IsRoad(c)) continue;
-            if (!CanBuildOn(c)) return false;
-        }
-        // no ramp from a deck comes down on the street inside it
-        if (Roads.Ramps.Any(r => it.Covers(r.Start) || it.Covers(r.End))) return false;
-        foreach (var (c, _) in it.Ramps())
-            for (var d = 0; d < 4; d++)
-                if (c + Dirs.Offsets[d] is var beside && !it.Covers(beside) && Roads.IsRoad(beside)) return false;
-        return true;
-    }
+    public bool CanPlaceInterchange(Int2 centre, InterchangeKind kind) => WhyNoInterchange(centre, kind) == Obstacle.None;
 
     /// <summary>What it costs, with the clearing of the buildings that stand there.</summary>
     public long QuoteInterchange(Int2 centre, InterchangeKind kind) =>

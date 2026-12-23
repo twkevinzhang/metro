@@ -804,4 +804,70 @@ public partial class Main
         await Look("31-gap", 42, y, 130, 30, 20);
         GetTree().Quit();
     }
+
+    /// <summary>What the pointer says where nothing can be built, a ramp finding its place, and the bulldozer kept to one field.</summary>
+    private async Task RuleShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1);
+        const int y = Grid.Size / 2;
+        SetSpeed(GameSpeed.Paused);
+        Host.ReadLocked(w => { w.Budget.Money += 500_000; w.PlaceDeck(new(24, y), new(64, y), 4); });
+        async Task Look(float x, float z, float dist)
+        {
+            Rig.Target = new Vector3((x + 0.5f) * 24, 0, (z + 0.5f) * 24);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(65), 0);
+            await Wait(0.7);
+        }
+        async Task Hold(Int2 a, Int2 b, string name, bool release = true)
+        {
+            await Mouse(a, null);
+            await Mouse(a, true);
+            await Mouse(b, null);
+            await Wait(0.3);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"RULES {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} spot={Tools.Spot}");
+            if (release) await Mouse(b, false);
+            await Wait(0.3);
+        }
+        string City()
+        {
+            var s = "";
+            Host.ReadLocked(w => s = $"roads={w.Roads.Lanes.Count(l => l > 0)} ramps={w.Roads.Ramps.Count} stops={w.Buses.Stops.Count} homes={w.Zones.Count(z => z == ZoneType.Residential)} shops={w.Zones.Count(z => z == ZoneType.Commercial)} buildings={w.Buildings.Count(b => b is not null)} money={w.Budget.Money}");
+            return s;
+        }
+        await Look(32, y, 330);
+        Tools.SetTool(Tool.Ramp);
+        Tools.SetRaised(true);
+        await Hold(new(26, y), new(28, y), "01-stop");
+        await Hold(new(32, y), new(33, y), "02-moved");
+        GD.Print($"RULES ramp {City()}");
+        Tools.SetTool(Tool.BusStop);
+        await Hold(new(29, y - 5), new(29, y - 5), "03-junction");
+        await Button(_hud.ToolPoint(Tool.Road4), MouseButton.Left);
+        await Wait(0.3);
+        var card = ToWindow(_hud.CardPoint(Tool.Ramp));
+        Input.WarpMouse(card);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = card, GlobalPosition = card });
+        await Wait(1.5);
+        RenderingServer.ForceDraw();
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "04-tip.png"));
+        await Look(35, y, 420);
+        foreach (var (d, name) in new[] { (Domain.Bus, "05-bus"), (Domain.Homes, "06-homes"), (Domain.Shops, "07-shops"), (Domain.Roads, "08-roads"), (Domain.None, "09-all") })
+        {
+            Tools.SetTool(Tool.Inspect);
+            Domains.Set(d);
+            Tools.SetTool(Tool.Bulldoze);
+            await Wait(0.6);
+            var before = City();
+            await Hold(new(30, y - 4), new(40, y + 4), name);
+            if (Asking) _hud.Answer(true);
+            await Wait(0.4);
+            GD.Print($"RULES {name} open={Domains.Current}\n  {before}\n  {City()}");
+        }
+        GetTree().Quit();
+    }
 }

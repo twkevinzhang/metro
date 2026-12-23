@@ -46,6 +46,14 @@ spot_tint={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+spot_only={
+"type": "float",
+"value": 0.0
+}
+spot_map={
+"type": "sampler2D",
+"value": ""
+}
 reach_at={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

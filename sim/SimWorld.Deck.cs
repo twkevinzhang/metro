@@ -19,20 +19,9 @@ public sealed partial class SimWorld
         return cost;
     }
 
-    /// <summary>Whether an elevated road may pass over a cell: over anything but interchanges, ramps and public buildings; others make way.</summary>
-    public bool CanPlaceDeck(Int2 c) =>
-        Grid.InBounds(c) && InterchangeAt(c) is null && Roads.RampAt(c) is null && (BuildingOn(c) is not { } b || b.Kind == BuildingKind.Zoned);
+    public bool CanPlaceDeck(Int2 c) => WhyNoDeck(c) == Obstacle.None;
 
-    /// <summary>The same for one with so many lanes from cell to cell: it goes along ramps at the side, over the whole of each, and leaves them room.</summary>
-    public bool CanPlaceDeck(Int2 a, Int2 b, byte lanes)
-    {
-        if (a.X != b.X && a.Y != b.Y || lanes is not (2 or 4 or 6) || !Grid.InBounds(a) || !Grid.InBounds(b)) return false;
-        var over = Rect(a, b).ToHashSet();
-        return over.All(CanPlaceDeck) && !CrossesRamp(a, b) && !Roads.Ramps.Any(r => r.Side && r.Cells.Any(over.Contains) && (lanes > MostBesideRamp || !Reaches(r, over)));
-    }
-
-    /// <summary>Lanes of a deck that still leave room for a ramp at its side.</summary>
-    private const byte MostBesideRamp = 4;
+    public bool CanPlaceDeck(Int2 a, Int2 b, byte lanes) => (a.X == b.X || a.Y == b.Y) && lanes is (2 or 4 or 6) && WhyNoDeck(a, b, lanes) == Obstacle.None;
 
     /// <summary>Whether a road from cell to cell would run across a ramp at the side of another.</summary>
     private bool CrossesRamp(Int2 a, Int2 b) => a != b && Rect(a, b).Any(c => Roads.RampsBeside(c).Any(r => r.Way.IsHorizontal() != (a.Y == b.Y)));
@@ -68,47 +57,36 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The ramp that begins at a road and leads the given way to the other level: straight on where the road ends and the ground
-    /// before it is empty, else within the road that runs on. If the deck ends on the way, or begins there, it is moved to that end.
+    /// before it is empty, else within the road that runs on. That one is moved along to where it fits: to the end of the deck if
+    /// that is on the way, else between the streets on both sides of where it was asked for.
     /// </summary>
     public Ramp RampFor(Int2 start, Dir4 way, bool down)
     {
         var straight = new Ramp(start, way, down, Side: false);
-        if (!Grid.InBounds(start) || !straight.Cells.All(c => Grid.InBounds(c) && !Roads.IsRoad(c) && !Roads.IsCovered(Grid.Index(c))))
+        if (Grid.InBounds(start) && straight.Cells.All(c => Grid.InBounds(c) && !Roads.IsRoad(c) && !Roads.IsCovered(Grid.Index(c))))
+            return straight with { Lanes = Roads.Lanes[straight.From] };
+        var off = Dirs.Offsets[(int)way];
+        Ramp Moved(int by) => straight with { Side = true, Start = start + new Int2(off.X * by, off.Y * by) };
+        var asked = Moved(0);
+        if (asked.Cells.All(Grid.InBounds))
         {
-            var beside = straight with { Side = true };
-            if (!beside.Cells.All(Grid.InBounds)) return beside;
-            var over = beside.Cells.Select(c => Roads.IsCovered(Grid.Index(c))).ToArray();
-            var off = Dirs.Offsets[(int)way];
+            var over = asked.Cells.Select(c => Roads.IsCovered(Grid.Index(c))).ToArray();
             // cells on, or back, to where the end of the deck is that of the ramp
-            var move = down ? over[0] ? Math.Max(0, Array.IndexOf(over, false) - 1) : 0 : over[0] ? 0 : Array.IndexOf(over, true) is > 0 and var k ? k - (Ramp.Length - 1) : 0;
-            return beside with { Start = start + new Int2(off.X * move, off.Y * move) };
+            asked = Moved(down ? over[0] ? Math.Max(0, Array.IndexOf(over, false) - 1) : 0 : over[0] ? 0 : Array.IndexOf(over, true) is > 0 and var k ? k - (Ramp.Length - 1) : 0);
         }
-        return straight with { Lanes = Roads.Lanes[straight.From] };
+        if (CanPlaceRamp(asked)) return asked;
+        // it still covers the cell that was asked for; from a crossing it is the street ahead
+        var near = Grid.InBounds(start) && Roads.IsRoad(start) && Roads.IsIntersection(Grid.Index(start)) ? [1] : new[] { 0, -1, -2, -3 };
+        var others = near.Select(Moved).Where(r => r.Cells.All(Grid.InBounds)).ToArray();
+        foreach (var r in others)
+            if (CanPlaceRamp(r)) return r;
+        // none fits: the one between the streets shows what is in the way
+        foreach (var r in others)
+            if (WhyNoRamp(r) is not (Obstacle.Junction or Obstacle.NoRoad)) return r;
+        return asked;
     }
 
-    /// <summary>Whether there are roads at both ends of a ramp for it to join, and nothing in its way that does not give way.</summary>
-    public bool CanPlaceRamp(Ramp ramp)
-    {
-        if (!Grid.InBounds(ramp.Start) || !Grid.InBounds(ramp.End) || !Joins(ramp.From) || !Joins(ramp.To)) return false;
-        if (!ramp.Side) return ramp.Cells.All(CanBuildOn) && !Roads.IsBeside(ramp.From) && !Roads.IsBeside(ramp.To);
-        if (!Reaches(ramp) || !ramp.Cells.All(Plain) || ramp.Cells.Any(c => Roads.RampsBeside(c).Any(r => r.Way == ramp.Way))) return false;
-        // the road has to come up to it and to go on after it
-        var way = (int)ramp.Way;
-        return Roads.Neighbor(ramp.From, (way + 2) & 3) is >= 0 and var before && Roads.LinkExists(RoadNetwork.LinkId(before, way)) && Roads.LinkExists(RoadNetwork.LinkId(ramp.To, way));
-
-        // a street both ways without any other to its side, on either level, and room for the ramp on the deck
-        bool Plain(Int2 c)
-        {
-            var i = Grid.Index(c);
-            if (!Roads.IsRoad(c) || Roads.Highway[i] || Roads.OneWay[i] >= 0 || IsGate(i) || InterchangeAt(c) is not null || Roads.RampAt(c) is not null) return false;
-            if (Buses.Stops.ContainsKey(i) || Roads.Lanes[RoadNetwork.Deck(i)] > MostBesideRamp) return false;
-            foreach (var side in new[] { 1, 3 })
-                if (Grid.Neighbor(i, ((int)ramp.Way + side) & 3) is >= 0 and var beside && (Roads.Lanes[beside] > 0 || Roads.IsCovered(beside))) return false;
-            return true;
-        }
-
-        bool Joins(int road) => Roads.IsRoad(road) && !Roads.IsRamp(road) && !Roads.Highway[road] && InterchangeAt(Grid.FromIndex(road)) is null;
-    }
+    public bool CanPlaceRamp(Ramp ramp) => WhyNoRamp(ramp) == Obstacle.None;
 
     public long QuoteRamp(Ramp ramp) =>
         Ramp.Length * RoadCost(ramp.Lanes) * DeckCostFactor + (ramp.Side ? 0 : Specs.BulldozeCost * ramp.Cells.Count(c => BuildingOn(c) is not null));

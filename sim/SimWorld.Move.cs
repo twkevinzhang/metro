@@ -11,17 +11,7 @@ public sealed partial class SimWorld
     private static IEnumerable<Int2> Lot(Int2 cell, int size) => Rect(cell, cell + new Int2(size - 1, size - 1));
 
     /// <summary>Whether this building may stand there, money aside. Its own lot counts as free.</summary>
-    public bool CanMove(int id, Int2 to)
-    {
-        if (Movable(id) is not { } b || to == b.Cell) return false;
-        for (var dy = 0; dy < b.Size; dy++)
-        for (var dx = 0; dx < b.Size; dx++)
-        {
-            var c = to + new Int2(dx, dy);
-            if (!CanBuildOn(c) && !(Grid.InBounds(c) && BuildingAt[Grid.Index(c)] == id)) return false;
-        }
-        return HasStreet(to, b.Kind);
-    }
+    public bool CanMove(int id, Int2 to) => Movable(id) is { } b && to != b.Cell && WhyNoLot(to, b.Kind, id) == Obstacle.None;
 
     /// <summary>
     /// Price of the move: a fifth of the building, or for a metro station everything underground again, the station and

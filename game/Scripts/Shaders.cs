@@ -563,6 +563,9 @@ public static class Shaders
             global uniform float clay;
             global uniform vec4 spot_rect;
             global uniform vec4 spot_tint;
+            // 1: only the city cells marked in the map glow
+            global uniform float spot_only;
+            global uniform sampler2D spot_map : filter_nearest, repeat_disable;
             // what a building in hand would reach: centre x and z, radius, strength
             global uniform vec4 reach_at;
             global uniform vec4 reach_tint;
@@ -608,6 +611,7 @@ public static class Shaders
                     EMISSION += reach_tint.rgb * near * 0.12 * clay;
                     // the lot under the pointer or the selected building glows as a whole, so it reads at night too
                     float lit = step(spot_rect.x, spot_at.x) * step(spot_at.x, spot_rect.z) * step(spot_rect.y, spot_at.z) * step(spot_at.z, spot_rect.w) * spot_tint.a;
+                    if (spot_only > 0.5) lit *= texelFetch(spot_map, clamp(ivec2(spot_at.xz / {{Grid.CellMeters.ToString("0.0", f)}}), ivec2(0), ivec2({{Grid.Size - 1}})), 0).r;
                     ALBEDO = mix(ALBEDO, spot_tint.rgb, lit * 0.35);
                     EMISSION += mix(ALBEDO, spot_tint.rgb, 0.5) * lit * 0.9;
                 }

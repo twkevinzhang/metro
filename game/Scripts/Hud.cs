@@ -147,6 +147,8 @@ public partial class Hud : CanvasLayer
     }
 
     // ---------- helpers ----------
+    private readonly StyleBoxFlat _whyBack = Panel(0.9f);
+
     internal static StyleBoxFlat Panel(float alpha = 0.82f) => new()
     {
         BgColor = new Color(0.07f, 0.09f, 0.12f, alpha),
@@ -534,7 +536,7 @@ public partial class Hud : CanvasLayer
             name.Text = L10n.T(key);
             Price();
             run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
-            b.TooltipText = L10n.Tip(key);
+            b.TooltipText = L10n.Tip(key) + (ToolController.Placed(tool) is { } kind && !Specs.IsPark(kind) ? "\n" + L10n.T("needs.street") : "");
         });
         if (ToolController.IsRoad(tool)) _prices.Add(Price);
         void Price()
@@ -1333,12 +1335,16 @@ public partial class Hud : CanvasLayer
         }
 
         var tools = _main.Tools;
-        if (tools.PreviewRoadless && tools.Hover is not null)
+        _cost.RemoveThemeStyleboxOverride("normal");
+        if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
-            _cost.Text = L10n.T("block." + IndustryBlock.Road);
-            _cost.AddThemeColorOverride("font_color", Colors.White);   // it lies over the red ghost
-            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+            _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp" : "why." + tools.PreviewWhy);
+            _cost.AddThemeColorOverride("font_color", Colors.White);
+            // a sentence needs a ground of its own to be read over the city
+            _cost.AddThemeStyleboxOverride("normal", _whyBack);
+            _cost.ResetSize();
+            _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
         else if (tools.PreviewCost > 0 && tools.Hover is not null && !Asking)

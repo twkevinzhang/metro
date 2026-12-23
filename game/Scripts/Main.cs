@@ -134,6 +134,8 @@ public partial class Main : Node3D
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
+        var rules = Array.Find(args, a => a.StartsWith("--rules="));
+        if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
@@ -401,6 +403,7 @@ public partial class Main : Node3D
             var r = spot ?? default;
             // a hair inside the lot, so the street next to it stays dark
             RenderingServer.GlobalShaderParameterSet("spot_rect", new Vector4(r.Position.X + 0.3f, r.Position.Y + 0.3f, r.End.X - 0.3f, r.End.Y - 0.3f));
+            RenderingServer.GlobalShaderParameterSet("spot_only", Tools.Spot is null ? 0f : 1f);
             RenderingServer.GlobalShaderParameterSet("spot_tint", spot is null ? Vector4.Zero : spotTint);
         }
         if (_data.Selected is { } sel)

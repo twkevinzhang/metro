@@ -30,9 +30,9 @@ public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind) : ISimC
     public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind);
 }
 
-public sealed record Bulldoze(Int2 A, Int2 B) : ISimCommand
+public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.Bulldoze(A, B);
+    public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);
 }
 
 public sealed record ToggleOneWay(Int2 Cell) : ISimCommand
