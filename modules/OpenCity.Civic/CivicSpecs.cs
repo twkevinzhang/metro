@@ -24,6 +24,18 @@ public static class CivicSpecs
         BuildingKind.AmusementPark => 20,
         _ => 0,
     };
+    /// <summary>People a park holds at once; whoever comes after that is turned away (0 = not a park).</summary>
+    public static int ParkCapacity(BuildingKind k) => k switch
+    {
+        BuildingKind.SmallPark => 40,
+        BuildingKind.Playground => 60,
+        BuildingKind.LargePark => 300,
+        BuildingKind.SportsPark => 400,
+        BuildingKind.AmusementPark => 1_500,
+        _ => 0,
+    };
+    /// <summary>From this day of the week on, people plan their own outings and the big parks send for no cars.</summary>
+    public const int WeekendFrom = 5;
     /// <summary>Game minutes a visitor who came by car stays before driving home.</summary>
     public const int VisitMinutes = 60;
     /// <summary>Each park sends for its cars this many minutes after the one before it, so that they do not all set out at once.</summary>

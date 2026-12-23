@@ -7,6 +7,8 @@ public sealed class CivicState
     public float Education;
     /// <summary>Parks: people who came today so far, and over the last full day.</summary>
     public int VisitorsToday, VisitorsYesterday;
+    /// <summary>Parks: people inside right now who take up a place, and those sent away because it was full, today so far and over the last full day.</summary>
+    public int VisitorsNow, TurnedAwayToday, TurnedAwayYesterday;
     /// <summary>Zoned buildings: how crime-ridden the place is, 0..1.</summary>
     public float Crime;
     /// <summary>Lasting mark of recent crimes here: up for each one that got away, down for each one caught.</summary>

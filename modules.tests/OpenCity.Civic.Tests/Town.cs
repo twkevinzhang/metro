@@ -104,6 +104,9 @@ internal sealed class Town : IBuildings
         Civic.Assess(People, ConditionsNow());
     }
 
+    /// <summary>The start of a day, counted from 0 = the first Monday.</summary>
+    public void AtDay(int day) => Clock.Tick = (long)day * SimClock.TicksPerDay;
+
     public void AtMinute(int minute) => Clock.Tick = (long)minute * SimClock.TicksPerGameMinute;
 
     public List<TripRequest> Trips => [.. Orders.OfType<ServiceOrder.Go>().Select(g => g.Trip)];
