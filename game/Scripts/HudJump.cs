@@ -30,6 +30,8 @@ public partial class Hud
         _jumpName = NewLabel(head, 17);
         _jumpName.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _jumpWhen = NewLabel(head, 15, new Color(0.75f, 0.82f, 0.92f));
+        var close = NewButton(head, "cross", null, 14);
+        close.Pressed += () => _jump.Visible = false;
 
         _jumpPick = new HBoxContainer();
         _jumpPick.AddThemeConstantOverride("separation", 10);
