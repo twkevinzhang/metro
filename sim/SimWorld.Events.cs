@@ -14,6 +14,25 @@ public sealed partial class SimWorld
     /// <summary>The people of the event under way.</summary>
     public Crowd Crowd { get; }
 
+    /// <summary>Guests of today's event who have set off for home.</summary>
+    public int GuestsSentHome { get; private set; }
+
+    /// <summary>
+    /// The road cell at each of today's venues, as it was at midnight. Guests come and go by it, whatever becomes of the building:
+    /// one pulled down leaves latecomers standing in the street there, and its number may by then be another building's.
+    /// </summary>
+    private readonly Dictionary<int, int> _venueDoors = [];
+
+    private int DoorOf(int venue) => _venueDoors.GetValueOrDefault(venue, -1);
+
+    private void OpenVenues(in Booking b)
+    {
+        _venueDoors.Clear();
+        if (b.Kind == EventKind.Election)
+            foreach (var school in EventVenues(b.Kind)) _venueDoors[school.Id] = school.AccessCell;
+        else if (b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { } venue) _venueDoors[b.Venue] = venue.AccessCell;
+    }
+
     private Crowd NewCrowd() => new(Clock, Residents.CarFreePercent, OnEvent);
 
     /// <summary>The buildings an event of this kind can be held at: of the right kind, and on a road.</summary>
@@ -53,7 +72,11 @@ public sealed partial class SimWorld
             Bookings.Close(Crowd.Close());
             Emit(SimEvent.EventOver);
         }
-        if (Bookings.On(Clock.Day) is { } today) Crowd.Open(today, GuestHomes(today));
+        GuestsSentHome = 0;
+        _venueDoors.Clear();
+        if (Bookings.On(Clock.Day) is not { } today) return;
+        OpenVenues(today);
+        Crowd.Open(today, GuestHomes(today));
     }
 
     /// <summary>Every lived-in home, and where its people would go: to the venue, or on election day to the nearest school they can get to.</summary>
@@ -87,8 +110,10 @@ public sealed partial class SimWorld
         switch (e)
         {
             case Paid paid: Budget.TakeEvent(paid.Amount); break;
-            case GuestSetsOut g: SendGuest(GuestToken(g.Guest, home: false), g.Home < 0 ? Residents.Outside : g.Home, g.Venue, g.CarFree); break;
-            case GuestGoesHome g: SendGuest(GuestToken(g.Guest, home: true), g.Venue, g.Home < 0 ? Residents.Outside : g.Home, g.CarFree); break;
+            case GuestSetsOut g: SendGuest(GuestToken(g.Guest, home: false), HomeDoor(g.Home), DoorOf(g.Venue), g.CarFree); break;
+            case GuestGoesHome g:
+                if (SendGuest(GuestToken(g.Guest, home: true), DoorOf(g.Venue), HomeDoor(g.Home), g.CarFree)) GuestsSentHome++;
+                break;
         }
     }
 
@@ -110,23 +135,36 @@ public sealed partial class SimWorld
         Crowd.Arrived(guest & ((1 << GuestBits) - 1), failed);
     }
 
-    /// <summary>Sends a guest from one building to another, either of which may be outside the map, the way <see cref="StartTrip"/> sends a resident shopping.</summary>
-    private void SendGuest(int token, int place, int destination, bool carFree)
+    /// <summary>Stands for "outside the map" where a road cell is asked for.</summary>
+    private const int Beyond = int.MinValue;
+
+    /// <summary>The road cell at a guest's home, -1 when it has none; <see cref="Beyond"/> for somebody from outside the map.</summary>
+    private int HomeDoor(int home) => home < 0 ? Beyond : CellOf(home);
+
+    /// <summary>
+    /// Sends a guest from one road cell to another, either of which may be <see cref="Beyond"/>, the way <see cref="StartTrip"/> sends
+    /// a resident shopping: by car, or by whatever ride is quicker.
+    /// </summary>
+    /// <returns>Whether they got under way.</returns>
+    private bool SendGuest(int token, int fromDoor, int toDoor, bool carFree)
     {
-        var (from, to) = TripBetween(place, destination, token);
-        int start = place == Residents.Outside ? OffMap : from, end = destination == Residents.Outside ? OffMap : to;
-        if (start == -1 || end == -1)
+        bool comingIn = fromDoor == Beyond, goingOut = toDoor == Beyond;
+        // by road, an end outside is a gate; by transit it is any portal
+        var from = comingIn ? GateFor(toDoor, token, inbound: true) : fromDoor;
+        var to = goingOut ? GateFor(fromDoor, token, inbound: false) : toDoor;
+        if (!comingIn && from < 0 || !goingOut && to < 0)
         {
             PersonTripEnded(token, true, 0);
-            return;
+            return false;
         }
-        var comingIn = place == Residents.Outside;
+        int start = comingIn ? OffMap : from, end = goingOut ? OffMap : to;
         var road = from >= 0 && to >= 0;
         var drive = road ? Traffic.Paths.TravelSeconds(from, to) + (comingIn ? GateWait(from) : 0) : float.PositiveInfinity;
         var trip = ChooseTrip(start, end, from, to, carFree, drive, TripChooser.ShopParkingSeconds);
         if (trip.Mode != ShopMode.Car) Transit.Board(token, start, end, trip.Ride, Clock.PhysicsSeconds);
         else if (road) _carpool.Join(from, to, new(token, Lost: 0), KindVisitor, comingIn);
         else PersonTripEnded(token, true, 0);
+        return trip.Mode != ShopMode.Car || road;
     }
 
     /// <summary>A building has gone: nothing is held there any more, and whoever came for it goes home.</summary>
@@ -139,6 +177,8 @@ public sealed partial class SimWorld
     private void RestoreEvents(SaveGame.Data d)
     {
         Bookings.Restore(d.Events);
-        if (d.Crowd is { } crowd && Bookings.On(Clock.Day) is { } today) Crowd.Restore(crowd, today, GuestHomes(today));
+        if (d.Crowd is not { } crowd || Bookings.On(Clock.Day) is not { } today) return;
+        OpenVenues(today);
+        Crowd.Restore(crowd, today, GuestHomes(today));
     }
 }

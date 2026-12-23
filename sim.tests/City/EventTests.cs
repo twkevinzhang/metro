@@ -82,11 +82,12 @@ public class EventTests
         var (w, park) = ParkTown(homes: 8);
         w.Budget.Money = 100_000;
         Assert.True(w.BookEvent(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2));
-        Assert.True(w.BookEvent(EventKind.Election, EventSize.Small, -1, w.Clock.Day + 4) || w.CanBook(new(EventKind.Election, EventSize.Small, -1, w.Clock.Day + 4)) == BookRefusal.NoVenue);
-        var paid = w.Budget.Money;
+        Assert.Equal(85_000, w.Budget.Money);
         Assert.True(w.Bulldoze(park.Cell, park.Cell));
-        Assert.DoesNotContain(w.Bookings.Booked, b => b.Kind == EventKind.Concert);
-        Assert.True(w.Budget.Money <= paid); // nothing comes back; pulling it down may cost
+        Assert.Empty(w.Bookings.Booked);
+        // the fee of 15,000 does not come back: pulling the park down costs, if anything
+        Assert.InRange(w.Budget.Money, 70_001, 85_000);
+        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2)));
     }
 
     [Fact]
@@ -100,10 +101,11 @@ public class EventTests
         RunTo(w, day, 15.9);
         Assert.Equal((new Booking(EventKind.Concert, EventSize.Small, park.Id, day), 2_000, 0), (w.Crowd.Running, w.Crowd.Planned, w.Crowd.Admitted));
 
-        // half past six: people are coming in, and what they paid is the city's already
-        RunTo(w, day, 18.5);
+        // a quarter to six: people are coming in, some have yet to set out, and what was paid is the city's already
+        RunTo(w, day, 17.75);
         Assert.InRange(w.Crowd.Admitted, 500, 2_000);
         Assert.Equal(w.Crowd.Admitted * 20L, w.Budget.EventsToday);
+        var atSave = w.Crowd.Admitted;
         var loaded = SimWorld.Restore(SaveGame.Capture(w));
         Assert.Equal((w.Crowd.Running, w.Crowd.Planned, w.Crowd.Admitted, w.Crowd.Income), (loaded.Crowd.Running, loaded.Crowd.Planned, loaded.Crowd.Admitted, loaded.Crowd.Income));
         Assert.Equal((w.Budget.EventsToday, w.Budget.Money), (loaded.Budget.EventsToday, loaded.Budget.Money));
@@ -125,7 +127,8 @@ public class EventTests
 
         // the city that was loaded in the middle of it carries on to the end as well
         RunTo(loaded, day + 1, 0.1);
-        Assert.True(loaded.Bookings.Recent[0].Admitted >= w.Crowd.Admitted);
+        // whoever was on the road when it was saved never arrives, the others still do
+        Assert.InRange(loaded.Bookings.Recent[0].Admitted, atSave + 1, 1_999);
         Assert.Equal(loaded.Bookings.Recent[0].Income, loaded.Budget.LastEvents);
         var again = SimWorld.Restore(SaveGame.Capture(loaded));
         Assert.Equal(loaded.Bookings.Recent, again.Bookings.Recent);
@@ -182,11 +185,47 @@ public class EventTests
         var inside = w.Crowd.Admitted;
         Assert.True(inside > 0);
         Assert.True(w.Bulldoze(park.Cell, park.Cell));
-        // something else goes up on the same lot, and may get the park's number
-        Assert.True(w.PlaceUtility(park.Cell, BuildingKind.SmallPark));
+        Assert.Equal(inside, w.GuestsSentHome); // those inside leave at once
+        // the lot stays empty: whoever was on the way turns round where the gate was, and drives home from there
+        RunTo(w, day, 23.8);
+        var turnedRound = w.Crowd.Missed;
+        Assert.True(turnedRound > 0);
+        Assert.Equal(inside + turnedRound, w.GuestsSentHome);
         RunTo(w, day + 1, 0.1);
         var report = w.Bookings.Recent[0];
         Assert.Equal((inside, report.Planned - inside), (report.Admitted, report.Missed));
         Assert.Equal(inside * 20L, w.Budget.LastEvents);
+    }
+
+    [Fact]
+    public void AGuestOfNoEvent_OnTheMetroOrDrivingOn_IsNobodyTheResidentsKnow()
+    {
+        var w = MallTown.Create(homes: 8, factories: 4, metro: true);
+        Int2 a = new(36, Y - 2), b = new(86, Y - 2);
+        int from = w.BuildingOn(a)!.Id, to = w.BuildingOn(b)!.Id;
+        int door = w.BuildingOn(a)!.AccessCell, far = w.BuildingOn(b)!.AccessCell;
+        var states = w.People.State.ToArray();
+        const int guest = ~7; // below zero, as every guest's trip is
+
+        // rides to the end of the line: nobody is at a gate to meet them, and no resident is taken for them
+        w.StartMetroTrip(guest, door, far, from, to, w.Clock.PhysicsSeconds);
+        Assert.Equal(1, w.MetroTripsInProgress);
+        Assert.True(w.RunUntil(() => w.MetroTripsInProgress == 0, 40_000));
+        Assert.Equal(0, w.MetroRidersGaveUp);
+
+        // waits on a platform that is taken away: drives on, in a car of the guests' kind
+        w.StartMetroTrip(guest, door, far, from, to, w.Clock.PhysicsSeconds);
+        var driving = w.PeopleInCars + w.WaitingForCompany;
+        w.Budget.Money = 10_000_000;
+        Assert.True(w.Bulldoze(a, a));
+        Assert.True(w.RunUntil(() => w.PeopleInCars + w.WaitingForCompany > driving, 2_000));
+        var seen = false;
+        for (var i = 0; i < 3_000; i++)
+        {
+            w.Step();
+            if (i % 50 == 0) seen |= VisitorCars(w) > 0;
+        }
+        Assert.True(seen);
+        Assert.Equal(states.Length, w.People.State.Length);
     }
 }
