@@ -56,6 +56,8 @@ public static class SaveGame
         /// <summary>Yesterday's income sets how much the city may borrow; 0 in older saves until the first midnight.</summary>
         public long LastIncome { get; set; }
         public long LastExpense { get; set; }
+        /// <summary>Tax lost to thieves last month; 0 in older saves.</summary>
+        public long TheftLoss { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
     }
@@ -126,6 +128,9 @@ public static class SaveGame
         /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Deliveries { get; set; }
+        /// <summary>Shops and firms: thefts this month that nobody stopped.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Thefts { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? DeliveryRatio { get; set; }
         /// <summary>Factories: how much of the next lorry load is packed. Null before a firm has started, and in saves made before goods were counted.</summary>
@@ -213,6 +218,7 @@ public static class SaveGame
             IndustryTraffic = w.CaptureIndustry(),
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
+            TheftLoss = w.TheftLossYesterday,
             PaidToday = w.Budget.PaidToday,
         };
         var travelling = w.Life.OnTheWayToWork();
@@ -229,6 +235,7 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Thefts = b.CivicState.Thefts,
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,

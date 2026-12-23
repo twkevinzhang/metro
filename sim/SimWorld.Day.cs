@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0;
+        long income = 0, expense = 0, tickets = 0, stolen = 0;
         SafetyDaily();
         EmergencyDaily();
         RecomputeCivic();
@@ -52,7 +52,11 @@ public sealed partial class SimWorld
                 Revalue(b);
                 b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b, Budget.Tax(b.Industry)) : ExitReason.None;
                 bad = DerelictClock.BadDayAtWork(b.LandState, b.Occupants);
-                income += b.TaxPaid = TaxOf(b);
+                var due = TaxOf(b);
+                var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
+                b.CivicState.Thefts = 0;
+                stolen += lost;
+                income += b.TaxPaid = due - lost;
             }
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
@@ -88,6 +92,7 @@ public sealed partial class SimWorld
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;
+        TheftLossYesterday = stolen;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }

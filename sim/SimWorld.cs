@@ -132,6 +132,7 @@ public sealed partial class SimWorld
                 b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
+            b.CivicState.Thefts = bd.Thefts;
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -141,6 +142,7 @@ public sealed partial class SimWorld
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
+        w.TheftLossYesterday = d.TheftLoss;
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);

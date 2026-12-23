@@ -48,6 +48,9 @@ public sealed class CivicServices
     /// <summary>Park visitors' minute; the other services have their own.</summary>
     public void VisitorsMinute(int minute) => Visitors.Minute(minute, Coverage.Parks);
 
+    /// <summary>Share of its tax that thieves have left a building short of this month.</summary>
+    public static float TheftLoss(CivicState state) => Math.Min(CivicSpecs.TheftLossMax, state.Thefts * CivicSpecs.TheftLoss);
+
     /// <summary>Land value a building of a town loses to crime, fire risk and (homes only) poor health.</summary>
     public static float LandGap(CivicState state, ZoneType zone)
     {

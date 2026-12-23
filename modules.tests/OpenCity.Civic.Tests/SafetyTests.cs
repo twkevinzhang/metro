@@ -98,6 +98,35 @@ public class SafetyTests
     }
 
     [Fact]
+    public void Shops_PayLessForEachTheftNobodyStopped_UpToALimit()
+    {
+        var t = new Town();
+        int shop = t.AddZoned(ZoneType.Commercial, 90), home = t.AddHome(95);
+        void Rob(int x, byte kind)
+        {
+            Assert.True(t.Civic.Safety.StartCrime(new(x, 81), kind));
+            t.Clock.Tick += 40 * Minute;
+            t.Civic.Safety.Minute(1);
+        }
+        float Lost(int id) => CivicServices.TheftLoss(t.States[id]!);
+        Rob(90, CrimeEvent.Vandalism);
+        Rob(95, CrimeEvent.Burglary);
+        Assert.Equal((0f, 0f), (Lost(shop), Lost(home)));
+        Rob(90, CrimeEvent.Theft);
+        Assert.Equal(0.1f, Lost(shop), 5);
+        Rob(90, CrimeEvent.Burglary);
+        Assert.Equal(0.2f, Lost(shop), 5);
+        for (var i = 0; i < 3; i++) Rob(90, CrimeEvent.Theft);
+        Assert.Equal(0.3f, Lost(shop), 5);
+
+        // one that is stopped costs nothing
+        t.States[shop]!.Thefts = 0;
+        Assert.True(t.Civic.Safety.StartCrime(new(90, 81), CrimeEvent.Theft));
+        t.Civic.Safety.StepPatrols([(1, Town.Street(90))]);
+        Assert.Equal(0f, Lost(shop));
+    }
+
+    [Fact]
     public void Streets_RememberAPatrol_ForThreeHours()
     {
         var t = new Town();

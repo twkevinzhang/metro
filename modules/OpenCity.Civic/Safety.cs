@@ -4,6 +4,8 @@ namespace OpenCity.Sim;
 public readonly record struct CrimeEvent(Int2 Cell, byte Kind, int StartTick)
 {
     public const byte Theft = 0, Burglary = 1, Vandalism = 2, Arson = 3;
+    /// <summary>Whether something is taken.</summary>
+    public bool Steals => Kind is Theft or Burglary;
 }
 
 /// <summary>Crime at buildings, crimes in progress and the patrol cars that drive around to stop them.</summary>
@@ -186,6 +188,7 @@ public sealed class Safety
         {
             if (tick - _crimes[i].StartTick < CrimeTicks) continue;
             Heat(_crimes[i].Cell, CivicSpecs.CrimeHeatStep);
+            if (_crimes[i].Steals && _map.On(_crimes[i].Cell) is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial or ZoneType.Industrial } robbed) _states[robbed.Id]!.Thefts++;
             _crimes.RemoveAt(i);
         }
         if (minute % CivicSpecs.RefillMinutes == 0) EnsurePatrols();

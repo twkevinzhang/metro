@@ -125,6 +125,8 @@ public static class CivicSpecs
     public const int CrimeMinutes = 40, PatrolSight = 2;
     /// <summary>Change in a building's <see cref="CivicState.CrimeHeat"/> per crime that got away (up) or was caught (down), and what is left of it a day later.</summary>
     public const float CrimeHeatStep = 0.03f, CrimeHeatKeep = 0.7f, CrimeHeatMax = 0.3f, CrimeHeatMin = -0.15f;
+    /// <summary>Share of a month's tax that a shop or firm is short of for each theft or burglary nobody stopped, and the most it can come to.</summary>
+    public const float TheftLoss = 0.1f, TheftLossMax = 0.3f;
     /// <summary>Game minutes until a street forgets a patrol passed.</summary>
     public const int PatrolFadeMinutes = 180;
     /// <summary>Spots a patrol car thinks of before it settles for going back to the station.</summary>

@@ -140,4 +140,28 @@ public class SafetyTests
         Assert.Equal(0, quiet.CaughtToday);
         Assert.True(victim.CrimeHeat > 0);
     }
+
+    /// <summary>Two cities alike to the last building, one of them with thieves about.</summary>
+    [Fact]
+    public void Thefts_ComeOffTheTaxOfThatMonthOnly()
+    {
+        SimWorld robbed = DemoCity.Create(42, warmupDays: 1), plain = DemoCity.Create(42, warmupDays: 1);
+        var firm = robbed.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Industry: not IndustryKind.None, Occupants: > 0 }).MaxBy(b => b!.Occupants)!;
+        foreach (var w in new[] { robbed, plain })
+            foreach (var b in w.Buildings)
+                if (b is { Kind: BuildingKind.Zoned }) (b.CivicState.Thefts, b.ArrivalsToday) = (0, b.Occupants);
+        firm.CivicState.Thefts = 5;
+        void Night(SimWorld w)
+        {
+            w.Clock.Tick = (w.Clock.Day + 1L) * SimClock.TicksPerDay - 1;
+            w.Step();
+        }
+        Night(robbed);
+        Night(plain);
+        var due = plain.Buildings[firm.Id]!.TaxPaid;
+        Assert.True(due > 10);
+        Assert.Equal(due * 0.7, firm.TaxPaid, 1.0);
+        Assert.Equal(due - firm.TaxPaid, robbed.TheftLossYesterday - plain.TheftLossYesterday);
+        Assert.Equal(0, firm.CivicState.Thefts);
+    }
 }
