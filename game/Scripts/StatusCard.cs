@@ -349,7 +349,8 @@ public partial class StatusCard : PanelContainer
         _outRow.Visible = home && !s.Vacant && !s.Abandoned && s.Occupants > 0;
         if (_outRow.Visible)
         {
-            var tone = Domains.Grade(s.Leisure).Lightened(0.15f);
+            // in steps: every shade is a picture that is kept
+            var tone = Domains.Grade(MathF.Round(s.Leisure * 10) / 10).Lightened(0.15f);
             _out.Text = $"{s.OutShare * 100:0}%";
             _out.AddThemeColorOverride("font_color", tone);
             _outIcon.Texture = Icons.Texture("parkL", 40, tone);

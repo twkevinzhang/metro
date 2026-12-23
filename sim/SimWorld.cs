@@ -178,6 +178,7 @@ public sealed partial class SimWorld
         w.RecomputeCivic();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
+        w._outingsUnknown = true;
         return w;
     }
 

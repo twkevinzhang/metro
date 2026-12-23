@@ -20,6 +20,8 @@ public sealed partial class SimWorld
     // ---- outings of their own ----
 
     private int[] _wentOut = [];
+    /// <summary>Just loaded: who got out earlier today was not kept, so this day's end says nothing about anybody.</summary>
+    private bool _outingsUnknown;
 
     /// <summary>Share of everybody who got to a mall or a park over the last full day, or has a park next door; 1 before the first midnight.</summary>
     public float OutShare { get; private set; } = 1;

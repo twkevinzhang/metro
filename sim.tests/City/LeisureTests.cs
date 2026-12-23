@@ -215,4 +215,22 @@ public class LeisureTests
         Assert.DoesNotContain("Leisure", old);
         Assert.Equal(1f, SaveGame.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(old))).Buildings[home.Id]!.Leisure);
     }
+
+    /// <summary>Who got out before a save is not kept, so the day it was made in says nothing about anybody.</summary>
+    [Fact]
+    public void TheFirstMidnightAfterALoad_LeavesLeisureAlone()
+    {
+        var w = MallTown.Create(homes: 8, factories: 8);
+        Put(w, BuildingKind.Playground, 26);
+        var id = Homes(w).First(h => h.Cell.X <= 29).Id;
+        w.Buildings[id]!.CivicState.Leisure = 0.5f;
+        using var saved = new MemoryStream();
+        SaveGame.Save(w, saved);
+        var back = SaveGame.Load(new MemoryStream(saved.ToArray()));
+        back.RunTo(1, 1);
+        Assert.Equal(0.5f, back.Buildings[id]!.Leisure);
+        Assert.Equal(1f, back.OutShare);
+        back.RunTo(2, 1);
+        Assert.Equal(0.6f, back.Buildings[id]!.Leisure, 5); // a whole day beside the playground
+    }
 }
