@@ -17,6 +17,10 @@ public static class TaxRules
     public static readonly float[] LandTax = [0.7f, 1f, 1.3f];
     /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>
     public const float EducationHomeTax = 0.3f, EducationJobTax = 0.2f;
+    /// <summary>What firms that want graduates pay with a university nearby, against what they pay without. However many universities there are, it counts once.</summary>
+    public const float CampusTax = 1.2f;
+    /// <summary>Whether a kind gains from a university nearby: those that ask their staff for schooling.</summary>
+    public static bool OnCampus(IndustryKind k) => k is IndustryKind.Electronics or IndustryKind.Headquarters;
 
     /// <summary>How much a rate takes off the demand of those who pay it; less than nothing below <see cref="NeutralRate"/>.</summary>
     public static float Pressure(int rate) => (rate - NeutralRate) * PressurePerPoint;
@@ -28,4 +32,5 @@ public static class TaxRules
 /// <param name="Education">Of its residents for a home, of the whole city for a workplace (0..1).</param>
 /// <param name="JobFactor">What a job in this kind of industry pays, against a factory job.</param>
 /// <param name="Trade">A mall's customers against those it needs; 1 for everything else.</param>
-public readonly record struct TaxBase(ZoneType Zone, IndustryKind Industry, bool Low, int Occupants, int Arrivals, int LandTier, float Education, float JobFactor, float Trade);
+/// <param name="Campus">Whether a university stands nearby; see <see cref="TaxRules.OnCampus"/> for whom that matters.</param>
+public readonly record struct TaxBase(ZoneType Zone, IndustryKind Industry, bool Low, int Occupants, int Arrivals, int LandTier, float Education, float JobFactor, float Trade, bool Campus);

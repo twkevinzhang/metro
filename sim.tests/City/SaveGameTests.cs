@@ -186,4 +186,36 @@ public class SaveGameTests
         var l = SaveGame.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.Replace("\"Stock\":1,", "")))).Buildings[mall.Id]!;
         Assert.Equal(CommerceSpecs.StockCap(l.Level), l.Stock);
     }
+
+    private static SimWorld Reload(SimWorld w)
+    {
+        var ms = new MemoryStream();
+        SaveGame.Save(w, ms);
+        ms.Position = 0;
+        return SaveGame.Load(ms);
+    }
+
+    /// <summary>Everybody who lives in the city, in the order of their numbers: a save keeps that order.</summary>
+    private static (Schooling, byte, bool)[] Pupils(SimWorld x) =>
+        [.. Enumerable.Range(0, x.People.Capacity).Where(r => x.People.Alive[r] && x.People.Home[r] >= 0).Select(r => (x.People.Schooled[r], x.People.StudyDays[r], x.People.Enrolled[r]))];
+
+    [Fact]
+    public void Schooling_SurvivesASave_AndGoesOnAsIfNothingHappened()
+    {
+        var w = SchoolingTests.TownWithoutSchools();
+        Assert.True(w.PlaceUtility(CivicTests.FreeLot(w, 2), BuildingKind.ElementarySchool));
+        SchoolingTests.Midnights(w, 2);
+        var copy = Reload(w);
+        Assert.Equal(Pupils(w), Pupils(copy));
+        Assert.Equal(w.SchoolCount(Schooling.Elementary), copy.SchoolCount(Schooling.Elementary));
+        Assert.Contains(Pupils(w), p => p.Item3);
+        // the same days at school for both, without the traffic in between that a reload may reshuffle
+        for (var day = w.Clock.Day + 1; day <= w.Clock.Day + 4; day++)
+        {
+            w.Life.SchoolDay(day, w.SchoolsNow);
+            copy.Life.SchoolDay(day, copy.SchoolsNow);
+        }
+        Assert.Equal(Pupils(w), Pupils(copy));
+        Assert.Contains(Pupils(w), p => p.Item1 == Schooling.Elementary);
+    }
 }

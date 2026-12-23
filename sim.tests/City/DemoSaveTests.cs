@@ -36,7 +36,7 @@ public class DemoSaveTests
             service => Assert.InRange(w.LeftOut(service), 0, CivicSpecs.LeftOutTolerated));
         Assert.DoesNotContain(w.Buildings, b => b is { Abandoned: true } or { TrashPile: true });
         // the small town has schools for its children, but not the graduates that electronics and headquarters ask for
-        if (size == DemoSize.Small) Assert.True(w.Education < FirmSpecs.ElectronicsEducation);
+        if (size == DemoSize.Small) Assert.True(w.Hireable(IndustryKind.Electronics) < FirmSpecs.TalentNeeded(IndustryKind.Electronics));
     }
 
     /// <summary>The next morning, by noon: the share of those due who are at work, and how long they took.</summary>

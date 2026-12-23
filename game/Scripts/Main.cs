@@ -89,6 +89,9 @@ public partial class Main : Node3D
             // a mall wants to know where the customers are, a corner shop where homes lie
             var footfall = Array.FindIndex(Domains.Views[Domain.Shops], v => v.Key == "shops.footfall");
             if (Tools.Tool == Tool.ZoneC) view = !Tools.LowDensity ? footfall : view == footfall ? -1 : view;
+            // a university wants to know where the firms are that gain from one nearby
+            var campus = Array.FindIndex(Domains.Views[Domain.Education], v => v.Key == "edu.campus");
+            if (d == Domain.Education) view = Tools.Tool == Tool.University ? campus : view == campus ? -1 : view;
             Domains.Set(d, view);
         };
         Domains.Changed += ApplyDomain;

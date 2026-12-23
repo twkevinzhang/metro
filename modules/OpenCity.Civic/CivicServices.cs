@@ -34,9 +34,10 @@ public sealed class CivicServices
 
     /// <summary>Second half: schooling, crime, fire risk and health of every building.</summary>
     /// <param name="conditions">By building number.</param>
-    public void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions)
+    /// <param name="homeEducation">By building number: how schooled the people of a home are, 0..1.</param>
+    public void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions, ReadOnlySpan<float> homeEducation)
     {
-        Coverage.Educate();
+        Coverage.Educate(homeEducation);
         Safety.Assess(people, conditions, Coverage.Police);
         AssessEmergency(people.Population, conditions);
     }

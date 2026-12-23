@@ -2,7 +2,7 @@ namespace OpenCity.Sim.Tests;
 
 public class TaxTests
 {
-    private static readonly TaxBase Home = new(ZoneType.Residential, IndustryKind.None, Low: false, Occupants: 1000, Arrivals: 0, LandTier: 2, Education: 0, JobFactor: 1, Trade: 1);
+    private static readonly TaxBase Home = new(ZoneType.Residential, IndustryKind.None, Low: false, Occupants: 1000, Arrivals: 0, LandTier: 2, Education: 0, JobFactor: 1, Trade: 1, Campus: false);
     private static readonly TaxBase Mall = Home with { Zone = ZoneType.Commercial, Arrivals = 1000 };
     private static readonly TaxBase Firm = Mall with { Zone = ZoneType.Industrial, Industry = IndustryKind.Electronics, JobFactor = 2.2f };
 
@@ -63,5 +63,19 @@ public class TaxTests
         Assert.Equal(2_250 * 1.3, b.TaxOf(Home with { Education = 1 }), 1.0);
         Assert.Equal(3_150 * 1.2, b.TaxOf(Mall with { Education = 1 }), 1.0);
         Assert.Equal(3_150 * 1.5, b.TaxOf(Mall with { Trade = 1.5f }), 1.0);
+    }
+
+    [Fact]
+    public void ACampusNearby_AddsToWhatElectronicsAndHeadquartersPay_Once()
+    {
+        var b = new Budget();
+        var plain = b.TaxOf(Firm);
+        Assert.Equal(plain * 1.2, b.TaxOf(Firm with { Campus = true }), 1.0);
+        var office = Firm with { Industry = IndustryKind.Headquarters, JobFactor = 3 };
+        Assert.Equal(b.TaxOf(office) * 1.2, b.TaxOf(office with { Campus = true }), 1.0);
+        var factory = Firm with { Industry = IndustryKind.Manufacturing, JobFactor = 1 };
+        Assert.Equal(b.TaxOf(factory), b.TaxOf(factory with { Campus = true }));
+        Assert.Equal(b.TaxOf(Mall), b.TaxOf(Mall with { Campus = true }));
+        Assert.Equal(b.TaxOf(Home), b.TaxOf(Home with { Campus = true }));
     }
 }

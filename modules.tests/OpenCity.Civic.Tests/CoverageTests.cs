@@ -74,25 +74,23 @@ public class CoverageTests
     }
 
     [Fact]
-    public void Schools_EducateHomesInReach_AsFarAsSeatsGo()
+    public void Schools_CountSeats_AndReachTheHomesAround()
     {
-        var t = new Town { People = new(12_000, 12_000, 0, 0) };
+        var t = new Town();
         t.Add(BuildingKind.ElementarySchool, 60, size: 2);
+        t.Add(BuildingKind.ElementarySchool, 90, size: 2, access: -1); // no road: not open
+        t.Add(BuildingKind.University, 110, size: 3);
         int near = t.AddHome(65, occupants: 30), far = t.AddHome(100, occupants: 10);
+        t.HomeEducation[near] = 0.4f;
+        t.HomeEducation[far] = 1f;
         t.LookOver();
-        // 600 seats for 1,200 pupils
-        Assert.Equal(0.5f, t.Civic.Coverage.ElementaryCover, 5);
-        Assert.Equal(0.5f * 0.4f, t.States[near]!.Education, 5);
-        Assert.Equal(0, t.States[far]!.Education);
-        Assert.Equal(0.2f * 30 / 40, t.Civic.Coverage.Education, 5);
-        Assert.True(t.Civic.Coverage.ElementaryNear(new(65, 81)));
-        Assert.False(t.Civic.Coverage.HighSchoolNear(new(65, 81)));
-
-        t.Add(BuildingKind.University, 110, size: 3); // serves the whole city: 2,500 seats for 600 students
-        t.LookOver();
-        Assert.Equal(1, t.Civic.Coverage.UniversityCover);
-        Assert.Equal(0.25f, t.States[far]!.Education, 5);
-        Assert.Equal(0.45f, t.States[near]!.Education, 5);
+        var c = t.Civic.Coverage;
+        Assert.Equal((600, 0, 2_500), (c.ElementarySeats, c.HighSchoolSeats, c.UniversitySeats));
+        Assert.True(c.ElementaryReach[Grid.Index(65, 81)]);
+        Assert.False(c.ElementaryReach[Grid.Index(100, 81)]);
+        Assert.False(c.HighSchoolReach[Grid.Index(65, 81)]);
+        Assert.Equal(0.4f, t.States[near]!.Education);
+        Assert.Equal((0.4f * 30 + 1f * 10) / 40, c.Education, 5);
     }
 
     [Theory]
@@ -106,18 +104,18 @@ public class CoverageTests
         var t = new Town();
         var id = t.Add(kind, 60, size: 2, access: -1);
         t.LookOver();
-        Assert.Equal((0, 0), Cover(t));
+        Assert.Equal((0, 0f), Cover(t));
         Assert.Equal(0, t.Civic.Coverage.PlaceLift[Grid.Index(62, 81)]);
 
         t.SetAccess(id, Town.Street(60));
         t.LookOver();
-        Assert.NotEqual((0, 0), Cover(t));
+        Assert.NotEqual((0, 0f), Cover(t));
         Assert.True(t.Civic.Coverage.PlaceLift[Grid.Index(62, 81)] > 0);
 
-        static (float, float) Cover(Town t)
+        static (int, float) Cover(Town t)
         {
             var c = t.Civic.Coverage;
-            return (c.ElementaryCover + c.UniversityCover, c.Police.Cover + c.Fire.Cover + c.Clinic.Cover);
+            return (c.ElementarySeats + c.UniversitySeats, c.Police.Cover + c.Fire.Cover + c.Clinic.Cover);
         }
     }
 
@@ -156,5 +154,21 @@ public class CoverageTests
         var state = new CivicState { Crime = 0.5f, FireRisk = 0.4f, Health = 0.6f };
         Assert.Equal(0.05f + 0.052f + 0.06f, CivicServices.LandGap(state, ZoneType.Residential), 5);
         Assert.Equal(0.05f + 0.052f, CivicServices.LandGap(state, ZoneType.Commercial), 5);
+    }
+
+    [Fact]
+    public void ACampus_ReachesTenCellsAround_WhenItHasARoad()
+    {
+        var t = new Town();
+        t.Add(BuildingKind.University, 60, size: 3); // cells 60..62 of rows 81..83; reach is counted from the middle, as for schools
+        t.LookOver();
+        var c = t.Civic.Coverage;
+        Assert.True(c.CampusNear(new(72, 82), 1));
+        Assert.False(c.CampusNear(new(73, 82), 1));
+        Assert.True(c.CampusNear(new(72, 82), 2)); // any cell of the lot will do
+        Assert.False(c.CampusNear(new(73, 82), 2));
+        t.SetAccess(0, -1);
+        t.LookOver();
+        Assert.False(c.CampusNear(new(64, 82), 1));
     }
 }

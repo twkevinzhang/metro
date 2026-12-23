@@ -34,14 +34,14 @@ public sealed class IndustryLand(RoadNetwork roads, IndustryKind[] kinds, int[] 
     }
 
     /// <summary>What keeps firms of the cell's kind from moving in; see <see cref="FirmRules.BlockOf"/>.</summary>
-    public IndustryBlock BlockAt(int cell, float education, float landValue) =>
-        FirmRules.BlockOf(kinds[cell], kinds[cell] == IndustryKind.Logistics ? HighwayDistance(cell) : 0, education, landValue);
+    public IndustryBlock BlockAt(int cell, int hireable, float landValue) =>
+        FirmRules.BlockOf(kinds[cell], kinds[cell] == IndustryKind.Logistics ? HighwayDistance(cell) : 0, hireable, landValue);
 
-    /// <summary>What keeps a whole kind away: the city's schooling, or else a fault shared by every empty cell set aside for it.</summary>
+    /// <summary>What keeps a whole kind away: too few people schooled for it, or else a fault shared by every empty cell set aside for it.</summary>
     /// <param name="blocks">By cell: what keeps firms off it.</param>
-    public IndustryBlock KindBlock(IndustryKind k, float education, ReadOnlySpan<IndustryBlock> blocks)
+    public IndustryBlock KindBlock(IndustryKind k, int hireable, ReadOnlySpan<IndustryBlock> blocks)
     {
-        if (education < FirmSpecs.EducationNeeded(k)) return IndustryBlock.Education;
+        if (hireable < FirmSpecs.TalentNeeded(k)) return IndustryBlock.Education;
         var found = IndustryBlock.None;
         for (var i = 0; i < Grid.CellCount; i++)
         {

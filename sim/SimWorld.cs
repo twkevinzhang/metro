@@ -168,7 +168,8 @@ public sealed partial class SimWorld
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
-        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive));
+        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
+            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
@@ -176,6 +177,7 @@ public sealed partial class SimWorld
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
+        w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;

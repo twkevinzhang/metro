@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
@@ -41,6 +42,10 @@ public partial class StatusCard : PanelContainer
         new() { BgColor = color, CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
     private ShopRow _shop = null!;
     private ModeRow _staffModes = null!;
+    private CountRow _schooled = null!, _pupils = null!;
+    private Control _talentRow = null!;
+    private TextureRect _shortIcon = null!, _campusIcon = null!;
+    private Label _short = null!, _campus = null!;
 
     private Button _close = null!;
     public event Action? Close;
@@ -155,6 +160,16 @@ public partial class StatusCard : PanelContainer
         _bar = Hud.NewBar(bar, 150);
         _barText = Hud.NewLabel(bar, 16);
         col.AddChild(_staffModes = new ModeRow());
+        // a home: who has got how far at school. A school: who waits, who is out of reach, who is through tomorrow
+        col.AddChild(_schooled = new CountRow(("people", new Color(1, 1, 1, 0.55f)), ("school1", Learn), ("school2", Learn), ("university", Learn)));
+        col.AddChild(_pupils = new CountRow(("clock", Colors.White), ("cross", Palette.Bad.Lightened(0.3f)), ("levelUp", Palette.Good)));
+        // a firm that asks for schooling: the posts it cannot fill, and what a university nearby adds
+        var talent = Row();
+        _talentRow = talent;
+        _shortIcon = Hud.NewIcon(talent, "school2", 20, Palette.Bad.Lightened(0.3f));
+        _short = Hud.NewLabel(talent, 16, Palette.Bad.Lightened(0.3f));
+        _campusIcon = Hud.NewIcon(talent, "university", 20, Learn);
+        _campus = Hud.NewLabel(talent, 16, Gold);
 
         col.AddChild(_shop = new ShopRow());
 
@@ -382,6 +397,22 @@ public partial class StatusCard : PanelContainer
         }
         _barRow.Visible = false;
         _staffModes.Show(zoned && !home && !s.Vacant && !s.Abandoned ? s.CameBy : null, "card.commuters");
+        _schooled.Show(s.Schooled, "card.schooled");
+        _pupils.Show(s.School is { } stage ? [stage.Waiting, stage.OutOfReach, stage.GraduatingTomorrow] : null, "card.pupils");
+        _talentRow.Visible = s.Short > 0 || s.Campus;
+        if (_talentRow.Visible)
+        {
+            _shortIcon.Visible = _short.Visible = s.Short > 0;
+            _shortIcon.Texture = Icons.Texture(s.Wanted == Schooling.University ? "university" : "school2", 40, Palette.Bad.Lightened(0.3f));
+            _short.Text = "−" + s.Short.ToString("#,0");
+            _campusIcon.Visible = _campus.Visible = s.Campus;
+            _campus.Text = $"+{(TaxRules.CampusTax - 1) * 100:0}%";
+            _talentRow.TooltipText = string.Join("\n", new[]
+            {
+                s.Short > 0 ? string.Format(L10n.T("card.short"), L10n.T("schooled." + (int)s.Wanted), s.Short) : null,
+                s.Campus ? L10n.T("card.campus") : null,
+            }.Where(t => t is not null));
+        }
         _shop.Show(s);
         var advice = Advice(s);
         _hint.Visible = advice is not null;
@@ -441,10 +472,11 @@ public partial class StatusCard : PanelContainer
                 var school = s.Kind is BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University
                     or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic || Specs.IsPark(s.Kind);
                 _barIcon.Texture = Icons.Texture(school ? "people" : icon, 40, school ? Colors.White : tint);
-                // a plant running near its limit is a warning; a full school is a good thing until it overflows
-                var color = s.Use > 0.95f ? Palette.Bad : s.Use > 0.8f ? Palette.Power : Palette.Good;
+                // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
+                var color = s.School is { } seats ? seats.Waiting > 0 ? Palette.Power : Palette.Good
+                    : s.Use > 0.95f ? Palette.Bad : s.Use > 0.8f ? Palette.Power : Palette.Good;
                 Fill(_bar, Mathf.Clamp(s.Use, 0, 1), color);
-                _barText.Text = $"{Mathf.Min(s.Use, 9.99f) * 100:0}%";
+                _barText.Text = s.School is { } pupils ? $"{pupils.Studying:#,0}／{pupils.Seats:#,0}" : $"{Mathf.Min(s.Use, 9.99f) * 100:0}%";
             }
         }
     }

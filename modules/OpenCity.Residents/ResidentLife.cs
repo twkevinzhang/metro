@@ -5,7 +5,9 @@ public readonly record struct Census(int Population, int Employed, int Unemploye
 
 /// <summary>What is kept of a person in a save. Whoever is on the way or in a shop is kept as being where the trip began, or at home.</summary>
 /// <param name="Drive">See <see cref="Residents.LastDrive"/>.</param>
-public readonly record struct SavedResident(int Home, int Job, short WorkMinute, short HomeMinute, bool Worker, ResidentState State, float Drive);
+/// <param name="WaitingSince">See <see cref="Residents.WaitingSince"/>.</param>
+public readonly record struct SavedResident(int Home, int Job, short WorkMinute, short HomeMinute, bool Worker, ResidentState State, float Drive,
+    Schooling Schooled = Schooling.None, byte StudyDays = 0, bool Enrolled = false, int WaitingSince = -1);
 
 /// <summary>
 /// What the people in the city do: they move in, find work, go there and back, go shopping, give up their job, move away.
@@ -177,7 +179,8 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 ResidentState.ToPark or ResidentState.Park or ResidentState.FromPark => ResidentState.Home,
                 var x => x,
             };
-            yield return new(people.Home[r], people.Job[r], people.WorkMinute[r], people.HomeMinute[r], people.Worker[r], state, people.LastDrive[r]);
+            yield return new(people.Home[r], people.Job[r], people.WorkMinute[r], people.HomeMinute[r], people.Worker[r], state, people.LastDrive[r],
+                people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r]);
         }
     }
 
@@ -196,6 +199,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         var r = people.Add(d.Home, d.Job, d.WorkMinute, d.HomeMinute, d.Worker);
         people.State[r] = d.State;
         people.LastDrive[r] = d.Drive;
+        (people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r]) = (d.Schooled, d.StudyDays, d.Enrolled, d.WaitingSince);
         Settle(r);
     }
 }

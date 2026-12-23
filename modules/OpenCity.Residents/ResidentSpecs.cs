@@ -65,4 +65,11 @@ public static class ResidentSpecs
     public const int WeekendFrom = 5;
     /// <summary>They set out between these minutes, as busy by the hour as the shops are, and stay this long.</summary>
     public const int OutingFromMinute = 600, OutingToMinute = 1200, ParkStayMinutes = 60;
+
+    // ---- school ----
+
+    /// <summary>Days a stage of school takes.</summary>
+    public static int StudyDays(Schooling stage) => stage switch { Schooling.Elementary => 3, Schooling.HighSchool => 4, _ => 6 };
+    /// <summary>What somebody's schooling adds to the education of their home, 0..1.</summary>
+    public static float SchoolingValue(Schooling s) => s switch { Schooling.Elementary => 0.4f, Schooling.HighSchool => 0.75f, Schooling.University => 1f, _ => 0f };
 }

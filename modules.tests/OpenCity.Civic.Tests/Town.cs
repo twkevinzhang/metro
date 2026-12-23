@@ -98,10 +98,13 @@ internal sealed class Town : IBuildings
     public Conditions[] ConditionsNow() =>
         [.. Houses.Select(h => h is null ? default : new Conditions(h.LandValue, h.TrashPile, h.Watered, h.Sewered, h.Pollution))];
 
+    /// <summary>By building number: how schooled the people of a home are, as the residents' side would tell the services.</summary>
+    public float[] HomeEducation = new float[64];
+
     public void LookOver()
     {
         Civic.Survey(People.Heads);
-        Civic.Assess(People, ConditionsNow());
+        Civic.Assess(People, ConditionsNow(), HomeEducation);
     }
 
     /// <summary>The start of a day, counted from 0 = the first Monday.</summary>

@@ -171,10 +171,6 @@ public static class Specs
     public static (float Value, int Radius) LandEffect(BuildingKind k) => CivicSpecs.LandEffect(k);
     /// <summary>However many services and parks stand around a place, they lift it by this much at most: the best land still needs a short commute.</summary>
     public const float LandLiftMax = CivicSpecs.LandLiftMax;
-    /// <summary>Share of residents who are of each school age.</summary>
-    public const float ElementaryShare = CivicSpecs.ElementaryShare, HighSchoolShare = CivicSpecs.HighSchoolShare, UniversityShare = CivicSpecs.UniversityShare;
-    /// <summary>How much the first and the last stage add to a home's education.</summary>
-    public const float ElementaryWeight = CivicSpecs.ElementaryWeight, UniversityWeight = CivicSpecs.UniversityWeight;
 
     public static readonly float[] LandTax = TaxRules.LandTax;
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>

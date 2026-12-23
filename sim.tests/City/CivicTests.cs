@@ -13,7 +13,7 @@ public class CivicTests
     }
 
     /// <summary>Top-left cell of a free square lot touching a road, somewhere in the built-up area.</summary>
-    private static Int2 FreeLot(SimWorld w, int size)
+    internal static Int2 FreeLot(SimWorld w, int size)
     {
         for (var y = 60; y < 100; y++)
         for (var x = 60; x < 100; x++)
@@ -62,36 +62,6 @@ public class CivicTests
     }
 
     [Fact]
-    public void Schools_EducateHomesInReach_AsFarAsSeatsGo()
-    {
-        var w = DemoCity.Create(3);
-        w.Prebuild(600);
-        w.Budget.Money = 1_000_000;
-        // start from a town with no schools at all
-        foreach (var b in w.Buildings.ToArray())
-            if (b is { Kind: BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University }) w.Bulldoze(b.Cell, b.Cell);
-        w.RecomputeCivic();
-        Assert.Equal(0, w.Education);
-
-        var lot = FreeLot(w, 2);
-        Assert.True(w.PlaceUtility(lot, BuildingKind.ElementarySchool));
-        Assert.InRange(w.ElementaryCover, 0.01f, 1f);
-        Assert.Equal(0, w.HighSchoolCover);
-        var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }).ToList();
-        var near = homes.First(b => w.ElementaryNear(b!.Cell))!;
-        Assert.Equal(w.ElementaryCover * Specs.ElementaryWeight, near.Education, 3);
-        Assert.Contains(homes, b => !w.ElementaryNear(b!.Cell) && b.Education == 0);
-        var before = w.Education;
-        // how much of the town lives near the one school depends on where the first free lot is
-        Assert.InRange(before, 0.0001f, Specs.ElementaryWeight);
-
-        Assert.True(w.PlaceUtility(FreeLot(w, 3), BuildingKind.University));
-        Assert.True(w.Education > before);
-        // the campus may have taken the place of a few homes
-        Assert.All(homes.Where(b => w.Buildings[b!.Id] == b), b => Assert.True(b!.Education >= w.UniversityCover * Specs.UniversityWeight - 0.001f));
-    }
-
-    [Fact]
     public void Services_CoverTheirSurroundings_AndOnlyTownsMissThem()
     {
         var w = DemoCity.Create(3);
@@ -121,7 +91,7 @@ public class CivicTests
         Assert.True(w.PlaceUtility(new Int2(70, 90), BuildingKind.University));
         w.Bulldoze(lane, end);
         Assert.Equal(-1, w.BuildingOn(new Int2(70, 90))!.AccessCell);
-        Assert.Equal(0, w.UniversityCover);
+        Assert.Equal(0, w.SchoolSeats(Schooling.University));
     }
 
     private static SimWorld WithStations()

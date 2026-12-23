@@ -11,6 +11,9 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
 public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, Electronics = 3, Headquarters = 4 }
 
+/// <summary>How far somebody has got at school; each stage builds on the one before.</summary>
+public enum Schooling : byte { None = 0, Elementary = 1, HighSchool = 2, University = 3 }
+
 /// <summary>Why no firm will move onto a prepared cell.</summary>
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
 
