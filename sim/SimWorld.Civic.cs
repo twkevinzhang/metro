@@ -64,6 +64,7 @@ public sealed partial class SimWorld
     public bool HighSchoolNear(Int2 c) => _civic.Coverage.HighSchoolNear(c);
     /// <summary>Whether a building stands within reach of a university; what that is worth depends on its kind.</summary>
     public bool CampusNear(Building b) => _civic.Coverage.CampusNear(b.Cell, b.Size);
+    public bool CampusAt(Int2 c) => _civic.Coverage.CampusNear(c, 1);
 
     public float ParkBonusAt(Int2 c) => Grid.InBounds(c) ? _civic.Coverage.ParkBonus[Grid.Index(c)] : 0;
 

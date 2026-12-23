@@ -80,6 +80,15 @@ public sealed class HudData
         public int[] ArrivedBy = [0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
         public int[] CameBy = [0, 0, 0];
+        /// <summary>Schools: their stage in the whole city.</summary>
+        public SchoolCount? School;
+        /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>
+        public int[]? Schooled;
+        /// <summary>Firms that ask for schooling: what they ask for, and how many posts stand open for want of it.</summary>
+        public Schooling Wanted;
+        public int Short;
+        /// <summary>Such a firm with a university nearby.</summary>
+        public bool Campus;
         /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
@@ -206,7 +215,21 @@ public sealed class HudData
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
+                School = b.Kind switch
+                {
+                    BuildingKind.ElementarySchool => w.SchoolCount(Schooling.Elementary),
+                    BuildingKind.HighSchool => w.SchoolCount(Schooling.HighSchool),
+                    BuildingKind.University => w.SchoolCount(Schooling.University),
+                    _ => null,
+                },
+                Schooled = b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false } ? w.SchoolingOf(b) : null,
+                Wanted = Shared.SchoolingNeeded(b.Industry),
             };
+            if (Selected.Wanted != Schooling.None && !b.Abandoned)
+            {
+                Selected.Short = Math.Max(0, b.Capacity - b.Occupants);
+                Selected.Campus = w.CampusNear(b);
+            }
             if (b.Industry == IndustryKind.Logistics)
             {
                 Selected.Waiting = b.LoadsWaiting;

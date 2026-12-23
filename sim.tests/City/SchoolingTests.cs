@@ -53,4 +53,15 @@ public class SchoolingTests
             if (w.People.Alive[r] && w.People.Job[r] >= 0 && w.Buildings[w.People.Job[r]]!.Industry == IndustryKind.Electronics)
                 Assert.True(w.People.Home[r] >= 0 && w.People.Schooled[r] >= Schooling.HighSchool);
     }
+
+    [Fact]
+    public void AHome_TellsHowSchooledItsPeopleAre()
+    {
+        var w = IndustryTests.IndustryTown(IndustryKind.Manufacturing);
+        IndustryTests.Ticks(w, SimWorld.CityStepTicks * 40);
+        var home = w.Buildings.First(b => b is { Zone: ZoneType.Residential, Occupants: > 0 })!;
+        Assert.Equal([home.Occupants, 0, 0, 0], w.SchoolingOf(home));
+        w.TeachEveryone(Schooling.HighSchool);
+        Assert.Equal([0, 0, home.Occupants, 0], w.SchoolingOf(home));
+    }
 }
