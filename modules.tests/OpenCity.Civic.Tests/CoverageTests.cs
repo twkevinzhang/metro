@@ -122,4 +122,20 @@ public class CoverageTests
         Assert.Equal(0.05f + 0.052f + 0.06f, CivicServices.LandGap(state, ZoneType.Residential), 5);
         Assert.Equal(0.05f + 0.052f, CivicServices.LandGap(state, ZoneType.Commercial), 5);
     }
+
+    [Fact]
+    public void ACampus_ReachesTenCellsAround_WhenItHasARoad()
+    {
+        var t = new Town();
+        t.Add(BuildingKind.University, 60, size: 3); // cells 60..62 of rows 81..83; reach is counted from the middle, as for schools
+        t.LookOver();
+        var c = t.Civic.Coverage;
+        Assert.True(c.CampusNear(new(72, 82), 1));
+        Assert.False(c.CampusNear(new(73, 82), 1));
+        Assert.True(c.CampusNear(new(72, 82), 2)); // any cell of the lot will do
+        Assert.False(c.CampusNear(new(73, 82), 2));
+        t.SetAccess(0, -1);
+        t.LookOver();
+        Assert.False(c.CampusNear(new(64, 82), 1));
+    }
 }

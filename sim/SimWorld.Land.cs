@@ -73,6 +73,6 @@ public sealed partial class SimWorld
     {
         var trade = b.IsMall ? Math.Min(CustomerRate(b), CommerceSpecs.TopTrade) : 1;
         return Budget.TaxOf(new TaxBase(b.Zone, b.Industry, b.Low, b.Occupants, b.ArrivalsToday, Specs.LandTier(b.LandValue),
-            b.Zone == ZoneType.Residential ? b.Education : Education, IndustrySpecs.TaxFactor(b.Industry), trade));
+            b.Zone == ZoneType.Residential ? b.Education : Education, IndustrySpecs.TaxFactor(b.Industry), trade, CampusNear(b)));
     }
 }

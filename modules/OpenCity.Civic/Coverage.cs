@@ -9,6 +9,7 @@ public sealed class Coverage
     private readonly float[] _placeLift = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
+    private readonly bool[] _campusNear = new bool[Grid.CellCount];
     private readonly bool[] _policeNear = new bool[Grid.CellCount];
     private readonly bool[] _fireNear = new bool[Grid.CellCount];
     private readonly bool[] _clinicNear = new bool[Grid.CellCount];
@@ -47,6 +48,15 @@ public sealed class Coverage
     public bool ElementaryNear(Int2 c) => Grid.InBounds(c) && _elementaryNear[Grid.Index(c)];
     public bool HighSchoolNear(Int2 c) => Grid.InBounds(c) && _highNear[Grid.Index(c)];
 
+    /// <summary>Whether any cell of a lot lies within <see cref="CivicSpecs.CampusRadius"/> of a university that has a road.</summary>
+    public bool CampusNear(Int2 lot, int size)
+    {
+        for (var dy = 0; dy < size; dy++)
+        for (var dx = 0; dx < size; dx++)
+            if (new Int2(lot.X + dx, lot.Y + dy) is var c && Grid.InBounds(c) && _campusNear[Grid.Index(c)]) return true;
+        return false;
+    }
+
     /// <summary>
     /// Parks lift land value around them, fading with distance. Elementary and high schools serve homes within
     /// their radius, the university serves the whole city; the seats of a stage are counted for the city as a
@@ -57,6 +67,7 @@ public sealed class Coverage
         Array.Clear(_parkBonus);
         Array.Clear(_elementaryNear);
         Array.Clear(_highNear);
+        Array.Clear(_campusNear);
         Array.Clear(_policeNear);
         Array.Clear(_fireNear);
         Array.Clear(_clinicNear);
@@ -78,7 +89,10 @@ public sealed class Coverage
                     seatsH += CivicSpecs.HighSchoolSeats;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.HighSchoolRadius, _highNear);
                     break;
-                case BuildingKind.University when b.AccessCell >= 0: seatsU += CivicSpecs.UniversitySeats; break;
+                case BuildingKind.University when b.AccessCell >= 0:
+                    seatsU += CivicSpecs.UniversitySeats;
+                    Reach.Mark(b.Cell, b.Size, CivicSpecs.CampusRadius, _campusNear);
+                    break;
                 case BuildingKind.PoliceStation when b.AccessCell >= 0:
                     police += CivicSpecs.PoliceServes;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ServiceRadius, _policeNear);
