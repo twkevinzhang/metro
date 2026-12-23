@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using OpenCity.Sim;
 
@@ -10,6 +11,8 @@ public partial class Hud
     private PanelContainer _saves = null!;
     private VBoxContainer _saveRows = null!;
     private Button _saveButton = null!, _startLoad = null!, _newCity = null!, _newConfirm = null!;
+    /// <summary>The two cities of the start screen, to be played from here as well.</summary>
+    private readonly List<Button> _demos = [];
     private ScrollContainer _saveScroll = null!;
     private VBoxContainer _newWarn = null!;
     /// <summary>The list was opened from the start screen, which comes back if it is closed.</summary>
@@ -27,6 +30,17 @@ public partial class Hud
         _newCity = NewButton(head, "plus", px: 22);
         _newCity.Pressed += AskNewCity;
         Tip(_newCity, "new");
+        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Large, "star", "demo.large") })
+        {
+            var demo = NewButton(head, icon, new Color(1f, 0.85f, 0.4f), px: 22);
+            demo.Pressed += () =>
+            {
+                _saves.Visible = false;
+                _main.PlayDemo(size);
+            };
+            Tip(demo, key);
+            _demos.Add(demo);
+        }
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         var close = NewButton(head, "cross", px: 22);
         close.Pressed += CloseSaves;
@@ -83,6 +97,7 @@ public partial class Hud
         _newWarn.Visible = false;
         _saveScroll.Visible = true;
         _newCity.Visible = true;
+        foreach (var demo in _demos) demo.Visible = true;
         FillSaves();
     }
 
@@ -97,6 +112,7 @@ public partial class Hud
         }
         _saveScroll.Visible = false;
         _newCity.Visible = false;
+        foreach (var demo in _demos) demo.Visible = false;
         _newWarn.Visible = true;
     }
 
