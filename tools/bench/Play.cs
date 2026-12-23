@@ -67,6 +67,22 @@ internal static class Play
             Console.WriteLine($"{y,3} {new string(row)}");
         }
         foreach (var (at, n) in still.OrderByDescending(k => k.Value).Take(12)) Console.WriteLine($"  {at.X},{at.Y}: {n} standing, {w.Roads.Lanes[Grid.Index(at.X, at.Y)]} lanes");
+        // two that stand nose to nose
+        var stood = cars.Where(c => c.Speed < 0.5f).ToList();
+        var pairs = 0;
+        for (var i = 0; i < stood.Count; i++)
+            for (var j = i + 1; j < stood.Count; j++)
+            {
+                var (a, b) = (stood[i], stood[j]);
+                float dx = b.X - a.X, dz = b.Z - a.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                if (d > 8 || MathF.Cos(a.Heading - b.Heading) > -0.9f) continue;
+                // each has the other before it, and hardly to the side
+                float ahead = dx * MathF.Cos(a.Heading) + dz * MathF.Sin(a.Heading), side = MathF.Abs(-dx * MathF.Sin(a.Heading) + dz * MathF.Cos(a.Heading));
+                if (ahead < 2 || side > 1.6f) continue;
+                pairs++;
+                if (pairs <= 8) Console.WriteLine($"  nose to nose at {a.X / Grid.CellMeters:F1},{a.Z / Grid.CellMeters:F1}: {d:F1} m apart, {side:F1} m to the side, kinds {a.Kind}/{b.Kind}, {w.Roads.Lanes[Grid.Index((int)(a.X / Grid.CellMeters), (int)(a.Z / Grid.CellMeters))]} lanes");
+            }
+        Console.WriteLine($"  nose to nose: {pairs} pairs");
     }
 }
 
