@@ -2,6 +2,7 @@
   <Folder Name="/modules.tests/">
     <Project Path="modules.tests/OpenCity.Civic.Tests/OpenCity.Civic.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Core.Tests/OpenCity.Core.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Events.Tests/OpenCity.Events.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Finance.Tests/OpenCity.Finance.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Garbage.Tests/OpenCity.Garbage.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Homes.Tests/OpenCity.Homes.Tests.csproj" />
@@ -17,6 +18,7 @@
   <Folder Name="/modules/">
     <Project Path="modules/OpenCity.Civic/OpenCity.Civic.csproj" />
     <Project Path="modules/OpenCity.Core/OpenCity.Core.csproj" />
+    <Project Path="modules/OpenCity.Events/OpenCity.Events.csproj" />
     <Project Path="modules/OpenCity.Finance/OpenCity.Finance.csproj" />
     <Project Path="modules/OpenCity.Garbage/OpenCity.Garbage.csproj" />
     <Project Path="modules/OpenCity.Homes/OpenCity.Homes.csproj" />
