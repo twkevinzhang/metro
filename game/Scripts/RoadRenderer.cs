@@ -336,6 +336,8 @@ public partial class RoadRenderer : Node3D
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
+            // the pavements are laid after the land beside the road
+            v ^= WalkCode(w, i) << 40;
             h = (h ^ v) * 1099511628211UL;
             // a ramp in it, how the road is shared out along the whole of that, and how full it is
             if (r.IsBeside(i))
@@ -380,10 +382,12 @@ public partial class RoadRenderer : Node3D
                 BuildBeside(w, i);
                 continue;
             }
+            BuildWalk(w, x, y, i);
             if (r.Lanes[i] > 0) BuildCell(w, x, y, i);
             if (r.IsCovered(i)) BuildCell(w, x, y, RoadNetwork.Deck(i));
         }
         _kit.ToMesh(_mat, mesh);
+        ShowProps(cx, cy);
     }
 
     private void BuildCell(SimWorld w, int x, int y, int i)
