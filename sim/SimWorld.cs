@@ -155,6 +155,7 @@ public sealed partial class SimWorld
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             b.CivicState.Thefts = bd.Thefts;
+            b.CivicState.Leisure = bd.Leisure ?? 1f;
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -179,6 +180,8 @@ public sealed partial class SimWorld
         w.RecomputeCivic();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
+        w.PlanOutings(w.Clock.MinuteOfDay + 1);
+        w._outingsUnknown = true;
         w.RestoreEvents(d);
         return w;
     }

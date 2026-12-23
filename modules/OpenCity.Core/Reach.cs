@@ -22,6 +22,25 @@ public static class Reach
         }
     }
 
+    /// <summary>As <see cref="Spread"/>, but a cell keeps only the two largest bonuses that reach it: the larger in <paramref name="best"/>, the other in <paramref name="second"/>.</summary>
+    public static void SpreadBestTwo(Int2 lot, int size, int radius, float bonus, float[] best, float[] second)
+    {
+        var mid = size / 2f - 0.5f;
+        var reach = radius + size / 2f;
+        for (var dy = -radius; dy < size + radius; dy++)
+        for (var dx = -radius; dx < size + radius; dx++)
+        {
+            var c = new Int2(lot.X + dx, lot.Y + dy);
+            if (!Grid.InBounds(c)) continue;
+            var d = MathF.Sqrt((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid));
+            if (d > reach) continue;
+            var i = Grid.Index(c);
+            var value = bonus * (1 - FadeAtEdge * d / reach);
+            if (value > best[i]) (best[i], second[i]) = (value, best[i]);
+            else if (value > second[i]) second[i] = value;
+        }
+    }
+
     /// <summary>Whether a cell lies within <paramref name="radius"/> of a lot, the way <see cref="Mark"/> counts it.</summary>
     public static bool Covers(Int2 lot, int size, Int2 cell, int radius)
     {

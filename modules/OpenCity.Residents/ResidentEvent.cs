@@ -23,6 +23,16 @@ public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : Resident
 /// <summary>A customer never got to the mall and is back home.</summary>
 public sealed record MissedMall(int Mall) : ResidentEvent;
 
+/// <summary>Somebody at home would like to go to this park now. The answer is <see cref="ResidentLife.GoToPark"/>, given at once.</summary>
+public sealed record WantsToVisit(int Resident, int Home, int Park, bool CarFree) : ResidentEvent;
+
+/// <summary>A visitor is at the gate. The answer is <see cref="ResidentLife.StayAtPark"/> or <see cref="ResidentLife.LeavePark"/>, given at once.</summary>
+/// <param name="Park">-1 when it was demolished while they were on their way.</param>
+public sealed record ReachedPark(int Resident, int Park) : ResidentEvent;
+
+/// <summary>Somebody who was let into a park is on the way out, or gone for good: their place is free.</summary>
+public sealed record LeftPark(int Park) : ResidentEvent;
+
 /// <summary>A trip to work is over, whether or not it got there in time.</summary>
 /// <param name="Minutes">Game minutes it took, <see cref="Shared.CommuteFailMinutes"/> at most.</param>
 public sealed record Commuted(int Job, float Minutes) : ResidentEvent;

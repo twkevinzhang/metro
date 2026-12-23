@@ -93,4 +93,71 @@ public class VisitorsTests
         Assert.Equal(0, t.Civic.Visitors.CarsOut);
         Assert.Equal(2, t.Orders.Count);
     }
+
+    [Fact]
+    public void Park_TurnsPeopleAwayOnceFull()
+    {
+        var t = new Town();
+        var park = t.Add(BuildingKind.SmallPark, 70);
+        var home = t.AddHome(90);
+        t.LookOver();
+        for (var i = 0; i < 40; i++) Assert.True(t.Civic.Visitors.Admit(park));
+        Assert.False(t.Civic.Visitors.Admit(park));
+        Assert.Equal((40, 40, 1), (t.States[park]!.VisitorsNow, t.States[park]!.VisitorsToday, t.States[park]!.TurnedAwayToday));
+        t.Civic.Visitors.Leave(park);
+        Assert.True(t.Civic.Visitors.Admit(park));
+
+        Assert.False(t.Civic.Visitors.Admit(999)); // gone
+        Assert.False(t.Civic.Visitors.Admit(home)); // not a park
+        t.Civic.Visitors.Leave(999);
+        t.Civic.Visitors.Leave(home);
+        Assert.Equal(0, t.States[home]!.VisitorsNow);
+
+        Assert.Equal(41, t.Civic.Visitors.CloseDay(park));
+        Assert.Equal((40, 0, 1), (t.States[park]!.VisitorsNow, t.States[park]!.TurnedAwayToday, t.States[park]!.TurnedAwayYesterday));
+    }
+
+    [Fact]
+    public void Leave_NeverGoesBelowEmpty()
+    {
+        var t = new Town();
+        var park = t.Add(BuildingKind.SmallPark, 70);
+        t.Civic.Visitors.Leave(park);
+        Assert.Equal(0, t.States[park]!.VisitorsNow);
+    }
+
+    [Fact]
+    public void WalkIn_CountsAtTheGate_ButTakesNoPlace()
+    {
+        var t = new Town();
+        var park = t.Add(BuildingKind.SmallPark, 70);
+        t.Civic.Visitors.WalkIn(park);
+        t.Civic.Visitors.WalkIn(999);
+        Assert.Equal((1, 0), (t.States[park]!.VisitorsToday, t.States[park]!.VisitorsNow));
+    }
+
+    [Theory]
+    [InlineData(BuildingKind.SmallPark, 40)]
+    [InlineData(BuildingKind.Playground, 60)]
+    [InlineData(BuildingKind.LargePark, 300)]
+    [InlineData(BuildingKind.SportsPark, 400)]
+    [InlineData(BuildingKind.AmusementPark, 1500)]
+    [InlineData(BuildingKind.Clinic, 0)]
+    public void ParkCapacity_ByKind(BuildingKind kind, int capacity) => Assert.Equal(capacity, CivicSpecs.ParkCapacity(kind));
+
+    [Theory]
+    [InlineData(2, 1)] // Wednesday
+    [InlineData(5, 0)] // Saturday
+    [InlineData(6, 0)] // Sunday
+    [InlineData(7, 1)] // Monday again
+    public void BigParks_SendNoCarsOfTheirOwnAtTheWeekend(int day, int cars)
+    {
+        var t = new Town();
+        t.Add(BuildingKind.AmusementPark, 70, size: 3);
+        t.AddHome(76);
+        t.LookOver();
+        t.AtDay(day);
+        t.Civic.VisitorsMinute(600);
+        Assert.Equal(cars, t.Trips.Count);
+    }
 }

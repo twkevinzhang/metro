@@ -5,7 +5,8 @@ public sealed class Coverage
 {
     private readonly CityMap _map;
     private readonly IReadOnlyList<CivicState?> _states;
-    private readonly float[] _parkBonus = new float[Grid.CellCount];
+    private readonly float[] _parkBonus = new float[Grid.CellCount], _parkSecond = new float[Grid.CellCount];
+    private readonly bool[] _parkNear = new bool[Grid.CellCount];
     private readonly float[] _placeLift = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
@@ -40,11 +41,13 @@ public sealed class Coverage
 
     /// <summary>All parks, as of the last <see cref="Survey"/>.</summary>
     public IReadOnlyList<int> Parks => _parks;
-    /// <summary>By cell: what the parks around add to the land.</summary>
+    /// <summary>By cell: what the parks around add to the land. Only the best two of them count.</summary>
     public ReadOnlySpan<float> ParkBonus => _parkBonus;
     /// <summary>By cell: what parks, services and nuisances around do to the land.</summary>
     public ReadOnlySpan<float> PlaceLift => _placeLift;
 
+    /// <summary>Whether a cell lies within reach of any park: people who live there walk to it.</summary>
+    public bool ParkNear(Int2 c) => Grid.InBounds(c) && _parkNear[Grid.Index(c)];
     public bool ElementaryNear(Int2 c) => Grid.InBounds(c) && _elementaryNear[Grid.Index(c)];
     public bool HighSchoolNear(Int2 c) => Grid.InBounds(c) && _highNear[Grid.Index(c)];
 
@@ -65,6 +68,8 @@ public sealed class Coverage
     internal void Survey(int heads)
     {
         Array.Clear(_parkBonus);
+        Array.Clear(_parkSecond);
+        Array.Clear(_parkNear);
         Array.Clear(_elementaryNear);
         Array.Clear(_highNear);
         Array.Clear(_campusNear);
@@ -78,7 +83,8 @@ public sealed class Coverage
             switch (b.Kind)
             {
                 case var k when CivicSpecs.IsPark(k):
-                    Reach.Spread(b.Cell, b.Size, CivicSpecs.ParkRadius(k), CivicSpecs.ParkBonus(k), _parkBonus);
+                    Reach.SpreadBestTwo(b.Cell, b.Size, CivicSpecs.ParkRadius(k), CivicSpecs.ParkBonus(k), _parkBonus, _parkSecond);
+                    Reach.Mark(b.Cell, b.Size, CivicSpecs.ParkRadius(k), _parkNear);
                     _parks.Add(b.Id);
                     break;
                 case BuildingKind.ElementarySchool when b.AccessCell >= 0:
@@ -107,6 +113,7 @@ public sealed class Coverage
                     break;
             }
         }
+        for (var i = 0; i < _parkBonus.Length; i++) _parkBonus[i] += _parkSecond[i];
         SurveyLand();
         var pop = Math.Max(1, heads);
         (ElementarySeats, HighSchoolSeats, UniversitySeats) = (seatsE, seatsH, seatsU);
@@ -121,10 +128,10 @@ public sealed class Coverage
         Array.Clear(_placeLift);
         foreach (var b in _map.Lots())
         {
-            if (CivicSpecs.IsCivic(b.Kind) && !CivicSpecs.IsPark(b.Kind) && b.AccessCell < 0) continue;
+            if (CivicSpecs.IsPark(b.Kind) || CivicSpecs.IsCivic(b.Kind) && b.AccessCell < 0) continue;
             if (CivicSpecs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Reach.Spread(b.Cell, b.Size, radius, value, _placeLift);
         }
-        for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i], -CivicSpecs.LandSpoilMax, CivicSpecs.LandLiftMax);
+        for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i] + _parkBonus[i], -CivicSpecs.LandSpoilMax, CivicSpecs.LandLiftMax);
     }
 
     /// <summary>Takes down how schooled the people of every home are.</summary>

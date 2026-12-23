@@ -148,6 +148,9 @@ public static class SaveGame
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
+        /// <summary>Homes: see <see cref="CivicState.Leisure"/>. Null elsewhere, where it is full, and in saves made before people went on outings.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? Leisure { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? DeliveryRatio { get; set; }
         /// <summary>Factories: how much of the next lorry load is packed. Null before a firm has started, and in saves made before goods were counted.</summary>
@@ -269,6 +272,7 @@ public static class SaveGame
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 Thefts = b.CivicState.Thefts,
+                Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,

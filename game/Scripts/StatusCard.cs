@@ -20,6 +20,9 @@ public partial class StatusCard : PanelContainer
     private Skyline _skyline = null!;
     private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!, _name = null!, _freight = null!, _exit = null!;
     private ProgressBar _occBar = null!, _bar = null!;
+    private Control _outRow = null!;
+    private TextureRect _outIcon = null!;
+    private Label _out = null!;
     private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>What is missing for the next level, one red badge each.</summary>
@@ -125,6 +128,11 @@ public partial class StatusCard : PanelContainer
         _rowIcon = Hud.NewIcon(row, "car", 20);
         _rowText = Hud.NewLabel(row, 17);
 
+        var outing = Row();
+        _outRow = outing;
+        _outIcon = Hud.NewIcon(outing, "parkL", 20);
+        _out = Hud.NewLabel(outing, 17);
+
         var freight = Row();
         _freightRow = freight;
         _freightIcon = Hud.NewIcon(freight, "truck", 20);
@@ -223,6 +231,7 @@ public partial class StatusCard : PanelContainer
         if (s.Kind != BuildingKind.Zoned)
         {
             if (s.Use < 0) return null;
+            if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
             return s.Use > 1 ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name) : Say("enough", Calm, name);
         }
@@ -244,6 +253,7 @@ public partial class StatusCard : PanelContainer
             if (s.Fire <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.FireStation)));
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
+        if (home && s.NeedsServices && s.Leisure < 0.8f) return Say("stayin", s.Leisure < 0.5f ? Urgent : Soon);
         if (s.Mall && s.EmptyYesterday > 0 && s.EmptyYesterday * 5 >= Math.Max(0, s.Customers))
             return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
@@ -337,6 +347,7 @@ public partial class StatusCard : PanelContainer
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
+        Hint(_outRow, "card.outings");
         Hint(_deliveryRow, "supply.waiting");
         Hint(_fleetRow, "supply.fleet");
         Hint(_exitRow, s.Vacant ? "card.block" : s.Abandoned ? "card.closed" : "card.exit");
@@ -349,6 +360,15 @@ public partial class StatusCard : PanelContainer
             : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
         if (s.Vacant && s.Zone != ZoneType.None) _name.Text += L10n.T("card.vacant");
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
+        _outRow.Visible = home && !s.Vacant && !s.Abandoned && s.Occupants > 0;
+        if (_outRow.Visible)
+        {
+            // in steps: every shade is a picture that is kept
+            var tone = Domains.Grade(MathF.Round(s.Leisure * 10) / 10).Lightened(0.15f);
+            _out.Text = $"{s.OutShare * 100:0}%";
+            _out.AddThemeColorOverride("font_color", tone);
+            _outIcon.Texture = Icons.Texture("parkL", 40, tone);
+        }
         _freightRow.Visible = firm && !s.Vacant && !s.Abandoned && IndustrySpecs.RunsLorries(s.Industry);
         if (_freightRow.Visible)
         {
@@ -449,7 +469,7 @@ public partial class StatusCard : PanelContainer
             {
                 _barRow.Visible = true;
                 var school = s.Kind is BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University
-                    or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic;
+                    or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic || Specs.IsPark(s.Kind);
                 _barIcon.Texture = Icons.Texture(school ? "people" : icon, 40, school ? Colors.White : tint);
                 // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
                 var color = s.School is { } seats ? seats.Waiting > 0 ? Palette.Power : Palette.Good

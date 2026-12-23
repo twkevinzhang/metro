@@ -59,6 +59,13 @@ public static class ResidentSpecs
     public const int RestMinutes = 60, RetryMinutes = 30;
     public const int ShopStayMinutes = 30;
 
+    // ---- outings ----
+
+    /// <summary>From this day of the week on people go on an outing: half of them on the first of the two days, the rest on the second.</summary>
+    public const int WeekendFrom = 5;
+    /// <summary>They set out between these minutes, as busy by the hour as the shops are, and stay this long.</summary>
+    public const int OutingFromMinute = 600, OutingToMinute = 1200, ParkStayMinutes = 60;
+
     // ---- school ----
 
     /// <summary>Days a stage of school takes.</summary>

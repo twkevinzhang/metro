@@ -73,7 +73,7 @@ public class LandLiftTests
     }
 
     [Fact]
-    public void FourSmallParks_AreWorthTheSumOfThem()
+    public void FourSmallParks_AreWorthTheBestTwoOfThem()
     {
         Int2 mid = new(60, 60);
         Int2[] parks = [new(59, 60), new(61, 60), new(60, 59), new(60, 61)];
@@ -86,8 +86,8 @@ public class LandLiftTests
         }
         var one = World();
         one.PlaceUtility(parks[0], BuildingKind.SmallPark);
-        Assert.Equal(4 * one.LandLiftAt(mid), sum, 3);
-        Assert.Equal(4 * one.ParkBonusAt(mid), w.ParkBonusAt(mid), 3);
+        Assert.Equal(2 * one.LandLiftAt(mid), sum, 3);
+        Assert.Equal(2 * one.ParkBonusAt(mid), w.ParkBonusAt(mid), 3);
         Assert.True(sum < Specs.LandLiftMax);
     }
 

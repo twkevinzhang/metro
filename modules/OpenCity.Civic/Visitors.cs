@@ -41,7 +41,7 @@ public sealed class Visitors
         }
         if (parks.Count == 0) return;
         var walk = minute % 60 == 0 && minute / 60 >= WalkFromHour && minute / 60 < WalkFromHour + WalkHours;
-        var drive = minute >= VisitFromMinute && minute < VisitToMinute;
+        var drive = minute >= VisitFromMinute && minute < VisitToMinute && _clock.Weekday < CivicSpecs.WeekendFrom;
         if (!walk && !drive) return;
         foreach (var id in parks)
         {
@@ -75,12 +75,43 @@ public sealed class Visitors
         _visiting.Enqueue((_clock.Tick + CivicSpecs.VisitMinutes * SimClock.TicksPerGameMinute, t.park, t.home));
     }
 
+    // ---- people on an outing of their own ----
+
+    private CivicState? ParkState(int park) => _map.Find(park) is { } lot && CivicSpecs.IsPark(lot.Kind) ? _states[park] : null;
+
+    /// <summary>Somebody is at the gate: lets them in while there is room. Whoever was let in has to <see cref="Leave"/>.</summary>
+    public bool Admit(int park)
+    {
+        if (ParkState(park) is not { } state) return false;
+        if (state.VisitorsNow >= CivicSpecs.ParkCapacity(_map.Find(park)!.Value.Kind))
+        {
+            state.TurnedAwayToday++;
+            return false;
+        }
+        state.VisitorsNow++;
+        state.VisitorsToday++;
+        return true;
+    }
+
+    /// <summary>Somebody who was let in goes home. A park that is gone by then needs no telling.</summary>
+    public void Leave(int park)
+    {
+        if (ParkState(park) is { VisitorsNow: > 0 } state) state.VisitorsNow--;
+    }
+
+    /// <summary>Somebody from next door strolls in: counted at the gate, but takes nobody's place.</summary>
+    public void WalkIn(int park)
+    {
+        if (ParkState(park) is { } state) state.VisitorsToday++;
+    }
+
     /// <summary>Closes a park's day; returns how many people came through its gate.</summary>
     public int CloseDay(int park)
     {
         var state = _states[park]!;
         state.VisitorsYesterday = state.VisitorsToday;
         state.VisitorsToday = 0;
+        (state.TurnedAwayYesterday, state.TurnedAwayToday) = (state.TurnedAwayToday, 0);
         return state.VisitorsYesterday;
     }
 

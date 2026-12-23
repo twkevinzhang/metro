@@ -64,6 +64,12 @@ internal sealed class Town : IBuildings
     /// <summary>Everybody makes plans for the day, with these malls this near to every home.</summary>
     public void PlanShopping(int fromMinute = 0, float near = 1, params int[] malls) => Life.PlanShopping(malls, (_, _) => [.. malls.Select(_ => near)], fromMinute);
 
+    /// <summary>Everybody plans the day's outing, with these parks this near to every home.</summary>
+    public void PlanOutings(int fromMinute = 0, float near = 1, params int[] parks) => Life.PlanOutings(parks, (_, _) => [.. parks.Select(_ => near)], fromMinute);
+
+    /// <summary>The midnight a day begins with, counted from 0 = the first Monday.</summary>
+    public void AtMidnight(int day) => Clock.Tick = ((long)day * 1440 - 360) * SimClock.TicksPerGameMinute;
+
     /// <summary>Lets every commuter of the day set out; those who are not answered stay on the road.</summary>
     public void CommuteDay()
     {

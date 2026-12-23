@@ -1,6 +1,6 @@
 namespace OpenCity.Sim;
 
-public enum ResidentState : byte { Home, ToWork, Work, ToHome, ToShop, Shop, FromShop }
+public enum ResidentState : byte { Home, ToWork, Work, ToHome, ToShop, Shop, FromShop, ToPark, Park, FromPark }
 
 /// <summary>Struct-of-arrays store. Home/Job: building id, or <see cref="Outside"/> for off-map, or -1 for none.</summary>
 public sealed class Residents
@@ -9,6 +9,10 @@ public sealed class Residents
     public const int None = -1;
 
     public int[] Home = [], Job = [], ShopAt = [];
+    /// <summary>The park somebody is on an outing to, or <see cref="None"/>.</summary>
+    public int[] ParkAt = [];
+    /// <summary>Got to a mall or a park today.</summary>
+    public bool[] OutToday = [];
     public short[] WorkMinute = [], HomeMinute = [];
     public ResidentState[] State = [];
     public byte[] FailDays = [], UnemployedDays = [];
@@ -45,7 +49,7 @@ public sealed class Residents
     {
         if (_free.Count == 0) Grow(Capacity * 2);
         var r = _free.Pop();
-        Home[r] = home; Job[r] = job; ShopAt[r] = None;
+        Home[r] = home; Job[r] = job; ShopAt[r] = None; ParkAt[r] = None; OutToday[r] = false;
         WorkMinute[r] = workMinute; HomeMinute[r] = homeMinute;
         State[r] = ResidentState.Home;
         FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0; LastDrive[r] = 0; Drives[r] = false;
@@ -81,7 +85,7 @@ public sealed class Residents
     private void Grow(int cap)
     {
         var old = Capacity;
-        Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap);
+        Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap); Array.Resize(ref ParkAt, cap); Array.Resize(ref OutToday, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
         Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap); Array.Resize(ref Ride, cap);
         Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);

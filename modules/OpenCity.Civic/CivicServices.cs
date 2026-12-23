@@ -49,6 +49,16 @@ public sealed class CivicServices
     /// <summary>Park visitors' minute; the other services have their own.</summary>
     public void VisitorsMinute(int minute) => Visitors.Minute(minute, Coverage.Parks);
 
+    /// <summary>Closes a home's day out: its people have been to a mall or a park, or have a park next door to walk to.</summary>
+    /// <param name="wentOut">How many of them got to a mall or a park today.</param>
+    /// <param name="town">A village does not miss its outings: there <see cref="CivicState.Leisure"/> only ever recovers, or the day it becomes a town health would fall all at once.</param>
+    public static void CloseOutings(CivicState home, bool parkNear, int wentOut, int occupants, bool town = true)
+    {
+        home.OutShareYesterday = parkNear || occupants <= 0 ? 1 : Math.Min(1f, wentOut / (float)occupants);
+        var next = home.Leisure + (home.OutShareYesterday - home.Leisure) * CivicSpecs.LeisureStep;
+        if (town || next > home.Leisure) home.Leisure = next;
+    }
+
     /// <summary>Share of a home's workers that is off sick on a day.</summary>
     public static float SickLeave(CivicState state) => Math.Clamp((1 - state.Health) * CivicSpecs.SickPerHealth, 0, CivicSpecs.SickMax);
 
