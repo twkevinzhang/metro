@@ -6,7 +6,7 @@ public enum MallVisit : byte { Served, Empty, Gone }
 /// <summary>What becomes of a mall after a day: it stays as it is, gives up a level, or closes for good.</summary>
 public enum MallVerdict : byte { Keep, Shrink, Close }
 
-/// <summary>How many people come to each mall, whatever the others do, and what it makes of them.</summary>
+/// <summary>How many people come to each mall, and what it makes of them.</summary>
 /// <param name="states">What is kept about each mall, by building number.</param>
 /// <param name="carFreePercent">How many in a hundred people have no car.</param>
 public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?> states, ShopMap map, int carFreePercent)
@@ -41,13 +41,24 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         return near;
     }
 
-    /// <summary>Keeps a place at a mall for somebody setting out from home; false when it is full, closed or too far.</summary>
+    /// <summary>Keeps a place for somebody setting out from home: at this mall, or at the next one in reach when it is full or closed. Returns which, or -1.</summary>
     /// <param name="door">The road cell at their home, -1 for none.</param>
-    public bool Admit(int mall, int door, bool carFree)
+    public int Admit(int mall, int door, bool carFree)
     {
-        if (door < 0 || !IsOpenMall(mall) || IsFull(mall) || NearnessTo(map.BlockOf(door), mall, carFree) <= 0) return false;
+        if (door < 0) return -1;
+        if (Admits(mall, door, carFree)) return Bound(mall);
+        var after = _standing.IndexOf(mall);
+        for (var i = 1; i <= _standing.Count; i++)
+            if (_standing[(after + i) % _standing.Count] is var other && Admits(other, door, carFree)) return Bound(other);
+        return -1;
+    }
+
+    private bool Admits(int mall, int door, bool carFree) => IsOpenMall(mall) && !IsFull(mall) && NearnessTo(map.BlockOf(door), mall, carFree) > 0;
+
+    private int Bound(int mall)
+    {
         states[mall]!.CustomersBound++;
-        return true;
+        return mall;
     }
 
     private bool IsOpenMall(int id) => buildings.Exists(id) && ShopRules.IsMall(buildings.Lot(id)) && ShopRules.IsOpen(buildings, id);

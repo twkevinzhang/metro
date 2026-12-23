@@ -7,12 +7,14 @@ public static class ShopSpecs
     public const float MaxTripMinutes = 45f;
     /// <summary>A trip no longer than this is as good as next door: finding a parking space alone takes as long.</summary>
     public const float NextDoorMinutes = 18f;
-    /// <summary>The share of the people next door to a mall who go there on a day, for estimates.</summary>
+    /// <summary>The share of the people next door to the only mall who go there on a day.</summary>
     public const float ShopperShare = 0.30f;
     /// <summary>Customers a day that each job in a mall lives off.</summary>
     public const float CustomersPerJob = 1.25f;
     /// <summary>A mall with this many times the customers it needs is full.</summary>
-    public const float FullRate = 1.5f;
+    public const float FullRate = 5f;
+    /// <summary>A mall pays no more tax for customers beyond this many times those it needs.</summary>
+    public const float TopTrade = 1.5f;
 
     /// <summary>Shoppers that malls have no staff to live off yet: so many make a city of nobody as keen on malls as can be, and it takes so many more for each resident.</summary>
     public const float KeenShoppers = 30f, KeenShoppersPerResident = 0.1f;
@@ -25,6 +27,8 @@ public static class ShopSpecs
 
     /// <summary>A mall orders more once its stock and what is on the way fall below this share of its cap.</summary>
     public const float ReorderShare = 0.5f;
+    /// <summary>The shelves hold this many times the customers a mall needs a day: enough for a busy one to last until the next lorry.</summary>
+    public const int StockDays = 3;
     /// <summary>Lorries it takes to fill an empty mall.</summary>
     public const int LoadsPerCap = 4;
 
@@ -41,8 +45,8 @@ public static class ShopSpecs
     /// <summary>Customers a day a mall of this level needs to do well.</summary>
     public static int CustomersNeeded(int level) => (int)(Capacity(level) * CustomersPerJob);
 
-    /// <summary>Shares a mall of this level holds when full: a day's customers it needs.</summary>
-    public static int StockCap(int level) => CustomersNeeded(level);
+    /// <summary>Shares a mall of this level holds when full.</summary>
+    public static int StockCap(int level) => CustomersNeeded(level) * StockDays;
 
     /// <summary>Shares a lorry brings to a mall of this level.</summary>
     public static int LoadSize(int level) => Math.Max(1, StockCap(level) / LoadsPerCap);

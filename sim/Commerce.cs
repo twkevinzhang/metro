@@ -5,6 +5,8 @@ public static class CommerceSpecs
 {
     /// <summary>A mall with this many times the customers it needs is full.</summary>
     public const float FullRate = ShopSpecs.FullRate;
+    /// <inheritdoc cref="ShopSpecs.TopTrade"/>
+    public const float TopTrade = ShopSpecs.TopTrade;
 
     /// <summary>Days a mall that just opened, grew or shrank is left in peace.</summary>
     public const int GraceDays = MallState.GraceDays;
@@ -18,7 +20,7 @@ public static class CommerceSpecs
     /// <summary>Customers a day a mall of this level needs to do well.</summary>
     public static int CustomersNeeded(int level) => ShopSpecs.CustomersNeeded(level);
 
-    /// <summary>Shares a mall of this level holds when full: a day's customers it needs.</summary>
+    /// <summary>Shares a mall of this level holds when full.</summary>
     public static int StockCap(int level) => ShopSpecs.StockCap(level);
 
     /// <summary>Shares a lorry brings to a mall of this level.</summary>

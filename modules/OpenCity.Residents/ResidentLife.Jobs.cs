@@ -38,7 +38,7 @@ public sealed partial class ResidentLife
             for (var k = 0; k < n; k++)
             {
                 // a job each time the shares of the newcomers add up to one more
-                _workersDue += ResidentSpecs.WorkerShare;
+                _workersDue += Shared.WorkerShare;
                 var worker = _workersDue >= 1;
                 if (worker) _workersDue--;
                 if (worker && leadsOut && NextCommuter(from, network) is var r and >= 0)

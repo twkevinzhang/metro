@@ -20,8 +20,8 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Somebody would like to go to a mall: keeps them a place there, if there is one.</summary>
-    private void SendShopping(WantsToShop who) => Life.GoShopping(who.Resident, _malls.Admit(who.Mall, CellOf(who.Home), who.CarFree) ? who.Mall : Residents.None);
+    /// <summary>Somebody would like to go to a mall: keeps them a place there, or at another when it is full.</summary>
+    private void SendShopping(WantsToShop who) => Life.GoShopping(who.Resident, _malls.Admit(who.Mall, CellOf(who.Home), who.CarFree));
 
     private void ArriveAtMall(ReachedMall visit)
     {

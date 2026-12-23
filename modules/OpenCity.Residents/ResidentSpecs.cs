@@ -5,8 +5,6 @@ public static class ResidentSpecs
 {
     // ---- moving in ----
 
-    /// <summary>Share of newcomers who hold or seek a job.</summary>
-    public const double WorkerShare = 0.55;
     /// <summary>City steps in which an empty home would fill up, if the city grew at pace 1.</summary>
     public const int StepsToFillAHome = 6;
 
@@ -41,11 +39,23 @@ public static class ResidentSpecs
 
     // ---- shopping ----
 
-    /// <summary>Those without a job go before the afternoon rush, which is when the trains have room.</summary>
-    public const int HomebodyToMinute = 960;
-    /// <summary>Those with a job go once they have been home this long. Whoever is late, or still out at another mall, tries again this often.</summary>
+    /// <summary>
+    /// How busy the shops are in each hour they are open, Monday to Sunday: people who left the gates at Zhongxiao Fuxing station in Taipei, on the average day of November 2026.
+    /// Source: Taipei Metro, hourly origin-destination counts (data.gov.tw/dataset/128506). Only the shape of a day counts, not how many people it adds up to.
+    /// </summary>
+    public static readonly int[][] ShopHours =
+    [
+        [3167, 3294, 3322, 3079, 2734, 2631, 3000, 3837, 4777, 2697, 1478, 1016],
+        [3128, 3138, 3230, 2907, 2549, 2472, 2944, 3827, 4834, 2602, 1421, 1042],
+        [3162, 3288, 3307, 3050, 2669, 2594, 3060, 4023, 5066, 2730, 1460, 1125],
+        [3494, 3761, 3548, 3321, 2864, 2751, 3309, 4211, 5475, 2926, 1519, 1165],
+        [3497, 3837, 3838, 3581, 3312, 3166, 3779, 5318, 6980, 3785, 1982, 1513],
+        [4016, 4933, 4634, 4752, 4788, 4712, 4725, 4960, 4001, 2608, 1802, 1410],
+        [3162, 4263, 4004, 4437, 4828, 4617, 4471, 4089, 3073, 2035, 1389, 1002],
+    ];
+    /// <summary>Those without a job go before this minute; the evening is left to those who come home from work.</summary>
+    public const int HomebodyToMinute = 1050;
+    /// <summary>Those with a job go once they have been home this long. Whoever is late tries again this often.</summary>
     public const int RestMinutes = 60, RetryMinutes = 30;
-    /// <summary>How often a day somebody without and with a job goes to a mall next door: about three in ten of the whole city. The further away, the less often; each mall for itself.</summary>
-    public const double HomebodyShopRate = 0.45, WorkerShopRate = 0.18;
     public const int ShopStayMinutes = 30;
 }

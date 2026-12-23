@@ -162,11 +162,11 @@ public class FootfallTests
     }
 
     [Fact]
-    public void Estimate_IgnoresOtherMalls()
+    public void Estimate_CountsTheMallsThereAre()
     {
-        SimWorld alone = MallTown.Create(homes: 10, factories: 10), beside = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);
-        var cell = Grid.Index(47, Y - 1);
-        Assert.Equal(alone.ExpectedCustomers(cell) / alone.Population, beside.ExpectedCustomers(cell) / beside.Population, 0.01f);
+        SimWorld alone = MallTown.Create(homes: 10, factories: 10), crowded = MallTown.Create(homes: 10, factories: 10, malls: [.. Enumerable.Range(46, 12).Select(x => (x, 1))]);
+        var cell = Grid.Index(45, Y - 1);
+        Assert.InRange(crowded.ExpectedCustomers(cell) / crowded.Population, 0.01, alone.ExpectedCustomers(cell) / alone.Population * 0.6);
     }
 
     [Fact]

@@ -9,6 +9,9 @@ public static class Turns
     /// <summary>A second place that has nothing to do with <see cref="Of"/>, so that one does not give away the other.</summary>
     public static double Other(long n) => Fraction(n * 0.5698402909980532);
 
+    /// <summary>A third one, apart from both.</summary>
+    public static double Third(long n) => Fraction(n * 0.4142135623730951);
+
     /// <summary>Whether something that happens at this rate a day falls on this day; <paramref name="start"/> (0..1) is how far it was on day 0.</summary>
     public static bool Falls(double start, double rate, int day) => Fraction(start + rate * day) < rate;
 

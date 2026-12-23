@@ -267,7 +267,7 @@ public partial class Domains : Node3D
         _tall.Clear();
         if (key is "people.now" or "people.work") w.CountPeople(ref _inside, ref _jobless);
         // a scale of its own where there is one; otherwise the tallest is whoever has most
-        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, "shops.footfall" => CommerceSpecs.FullRate, _ => 0 };
+        float full = key switch { "money.rate" => 20, "people.commute" => Specs.CommuteFailMinutes, "shops.footfall" => CommerceSpecs.TopTrade, _ => 0 };
         foreach (var b in w.Buildings)
         {
             if (b is null || b.Abandoned) continue;
@@ -276,7 +276,7 @@ public partial class Domains : Node3D
             (float value, Color color) = key switch
             {
                 // a mall that took nobody in still shows a red stump
-                "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Max(rate, 0.01f), CustomerTone(rate)),
+                "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Clamp(rate, 0.01f, CommerceSpecs.TopTrade), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
                 "money.rate" when zoned => RateOf(w, b),
                 "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),

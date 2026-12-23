@@ -37,7 +37,7 @@ public partial class ShopRow : VBoxContainer
         _count = Hud.NewLabel(_customers, 17);
         _count.CustomMinimumSize = new Vector2(78, 0);
         _bar = Hud.NewBar(_customers, 96);
-        _bar.MaxValue = CommerceSpecs.FullRate;
+        _bar.MaxValue = CommerceSpecs.TopTrade;
 
         _modes = Row(5);
         foreach (var mode in Order)
@@ -92,7 +92,7 @@ public partial class ShopRow : VBoxContainer
         {
             _count.Text = $"{s.Customers} / {s.CustomersNeeded}";
             var rate = s.Customers / (float)s.CustomersNeeded;
-            _bar.Value = Mathf.Min(rate, CommerceSpecs.FullRate);
+            _bar.Value = Mathf.Min(rate, CommerceSpecs.TopTrade);
             ((StyleBoxFlat)_bar.GetThemeStylebox("fill")).BgColor = Domains.CustomerTone(rate);
         }
         _modes.Visible = s.Mall && s.ArrivedBy[0] + s.ArrivedBy[1] + s.ArrivedBy[2] > 0;

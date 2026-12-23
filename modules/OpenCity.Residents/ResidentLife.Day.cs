@@ -119,39 +119,60 @@ public sealed partial class ResidentLife
 
     // ---- shopping ----
 
-    /// <summary>Who did not get to a mall yesterday before the shops closed, and which one.</summary>
-    private readonly HashSet<(int Resident, int Mall)> _late = [];
+    /// <summary>Who did not get to the shops yesterday before they closed, and the mall they were going to.</summary>
+    private readonly Dictionary<int, int> _late = [];
 
     /// <summary>
-    /// At midnight: decides who goes to which malls today and when. Everybody takes turns with each mall for itself, so one more mall takes nobody from the others.
+    /// At midnight: decides who goes shopping today, to which mall and when. Nobody goes more than once a day; day by day everybody takes turns with the malls in reach, the near ones coming up more often.
     /// After loading a save, only from the current minute on.
     /// </summary>
     /// <param name="nearness">For a home and whether its people have no car: how near each of the malls is, 1 = next door, 0 = out of reach.</param>
     public void PlanShopping(IReadOnlyList<int> malls, Func<int, bool, float[]> nearness, int fromMinute = 0)
     {
         var day = clock.Day;
-        foreach (var (r, mall) in _late)
-            if (people.Alive[r] && people.Home[r] >= 0) Plan(r, mall, day, fromMinute);
         for (var r = 0; r < people.Capacity; r++)
         {
             if (!people.Alive[r] || people.Home[r] < 0) continue;
-            var often = people.Job[r] != Residents.None ? ResidentSpecs.WorkerShopRate : ResidentSpecs.HomebodyShopRate;
+            if (_late.TryGetValue(r, out var missed))
+            {
+                Plan(r, missed, day, fromMinute);
+                continue;
+            }
             var near = nearness(people.Home[r], Residents.CarFree(r));
-            for (var i = 0; i < malls.Count; i++)
-                if (near[i] > 0 && Turns.Falls(Turns.Of(TurnOf(r, malls[i])), often * near[i], day) && !_late.Contains((r, malls[i]))) Plan(r, malls[i], day, fromMinute);
+            double all = 0;
+            foreach (var n in near) all += n;
+            var often = Math.Min(1, all * (people.Job[r] != Residents.None ? Shared.WorkerShopRate : Shared.HomebodyShopRate));
+            if (often <= 0 || !Turns.Falls(Turns.Of(r), often, day)) continue;
+            var turn = Turns.Other(TurnOf(r, day)) * all;
+            var i = 0;
+            while (i < near.Length - 1 && (turn -= near[i]) >= 0) i++;
+            while (near[i] <= 0) i--; // rounding took it past the last one in reach
+            Plan(r, malls[i], day, fromMinute);
         }
         _late.Clear();
     }
 
-    private static long TurnOf(int r, int mall) => r + mall * 7919L;
+    private static long TurnOf(int r, int day) => r + day * 7919L;
 
     private void Plan(int r, int mall, int day, int fromMinute)
     {
         var works = people.Job[r] != Residents.None;
         int from = works ? people.HomeMinute[r] + ResidentSpecs.RestMinutes : Shared.ShopFromMinute, to = works ? Shared.ShopToMinute : ResidentSpecs.HomebodyToMinute;
         if (from >= to) return;
-        var minute = Between(from, to - 1, Turns.Other(TurnOf(r, mall) + day));
+        var minute = BusyMinute(from, to, clock.Weekday, Turns.Third(TurnOf(r, day)));
         if (minute >= fromMinute) _shop[minute].Add((r, mall));
+    }
+
+    /// <summary>The minute by which this share of the people between two minutes has set out, going by <see cref="ResidentSpecs.ShopHours"/>.</summary>
+    private static int BusyMinute(int from, int to, int weekday, double share)
+    {
+        int Busy(int minute) => ResidentSpecs.ShopHours[weekday][(minute - Shared.ShopFromMinute) / 60];
+        long all = 0;
+        for (var m = from; m < to; m++) all += Busy(m);
+        var left = share * all;
+        for (var m = from; m < to; m++)
+            if ((left -= Busy(m)) < 0) return m;
+        return to - 1;
     }
 
     /// <summary>Whoever planned to go shopping this minute, or has been in a shop for long enough, sets out, one after the other.</summary>
@@ -166,14 +187,14 @@ public sealed partial class ResidentLife
                 if (people.State[r] == ResidentState.Shop) LeaveMall(r);
             }
             else if (people.State[r] == ResidentState.Home) report(new WantsToShop(r, people.Home[r], mall, Residents.CarFree(r)));
-            // still at work or at another mall: later, then, or tomorrow
+            // still at work: later, then, or tomorrow
             else if (minute + ResidentSpecs.RetryMinutes < Shared.ShopToMinute) _shop[minute + ResidentSpecs.RetryMinutes].Add((r, mall));
-            else _late.Add((r, mall));
+            else _late[r] = mall;
         }
         shop.Clear();
     }
 
-    /// <summary>Answers <see cref="WantsToShop"/>: off to this mall, or not there today when it is -1.</summary>
+    /// <summary>Answers <see cref="WantsToShop"/>: off to this mall, or not at all today when it is -1.</summary>
     public void GoShopping(int resident, int mall)
     {
         if (mall < 0) return;

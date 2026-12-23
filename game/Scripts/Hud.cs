@@ -1218,7 +1218,7 @@ public partial class Hud : CanvasLayer
         UpdateDemand(d);
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
-        _clock.Text = $"{L10n.Date(d.Day)}  {h:00}:{m:00}";
+        _clock.Text = $"{L10n.Date(d.Day)} {L10n.Weekday(d.Day)}  {h:00}:{m:00}";
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();

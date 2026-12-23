@@ -14,12 +14,12 @@ public class RestockingTests
     }
 
     [Theory]
-    [InlineData(3, 49, 0, true)]
-    [InlineData(3, 50, 0, false)]
-    [InlineData(3, 0, 49, true)]
-    [InlineData(3, 25, 25, false)]
-    [InlineData(1, 2, 0, true)]     // half of five
-    [InlineData(1, 3, 0, false)]
+    [InlineData(3, 149, 0, true)]
+    [InlineData(3, 150, 0, false)]
+    [InlineData(3, 0, 149, true)]
+    [InlineData(3, 75, 75, false)]
+    [InlineData(1, 7, 0, true)]     // half of fifteen
+    [InlineData(1, 8, 0, false)]
     public void Mall_OrdersBelowHalfItsCap(byte level, int stock, int onTheWay, bool due)
     {
         var (t, mall) = Town(level, stock);
@@ -48,7 +48,7 @@ public class RestockingTests
         Assert.Equal(park, load.Park);
         Assert.Equal((park < 0, VehicleKinds.Truck, ShopTown.Street(50)), (load.Trip.FromOutside, load.Trip.Kind, load.Trip.To));
         Assert.Equal(park switch { 7 => ShopTown.Street(100), 8 => ShopTown.Street(110), _ => Gate }, load.Trip.From);
-        Assert.Equal((TripPurpose.Delivery, 25), (load.Trip.Owner.Purpose, t[mall].OnTheWay));
+        Assert.Equal((TripPurpose.Delivery, 75), (load.Trip.Owner.Purpose, t[mall].OnTheWay));
         Assert.Equal([load.Trip.Owner.Id], t.Restocking.Out);
     }
 
@@ -79,22 +79,22 @@ public class RestockingTests
         Assert.Equal(load.Trip.From, load.Trip.To);
         var trip = t.Restocking.Finish(load.Trip.Owner.Id, false, 0)!.Value;
         Assert.Equal(new ParkTrip(7, 77, mall, false, load.Free, 1f), trip);
-        Assert.Equal((25, 0, 1), (t[mall].Stock, t[mall].OnTheWay, t[mall].ParkLoadsToday));
+        Assert.Equal((75, 0, 1), (t[mall].Stock, t[mall].OnTheWay, t[mall].ParkLoadsToday));
         Assert.Empty(t.Restocking.Out);
     }
 
     [Fact]
     public void LoadsAreCountedBySource_AndShelvesOverflowNothing()
     {
-        var (t, mall) = Town(stock: 90);
+        var (t, mall) = Town(stock: 280);
         var outside = t.Restocking.Order(mall, Offer.FromOutside(Gate, 10), [])!.Value;
         var park = t.Restocking.Order(mall, NoGate, [Park(7, 10)])!.Value;
-        Assert.Equal(50, t[mall].OnTheWay);
+        Assert.Equal(150, t[mall].OnTheWay);
         Assert.Null(t.Restocking.Finish(outside.Trip.Owner.Id, false, 60));
-        Assert.Equal((100, 25, 1, 0), (t[mall].Stock, t[mall].OnTheWay, t[mall].OutsideLoadsToday, t[mall].ParkLoadsToday));
+        Assert.Equal((300, 75, 1, 0), (t[mall].Stock, t[mall].OnTheWay, t[mall].OutsideLoadsToday, t[mall].ParkLoadsToday));
         var trip = t.Restocking.Finish(park.Trip.Owner.Id, false, park.Free * 2)!.Value;
         Assert.Equal((park.Free * 2, 2f), (trip.Seconds, trip.Ratio));
-        Assert.Equal((100, 0, 1, 1), (t[mall].Stock, t[mall].OnTheWay, t[mall].OutsideLoadsToday, t[mall].ParkLoadsToday));
+        Assert.Equal((300, 0, 1, 1), (t[mall].Stock, t[mall].OnTheWay, t[mall].OutsideLoadsToday, t[mall].ParkLoadsToday));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class RestockingTests
         t.Restocking.Order(other, Offer.FromOutside(Gate, 10), []);
         var b = t.Restocking.Order(mall, NoGate, [Park(7, 10)])!.Value;
         Assert.Equal([new(a.Trip.Owner, ShopTown.Street(50), -1), new(b.Trip.Owner, ShopTown.Street(50), 7)], t.Restocking.Cancel(mall));
-        Assert.Equal((0, 25), (t[mall].OnTheWay, t[other].OnTheWay));
+        Assert.Equal((0, 75), (t[mall].OnTheWay, t[other].OnTheWay));
         Assert.Empty(t.Restocking.Cancel(mall));
 
         t.Rebuild(mall, ZoneType.Commercial, 50, level: 3);

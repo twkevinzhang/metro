@@ -71,7 +71,7 @@ public sealed partial class SimWorld
     /// <summary>What a zoned building pays for the day so far; the rule is <see cref="Budget.TaxOf"/>.</summary>
     public long TaxOf(Building b)
     {
-        var trade = b.IsMall ? Math.Min(CustomerRate(b), CommerceSpecs.FullRate) : 1;
+        var trade = b.IsMall ? Math.Min(CustomerRate(b), CommerceSpecs.TopTrade) : 1;
         return Budget.TaxOf(new TaxBase(b.Zone, b.Industry, b.Low, b.Occupants, b.ArrivalsToday, Specs.LandTier(b.LandValue),
             b.Zone == ZoneType.Residential ? b.Education : Education, IndustrySpecs.TaxFactor(b.Industry), trade));
     }

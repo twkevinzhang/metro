@@ -9,7 +9,7 @@ public class MallsTests
     public void Figures_PerLevel()
     {
         Assert.Equal((5, 25, 100), (ShopSpecs.CustomersNeeded(1), ShopSpecs.CustomersNeeded(2), ShopSpecs.CustomersNeeded(3)));
-        Assert.Equal((1, 6, 25), (ShopSpecs.LoadSize(1), ShopSpecs.LoadSize(2), ShopSpecs.LoadSize(3)));
+        Assert.Equal((3, 18, 75), (ShopSpecs.LoadSize(1), ShopSpecs.LoadSize(2), ShopSpecs.LoadSize(3)));
         Assert.Equal((4, 8, 14), (ShopSpecs.Capacity(1, low: true), ShopSpecs.Capacity(2, low: true), ShopSpecs.Capacity(3, low: true)));
     }
 
@@ -41,14 +41,18 @@ public class MallsTests
     }
 
     [Fact]
-    public void AFullMall_LetsNobodyIn_AndTheOthersAreNoFuller()
+    public void AFullMall_SendsPeopleToTheNext_UntilAllAreFull()
     {
         var t = new ShopTown();
-        int full = t.AddMall(50), other = t.AddMall(60);
-        t[full].CustomersBound = 7;     // 7.5 is full
-        Assert.True(t.Malls.Admit(full, Home, false));
-        Assert.False(t.Malls.Admit(full, Home, false));
-        Assert.Equal((8, 0), (t[full].CustomersBound, t[other].CustomersBound));
+        int full = t.AddMall(50), far = t.AddMall(40), other = t.AddMall(60);
+        t.SetMinutes(0, 4, 50);
+        t.Settle();
+        t[full].CustomersBound = 24;     // 25 is full
+        Assert.Equal(full, t.Malls.Admit(full, Home, false));
+        Assert.Equal(other, t.Malls.Admit(full, Home, false));
+        Assert.Equal((25, 0, 1), (t[full].CustomersBound, t[far].CustomersBound, t[other].CustomersBound));
+        t[other].CustomersBound = 25;
+        Assert.Equal(-1, t.Malls.Admit(full, Home, false));
     }
 
     [Fact]
@@ -56,9 +60,9 @@ public class MallsTests
     {
         var t = new ShopTown();
         var mall = t.AddMall(50);
-        Assert.False(t.Malls.Admit(mall, -1, false));
+        Assert.Equal(-1, t.Malls.Admit(mall, -1, false));
         t.SetMinutes(0, 5, 45);
-        Assert.False(t.Malls.Admit(mall, Home, false));
+        Assert.Equal(-1, t.Malls.Admit(mall, Home, false));
         Assert.Equal(0, t[mall].CustomersBound);
     }
 
@@ -73,8 +77,9 @@ public class MallsTests
         t.All[empty]!.People = 0;
         t.Rebuild(cutOff, ZoneType.Commercial, 54, access: -1);
         t.Rebuild(reused, ZoneType.Commercial, 55, low: true);
-        Assert.All(new[] { gone, derelict, dark, empty, cutOff, reused }, id => Assert.False(t.Malls.Admit(id, Home, false)));
-        Assert.True(t.Malls.Admit(t.AddMall(56), Home, false));
+        Assert.All(new[] { gone, derelict, dark, empty, cutOff, reused }, id => Assert.Equal(-1, t.Malls.Admit(id, Home, false)));
+        var open = t.AddMall(56);
+        Assert.Equal(open, t.Malls.Admit(gone, Home, false));
     }
 
     // ---- arriving ----
@@ -211,7 +216,7 @@ public class MallsTests
         var (t, mall) = Quiet(3, weakDays: 4);
         t.All[mall]!.Level = 2;
         t.Malls.Shrunk(mall);
-        Assert.Equal((25, 4, 0), (t[mall].Stock, t[mall].Grace, t[mall].WeakDays));
+        Assert.Equal((75, 4, 0), (t[mall].Stock, t[mall].Grace, t[mall].WeakDays));
     }
 
     // ---- saves ----
@@ -236,7 +241,7 @@ public class MallsTests
         Assert.Equal([4, 5, 6], back.ArrivedByYesterday);
         Assert.Equal([5, 6, 0], back.RecentOutsideLoads);
         back.Restore(saved, level: 1);
-        Assert.Equal(5, back.Stock);
+        Assert.Equal(15, back.Stock);
     }
 
     [Fact]

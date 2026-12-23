@@ -14,6 +14,13 @@ public static class L10n
         return Settings.Language == 0 ? $"{m / 12 + 1}年{m % 12 + 1}月" : $"{MonthNames[m % 12]} Y{m / 12 + 1}";
     }
 
+    /// <summary>The day of the week of a day as shown (counted from 1): day 1 is a Monday.</summary>
+    public static string Weekday(int day)
+    {
+        var d = System.Math.Max(0, day - 1) % 7;
+        return Settings.Language == 0 ? $"週{"一二三四五六日"[d]}" : new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }[d];
+    }
+
     public static string T(string key) => Text.TryGetValue(key, out var t) ? (Settings.Language == 0 ? t.zh : t.en) : key;
 
     /// <summary>A tool's tip: its name, then one line on what it does.</summary>
@@ -151,7 +158,7 @@ public static class L10n
         ["riders"] = ("本月捷運乘客", "Metro riders this month"),
         ["busRiders"] = ("本月公車乘客", "Bus riders this month"),
         ["edu"] = ("全市平均教育程度", "Average education"),
-        ["clock"] = ("年月與時間", "Month and time"),
+        ["clock"] = ("年月、星期與時間", "Month, day of the week and time"),
         ["pause"] = ("暫停", "Pause"),
         ["play1"] = ("正常速度", "Normal speed"),
         ["play2"] = ("快轉", "Fast"),

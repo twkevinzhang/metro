@@ -17,6 +17,8 @@ public sealed class SimClock
     public double PhysicsSeconds => Tick * PhysicsPerTick;
     public double CalendarSeconds => StartCalendarSeconds + Tick * CalendarPerTick;
     public int Day => (int)(CalendarSeconds / 86400);
+    /// <summary>0 = Monday to 6 = Sunday; a city starts on a Monday.</summary>
+    public int Weekday => Day % 7;
     public double HourOfDay => CalendarSeconds % 86400 / 3600;
     public int MinuteOfDay => (int)(CalendarSeconds % 86400 / 60);
 

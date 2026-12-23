@@ -12,5 +12,9 @@ public static class Shared
     /// <summary>How much faster than its speed limit a road with a bus lane counts when a bus picks its route.</summary>
     public const float BusLaneBoost = 1.3f;
     /// <summary>People go out to shop between these minutes of the day.</summary>
-    public const int ShopFromMinute = 600, ShopToMinute = 1200;
+    public const int ShopFromMinute = 600, ShopToMinute = 1320;
+    /// <summary>The share of residents who work.</summary>
+    public const double WorkerShare = 0.55;
+    /// <summary>How often a day somebody without and with a job goes shopping when there is one mall, next door. More malls add up, to once a day at most.</summary>
+    public const double HomebodyShopRate = 0.45, WorkerShopRate = 0.18;
 }

@@ -29,16 +29,62 @@ public class ShoppingTests
 
     private static int Asked(Town t, int mall) => t.Told.OfType<WantsToShop>().Count(w => w.Mall == mall);
 
+    /// <summary>One mall draws 45 in 100 of those at home, two draw 90, and from three on everybody goes, once.</summary>
     [Fact]
-    public void ASecondMall_TakesNobodyFromTheFirst()
+    public void MoreMalls_BringMorePeopleOut_ToOnceADay()
     {
-        Town one = WithTwoMalls(1000), two = WithTwoMalls(1000);
-        one.PlanShopping(malls: Mall);
-        two.PlanShopping(malls: [Mall, Mall + 1]);
-        RunTo(one, 1199);
-        RunTo(two, 1199);
-        Assert.Equal(Asked(one, Mall), Asked(two, Mall));
-        Assert.InRange(Asked(two, Mall + 1), 430, 470);
+        foreach (var (malls, low, high) in new[] { (1, 440, 460), (2, 890, 910), (3, 1000, 1000), (9, 1000, 1000) })
+        {
+            var t = WithTwoMalls(1000);
+            t.PlanShopping(malls: [.. Enumerable.Range(Mall, malls)]);
+            RunTo(t, Shared.ShopToMinute - 1);
+            Assert.InRange(t.Told.Count, low, high);
+            Assert.Equal(t.Told.Count, t.Told.OfType<WantsToShop>().Select(w => w.Resident).Distinct().Count());
+            Assert.All(t.Told.OfType<WantsToShop>().GroupBy(w => w.Mall), g => Assert.InRange(g.Count(), t.Told.Count / malls * 0.9, t.Told.Count / malls * 1.1 + 1));
+        }
+    }
+
+    /// <summary>With ten malls next door somebody sees them all in about as many days, and no mall over and over.</summary>
+    [Fact]
+    public void Everybody_TakesTurnsWithTheMalls()
+    {
+        var t = WithTwoMalls(100);
+        for (var day = 0; day < 30; day++)
+        {
+            t.Clock.Tick = day * (long)SimClock.TicksPerDay;
+            t.PlanShopping(malls: [.. Enumerable.Range(Mall, 10)]);
+            for (var m = 0; m < 1440; m++) t.Life.ShoppingMinute(m);
+        }
+        Assert.All(t.Told.OfType<WantsToShop>().GroupBy(w => w.Resident), g =>
+        {
+            Assert.Equal(30, g.Count());
+            Assert.Equal(10, g.Select(w => w.Mall).Distinct().Count());
+            Assert.All(g.GroupBy(w => w.Mall), m => Assert.InRange(m.Count(), 1, 6));
+        });
+    }
+
+    /// <summary>As at Zhongxiao Fuxing: a day has its own busy hours, from Monday to Sunday and over again.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(12)]
+    public void TheHours_AreAsBusyAsTheStation(int day)
+    {
+        var t = WithTwoMalls(10_000);
+        t.Clock.Tick = day * (long)SimClock.TicksPerDay;
+        t.PlanShopping(malls: [Mall, Mall + 1, Mall + 2]);
+        var perHour = new int[18];
+        for (var m = 0; m < 1080; m++)
+        {
+            t.Told.Clear();
+            t.Life.ShoppingMinute(m);
+            perHour[m / 60] += t.Told.Count;
+        }
+        // the last half hour before those without a job stay at home
+        var station = ResidentSpecs.ShopHours[day % 7].Take(8).Select((n, h) => h == 7 ? n / 2.0 : n).ToList();
+        for (var h = 0; h < station.Count; h++) Assert.InRange(perHour[10 + h] / 10_000.0, station[h] / station.Sum() - 0.01, station[h] / station.Sum() + 0.01);
     }
 
     [Fact]
@@ -46,7 +92,7 @@ public class ShoppingTests
     {
         var t = WithTwoMalls(1000);
         t.PlanShopping(near: 0.5f, malls: Mall);
-        RunTo(t, 1199);
+        RunTo(t, Shared.ShopToMinute - 1);
         Assert.InRange(Asked(t, Mall), 215, 235);
     }
 
@@ -93,12 +139,12 @@ public class ShoppingTests
     }
 
     [Fact]
-    public void WithoutAJob_LessThanHalfGo_BetweenTenAndFour()
+    public void WithoutAJob_LessThanHalfGo_BetweenTenAndHalfPastFive()
     {
         var t = WithShoppers(1000);
         RunTo(t, 599);
         Assert.Empty(t.Told);
-        RunTo(t, 960);
+        RunTo(t, 1050);
         var asked = t.Told.Count;
         Assert.InRange(asked, 400, 500);
         RunTo(t, 1439);
@@ -115,7 +161,7 @@ public class ShoppingTests
         for (var i = 0; i < 2000; i++) t.Life.Add(home, firm);
         t.PlanShopping(malls: Mall);
         t.Answer = e => Assert.True(t.Clock.MinuteOfDay >= t.People.HomeMinute[((WantsToShop)e).Resident] + 60);
-        RunTo(t, 1199);
+        RunTo(t, Shared.ShopToMinute - 1);
         Assert.InRange(t.Told.Count, 300, 420);
     }
 
@@ -127,8 +173,8 @@ public class ShoppingTests
         t.PlanShopping(fromMinute: 780, malls: Mall);
         RunTo(t, 779);
         Assert.Empty(t.Told);
-        RunTo(t, 960);
-        Assert.InRange(t.Told.Count, 180, 270);
+        RunTo(t, 1050);
+        Assert.InRange(t.Told.Count, 235, 285); // on a Monday 58 in 100 come after one o'clock
     }
 
     /// <summary>The answer is asked for person by person, and the trip starts before the next one is asked.</summary>
@@ -216,7 +262,7 @@ public class ShoppingTests
 
         t = WithShoppers(400);
         foreach (var r in t.Everybody) t.People.State[r] = ResidentState.ToHome;
-        RunTo(t, 1200);
+        RunTo(t, Shared.ShopToMinute);
         foreach (var r in t.Everybody) t.People.State[r] = ResidentState.Home;
         RunTo(t, 1439);
         Assert.Empty(t.Told);
