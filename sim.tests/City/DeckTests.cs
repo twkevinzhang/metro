@@ -144,6 +144,78 @@ public class DeckTests
         for (var x = 40; x <= 43; x++) Assert.Equal(Obstacle.BusStop, w.WhyNoRamp(w.RampFor(At(x), Dir4.E, down: true)));
     }
 
+    /// <summary>The pointer anywhere on a street between two others: there it is, and turned it leads the other way.</summary>
+    [Fact]
+    public void ARampIsPutWhereThePointerIs_AndTurned()
+    {
+        var w = New();
+        foreach (var x in new[] { 34, 39, 44 }) Assert.True(w.PlaceRoad(At(x, Y - 3), At(x, Y + 3), 2));
+        Assert.True(w.PlaceDeck(At(West), At(East), 4));
+        for (var x = 35; x <= 38; x++)
+            foreach (var down in new[] { true, false })
+            {
+                Assert.Equal(new Ramp(At(35), Dir4.E, down, true), w.RampOver(At(x), turned: false, down));
+                Assert.Equal(new Ramp(At(38), Dir4.W, down, true), w.RampOver(At(x), turned: true, down));
+            }
+        // the other way finds its place beside one that is there
+        Assert.True(w.PlaceRamp(w.RampOver(At(36), false, true)!.Value));
+        for (var x = 35; x <= 38; x++) Assert.True(w.CanPlaceRamp(w.RampOver(At(x), true, true)!.Value));
+        Assert.Null(w.RampOver(At(36, Y + 2), false, true));
+
+        // it follows the street, whichever way that runs
+        Assert.True(w.PlaceRoad(At(70, 20), At(70, 40), 4));
+        Assert.True(w.PlaceDeck(At(70, 20), At(70, 40), 4));
+        Assert.Equal((Dir4.S, Dir4.N), (w.RampOver(At(70, 30), false, true)!.Value.Way, w.RampOver(At(70, 30), true, true)!.Value.Way));
+    }
+
+    /// <summary>A deck that ends just before a street, or over it, is carried on to the ramp beyond, and paid for with it.</summary>
+    [Theory]
+    [InlineData(38, 2)]
+    [InlineData(39, 1)]
+    [InlineData(40, 0)]
+    public void ADeckThatEndsAtAStreet_IsCarriedOnToTheRamp(int end, int missing)
+    {
+        foreach (var down in new[] { true, false })
+        {
+            var w = New();
+            foreach (var x in new[] { 39, 44 }) Assert.True(w.PlaceRoad(At(x, Y - 3), At(x, Y + 3), 2));
+            Assert.True(w.PlaceDeck(At(West), At(end), 2));
+            var ramp = w.RampOver(At(42), turned: !down, down)!.Value;
+            Assert.Equal(down ? At(40) : At(43), ramp.Start);
+            Assert.Equal(missing, w.MissingDeck(ramp).Count);
+            var cost = 4 * 5 * SimWorld.RoadCost(2) + missing * 5 * SimWorld.RoadCost(2);
+            Assert.Equal(cost, w.QuoteRamp(ramp));
+            Assert.Equal(cost, Paid(w, () => Assert.True(w.PlaceRamp(ramp))));
+            Assert.Equal((2, 2, 0), (w.Roads.Lanes[Up(39)], w.Roads.Lanes[Up(40)], w.Roads.Lanes[Up(41)]));
+            Assert.True(w.Roads.InTheMiddle(w.Roads.Ramps[0]));
+            Assert.Equal(w.ComponentOf(Up(West)), w.ComponentOf(Grid.Index(At(43))));
+        }
+    }
+
+    [Fact]
+    public void ADeckIsNotCarriedOn_FromFurtherAway_NorWhereTheRampCannotBe()
+    {
+        var w = New();
+        foreach (var x in new[] { 39, 44 }) Assert.True(w.PlaceRoad(At(x, Y - 3), At(x, Y + 3), 2));
+        Assert.True(w.PlaceDeck(At(West), At(37), 2));
+        Assert.Equal(Obstacle.NoDeck, w.WhyNoRamp(w.RampOver(At(41), false, true)!.Value));
+        Assert.True(w.PlaceDeck(At(West), At(38), 2));
+        Assert.True(w.ToggleBusStop(At(41)));
+        var ramp = w.RampOver(At(41), false, true)!.Value;
+        Assert.Equal(Obstacle.BusStop, w.WhyNoRamp(ramp));
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.Equal(0, w.Roads.Lanes[Up(39)]);
+        Assert.True(w.ToggleBusStop(At(41)));
+        // without the money for all of it nothing is built
+        w.Budget.Money = 4 * 5 * SimWorld.RoadCost(2);
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.Equal(0, w.Roads.Lanes[Up(39)]);
+        // one of six lanes has no room for a ramp
+        w.Budget.Money = 1_000_000;
+        Assert.True(w.PlaceDeck(At(West), At(38), 6));
+        Assert.Equal(Obstacle.WideDeck, w.WhyNoRamp(w.RampOver(At(41), false, true)!.Value));
+    }
+
     [Fact]
     public void ItSaysWhatKeepsARampOff()
     {

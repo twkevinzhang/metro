@@ -437,9 +437,31 @@ public partial class Hud : CanvasLayer
             b.AddThemeFontSizeOverride("font_size", 15);
             b.ButtonPressed = raised == _main.Tools.Raised;
             b.Pressed += () => _main.Tools.SetRaised(raised);
-            Tip(b, key);
-            Localized(() => b.Text = L10n.T(key));
+            // with a ramp in hand it is the way that one leads
+            void Name()
+            {
+                var k = _main.Tools.Tool != Tool.Ramp ? key : raised ? "Ramp.down" : "Ramp.up";
+                (b.Text, b.TooltipText) = (L10n.T(k), L10n.Tip(k));
+            }
+            Localized(Name);
+            _main.Tools.ToolChanged += _ => Name();
         }
+        var turn = _turn = NewButton(roads, "turn", road, 34);
+        turn.CustomMinimumSize = new Vector2(84, 128);
+        turn.VerticalIconAlignment = VerticalAlignment.Top;
+        turn.AddThemeConstantOverride("icon_max_width", 44);
+        turn.AddThemeFontSizeOverride("font_size", 15);
+        roads.MoveChild(turn, _cards[(Tool.Ramp, false)].GetIndex() + 1);
+        turn.Pressed += () => _main.Tools.TurnRamp();
+        Tip(turn, "Turn");
+        Localized(() => turn.Text = L10n.T("Turn"));
+        void Usable()
+        {
+            turn.Disabled = _main.Tools.Tool != Tool.Ramp;
+            turn.Modulate = new Color(1, 1, 1, turn.Disabled ? 0.35f : 1);
+        }
+        Usable();
+        _main.Tools.ToolChanged += _ => Usable();
         _main.Tools.LevelChanged += raised =>
         {
             _levels[raised ? 1 : 0].ButtonPressed = true;
@@ -473,6 +495,8 @@ public partial class Hud : CanvasLayer
 
     /// <summary>The switch between streets (0) and elevated roads (1), and the prices that go with it.</summary>
     private readonly Button[] _levels = new Button[2];
+    private Button _turn = null!;
+    internal Vector2 TurnPoint => _turn.GetGlobalRect().GetCenter();
     private readonly List<Action> _prices = [];
     internal Vector2 LevelPoint(bool raised) => _levels[raised ? 1 : 0].GetGlobalRect().GetCenter();
 

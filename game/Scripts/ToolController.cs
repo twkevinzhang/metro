@@ -28,7 +28,7 @@ public partial class ToolController : Node3D
         DensityChanged?.Invoke(low);
     }
 
-    /// <summary>Road tools build elevated roads while this is on, and ramps begin on them where there are roads on both levels.</summary>
+    /// <summary>Road tools build elevated roads while this is on, and ramps lead down from them; else ramps lead up.</summary>
     public bool Raised { get; private set; }
     public event Action<bool>? LevelChanged;
 
@@ -96,7 +96,7 @@ public partial class ToolController : Node3D
     private Domain _lastDomain;
     private Int2? _dragStart;
     private MultiMesh _ghost = null!;
-    private MeshInstance3D _model = null!, _reach = null!;
+    private MeshInstance3D _model = null!, _reach = null!, _arrow = null!;
     private ShaderMaterial _modelMat = null!, _reachMat = null!;
     private int _lastCityVersion = -1;
     private Int2? _lastPreviewEnd;
@@ -128,6 +128,13 @@ public partial class ToolController : Node3D
         _modelMat = Shaders.Make(Fx.Ghost);
         _model = new MeshInstance3D { MaterialOverride = _modelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
         AddChild(_model);
+        // which way a ramp is driven: along +x, seen through whatever stands in front
+        var arrow = new MeshKit();
+        arrow.FlatRect(-26, -2.6f, 10, 2.6f, 0, Colors.White);
+        arrow.Tri(new Vector3(10, 0, -8), new Vector3(26, 0, 0), new Vector3(10, 0, 8), Vector3.Up, Colors.White);
+        var seen = new StandardMaterial3D { AlbedoColor = Colors.White, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, RenderPriority = 10 };
+        _arrow = new MeshInstance3D { Mesh = arrow.ToMesh(seen), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+        AddChild(_arrow);
         _reachMat = Shaders.Make(Fx.Reach);
         _reach = new MeshInstance3D
         {
@@ -228,7 +235,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -244,6 +251,9 @@ public partial class ToolController : Node3D
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.R, Echo: false } when Tool == Tool.CopyZones:
                 TurnCopied();
+                break;
+            case InputEventKey { Pressed: true, Keycode: Key.R, Echo: false } when Tool == Tool.Ramp:
+                TurnRamp();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
                 if (_dragStart is not null) _dragStart = null;
@@ -471,7 +481,7 @@ public partial class ToolController : Node3D
             Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
-            Tool.Ramp when RampOf(a, h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
+            Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
             Tool.OneWay => new ToggleOneWay(h),
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape),
             Tool.BusStop => new ToggleBusStop(h),
@@ -533,22 +543,21 @@ public partial class ToolController : Node3D
         _lastPreviewEnd = null;
     }
 
-    /// <summary>The ramp a drag asks for; null while it has no direction.</summary>
-    private Ramp? RampOf(Int2 a, Int2 h)
+    /// <summary>The ramp for the road under the pointer; null where there is none.</summary>
+    private Ramp? RampAt(Int2 h)
     {
-        if (a == h) return null;
-        var end = RoadEnd(a, h);
-        var way = end.X > a.X ? Dir4.E : end.X < a.X ? Dir4.W : end.Y > a.Y ? Dir4.S : Dir4.N;
         Ramp? ramp = null;
-        _main.Host.ReadLocked(w => ramp = w.RampFor(a, way, StartsOnDeck(w, a)));
+        _main.Host.ReadLocked(w => ramp = w.RampOver(h, Turned, Raised));
         return ramp;
     }
 
-    /// <summary>Whether a ramp from a cell leads down: where there is a road on one level only, from that one.</summary>
-    private bool StartsOnDeck(SimWorld w, Int2 c)
+    /// <summary>Ramps are driven the other way: west or north.</summary>
+    public bool Turned { get; private set; }
+
+    public void TurnRamp()
     {
-        var deck = w.Roads.IsCovered(Grid.Index(c)) && w.Roads.RampAt(c) is null;
-        return deck && (Raised || !w.Roads.IsRoad(c));
+        Turned = !Turned;
+        _lastPreviewEnd = null;
     }
 
     /// <summary>The cell under the pointer on the level the tool works on; what lies on top is hit first by those that work on both.</summary>
@@ -559,7 +568,7 @@ public partial class ToolController : Node3D
         // among anything but roads the bulldozer reaches for what stands on the ground
         if (Tool is not (Tool.Ramp or Tool.Bulldoze or Tool.Inspect) || Tool == Tool.Bulldoze && Only is { Roads: false } || On(Interchange.DeckHeight) is not { } above) return On(0);
         var hit = false;
-        _main.Host.ReadLocked(w => hit = Tool == Tool.Ramp ? StartsOnDeck(w, _dragStart ?? above) : w.Roads.IsCovered(Grid.Index(above)));
+        _main.Host.ReadLocked(w => hit = w.Roads.IsCovered(Grid.Index(above)));
         return hit ? above : On(0);
     }
 
@@ -640,7 +649,7 @@ public partial class ToolController : Node3D
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
-            _model.Visible = false;
+            _model.Visible = _arrow.Visible = false;
             HideReach();
             PreviewCost = 0;
             PreviewWhy = Obstacle.None;
@@ -669,7 +678,7 @@ public partial class ToolController : Node3D
         if (_lastDomain != _main.Domains.Current) _lastPreviewEnd = null;
         _lastDomain = _main.Domains.Current;
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
-        _model.Visible = false;
+        _model.Visible = _arrow.Visible = false;
         HideReach();
         _lastPreviewEnd = h;
         _lastPreviewStart = _dragStart;
@@ -684,6 +693,7 @@ public partial class ToolController : Node3D
         List<Color>? tints = null;
         // how far above the ground each of them is shown
         Func<Int2, float>? lift = null;
+        float[]? lifts = null;
         var blocked = false;
         PreviewWhy = Obstacle.None;
         switch (Tool)
@@ -712,22 +722,38 @@ public partial class ToolController : Node3D
             }
             case Tool.Ramp:
             {
-                col = new Color(1, 1, 1, 0.45f);
-                if (RampOf(a, h) is { } ramp)
-                {
-                    cells.Add(ramp.Start);
-                    foreach (var c in ramp.Cells.Append(ramp.End)) if (Grid.InBounds(c) && !cells.Contains(c)) cells.Add(c);
-                    _main.Host.ReadLocked(w => (PreviewWhy, cost) = w.WhyNoRamp(ramp) is var why and not Obstacle.None ? (why, 0) : (Obstacle.None, w.QuoteRamp(ramp)));
-                    col = PreviewWhy == Obstacle.None ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
-                    lift = c => ramp.Height((c.X + 0.5f) * Grid.CellMeters, (c.Y + 0.5f) * Grid.CellMeters);
-                }
-                else
+                if (RampAt(h) is not { } ramp)
                 {
                     cells.Add(h);
-                    var above = false;
-                    _main.Host.ReadLocked(w => above = StartsOnDeck(w, h));
-                    lift = _ => above ? Interchange.DeckHeight : 0;
+                    col = Colors.White;
+                    PreviewWhy = Obstacle.NoRoad;
+                    blocked = true;
+                    break;
                 }
+                IReadOnlyList<Int2> missing = [];
+                _main.Host.ReadLocked(w =>
+                {
+                    PreviewWhy = w.WhyNoRamp(ramp);
+                    if (PreviewWhy != Obstacle.None) return;
+                    (cost, missing) = (w.QuoteRamp(ramp), w.MissingDeck(ramp));
+                });
+                col = PreviewWhy == Obstacle.None ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
+                foreach (var c in ramp.Cells.Prepend(ramp.Start).Append(ramp.End)) if (Grid.InBounds(c) && !cells.Contains(c)) cells.Add(c);
+                tints = cells.ConvertAll(_ => col);
+                // the cells the deck is carried on over, in the colour of an elevated road
+                var laid = cells.Count;
+                foreach (var c in missing)
+                {
+                    cells.Add(c);
+                    tints.Add(new Color(0.55f, 0.8f, 1f, 0.6f));
+                }
+                lifts = cells.Select((c, i) => i >= laid ? Interchange.DeckHeight : ramp.Height((c.X + 0.5f) * Grid.CellMeters, (c.Y + 0.5f) * Grid.CellMeters)).ToArray();
+                Int2 first = ramp.Cell(0), last = ramp.Cell(Ramp.Length - 1);
+                var over = false;
+                _main.Host.ReadLocked(w => over = ramp.Cells.Any(c => Grid.InBounds(c) && w.Roads.IsCovered(Grid.Index(c))));
+                _arrow.Transform = new Transform3D(new Basis(Vector3.Up, -(int)ramp.Way * Mathf.Pi / 2),
+                    new Vector3((first.X + last.X + 1) * Grid.CellMeters / 2f, over ? Interchange.DeckHeight + 1 : Interchange.DeckHeight / 2 + 1, (first.Y + last.Y + 1) * Grid.CellMeters / 2f));
+                _arrow.Visible = true;
                 break;
             }
             case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf:
@@ -950,7 +976,7 @@ public partial class ToolController : Node3D
         for (var i = 0; i < cells.Count; i++)
         {
             var c = cells[i];
-            var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, lift?.Invoke(c) ?? 0, (c.Y + 0.5f) * Grid.CellMeters);
+            var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, lifts?[i] ?? lift?.Invoke(c) ?? 0, (c.Y + 0.5f) * Grid.CellMeters);
             _ghost.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, height, 1)), pos));
             _ghost.SetInstanceColor(i, tints is not null && PreviewAffordable && !blocked ? tints[i] : col);
         }

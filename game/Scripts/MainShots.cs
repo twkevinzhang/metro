@@ -742,19 +742,23 @@ public partial class Main
         await Pull(new(west, y), new(east, y), "02-drag");
         GD.Print($"DECK built {State()}");
         Tools.SetTool(Tool.Ramp);
-        // down where the deck is chosen, up where the ground is
-        await Pull(new(30, y), new(32, y), "03-ramp");
-        await Pull(new(33, y), new(31, y));
+        async Task Put(int x, bool turned, string name = "")
+        {
+            if (Tools.Turned != turned) Tools.TurnRamp();
+            await Pull(new(x, y), new(x, y), name);
+        }
+        await Put(30, false, "03-ramp");
+        await Put(33, true);
         // the end of the deck, up and down its middle
-        await Pull(new(west, y), new(west - 2, y));
-        await Pull(new(east, y), new(east + 2, y));
-        // a street crosses
-        await Pull(new(36, y), new(38, y), "04-blocked");
+        await Put(west, true);
+        await Put(east, false);
+        // a bus stop
+        await Put(36, false, "04-blocked");
         await Button(_hud.LevelPoint(false), MouseButton.Left);
-        await Pull(new(40, y), new(42, y));
-        await Pull(new(43, y), new(41, y));
-        await Pull(new(west - 3, y), new(west - 1, y));
-        await Pull(new(east + 3, y), new(east + 1, y));
+        await Put(40, false);
+        await Put(43, true);
+        await Put(west - 3, false);
+        await Put(east + 3, true);
         GD.Print($"DECK ramps {State()}");
         // over a street of four lanes, one of two, and a deck of two that begins on its way; with a clear view of them
         Host.ReadLocked(w => w.Budget.Money += 500_000);
@@ -842,9 +846,51 @@ public partial class Main
         await Look(32, y, 330);
         Tools.SetTool(Tool.Ramp);
         Tools.SetRaised(true);
-        await Hold(new(26, y), new(28, y), "01-stop");
-        await Hold(new(32, y), new(33, y), "02-moved");
-        GD.Print($"RULES ramp {City()}");
+        async Task Point(Int2 at, string name)
+        {
+            await Mouse(at, null);
+            await Wait(0.4);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"RULES {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} turned={Tools.Turned} raised={Tools.Raised}");
+        }
+        async Task Click(Int2 at)
+        {
+            await Mouse(at, true);
+            await Mouse(at, false);
+            await Wait(0.4);
+            GD.Print($"RULES   {City()} {string.Join(' ', Ways())}");
+        }
+        string[] Ways()
+        {
+            string[] ways = [];
+            Host.ReadLocked(w => ways = [.. w.Roads.Ramps.Select(r => $"{r.Start.X},{r.Start.Y}{r.Way}{(r.Down ? "-down" : "-up")}")]);
+            return ways;
+        }
+        await Point(new(26, y), "01-stop");
+        await Point(new(32, y), "02-moved");
+        await Click(new(32, y));
+        await Button(_hud.TurnPoint, MouseButton.Left);
+        await Point(new(31, y), "02-turned");
+        await Click(new(31, y));
+        Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.R, PhysicalKeycode = Key.R });
+        Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.R, PhysicalKeycode = Key.R });
+        await Button(_hud.LevelPoint(false), MouseButton.Left);
+        await Look(41, y, 330);
+        await Point(new(42, y), "02-up");
+        await Click(new(42, y));
+        // a deck that ends before a junction is carried on
+        const int row = 90;
+        Host.ReadLocked(w => w.PlaceDeck(new(24, row), new(38, row), 2));
+        await Button(_hud.LevelPoint(true), MouseButton.Left);
+        await Look(40, row, 330);
+        await Point(new(42, row), "02-carried");
+        await Click(new(42, row));
+        await Mouse(new(42, row + 10), null);
+        Tools.SetTool(Tool.Inspect);
+        await Look(40, row, 230);
+        await Point(new(40, row + 3), "02-carried-built");
+        await Look(32, y, 330);
         Tools.SetTool(Tool.BusStop);
         await Hold(new(29, y - 5), new(29, y - 5), "03-junction");
         await Button(_hud.ToolPoint(Tool.Road4), MouseButton.Left);

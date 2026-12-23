@@ -74,22 +74,76 @@ public sealed partial class SimWorld
             // cells on, or back, to where the end of the deck is that of the ramp
             asked = Moved(down ? over[0] ? Math.Max(0, Array.IndexOf(over, false) - 1) : 0 : over[0] ? 0 : Array.IndexOf(over, true) is > 0 and var k ? k - (Ramp.Length - 1) : 0);
         }
-        if (CanPlaceRamp(asked)) return asked;
         // it still covers the cell that was asked for; from a crossing it is the street ahead
-        var near = Grid.InBounds(start) && Roads.IsRoad(start) && Roads.IsIntersection(Grid.Index(start)) ? [1] : new[] { 0, -1, -2, -3 };
+        var near = Grid.InBounds(start) && IsCrossing(start) ? [1] : new[] { 0, -1, -2, -3 };
         var others = near.Select(Moved).Where(r => r.Cells.All(Grid.InBounds)).ToArray();
-        foreach (var r in others)
-            if (CanPlaceRamp(r)) return r;
+        var fitting = others.Prepend(asked).Where(CanPlaceRamp).ToArray();
+        // rather to the deck as it is than to one that has to be carried on
+        foreach (var r in fitting)
+            if (MissingDeck(r).Count == 0) return r;
+        if (fitting.Length > 0) return fitting[0];
         // none fits: the one between the streets shows what is in the way
         foreach (var r in others)
             if (WhyNoRamp(r) is not (Obstacle.Junction or Obstacle.NoRoad)) return r;
         return asked;
     }
 
+    /// <summary>The ramp for a pointer over a road: along that road, eastward or southward and <paramref name="turned"/> the other way. Null where there is no road.</summary>
+    public Ramp? RampOver(Int2 cell, bool turned, bool down)
+    {
+        if (!Grid.InBounds(cell) || !Paved(cell)) return null;
+        Ramp? first = null;
+        foreach (var way in new[] { Dir4.E, Dir4.S })
+        {
+            if (!Paved(cell + Dirs.Offsets[(int)way]) && !Paved(cell + Dirs.Offsets[(int)way.Opposite()])) continue;
+            var ramp = RampFor(cell, turned ? way.Opposite() : way, down);
+            if (CanPlaceRamp(ramp)) return ramp;
+            first ??= ramp;
+        }
+        return first;
+
+        bool Paved(Int2 c) => Roads.IsRoad(c) || Grid.InBounds(c) && Roads.IsCovered(Grid.Index(c));
+    }
+
+    /// <summary>Whether streets cross here; where lanes part for a ramp none does.</summary>
+    private bool IsCrossing(Int2 c) => Roads.IsRoad(c) && Roads.IsIntersection(Grid.Index(c)) && !Roads.Parts(Grid.Index(c));
+
+    /// <summary>
+    /// The cells a deck is short of a ramp that has its upper end right after a crossing: the deck ends before that, or over it.
+    /// They are built along with the ramp.
+    /// </summary>
+    public IReadOnlyList<Int2> MissingDeck(Ramp ramp)
+    {
+        if (!ramp.Side || !Grid.InBounds(ramp.Start) || !Grid.InBounds(ramp.End) || ramp.Cells.Any(c => Roads.IsCovered(Grid.Index(c)))) return [];
+        var (top, crossing, beyond) = Upwards(ramp);
+        return !Grid.InBounds(crossing) || !IsCrossing(crossing) ? []
+            : IsDeck(crossing) ? [top]
+            : IsDeck(beyond) ? [crossing, top]
+            : [];
+    }
+
+    /// <summary>The upper end of a ramp and the two cells that follow on the deck.</summary>
+    private static (Int2 Top, Int2 Next, Int2 Beyond) Upwards(Ramp ramp)
+    {
+        var on = Dirs.Offsets[(int)(ramp.Down ? ramp.Way.Opposite() : ramp.Way)];
+        var top = ramp.Down ? ramp.Start : ramp.End;
+        return (top, top + on, top + on + on);
+    }
+
+    private bool IsDeck(Int2 c) => Grid.InBounds(c) && Roads.IsCovered(Grid.Index(c)) && Roads.RampAt(c) is null;
+
+    /// <summary>Lanes of the deck that is carried on to a ramp.</summary>
+    private byte DeckBefore(Ramp ramp)
+    {
+        var (_, next, beyond) = Upwards(ramp);
+        return Roads.Lanes[RoadNetwork.Deck(Grid.Index(IsDeck(next) ? next : beyond))];
+    }
+
     public bool CanPlaceRamp(Ramp ramp) => WhyNoRamp(ramp) == Obstacle.None;
 
     public long QuoteRamp(Ramp ramp) =>
-        Ramp.Length * RoadCost(ramp.Lanes) * DeckCostFactor + (ramp.Side ? 0 : Specs.BulldozeCost * ramp.Cells.Count(c => BuildingOn(c) is not null));
+        Ramp.Length * RoadCost(ramp.Lanes) * DeckCostFactor + (ramp.Side ? 0 : Specs.BulldozeCost * ramp.Cells.Count(c => BuildingOn(c) is not null))
+        + (MissingDeck(ramp) is { Count: > 0 } missing ? QuoteDeck(missing[0], missing[^1], DeckBefore(ramp)) : 0);
 
     public bool PlaceRamp(Ramp ramp)
     {
@@ -105,6 +159,11 @@ public sealed partial class SimWorld
         }
         if (!ramp.Side)
             foreach (var c in ramp.Cells) ClearFor(c);
+        if (MissingDeck(ramp) is { Count: > 0 } missing)
+        {
+            var lanes = DeckBefore(ramp);
+            foreach (var c in missing) Roads.Set(RoadNetwork.Deck(Grid.Index(c)), lanes);
+        }
         Roads.AddRamp(ramp);
         AfterRoadsChanged();
         Emit(SimEvent.Built);

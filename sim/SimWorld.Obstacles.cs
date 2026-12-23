@@ -92,13 +92,22 @@ public sealed partial class SimWorld
         // a street across it is what moving it along might help against, so that is said last
         if (found.Contains(Obstacle.Junction)) return Obstacle.Junction;
         if (found.Length > 0 && found.Min() is Obstacle.NoRoad) return Obstacle.NoRoad;
-        if (!Reaches(ramp)) return Obstacle.NoDeck;
+        var missing = MissingDeck(ramp);
+        if (!Reaches(ramp, missing.ToHashSet())) return Obstacle.NoDeck;
         if (found.Length > 0) return found.Min();
-        if (Joins(ramp.From) is var start and not Obstacle.None) return start;
-        if (Joins(ramp.To) is var end and not Obstacle.None) return end;
+        if (missing.Count > 0)
+        {
+            var lanes = DeckBefore(ramp);
+            if (lanes > MostBesideRamp) return Obstacle.WideDeck;
+            if (WhyNoDeck(missing[0], missing[^1], lanes) is var why and not Obstacle.None) return why;
+        }
+        // the end on the deck is as good as there when the deck is carried on to it
+        bool leaves = missing.Count == 0 || !ramp.Down, arrives = missing.Count == 0 || ramp.Down;
+        if (leaves && Joins(ramp.From) is var start and not Obstacle.None) return start;
+        if (arrives && Joins(ramp.To) is var end and not Obstacle.None) return end;
         // the road has to come up to it and to go on after it
         var way = (int)ramp.Way;
-        return Roads.Neighbor(ramp.From, (way + 2) & 3) is >= 0 and var before && Roads.LinkExists(RoadNetwork.LinkId(before, way)) && Roads.LinkExists(RoadNetwork.LinkId(ramp.To, way))
+        return (!leaves || Roads.Neighbor(ramp.From, (way + 2) & 3) is >= 0 and var before && Roads.LinkExists(RoadNetwork.LinkId(before, way))) && (!arrives || Roads.LinkExists(RoadNetwork.LinkId(ramp.To, way)))
             ? Obstacle.None
             : Obstacle.RoadEnds;
 
