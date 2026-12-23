@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
@@ -66,8 +67,20 @@ public partial class Bubbles : Node3D
 
     private sealed class Cluster
     {
-        public readonly Vector3[] Sum = new Vector3[(int)Problem.Count];
-        public readonly int[] N = new int[(int)Problem.Count];
+        public readonly List<Vector3>[] At = new List<Vector3>[(int)Problem.Count];
+
+        public Cluster()
+        {
+            for (var p = 0; p < At.Length; p++) At[p] = [];
+        }
+
+        /// <summary>The spot nearest the middle of all that have this problem. The middle itself may well be out on a street.</summary>
+        public Vector3 Spot(int p)
+        {
+            var mid = Vector3.Zero;
+            foreach (var at in At[p]) mid += at / At[p].Count;
+            return At[p].MinBy(at => new Vector2(at.X - mid.X, at.Z - mid.Z).LengthSquared());
+        }
     }
 
     private readonly MultiMesh[] _mm = new MultiMesh[(int)Problem.Count];
@@ -129,8 +142,7 @@ public partial class Bubbles : Node3D
         _grain = grain;
         foreach (var c in _clusters.Values)
         {
-            Array.Clear(c.Sum);
-            Array.Clear(c.N);
+            foreach (var at in c.At) at.Clear();
             _pool.Push(c);
         }
         _clusters.Clear();
@@ -143,9 +155,7 @@ public partial class Bubbles : Node3D
             if (!_clusters.TryGetValue(key, out var c)) _clusters[key] = c = _pool.Count > 0 ? _pool.Pop() : new Cluster();
             for (var p = 0; p < (int)Problem.Count; p++)
             {
-                if ((mask & 1 << p) == 0) continue;
-                c.Sum[p] += at;
-                c.N[p]++;
+                if ((mask & 1 << p) != 0) c.At[p].Add(at);
             }
         }
 
@@ -188,12 +198,12 @@ public partial class Bubbles : Node3D
             var count = 0;
             var most = grain >= 9 ? 2 : shown.Length;
             for (var p = 0; p < (int)Problem.Count && count < most; p++)
-                if (c.N[p] > 0 && (_wanted & 1 << p) != 0) shown[count++] = p;
+                if (c.At[p].Count > 0 && (_wanted & 1 << p) != 0) shown[count++] = p;
             for (var k = 0; k < count; k++)
             {
                 var p = shown[k];
-                var scale = 1 + MathF.Min(0.45f, MathF.Log2(c.N[p]) * 0.11f);
-                _lists[p].Add((c.Sum[p] / c.N[p], new Color(scale, (key * 0.618f) % 1f, (k - (count - 1) / 2f) * 0.92f, 0)));
+                var scale = 1 + MathF.Min(0.45f, MathF.Log2(c.At[p].Count) * 0.11f);
+                _lists[p].Add((c.Spot(p), new Color(scale, (key * 0.618f) % 1f, (k - (count - 1) / 2f) * 0.92f, 0)));
             }
         }
         // a fire is never left out nor counted among its neighbours' troubles: one bubble each, however far away, the larger the more buildings burn
