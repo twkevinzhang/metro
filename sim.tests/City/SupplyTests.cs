@@ -30,12 +30,12 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(46, 3)]);
         var m = w.At(46); m.Stock = 0;
         var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
-        w.Bulldoze(gap, gap);   // no lorry can come
-        w.RunTo(1, 20);
+        w.Bulldoze(gap, gap);   // no lorry can come from outside, and the factories have nothing to bring
+        w.RunToWithIdleFactories(1, 20);
         Assert.Equal(0, m.CustomersToday);
         Assert.True(m.EmptyToday > 0);
         Assert.DoesNotContain(ResidentState.Shop, w.People.State);
-        w.RunTo(2, 0);
+        w.RunToWithIdleFactories(2, 0);
         Assert.Equal(0, m.RecentCustomers[0]);
         Assert.True(m.EmptyYesterday > 0);
     }
@@ -73,9 +73,20 @@ public class SupplyTests
         var m = w.At(46); m.Stock = 30;
         var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
         w.Bulldoze(gap, gap);
-        w.RunTo(2, 0);
+        w.RunToWithIdleFactories(2, 0);
         Assert.Equal(0, w.DeliveriesOut);
         Assert.True(m.Stock < 30);
+    }
+
+    [Fact] public void CutOff_FactoriesKeepTheMallStocked()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var m = w.At(46); m.Stock = 0;
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);
+        w.RunTo(2, 0);
+        Assert.Equal(0, w.DeliveriesOut);
+        Assert.True(m.Stock > 0 && m.ParkLoadsYesterday() > 0, $"stock {m.Stock}, loads {m.ParkLoadsYesterday()}");
     }
 
     [Fact] public void DemolishedMall_GetsNoGoods_AndNewMallInheritsNothing()
@@ -125,17 +136,19 @@ public class SupplyTests
 
     [Fact] public void LoadsAreCountedBySource()
     {
-        var w = MallTown.Create(malls: [(46, 3)]);
+        var w = MallTown.Create(homes: 0, factories: 0, malls: [(46, 3)]);   // no factory either: what one brings counts as from inside
         var m = w.At(46); m.Stock = 0;
+        for (var k = 0; k < m.Capacity; k++) w.NewResident(Residents.Outside, m.Id);
         w.RunTo(3, 0);
         Assert.Equal(0, m.RecentParkLoads.Sum() + m.ParkLoadsToday);
-        Assert.True(m.RecentOutsideLoads[0] > 0);
+        Assert.True(m.RecentOutsideLoads.Sum() + m.OutsideLoadsToday > 0);
     }
 
     [Fact] public void ServedMalls_ListsMallsTheParkSuppliedToday_AndClearsAtMidnight()
     {
         var w = MallTown.Create(malls: [(110, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        w.Tuning.LogisticsLorries = [20, 20, 20];   // some to spare from carrying the factories' goods out of town
         var m = w.At(110); m.Stock = 0;
         var seen = false;
         w.RunUntil(() => { seen |= park.ServedMalls.Contains(m.Id); return seen || w.Clock.Day >= 3; }, 4 * MallTown.Day);
@@ -198,6 +211,31 @@ public class SupplyTests
         Assert.Equal((0, 0), (m.ParkLoadsToday, park.DeliveriesToday));
     }
 
+    [Fact] public void Factories_NeverDriveOutOfTown_AndAreStuckWithoutParkOrMall()
+    {
+        var w = MallTown.Create(malls: []);
+        var seen = new List<int>();
+        // the first day they are still packing their first load for a while; the second there is nowhere to send it all day
+        w.RunUntil(() => { seen.AddRange(w.FreightDestinations); return w.Clock.Day >= 2; }, 3 * MallTown.Day);
+        Assert.Empty(seen);
+        var working = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Abandoned: false, Occupants: > 0 }).ToList();
+        Assert.NotEmpty(working);
+        Assert.All(working, b => Assert.Equal((true, Shared.FreightAwful), (b!.FirmState.Stranded, b.FreightRatio)));
+    }
+
+    [Fact] public void Factories_BringGoodsToShortMall_WhenNoParkTakesThem()
+    {
+        var w = MallTown.Create(malls: [(46, 3)]);
+        var m = w.At(46);
+        for (var k = 0; k < m.Capacity; k++) w.NewResident(Residents.Outside, m.Id);
+        m.Stock = 0;
+        var seen = new List<int>();
+        w.RunUntil(() => { seen.AddRange(w.FreightDestinations); return m.ParkLoadsToday > 0; }, MallTown.Day);
+        Assert.True(m.ParkLoadsToday > 0, "a factory's lorry reached the mall");
+        Assert.All(seen, d => Assert.Equal(m.AccessCell, d));
+        Assert.True(m.Stock > 0);
+    }
+
     [Fact] public void CalledOffDelivery_GivesTheParkItsLorryBack()
     {
         var w = MallTown.Create(homes: 0, factories: 0, malls: [(106, 3)]);
@@ -224,9 +262,9 @@ public class SupplyTests
         w.RunUntil(() =>
         {
             if (m.ParkLoadsToday + m.ParkLoadsYesterday() > last) { last = m.ParkLoadsToday + m.ParkLoadsYesterday(); landed++; }
-            return landed >= 3 || w.Clock.Day >= 4;
+            return landed >= 2 || w.Clock.Day >= 4;
         }, 5 * MallTown.Day);
-        Assert.True(landed >= 3, $"the park served the mall {landed} times");
+        Assert.True(landed >= 2, $"the park served the mall {landed} times");   // the factories bring some themselves when it is short
         Assert.True(w.DeliveriesOut <= 3, "nothing stays on the way for ever");
         Assert.True(m.OnTheWay <= CommerceSpecs.LoadSize(m.Level) * 2);
         Assert.True(m.Stock > 0);

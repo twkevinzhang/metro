@@ -44,6 +44,22 @@ public class FirmTrafficTests
     }
 
     [Fact]
+    public void GoodsNobodyTakes_CountAsTheWorstDay()
+    {
+        var f = new Firms();
+        var (stuck, half) = (f.Add(IndustryKind.Manufacturing, 40), f.Add(IndustryKind.Electronics, 41));
+        (f.All[stuck]!.State.FreightSteps, f.All[stuck]!.State.StrandedSteps) = (10, 10); // never sent a lorry
+        (f.All[half]!.State.FreightMean, f.All[half]!.State.FreightActualToday, f.All[half]!.State.FreightTripsToday) = (50, 100, 2);
+        (f.All[half]!.State.FreightSteps, f.All[half]!.State.StrandedSteps) = (10, 5); // its lorries got through, half the day there was nowhere to send them
+        var t = new FirmTraffic();
+        t.CloseDay(f, f.StatesNow);
+        Assert.Equal([Shared.FreightAwful, 2.5f], new[] { stuck, half }.Select(i => f.All[i]!.State.FreightRatio));
+        Assert.Equal((Shared.FreightAwful, 2.5f), (t.FreightRatio(IndustryKind.Manufacturing), t.FreightRatio(IndustryKind.Electronics)));
+        t.CloseDay(f, f.StatesNow);
+        Assert.Equal(1f, f.All[stuck]!.State.FreightRatio); // a new day
+    }
+
+    [Fact]
     public void SavedInTheMiddleOfADay_GoesOnWhereItWas()
     {
         var f = new Firms();

@@ -14,29 +14,80 @@ public sealed partial class SimWorld
         return (all - Math.Min(all, _freight.FreeLorries(firm.Id)), all);
     }
 
-    private void SendFreight()
+    /// <summary>What factories carry to malls themselves, by the number of the lorry's round.</summary>
+    private readonly Dictionary<int, (int Mall, int Seed, int Load)> _factoryLoads = [];
+
+    /// <summary>Factories have no way out of town: their goods go to a park with room, else to a mall short of goods, else nowhere.</summary>
+    private void SendFactoryFreight()
+    {
+        foreach (var b in Buildings)
+        {
+            if (b is not { Zone: ZoneType.Industrial, Industry: not IndustryKind.Logistics } || !IndustrySpecs.RunsLorries(b.Industry)) continue;
+            _freight.Pack(b.Id);
+            var state = b.FirmState;
+            if (b.Abandoned || b.Occupants == 0)
+            {
+                state.Stranded = false;
+                continue;
+            }
+            while (_freight.IsDue(b.Id))
+            {
+                // asked one after the other, each only if it comes to that: looking up a drive settles it until the next refresh
+                var park = _freight.ParkFor(b.Id);
+                var mall = park >= 0 ? null : ShortMallFor(b);
+                state.Stranded = park < 0 && mall is null;
+                if (state.Stranded) break;
+                var dest = mall?.AccessCell ?? Buildings[park]!.AccessCell;
+                FreightDestinations.Add(dest);
+                if (mall is not null) _factoryLoads[_freight.NextRound] = (mall.Id, mall.Seed, _restocking.Expect(mall.Id));
+                _freight.Send(b.Id, dest, park);
+            }
+            // how much of the day its goods had nowhere to go is what the day is scored by
+            state.FreightSteps++;
+            if (state.Stranded) state.StrandedSteps++;
+        }
+    }
+
+    /// <summary>The mall short of goods that a factory reaches soonest, null when there is none.</summary>
+    private Building? ShortMallFor(Building factory)
+    {
+        var best = float.PositiveInfinity;
+        Building? found = null;
+        foreach (var m in Buildings)
+        {
+            if (m is not { IsMall: true } || !_restocking.IsDue(m.Id)) continue;
+            var time = Traffic.Paths.TravelSeconds(factory.AccessCell, m.AccessCell);
+            if (time >= best) continue;
+            (best, found) = (time, m);
+        }
+        return found;
+    }
+
+    /// <summary>Only the parks trade with the world outside.</summary>
+    private void SendParkFreight()
     {
         // a park keeps a load back for the malls, who would otherwise find it empty and send for one from outside
         var keep = Buildings.Any(m => m is { IsMall: true } && ShopRules.IsOpen(View, m.Id)) ? FirmSpecs.LoadsKeptForMalls : 0;
         foreach (var b in Buildings)
         {
-            if (b is null) continue;
-            _freight.Pack(b.Id);
+            if (b is not { Industry: IndustryKind.Logistics }) continue;
             while (_freight.IsDue(b.Id, keep))
             {
-                // asked one after the other, each only if it comes to that: looking up a drive settles it until the next refresh
-                var park = _freight.ParkFor(b.Id);
-                var dest = park >= 0 ? Buildings[park]!.AccessCell : GateFor(b.AccessCell, b.Id, inbound: false);
-                // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
+                var dest = GateFor(b.AccessCell, b.Id, inbound: false);
+                // a park that cannot reach any gate still tries, and the failed delivery counts against its site
                 if (dest < 0 && Gates.Count > 0) dest = Gates[0];
                 if (dest < 0) break;
                 FreightDestinations.Add(dest);
-                _freight.Send(b.Id, dest, park);
+                _freight.Send(b.Id, dest);
             }
         }
     }
 
-    private void OnLorryArrive(int id, bool failed, float travel) => _freight.Arrived(id, failed, travel);
+    private void OnLorryArrive(int id, bool failed, float travel)
+    {
+        if (_factoryLoads.Remove(id, out var load) && Buildings.ElementAtOrDefault(load.Mall)?.Seed == load.Seed) _restocking.Receive(load.Mall, load.Load, failed);
+        _freight.Arrived(id, failed, travel);
+    }
 
     private static void NoteFreightSent(Building firm, float free) => FreightDesk.NoteSent(firm.FirmState, free);
 

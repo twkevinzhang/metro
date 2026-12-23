@@ -34,6 +34,15 @@ public class IndustryTests
         return w;
     }
 
+    /// <summary>A park that takes whatever the factories of <see cref="IndustryTown"/> make: without one their goods have nowhere to go.</summary>
+    private static Building WithPark(SimWorld w)
+    {
+        var park = MallTown.GrowIndustry(w, new(52, Grid.Size / 2 - 1), IndustryKind.Logistics, 3);
+        for (var k = 0; k < park.Capacity; k++) w.NewResident(Residents.Outside, park.Id);
+        w.Tuning.LogisticsLorries = [20, 20, 20];
+        return park;
+    }
+
     [Fact]
     public void PaintIndustry_ChargesPrepCostPerChangedCell()
     {
@@ -276,6 +285,7 @@ public class IndustryTests
     public void TaxAboveTolerance_FirmsLeaveAfterFourDays()
     {
         var w = IndustryTown(IndustryKind.Manufacturing);
+        WithPark(w);
         Ticks(w, Day * 3);
         Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Industrial, Abandoned: false });
         w.Budget.SetIndustryTax(IndustryKind.Manufacturing, 15);
@@ -335,6 +345,7 @@ public class IndustryTests
     public void JammedFirms_LeaveAFewAtATime_NotAllInOneNight()
     {
         var w = IndustryTown(IndustryKind.Manufacturing);
+        WithPark(w);
         Ticks(w, Day * 2);
         var firms = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Occupants: > 0 }).Select(b => b!).ToList();
         Assert.True(firms.Count >= 8, $"firms={firms.Count}");

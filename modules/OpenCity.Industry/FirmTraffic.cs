@@ -33,10 +33,19 @@ public sealed class FirmTraffic
             var firm = firms[id]!;
             var expected = firm.FreightTripsToday * firm.FreightMean;
             firm.FreightRatio = expected > 0 ? firm.FreightActualToday / expected : 1f;
+            if (firm.StrandedSteps > 0)
+            {
+                // goods nobody takes are as bad as lorries that never get there, for as much of the day as that went on
+                var stuck = Math.Min(1f, firm.StrandedSteps / (float)Math.Max(1, firm.FreightSteps));
+                firm.FreightRatio += Math.Max(0, Shared.FreightAwful - firm.FreightRatio) * stuck;
+                if (expected <= 0) expected = Math.Max(firm.FreightMean, 1f);
+                firm.FreightActualToday = expected * firm.FreightRatio;
+            }
             actual[(int)kind] += firm.FreightActualToday;
             free[(int)kind] += expected;
             firm.FreightActualToday = 0;
             firm.FreightTripsToday = 0;
+            firm.FreightSteps = firm.StrandedSteps = 0;
         }
         for (var k = 0; k < FirmSpecs.Kinds; k++)
         {

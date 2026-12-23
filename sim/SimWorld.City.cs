@@ -32,9 +32,10 @@ public sealed partial class SimWorld
         Grow();
         MoveIn();
         MatchJobs();
-        // malls first: what goes out of town takes the lorries that are left
+        // malls first: a park with goods in its yard serves them before a factory does, and what goes out of town takes the lorries that are left
         RestockMalls();
-        SendFreight();
+        SendFactoryFreight();
+        SendParkFreight();
         CityVersion++;
     }
 

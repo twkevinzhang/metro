@@ -110,6 +110,27 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
         return null;
     }
 
+    /// <summary>A factory sends a load of its own accord, which counts like one that was ordered. Returns how much it is.</summary>
+    public int Expect(int mall)
+    {
+        var load = ShopSpecs.LoadSize(buildings.Level(mall));
+        states[mall]!.OnTheWay += load;
+        return load;
+    }
+
+    /// <summary>A factory's lorry is at the mall, or failed to get there.</summary>
+    public void Receive(int mall, int load, bool failed)
+    {
+        if (!buildings.Exists(mall) || !ShopRules.IsMall(buildings.Lot(mall))) return;
+        var state = states[mall]!;
+        if (!failed)
+        {
+            state.Stock = Math.Min(ShopSpecs.StockCap(buildings.Level(mall)), state.Stock + load);
+            state.ParkLoadsToday++;
+        }
+        state.OnTheWay = Math.Max(0, state.OnTheWay - load);
+    }
+
     /// <summary>A mall is gone or closed: its loads on the road are of no use any more, and somebody has to turn them round. Nothing else comes of them.</summary>
     public List<VoidLoad> Cancel(int mall)
     {

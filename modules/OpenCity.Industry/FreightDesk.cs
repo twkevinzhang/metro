@@ -37,6 +37,9 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>Lorries of parks that are out for a mall, by the number of their trip.</summary>
     private readonly Dictionary<int, (int Firm, FirmState State)> _lent = [];
 
+    /// <summary>The number the next lorry sent gets, the one <see cref="Arrived"/> is told.</summary>
+    public int NextRound => _nextRound;
+
     /// <summary>Lorries on the road.</summary>
     public int LorriesOut(int firm) => _lorryOut.GetValueOrDefault(firm);
 
@@ -89,7 +92,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>Whether a park has a load and a lorry for a mall.</summary>
     public bool CanServe(int park) => firms[park]!.Waiting > 0 && FreeLorries(park) > 0;
 
-    /// <summary>The logistics park this firm ships to, the one it reaches soonest whatever its load, as long as it has room. -1 when the goods have to go out of town: those of a park itself, or with no such park in reach.</summary>
+    /// <summary>The logistics park this firm ships to, the one it reaches soonest whatever its load, as long as it has room. -1 for a park itself, whose goods go out of town, and when there is no such park in reach.</summary>
     public int ParkFor(int firm)
     {
         if (buildings.Lot(firm) is not { Industry: not IndustryKind.Logistics, AccessCell: var from }) return -1;

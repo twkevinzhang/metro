@@ -53,6 +53,17 @@ internal static class MallTown
         return b;
     }
 
+    /// <summary><see cref="RunTo"/> in a town whose factories never get a load ready: they would bring it to a mall short of goods themselves.</summary>
+    public static void RunToWithIdleFactories(this SimWorld w, int day, int hour)
+    {
+        while (w.Clock.Day < day || w.Clock.HourOfDay < hour)
+        {
+            foreach (var b in w.Buildings)
+                if (b is { Zone: ZoneType.Industrial }) b.Packed = 0;
+            w.Step();
+        }
+    }
+
     public static int ParkLoadsYesterday(this Building m) => m.RecentParkLoads.FirstOrDefault();
     public static int OutsideLoadsYesterday(this Building m) => m.RecentOutsideLoads.FirstOrDefault();
 
