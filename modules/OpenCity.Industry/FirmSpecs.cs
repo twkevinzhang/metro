@@ -9,9 +9,10 @@ public static class FirmSpecs
     public const float ExitAttendance = 0.5f;
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = 30;
-    /// <summary>City-wide education electronics and headquarters need, and land value headquarters need.</summary>
-    public const float ElectronicsEducation = 0.4f, HeadquartersEducation = 0.75f, HeadquartersLandValue = 0.6f;
-    public static float EducationNeeded(IndustryKind k) => k switch { IndustryKind.Electronics => ElectronicsEducation, IndustryKind.Headquarters => HeadquartersEducation, _ => 0 };
+    /// <summary>Land value headquarters need.</summary>
+    public const float HeadquartersLandValue = 0.6f;
+    /// <summary>People schooled enough and free to come that a kind wants to see in the city before it moves in: the staff of its smallest building.</summary>
+    public static int TalentNeeded(IndustryKind k) => Shared.SchoolingNeeded(k) == Schooling.None ? 0 : Capacity(k, 1);
     /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>
     public const int IdleBlockCells = 9, IdleDays = 5;
     /// <summary>Average commute a firm puts up with, and one that keeps every firm away (game minutes).</summary>

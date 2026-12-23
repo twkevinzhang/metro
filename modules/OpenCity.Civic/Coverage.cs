@@ -35,7 +35,7 @@ public sealed class Coverage
     public bool[] ElementaryReach => _elementaryNear;
     public bool[] HighSchoolReach => _highNear;
     /// <summary>Resident-weighted average education of all homes, 0..1. Holds until the next <see cref="Educate"/>.</summary>
-    public float Education { get; set; }
+    public float Education { get; private set; }
 
     /// <summary>All parks, as of the last <see cref="Survey"/>.</summary>
     public IReadOnlyList<int> Parks => _parks;

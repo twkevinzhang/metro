@@ -313,8 +313,8 @@ internal sealed class LargeCity
     {
         if (Built('M') == 0) return "MLC";
         if (Built('C') < 1 + W.Population / 9_000) return "CMLEH";
-        if (W.Education >= 0.78f && Built('H') < 3) return "HEMLC";
-        if (W.Education >= 0.45f && Built('E') < 4) return "EMLC";
+        if (W.Hireable(IndustryKind.Headquarters) >= FirmSpecs.TalentNeeded(IndustryKind.Headquarters) && Built('H') < 3) return "HEMLC";
+        if (W.Hireable(IndustryKind.Electronics) >= FirmSpecs.TalentNeeded(IndustryKind.Electronics) && Built('E') < 4) return "EMLC";
         if (Built('L') < 1) return "LMC";
         return "MLEH";
     }

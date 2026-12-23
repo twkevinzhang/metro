@@ -175,6 +175,7 @@ public sealed partial class SimWorld
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
+        w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         return w;
     }

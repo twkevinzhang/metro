@@ -120,14 +120,15 @@ public class IndustryTests
     }
 
     [Fact]
-    public void Headquarters_OnBareLand_BlockedByLandValue()
+    public void Headquarters_WantGraduates_ThenValuableLand()
     {
-        var w = SimWorld.CreateEmpty(1);
-        Assert.Equal(0.5f, w.LandValueAt(Grid.Index(80, 70)), 3);
-        w.Education = 0.8f;
-        Assert.Equal(IndustryBlock.LandValue, Block(w, 80, IndustryKind.Headquarters));
-        w.Education = 0.74f;
-        Assert.Equal(IndustryBlock.Education, w.IndustryBlockAt(Grid.Index(80, 70)));
+        var w = IndustryTown(IndustryKind.Headquarters);
+        Ticks(w, SimWorld.CityStepTicks * 40);
+        var cell = Enumerable.Range(0, Grid.CellCount).First(i => w.Industry[i] == IndustryKind.Headquarters && w.BuildingAt[i] < 0);
+        Assert.Equal(IndustryBlock.Education, w.IndustryBlockAt(cell));
+        w.TeachEveryone(Schooling.University);
+        Assert.True(w.Hireable(IndustryKind.Headquarters) >= 30);
+        Assert.NotEqual(IndustryBlock.Education, w.IndustryBlockAt(cell));
     }
 
     [Fact]
@@ -146,7 +147,7 @@ public class IndustryTests
     {
         var w = IndustryTown(IndustryKind.Headquarters);
         Ticks(w, SimWorld.CityStepTicks * 40); // homes first: the offices want valuable neighbours
-        w.Education = 0.8f;
+        w.TeachEveryone(Schooling.University);
         Ticks(w, SimWorld.CityStepTicks * 60);
         var staff = Enumerable.Range(0, w.People.Capacity)
             .Where(r => w.People.Alive[r] && w.People.Job[r] >= 0 && w.Buildings[w.People.Job[r]]!.Industry == IndustryKind.Headquarters).ToList();
@@ -231,18 +232,15 @@ public class IndustryTests
         w.PlaceRoad(new(SimWorld.StreetEndX, y), new(150, y), 4);
         w.PlaceUtility(new(58, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(56, y + 1), BuildingKind.WaterPump);
-        // three homes leave 397 units: 99 firms of 4 units and one to spare
+        // three homes leave 397 units: 198 factories of 2 units and one to spare. Factories, because they take anybody:
+        // three homes could never school the staff that a hundred electronics firms wait for
         w.PaintZone(new(30, y - 1), new(32, y - 1), ZoneType.Residential);
         while (w.Buildings.Count(b => b is { Zone: ZoneType.Residential, Kind: BuildingKind.Zoned }) < 3) w.Step();
-        w.PaintIndustry(new(34, y - 1), new(150, y - 1), IndustryKind.Electronics);
-        w.PaintIndustry(new(60, y + 1), new(150, y + 1), IndustryKind.Electronics);
-        for (var i = 0; i < 100; i++)
-        {
-            w.Education = 0.8f;
-            Ticks(w, SimWorld.CityStepTicks);
-        }
-        var firms = w.Buildings.Where(b => b is { Industry: IndustryKind.Electronics }).ToList();
-        Assert.InRange(firms.Count, 90, 99);
+        w.PaintIndustry(new(34, y - 1), new(150, y - 1), IndustryKind.Manufacturing);
+        w.PaintIndustry(new(60, y + 1), new(150, y + 1), IndustryKind.Manufacturing);
+        Ticks(w, SimWorld.CityStepTicks * 100);
+        var firms = w.Buildings.Where(b => b is { Industry: IndustryKind.Manufacturing }).ToList();
+        Assert.InRange(firms.Count, 180, 198);
         Assert.All(firms, b => Assert.True(b!.HasUtilities));
     }
 

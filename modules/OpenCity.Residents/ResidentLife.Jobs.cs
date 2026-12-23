@@ -104,6 +104,21 @@ public sealed partial class ResidentLife
         }
     }
 
+    /// <summary>
+    /// How many firms that ask for this schooling could still win over: residents who work or would like to, are schooled
+    /// enough, and hold no post that asks for as much.
+    /// </summary>
+    public int Hireable(Schooling need)
+    {
+        var n = 0;
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0 || !people.Worker[r] || people.Schooled[r] < need) continue;
+            if (people.Job[r] < 0 || Shared.SchoolingNeeded(buildings.Lot(people.Job[r]).Industry) < need) n++;
+        }
+        return n;
+    }
+
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
     /// <summary>The nearest firm with a place left on this road network, or -1.</summary>

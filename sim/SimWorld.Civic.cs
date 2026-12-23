@@ -58,7 +58,7 @@ public sealed partial class SimWorld
     /// <summary>A stage of school in the whole city, as it stands this moment.</summary>
     public SchoolCount SchoolCount(Schooling stage) => Life.CountSchool(stage, SchoolsNow);
     /// <summary>Resident-weighted average education of all homes, 0..1.</summary>
-    public float Education { get => _civic.Coverage.Education; internal set => _civic.Coverage.Education = value; }
+    public float Education => _civic.Coverage.Education;
 
     public bool ElementaryNear(Int2 c) => _civic.Coverage.ElementaryNear(c);
     public bool HighSchoolNear(Int2 c) => _civic.Coverage.HighSchoolNear(c);

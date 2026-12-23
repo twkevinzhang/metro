@@ -153,4 +153,24 @@ public class JobMarketTests
     [Fact]
     public void NobodyIsHiredFromOutside_WhileOneInTwentyIsOutOfWork() =>
         Assert.Equal((true, false), (ResidentLife.HiresOutside(5, 100), ResidentLife.HiresOutside(6, 100)));
+
+    [Fact]
+    public void Hireable_AreThoseSchooledEnough_WhoHoldNoJobThatGood()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int factory = t.AddFirm(40), chips = t.AddFirm(41, industry: IndustryKind.Electronics), office = t.AddFirm(42, industry: IndustryKind.Headquarters);
+        void Add(Schooling level, int job, bool worker = true) => t.Life.Grant(t.Life.Add(home, job, worker), level);
+        Add(Schooling.University, Residents.None);
+        Add(Schooling.University, factory);
+        Add(Schooling.University, chips);
+        Add(Schooling.University, office);
+        Add(Schooling.University, Residents.Outside);
+        Add(Schooling.HighSchool, Residents.None);
+        Add(Schooling.Elementary, Residents.None);
+        Add(Schooling.University, Residents.None, worker: false);
+        t.Life.Add(Residents.Outside, factory);
+        Assert.Equal(4, t.Life.Hireable(Schooling.HighSchool)); // jobless, factory, out of town, and the high-school leaver
+        Assert.Equal(4, t.Life.Hireable(Schooling.University)); // jobless, factory, chips, out of town
+    }
 }
