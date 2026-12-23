@@ -6,7 +6,7 @@ public class IndustryTests
 {
     private const int Day = 1440 * SimClock.TicksPerGameMinute;
 
-    private static void Ticks(SimWorld w, int n)
+    internal static void Ticks(SimWorld w, int n)
     {
         for (var i = 0; i < n; i++) w.Step();
     }
@@ -24,7 +24,7 @@ public class IndustryTests
     }
 
     /// <summary><see cref="Town"/> with ten cells of one industry and twenty of housing along the street.</summary>
-    private static SimWorld IndustryTown(IndustryKind kind)
+    internal static SimWorld IndustryTown(IndustryKind kind)
     {
         var w = Town();
         var y = Grid.Size / 2;
@@ -393,5 +393,17 @@ public class IndustryTests
         Assert.Equal(IndustryBlock.Education, w.KindBlock(IndustryKind.Electronics));
         w.PaintIndustry(new(80, 80), new(80, 80), IndustryKind.Logistics);
         Assert.Equal(IndustryBlock.Highway, w.KindBlock(IndustryKind.Logistics));
+    }
+
+    [Fact]
+    public void SixteenGraduates_BringOneElectronicsFirm_NotSeveral()
+    {
+        var w = IndustryTown(IndustryKind.Electronics);
+        Ticks(w, SimWorld.CityStepTicks * 40);
+        var workers = Enumerable.Range(0, w.People.Capacity).Where(r => w.People.Alive[r] && w.People.Home[r] >= 0 && w.People.Worker[r]).Take(16).ToList();
+        Assert.Equal(16, workers.Count);
+        foreach (var r in workers) w.Life.Grant(r, Schooling.HighSchool);
+        Ticks(w, SimWorld.CityStepTicks * 60);
+        Assert.Equal(1, w.Buildings.Count(b => b is { Industry: IndustryKind.Electronics }));
     }
 }

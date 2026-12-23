@@ -13,6 +13,7 @@ public sealed partial class SimWorld
     {
         var linked = LinkedNetworks();
         Life.FindWork(OutsideJobs, linked);
+        Life.SwitchJobs();
         if (ResidentLife.HiresOutside(Unemployed, Population))
             Life.HireOutsiders(OutsiderLimit - ExternalWorkers, linked, StationsFromOutside(), MetroNetwork.WalkRadiusCells);
     }

@@ -79,7 +79,7 @@ public class JobMarketTests
         var t = new Town();
         var home = t.AddHome(30);
         var office = t.AddFirm(60, industry: IndustryKind.Headquarters);
-        for (var i = 0; i < 50; i++) t.Life.Add(home, Residents.None);
+        for (var i = 0; i < 50; i++) t.Life.Grant(t.Life.Add(home, Residents.None), Schooling.University);
         t.Life.FindWork(0, t.Linked());
         for (var m = 0; m < 1440; m++)
         {
@@ -172,5 +172,77 @@ public class JobMarketTests
         t.Life.Add(Residents.Outside, factory);
         Assert.Equal(4, t.Life.Hireable(Schooling.HighSchool)); // jobless, factory, out of town, and the high-school leaver
         Assert.Equal(4, t.Life.Hireable(Schooling.University)); // jobless, factory, chips, out of town
+    }
+
+    [Fact]
+    public void TheUnschooled_AndOutsiders_AreNotTakenOnWhereSchoolingIsAsked()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int chips = t.AddFirm(31, industry: IndustryKind.Electronics), office = t.AddFirm(32, industry: IndustryKind.Headquarters), factory = t.AddFirm(120);
+        for (var i = 0; i < 10; i++) t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked(Town.Main));
+        t.Life.HireOutsiders(1_000, t.Linked(Town.Main), [], 0);
+        Assert.Equal((0, 0), (t.StaffOf(chips).Occupants, t.StaffOf(office).Occupants));
+        Assert.True(t.StaffOf(factory).Occupants > 10); // the ten residents, and people from outside
+    }
+
+    [Fact]
+    public void AGraduate_TakesTheBestPostThereIs_AndAnyPostWhenThereIsNone()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int factory = t.AddFirm(31), office = t.AddFirm(130, capacity: 1, industry: IndustryKind.Headquarters);
+        int a = t.Life.Add(home, Residents.None), b = t.Life.Add(home, Residents.None);
+        t.Life.Grant(a, Schooling.University);
+        t.Life.Grant(b, Schooling.University);
+        t.Life.FindWork(0, t.Linked());
+        Assert.Equal((office, factory), (t.People.Job[a], t.People.Job[b]));
+    }
+
+    [Fact]
+    public void WhoHasLearnedMore_MovesToABetterPost_FromHomeOnly()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int factory = t.AddFirm(31), other = t.AddFirm(33), chips = t.AddFirm(130, industry: IndustryKind.Electronics);
+        int a = t.Life.Add(home, factory), b = t.Life.Add(home, factory), c = t.Life.Add(home, factory);
+        t.Life.Grant(a, Schooling.HighSchool);
+        t.Life.Grant(b, Schooling.HighSchool);
+        t.People.State[b] = ResidentState.Work;
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.Equal((chips, factory, factory), (t.People.Job[a], t.People.Job[b], t.People.Job[c]));
+        Assert.Equal((2, 0, 1), (t.StaffOf(factory).Occupants, t.StaffOf(other).Occupants, t.StaffOf(chips).Occupants));
+        t.People.State[b] = ResidentState.Home;
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.Equal(chips, t.People.Job[b]);
+        Assert.Equal(1, t.StaffOf(factory).Occupants);
+    }
+
+    [Fact]
+    public void HeadquartersStaffWhoSwitchIn_KeepOfficeHours()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        int factory = t.AddFirm(31), office = t.AddFirm(40, industry: IndustryKind.Headquarters);
+        var r = t.Life.Add(home, factory);
+        t.Life.Grant(r, Schooling.University);
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.Equal(office, t.People.Job[r]);
+        Assert.InRange(t.People.WorkMinute[r], ResidentSpecs.HeadquartersWorkFrom, ResidentSpecs.HeadquartersWorkTo);
+    }
+
+    [Fact]
+    public void WithOnlyPostsForGraduatesInTown_TheUnschooledWorkOutOfTown()
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        t.AddFirm(40, industry: IndustryKind.Headquarters);
+        var r = t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked(Town.Main));
+        Assert.Equal(Residents.Outside, t.People.Job[r]);
     }
 }

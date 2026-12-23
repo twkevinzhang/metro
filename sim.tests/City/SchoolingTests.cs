@@ -40,4 +40,17 @@ public class SchoolingTests
         Assert.True(w.Education > 0);
         Assert.Contains(w.Buildings, b => b is { Zone: ZoneType.Residential } && !w.ElementaryNear(b.Cell) && b.Education == 0);
     }
+
+    [Fact]
+    public void NobodyUnschooled_WorksWhereSchoolingIsAsked()
+    {
+        var w = IndustryTests.IndustryTown(IndustryKind.Electronics);
+        IndustryTests.Ticks(w, SimWorld.CityStepTicks * 40);
+        w.TeachEveryone(Schooling.HighSchool);
+        IndustryTests.Ticks(w, SimWorld.CityStepTicks * 120);
+        Assert.Contains(w.Buildings, b => b is { Industry: IndustryKind.Electronics, Occupants: > 0 });
+        for (var r = 0; r < w.People.Capacity; r++)
+            if (w.People.Alive[r] && w.People.Job[r] >= 0 && w.Buildings[w.People.Job[r]]!.Industry == IndustryKind.Electronics)
+                Assert.True(w.People.Home[r] >= 0 && w.People.Schooled[r] >= Schooling.HighSchool);
+    }
 }
