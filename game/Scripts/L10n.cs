@@ -5,13 +5,13 @@ namespace OpenCity.Game;
 /// <summary>Interface text in Taiwanese Mandarin and English. Keys missing from the table show as the key itself.</summary>
 public static class L10n
 {
-    private static readonly string[] MonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-    /// <summary>The day as shown (counted from 1) read as the month it stands for (§21): day 1 is January of year 1.</summary>
+    /// <summary>The day as shown (counted from 1) read as the month it stands for (§21): the first year goes by its months alone, later ones say how many years went before.</summary>
     public static string Date(int day)
     {
-        var m = System.Math.Max(0, day - 1);
-        return Settings.Language == 0 ? $"{m / 12 + 1}年{m % 12 + 1}月" : $"{MonthNames[m % 12]} Y{m / 12 + 1}";
+        var (years, month) = System.Math.DivRem(System.Math.Max(0, day - 1), 12);
+        month++;
+        if (Settings.Language == 0) return years == 0 ? $"{month}月" : $"{years}年{month}個月";
+        return years == 0 ? $"Month {month}" : $"{years}y {month}m";
     }
 
     /// <summary>The day of the week of a day as shown (counted from 1): day 1 is a Monday.</summary>
