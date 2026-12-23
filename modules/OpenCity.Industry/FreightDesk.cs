@@ -1,8 +1,9 @@
 namespace OpenCity.Sim;
 
 /// <summary>
-/// The firms' own lorries: which firm's turn it is, where its goods go, and how the trip counts for it. Restocking malls is
-/// not its business, though a park's trips to them count towards the same figures.
+/// The firms' own lorries: who has a load and a lorry to carry it, where it goes, and how the trip counts for the firm.
+/// Factories take their goods to a logistics park, which passes on as many loads as it was brought. What malls order is not
+/// its business, but a park's lorries are the same for both, and so are the figures they count towards.
 /// </summary>
 /// <param name="firms">What is kept about each firm, by building number.</param>
 /// <param name="send">Puts a lorry on the road. One that ends where it starts is back before this returns.</param>
@@ -16,6 +17,10 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         /// <summary>Tells the firm from a later one under the same number.</summary>
         public required FirmState State;
         public int At;
+        /// <summary>What is kept about the park the goods are for, null when they leave town. A later park under its number has none of them.</summary>
+        public FirmState? ParkState;
+        /// <summary>The goods came out of the firm's own yard.</summary>
+        public bool FromYard;
         /// <summary>Seconds the round so far would have taken on empty streets, and did take.</summary>
         public float Free, Took;
         public double Started;
@@ -27,7 +32,20 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>Lorries out under each building number. One that belonged to a firm since pulled down still counts, against whoever has its number now.</summary>
     private readonly Dictionary<int, int> _lorryOut = [];
 
+    /// <summary>Lorries of parks that are on their way back or loading, by building number, and until when.</summary>
+    private readonly Dictionary<int, List<(double Until, FirmState State)>> _resting = [];
+    /// <summary>Lorries of parks that are out for a mall, by the number of their trip.</summary>
+    private readonly Dictionary<int, (int Firm, FirmState State)> _lent = [];
+
+    /// <summary>Lorries on the road.</summary>
     public int LorriesOut(int firm) => _lorryOut.GetValueOrDefault(firm);
+
+    /// <summary>Lorries that could set out this moment.</summary>
+    public int FreeLorries(int firm)
+    {
+        var resting = _resting.TryGetValue(firm, out var list) ? list.Count(r => r.Until > clock.PhysicsSeconds && r.State == firms[firm]) : 0;
+        return Math.Max(0, fleet.Lorries(buildings.Lot(firm).Industry, buildings.Level(firm)) - LorriesOut(firm) - resting);
+    }
 
     private void LorryBack(int firm)
     {
@@ -35,18 +53,39 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         else _lorryOut[firm]--;
     }
 
-    /// <summary>Whether a lorry of this building sets out now. Every working firm throws the dice, even one with no lorry left to send.</summary>
-    public bool IsDue(int firm, Random dice)
+    /// <summary>A park's lorry is unloaded: it still has to drive back and load.</summary>
+    /// <param name="back">Seconds the way back takes. Nobody sees it drive.</param>
+    private void Rest(int firm, FirmState state, float back)
     {
-        if (!buildings.Exists(firm) || buildings.Abandoned(firm) || buildings.Occupants(firm) == 0) return false;
-        if (buildings.Lot(firm) is not { Zone: ZoneType.Industrial, AccessCell: >= 0, Industry: var kind }) return false;
-        var level = buildings.Level(firm);
-        // a park's own fleet runs to the highway whether or not malls order from it; their restocking comes on top
-        if (dice.NextDouble() > FirmSpecs.FreightRate(kind) * level * fleet.Pace(kind)) return false;
-        return LorriesOut(firm) < fleet.Lorries(kind, level);
+        if (!_resting.TryGetValue(firm, out var list)) _resting[firm] = list = [];
+        list.RemoveAll(r => r.Until <= clock.PhysicsSeconds);
+        list.Add((clock.PhysicsSeconds + back + fleet.LoadSeconds, state));
     }
 
-    /// <summary>The road cell of the logistics park this firm ships to, the one it reaches soonest whatever its load. -1 when it has to go out of town: a park itself, or no park in reach.</summary>
+    private bool Works(int firm, out IndustryKind kind)
+    {
+        kind = IndustryKind.None;
+        if (!buildings.Exists(firm) || buildings.Abandoned(firm) || buildings.Occupants(firm) == 0) return false;
+        if (buildings.Lot(firm) is not { Zone: ZoneType.Industrial, AccessCell: >= 0, Industry: var k }) return false;
+        kind = k;
+        return FirmSpecs.RunsLorries(k);
+    }
+
+    /// <summary>A factory's work of one city step. It stops once a load is ready that no lorry has come for.</summary>
+    public void Pack(int firm)
+    {
+        if (!Works(firm, out var kind) || kind == IndustryKind.Logistics) return;
+        var state = firms[firm]!;
+        // factories that opened together must not all ship at the same moment
+        if (state.Packed < 0) state.Packed = (uint)buildings.Lot(firm).Seed * 2654435769u / (float)uint.MaxValue * 0.99f;
+        if (state.Packed < 1) state.Packed += FirmSpecs.LoadsPerStep(kind) * buildings.Level(firm);
+    }
+
+    /// <summary>Whether there is a load and a lorry to take it.</summary>
+    public bool IsDue(int firm) =>
+        Works(firm, out var kind) && (kind == IndustryKind.Logistics ? firms[firm]!.Waiting > 0 : firms[firm]!.Packed >= 1) && FreeLorries(firm) > 0;
+
+    /// <summary>The logistics park this firm ships to, the one it reaches soonest whatever its load, as long as it has room. -1 when the goods have to go out of town: those of a park itself, or with no such park in reach.</summary>
     public int ParkFor(int firm)
     {
         if (buildings.Lot(firm) is not { Industry: not IndustryKind.Logistics, AccessCell: var from }) return -1;
@@ -56,17 +95,33 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         {
             if (!buildings.Exists(id) || buildings.Lot(id) is not { Industry: IndustryKind.Logistics, AccessCell: >= 0 and var park }) continue;
             if (buildings.Abandoned(id) || !buildings.HasUtilities(id) || buildings.Occupants(id) <= 0) continue;
+            if (firms[id]!.Waiting + firms[id]!.Arriving >= buildings.Level(id) * FirmSpecs.LoadsPerLevel) continue;
             var time = drives.TravelSeconds(from, park);
             if (time >= best) continue;
-            (best, found) = (time, park);
+            (best, found) = (time, id);
         }
         return found;
     }
 
-    /// <summary>Sends one of the firm's lorries to a logistics park or out of town.</summary>
-    public void Send(int firm, int dest)
+    /// <summary>Sends one of the firm's lorries off with a load.</summary>
+    /// <param name="dest">The road cell to go to.</param>
+    /// <param name="park">The logistics park there that takes the goods in, -1 when they leave town.</param>
+    public void Send(int firm, int dest, int park = -1)
     {
-        var round = new Round { Firm = firm, State = firms[firm]!, At = buildings.Lot(firm).AccessCell, Started = clock.PhysicsSeconds };
+        var state = firms[firm]!;
+        var round = new Round { Firm = firm, State = state, At = buildings.Lot(firm).AccessCell, Started = clock.PhysicsSeconds };
+        if (buildings.Lot(firm).Industry == IndustryKind.Logistics)
+        {
+            round.FromYard = true;
+            state.Waiting--;
+            state.Leaving++;
+        }
+        else state.Packed--;
+        if (park >= 0)
+        {
+            round.ParkState = firms[park]!;
+            round.ParkState.Arriving++;
+        }
         round.Stops.Enqueue(dest);
         var id = _nextRound;
         _nextRound = (_nextRound + 1) % RoundWrap;
@@ -74,6 +129,23 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         _rounds[id] = round;
         _lorryOut[firm] = LorriesOut(firm) + 1;
         DriveOn(id, round);
+    }
+
+    /// <summary>One of a park's lorries is off to a mall. Has to be told before it sets out: it may be there at once.</summary>
+    /// <param name="trip">The number of the trip, for <see cref="Returned"/>.</param>
+    public void Lend(int park, int trip)
+    {
+        _lent[trip] = (park, firms[park]!);
+        _lorryOut[park] = LorriesOut(park) + 1;
+    }
+
+    /// <summary>A lorry that was lent has ended its trip, however that went.</summary>
+    /// <param name="back">Seconds it takes to drive home, 0 when it is there already.</param>
+    public void Returned(int trip, float back)
+    {
+        if (!_lent.Remove(trip, out var lorry)) return;
+        LorryBack(lorry.Firm);
+        Rest(lorry.Firm, lorry.State, back);
     }
 
     private void DriveOn(int id, Round round)
@@ -89,20 +161,36 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     public void Arrived(int id, bool failed, float travel)
     {
         if (!_rounds.Remove(id, out var round)) return;
+        var over = failed || round.Stops.Count == 0;
+        if (over) Unload(round, failed);
         if (!buildings.Exists(round.Firm) || firms[round.Firm] != round.State || buildings.Abandoned(round.Firm))
         {
             LorryBack(round.Firm);
             return;
         }
         round.Took = failed ? round.Free * Shared.FreightAwful : round.Took + travel;
-        if (failed || round.Stops.Count == 0)
+        if (over)
         {
             LorryBack(round.Firm);
+            if (round.FromYard) Rest(round.Firm, round.State, failed ? round.Free : round.Took);
             CountRound(round.State, round.Free, round.Took);
             return;
         }
         _rounds[id] = round;
         DriveOn(id, round);
+    }
+
+    /// <summary>What becomes of the goods. The firm they came from may be gone by now, and so may the park.</summary>
+    private static void Unload(Round round, bool failed)
+    {
+        if (round.ParkState is { } park)
+        {
+            park.Arriving--;
+            if (!failed) park.Waiting++;
+        }
+        if (!round.FromYard) return;
+        round.State.Leaving--;
+        if (failed) round.State.Waiting++;
     }
 
     /// <summary>A lorry stuck out there since long ago counts against its firm every day. Due before the day's figures are drawn up.</summary>

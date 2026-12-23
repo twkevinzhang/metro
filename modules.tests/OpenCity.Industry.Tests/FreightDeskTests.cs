@@ -4,68 +4,283 @@ public class FreightDeskTests
 {
     private static readonly int Gate = Firms.Street(0);
 
+    /// <summary>City steps in a day.</summary>
+    private const int StepsPerDay = 240;
+
+    /// <summary>One city step: everybody packs, then every lorry that has something to carry sets out.</summary>
+    private static void Step(Firms f, params int[] senders)
+    {
+        f.Clock.Tick += SimClock.TicksPerDay / StepsPerDay;
+        for (var id = 0; id < f.Count; id++) f.Desk.Pack(id);
+        foreach (var id in senders)
+            while (f.Desk.IsDue(id)) f.Desk.Send(id, Gate);
+    }
+
     [Theory]
-    [InlineData(IndustryKind.Manufacturing, 1, 0.0059, true)]
-    [InlineData(IndustryKind.Manufacturing, 1, 0.0061, false)]
-    [InlineData(IndustryKind.Manufacturing, 3, 0.0179, true)]
-    [InlineData(IndustryKind.Logistics, 1, 0.0179, true)]
-    [InlineData(IndustryKind.Electronics, 1, 0.0021, false)]
-    [InlineData(IndustryKind.Headquarters, 3, 0.0001, false)]
-    public void Lorry_IsDueByChance_MoreOftenAtBiggerFirms(IndustryKind kind, byte level, double roll, bool due)
+    [InlineData(IndustryKind.Manufacturing, 1, 14)]
+    [InlineData(IndustryKind.Manufacturing, 3, 43)]
+    [InlineData(IndustryKind.Electronics, 2, 9)]
+    [InlineData(IndustryKind.Headquarters, 3, 0)]
+    public void Factory_ShipsALoadWheneverOneIsPacked(IndustryKind kind, byte level, int inTenDays)
     {
         var f = new Firms();
-        Assert.Equal(due, f.Desk.IsDue(f.Add(kind, 40, level), new Dice(roll)));
+        var firm = f.Add(kind, 40, level);
+        f.OnTrip = trip => f.Desk.Arrived(trip.Owner.Id, failed: false, 60);
+        for (var i = 0; i < StepsPerDay * 10; i++) Step(f, firm);
+        Assert.InRange(f.Trips.Count, inTenDays, inTenDays + 1);
     }
 
     [Fact]
-    public void OnlyWorkingFirmsThrowTheDice()
+    public void Factories_DoNotAllShipAtOnce()
+    {
+        var f = new Firms();
+        var ids = Enumerable.Range(0, 20).Select(i => f.Add(IndustryKind.Manufacturing, 40 + i, seed: 1000 + i * 37)).ToArray();
+        var busiest = 0;
+        for (var i = 0; i < StepsPerDay; i++)
+        {
+            var before = f.Trips.Count;
+            Step(f, ids);
+            busiest = Math.Max(busiest, f.Trips.Count - before);
+        }
+        Assert.True(f.Trips.Count >= 20);
+        Assert.InRange(busiest, 1, 4);
+    }
+
+    [Fact]
+    public void Factory_PacksOneMoreLoadWhileItsLorryIsOut_AndNoMore()
+    {
+        var f = new Firms();
+        var firm = f.Add(IndustryKind.Manufacturing, 40, level: 3);
+        for (var i = 0; i < StepsPerDay * 5; i++) Step(f, firm);
+        Assert.Single(f.Trips);
+        Assert.InRange(f.All[firm]!.State.Packed, 1f, 1.02f);
+        f.Desk.Arrived(0, failed: false, 60);
+        for (var i = 0; i < 5; i++) Step(f, firm);
+        Assert.Equal(2, f.Trips.Count);
+    }
+
+    [Fact]
+    public void OnlyWorkingFirmsPackOrShip()
     {
         var f = new Firms();
         var gone = f.Add(IndustryKind.Manufacturing, 40);
         f.All[gone] = null;
         var closed = f.Add(IndustryKind.Manufacturing, 41);
         f.All[closed]!.Abandoned = true;
-        var dice = new Dice(0);
         foreach (var id in new[] { gone, closed, f.Add(IndustryKind.Manufacturing, 42, staff: 0), f.Add(IndustryKind.Manufacturing, 43, access: -1), f.Add(IndustryKind.None, 44, zone: ZoneType.Commercial) })
-            Assert.False(f.Desk.IsDue(id, dice));
-        Assert.Equal(0, dice.Thrown);
-
-        // a firm in the dark still ships, and one whose lorry is out throws all the same: the dice are the whole city's
+        {
+            if (f.All[id] is { } firm) firm.State.Packed = 0.5f;
+            f.Desk.Pack(id);
+            if (f.All[id] is { } still)
+            {
+                Assert.Equal(0.5f, still.State.Packed);
+                still.State.Packed = 1;
+            }
+            Assert.False(f.Desk.IsDue(id));
+        }
+        // a firm in the dark still ships
         var dark = f.Add(IndustryKind.Manufacturing, 45);
         f.All[dark]!.Dark = true;
-        Assert.True(f.Desk.IsDue(dark, dice));
-        f.Desk.Send(dark, Gate);
-        Assert.False(f.Desk.IsDue(dark, dice));
-        Assert.Equal(2, dice.Thrown);
-    }
-
-    [Theory]
-    [InlineData(IndustryKind.Manufacturing, 3, 1)]
-    [InlineData(IndustryKind.Logistics, 1, 1)]
-    [InlineData(IndustryKind.Logistics, 2, 1)]
-    [InlineData(IndustryKind.Logistics, 3, 2)]
-    public void Fleet_GrowsWithALogisticsParkOnly(IndustryKind kind, byte level, int lorries)
-    {
-        var f = new Firms();
-        var firm = f.Add(kind, 40, level);
-        var dice = new Dice(0);
-        while (f.Desk.IsDue(firm, dice)) f.Desk.Send(firm, Gate);
-        Assert.Equal(lorries, f.Desk.LorriesOut(firm));
+        f.All[dark]!.State.Packed = 1;
+        Assert.True(f.Desk.IsDue(dark));
     }
 
     [Fact]
-    public void Fleet_CanBeRetunedWhileTheCityRuns()
+    public void ParkWithNothingToCarry_StaysIn_HoweverManyLorries()
     {
         var f = new Firms();
         var park = f.Add(IndustryKind.Logistics, 40, level: 3);
-        f.Fleet.LogisticsPace = 0.5;
-        Assert.False(f.Desk.IsDue(park, new Dice(0.03))); // 0.018 × 3 levels, half as often
-        f.Fleet.LogisticsPace = 2;
-        Assert.True(f.Desk.IsDue(park, new Dice(0.1)));
-        f.Fleet.LogisticsLorries = [5, 5, 0];
-        Assert.False(f.Desk.IsDue(park, new Dice(0)));
-        // factories go by neither
-        Assert.False(f.Desk.IsDue(f.Add(IndustryKind.Manufacturing, 41), new Dice(0.0061)));
+        f.Fleet.LogisticsLorries = [20, 20, 20];
+        for (var i = 0; i < StepsPerDay; i++) Step(f, park);
+        Assert.Empty(f.Trips);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    public void Fleet_GrowsWithALogisticsPark(byte level, int lorries)
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40, level);
+        f.All[park]!.State.Waiting = 10;
+        while (f.Desk.IsDue(park)) f.Desk.Send(park, Gate);
+        Assert.Equal((lorries, 10 - lorries, lorries), (f.Desk.LorriesOut(park), f.All[park]!.State.Waiting, f.All[park]!.State.Leaving));
+    }
+
+    /// <summary>Loads a park gets rid of in a day, when every trip takes 240 s (24 game minutes) and this many come in each step.</summary>
+    private static int SentInADay(int lorries, int waiting, int loading = 30, float travel = 240)
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40, level: 3);
+        f.Fleet.LogisticsLorries = [lorries, lorries, lorries];
+        f.Fleet.LoadMinutes = loading;
+        f.All[park]!.State.Waiting = waiting;
+        var due = new Queue<(double At, int Id)>();
+        f.OnTrip = trip => due.Enqueue((f.Clock.PhysicsSeconds + travel, trip.Owner.Id));
+        for (var i = 0; i < StepsPerDay; i++)
+        {
+            while (due.TryPeek(out var next) && next.At <= f.Clock.PhysicsSeconds) f.Desk.Arrived(due.Dequeue().Id, failed: false, travel);
+            Step(f, park);
+        }
+        return f.Trips.Count;
+    }
+
+    [Fact]
+    public void MoreLorries_CarryMore_AsLongAsThereIsMoreToCarry()
+    {
+        var one = SentInADay(lorries: 1, waiting: 1000);
+        Assert.InRange(one, 16, 20); // 24 min there, 24 back, 30 to load
+        Assert.InRange(SentInADay(lorries: 2, waiting: 1000), one * 2 - 1, one * 2 + 1);
+        Assert.Equal(10, SentInADay(lorries: 2, waiting: 10));
+        Assert.Equal(10, SentInADay(lorries: 8, waiting: 10));
+    }
+
+    [Fact]
+    public void SlowRoadsOrLoading_CarryLess()
+    {
+        var usual = SentInADay(lorries: 1, waiting: 1000);
+        Assert.True(SentInADay(lorries: 1, waiting: 1000, loading: 90) < usual);
+        Assert.True(SentInADay(lorries: 1, waiting: 1000, travel: 480) < usual);
+        Assert.True(SentInADay(lorries: 1, waiting: 1000, loading: 0) > usual);
+    }
+
+    [Fact]
+    public void ParksLorry_HasToDriveBackAndLoad_BeforeTheNextTrip()
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40);
+        f.All[park]!.State.Waiting = 5;
+        f.Desk.Send(park, Gate);
+        f.Desk.Arrived(0, failed: false, 90);
+        Assert.Equal((0, 0), (f.Desk.LorriesOut(park), f.Desk.FreeLorries(park)));
+        f.Clock.Tick = (long)((90 + 300) / SimClock.PhysicsPerTick) - 1; // as long back as there, and 30 game minutes to load
+        Assert.False(f.Desk.IsDue(park));
+        f.Clock.Tick++;
+        Assert.True(f.Desk.IsDue(park));
+    }
+
+    [Fact]
+    public void GoodsReachThePark_AndWaitThere()
+    {
+        var f = new Firms();
+        var (factory, park) = (f.Add(IndustryKind.Manufacturing, 40), f.Add(IndustryKind.Logistics, 50));
+        var state = f.All[park]!.State;
+        f.All[factory]!.State.Packed = 1;
+        f.Desk.Send(factory, Firms.Street(50), park);
+        Assert.Equal((0, 1), (state.Waiting, state.Arriving));
+        f.Desk.Arrived(0, failed: false, 90);
+        Assert.Equal((1, 0), (state.Waiting, state.Arriving));
+
+        // one that never gets there gives its place back
+        f.Desk.Send(factory, Firms.Street(50), park);
+        f.Desk.Arrived(1, failed: true, 90);
+        Assert.Equal((1, 0), (state.Waiting, state.Arriving));
+
+        // the factory may be pulled down meanwhile: its goods are on the lorry all the same
+        f.Desk.Send(factory, Firms.Street(50), park);
+        f.All[factory] = null;
+        f.Desk.Arrived(2, failed: false, 90);
+        Assert.Equal((2, 0), (state.Waiting, state.Arriving));
+    }
+
+    [Fact]
+    public void GoodsForAParkThatIsGone_AreNobodys()
+    {
+        var f = new Firms();
+        var (factory, park) = (f.Add(IndustryKind.Manufacturing, 40), f.Add(IndustryKind.Logistics, 50));
+        f.Desk.Send(factory, Firms.Street(50), park);
+        f.Rebuild(park, IndustryKind.Logistics, 50);
+        f.Desk.Arrived(0, failed: false, 90);
+        Assert.Equal((0, 0), (f.All[park]!.State.Waiting, f.All[park]!.State.Arriving));
+    }
+
+    [Fact]
+    public void LoadThatNeverLeftTown_IsBackInThePark()
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40);
+        var state = f.All[park]!.State;
+        state.Waiting = 3;
+        f.Desk.Send(park, Gate);
+        Assert.Equal((2, 1), (state.Waiting, state.Leaving));
+        f.Desk.Arrived(0, failed: true, 90);
+        Assert.Equal((3, 0), (state.Waiting, state.Leaving));
+        f.Clock.Tick = SimClock.TicksPerDay;
+        f.Desk.Send(park, Gate);
+        f.Desk.Arrived(1, failed: false, 90);
+        Assert.Equal((2, 0), (state.Waiting, state.Leaving));
+    }
+
+    [Fact]
+    public void NoLoadIsLostOrMadeUp()
+    {
+        var f = new Firms();
+        for (var i = 0; i < 12; i++) f.Add(IndustryKind.Manufacturing, 30 + i, level: 3, seed: i * 91);
+        var park = f.Add(IndustryKind.Logistics, 60, level: 2);
+        for (var i = 0; i < 12; i++) f.Drives[(Firms.Street(30 + i), Firms.Street(60))] = 50;
+        var state = f.All[park]!.State;
+        var road = new Queue<(double At, TripRequest Trip)>();
+        f.OnTrip = trip => road.Enqueue((f.Clock.PhysicsSeconds + 200, trip));
+        var (brought, gone, ended) = (0, 0, 0);
+        for (var step = 0; step < StepsPerDay * 3; step++)
+        {
+            f.Clock.Tick += SimClock.TicksPerDay / StepsPerDay;
+            while (road.TryPeek(out var next) && next.At <= f.Clock.PhysicsSeconds)
+            {
+                var trip = road.Dequeue().Trip;
+                var failed = ++ended % 7 == 0;
+                if (!failed && trip.To == Firms.Street(60)) brought++;
+                if (!failed && trip.From == Firms.Street(60)) gone++;
+                f.Desk.Arrived(trip.Owner.Id, failed, 200);
+            }
+            for (var id = 0; id < f.Count; id++)
+            {
+                f.Desk.Pack(id);
+                while (f.Desk.IsDue(id))
+                {
+                    var to = f.Desk.ParkFor(id);
+                    f.Desk.Send(id, to >= 0 ? Firms.Street(60) : Gate, to);
+                }
+            }
+            Assert.Equal(brought, gone + state.Waiting + state.Leaving);
+            Assert.InRange(state.Waiting + state.Arriving, 0, 16 + 1); // a load that comes back may find its place taken
+        }
+        Assert.True(gone > 20 && brought > gone);
+    }
+
+    [Fact]
+    public void FullPark_SendsFactoriesToTheNextOne()
+    {
+        var f = new Firms();
+        var (factory, near, far) = (f.Add(IndustryKind.Manufacturing, 40), f.Add(IndustryKind.Logistics, 50), f.Add(IndustryKind.Logistics, 60, level: 2));
+        f.Drives[(Firms.Street(40), Firms.Street(50))] = 70;
+        f.Drives[(Firms.Street(40), Firms.Street(60))] = 90;
+        (f.All[near]!.State.Waiting, f.All[near]!.State.Arriving) = (5, 2);
+        Assert.Equal(near, f.Desk.ParkFor(factory));
+        f.All[near]!.State.Arriving = 3; // eight for each level, those on their way included
+        Assert.Equal(far, f.Desk.ParkFor(factory));
+        f.All[far]!.State.Waiting = 16;
+        Assert.Equal(-1, f.Desk.ParkFor(factory));
+    }
+
+    [Fact]
+    public void LorriesLentToMalls_AreTheSameOnes()
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40, level: 3);
+        f.All[park]!.State.Waiting = 5;
+        f.Desk.Lend(park, trip: 7);
+        Assert.Equal((1, 1), (f.Desk.LorriesOut(park), f.Desk.FreeLorries(park)));
+        f.Desk.Send(park, Gate);
+        Assert.False(f.Desk.IsDue(park));
+
+        f.Desk.Returned(7, back: 60);
+        Assert.Equal((1, 0), (f.Desk.LorriesOut(park), f.Desk.FreeLorries(park)));
+        f.Clock.Tick = (long)((60 + 300) / SimClock.PhysicsPerTick);
+        Assert.Equal(1, f.Desk.FreeLorries(park));
+        f.Desk.Returned(7, back: 60); // nobody waits for it any more
+        Assert.Equal(1, f.Desk.LorriesOut(park));
     }
 
     [Fact]
@@ -82,7 +297,7 @@ public class FreightDeskTests
         f.Drives[(Firms.Street(40), Firms.Street(30))] = 70; // as near, but with a higher number
         foreach (var x in new[] { 41, 42, 43 }) f.Drives[(Firms.Street(40), Firms.Street(x))] = 1;
 
-        Assert.Equal(Firms.Street(50), f.Desk.ParkFor(factory));
+        Assert.Equal(near, f.Desk.ParkFor(factory));
         // one question for each open park, in the order of their numbers, and none for the rest
         Assert.Equal([far, near, tie], f.Asked.Select(a => f.All.FindIndex(b => b!.Lot.AccessCell == a.To)));
         Assert.All(f.Asked, a => Assert.Equal(Firms.Street(40), a.From));
@@ -163,11 +378,12 @@ public class FreightDeskTests
         f.Desk.Send(id, Gate);
         f.Rebuild(id, IndustryKind.Manufacturing, 40);
         Assert.Equal(1, f.Desk.LorriesOut(id));
-        Assert.False(f.Desk.IsDue(id, new Dice(0))); // the new firm has to wait for it
+        f.All[id]!.State.Packed = 1;
+        Assert.False(f.Desk.IsDue(id)); // the new firm has to wait for it
 
         f.Desk.Arrived(0, failed: false, 90);
         Assert.Equal(0, f.Desk.LorriesOut(id));
-        Assert.True(f.Desk.IsDue(id, new Dice(0)));
+        Assert.True(f.Desk.IsDue(id));
         Assert.Equal((0, 0), (old.FreightTripsToday, f.All[id]!.State.FreightTripsToday)); // nobody is scored
     }
 

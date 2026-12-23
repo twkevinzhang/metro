@@ -555,7 +555,7 @@ public partial class Domains : Node3D
                     break;
                 case "industry.freight":
                     if (b is { Abandoned: false } && b.Industry != IndustryKind.None)
-                        Put(i, IndustrySpecs.FreightRate(b.Industry) > 0 ? Grade(SimWorld.FreightScoreOf(b.FreightRatio)) : Vacant, 1);
+                        Put(i, IndustrySpecs.RunsLorries(b.Industry) ? Grade(SimWorld.FreightScoreOf(b.FreightRatio)) : Vacant, 1);
                     break;
                 case "water.reach":
                     if (zoned) Put(i, b!.Watered ? Good : Bad, 1);

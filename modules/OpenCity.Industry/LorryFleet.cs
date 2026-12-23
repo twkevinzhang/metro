@@ -1,16 +1,16 @@
 namespace OpenCity.Sim;
 
-/// <summary>How many lorries firms run and how often. A running city can be given other values.</summary>
+/// <summary>How many lorries firms run and how long each is busy. A running city can be given other values.</summary>
 public sealed class LorryFleet
 {
-    /// <summary>Lorries of its own a logistics park may have out at once, at levels 1, 2 and 3.</summary>
+    /// <summary>Lorries a logistics park has at levels 1, 2 and 3, for malls and for the way out of town alike.</summary>
     public int[] LogisticsLorries { get; set; } = [1, 1, 2];
-    /// <summary>How many times as often as usual a logistics park sends out a lorry of its own.</summary>
-    public double LogisticsPace { get; set; } = 1;
+    /// <summary>Game minutes it takes to load a logistics park's lorry once it is back.</summary>
+    public int LoadMinutes { get; set; } = 30;
 
-    /// <summary>Lorries a firm may have out at once: a logistics park runs a fleet that grows with it.</summary>
+    /// <summary>Lorries a firm has: a logistics park runs a fleet that grows with it.</summary>
     public int Lorries(IndustryKind k, int level) => k == IndustryKind.Logistics ? LogisticsLorries[Math.Clamp(level, 1, 3) - 1] : 1;
 
-    /// <summary>How many times as often as usual a firm sends out its lorry.</summary>
-    public double Pace(IndustryKind k) => k == IndustryKind.Logistics ? LogisticsPace : 1;
+    /// <summary>The same as <see cref="LoadMinutes"/> in physics seconds.</summary>
+    public double LoadSeconds => LoadMinutes * SimClock.TicksPerGameMinute * SimClock.PhysicsPerTick;
 }

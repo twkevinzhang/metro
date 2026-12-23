@@ -7,19 +7,30 @@ public sealed partial class SimWorld
 
     internal int LorriesOut(int firm) => _freight.LorriesOut(firm);
 
+    /// <summary>Lorries a firm has, and how many of them are out, on their way back or loading.</summary>
+    public (int Busy, int All) FleetOf(Building firm)
+    {
+        var all = Tuning.Lorries(firm.Industry, firm.Level);
+        return (all - Math.Min(all, _freight.FreeLorries(firm.Id)), all);
+    }
+
     private void SendFreight()
     {
         foreach (var b in Buildings)
         {
-            if (b is null || !_freight.IsDue(b.Id, Rng)) continue;
-            // asked one after the other, each only if it comes to that: looking up a drive settles it until the next refresh
-            var dest = _freight.ParkFor(b.Id);
-            if (dest < 0) dest = GateFor(b.AccessCell, b.Id, inbound: false);
-            // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
-            if (dest < 0 && Gates.Count > 0) dest = Gates[0];
-            if (dest < 0) continue;
-            FreightDestinations.Add(dest);
-            _freight.Send(b.Id, dest);
+            if (b is null) continue;
+            _freight.Pack(b.Id);
+            while (_freight.IsDue(b.Id))
+            {
+                // asked one after the other, each only if it comes to that: looking up a drive settles it until the next refresh
+                var park = _freight.ParkFor(b.Id);
+                var dest = park >= 0 ? Buildings[park]!.AccessCell : GateFor(b.AccessCell, b.Id, inbound: false);
+                // a firm that cannot reach any gate still tries, and the failed delivery counts against its site
+                if (dest < 0 && Gates.Count > 0) dest = Gates[0];
+                if (dest < 0) break;
+                FreightDestinations.Add(dest);
+                _freight.Send(b.Id, dest, park);
+            }
         }
     }
 

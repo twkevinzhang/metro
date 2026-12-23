@@ -141,6 +141,9 @@ public class SaveGameTests
         (mall.Stock, mall.OnTheWay, mall.EmptyToday, mall.EmptyYesterday) = (7, 5, 3, 4);
         (mall.OutsideLoadsToday, mall.ParkLoadsToday, mall.RecentOutsideLoads, mall.RecentParkLoads) = (2, 1, [6, 5, 4], [3, 2, 1]);
         (park.DeliveriesToday, park.LastDeliveryRatio) = (4, 1.5f);
+        (park.LoadsWaiting, park.FirmState.Leaving) = (5, 2);
+        var factory = w.Buildings.First(b => b is { Industry: IndustryKind.Manufacturing })!;
+        factory.Packed = 0.25f;
         var r = SimWorld.Restore(SaveGame.Capture(w));
         var l = r.Buildings[mall.Id]!;
         Assert.Equal((7, 3, 4), (l.Stock, l.EmptyToday, l.EmptyYesterday));
@@ -150,6 +153,13 @@ public class SaveGameTests
         Assert.Equal(0, l.OnTheWay);
         var lp = r.Buildings[park.Id]!;
         Assert.Equal((4, 1.5f), (lp.DeliveriesToday, lp.LastDeliveryRatio));
+        Assert.Equal((7, 0, 0.25f), (lp.LoadsWaiting, lp.FirmState.Leaving, r.Buildings[factory.Id]!.Packed)); // what is on the road is back in the yard
+        Assert.Equal(0, r.FleetOf(lp).Busy);
+        // saves from before goods were counted have neither
+        var d = SaveGame.Capture(w);
+        foreach (var b in d.Buildings) (b.Packed, b.Waiting) = (null, 0);
+        var old = SimWorld.Restore(d);
+        Assert.Equal((0, -1f), (old.Buildings[park.Id]!.LoadsWaiting, old.Buildings[factory.Id]!.Packed));
         l.Stock = 0;
         r.RunUntil(() => l.OnTheWay > 0, MallTown.Day);
         Assert.True(l.OnTheWay > 0, "a loaded mall orders again");

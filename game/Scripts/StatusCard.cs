@@ -28,9 +28,14 @@ public partial class StatusCard : PanelContainer
         (UpgradeNeed.Water, "water"), (UpgradeNeed.Sewage, "sewage"), (UpgradeNeed.Trash, "garbage"),
     ];
     private readonly Control[] _missing = new Control[Missing.Length];
-    private Control _growRow = null!, _deliveryRow = null!;
+    private Control _growRow = null!, _deliveryRow = null!, _fleetRow = null!;
     private Label _delivery = null!, _served = null!;
     private ProgressBar _deliveryBar = null!;
+    private HBoxContainer _fleet = null!;
+    private static readonly StyleBoxFlat LorryBusy = Lorry(Palette.Good), LorryFree = Lorry(new Color(1, 1, 1, 0.12f));
+
+    private static StyleBoxFlat Lorry(Color color) =>
+        new() { BgColor = color, CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
     private ShopRow _shop = null!;
 
     private Button _close = null!;
@@ -119,15 +124,21 @@ public partial class StatusCard : PanelContainer
         _freightIcon = Hud.NewIcon(freight, "truck", 20);
         _freight = Hud.NewLabel(freight, 17);
 
-        // a logistics park: lorries sent against what it can send, and the malls they went to
+        // a logistics park: loads in its yard, its lorries with those that are busy filled in, and the malls they went to
         var delivery = Row();
         _deliveryRow = delivery;
-        Hud.NewIcon(delivery, "truck", 20);
+        Hud.NewIcon(delivery, "box", 20);
         _delivery = Hud.NewLabel(delivery, 17);
         _delivery.CustomMinimumSize = new Vector2(78, 0);
         _deliveryBar = Hud.NewBar(delivery, 96);
-        Hud.NewIcon(delivery, "zoneC", 18, Palette.ZoneC);
-        _served = Hud.NewLabel(delivery, 16);
+        var fleet = Row();
+        _fleetRow = fleet;
+        Hud.NewIcon(fleet, "truck", 20);
+        _fleet = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        _fleet.AddThemeConstantOverride("separation", 4);
+        fleet.AddChild(_fleet);
+        Hud.NewIcon(fleet, "zoneC", 18, Palette.ZoneC);
+        _served = Hud.NewLabel(fleet, 16);
 
         var bar = Row();
         _barRow = bar;
@@ -209,7 +220,7 @@ public partial class StatusCard : PanelContainer
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > 60) return Say("commute", Urgent);
         if (!home && s.Occupants > 0 && s.Attendance < 0.5f) return Say("staff", Urgent);
-        if (s.Industry != IndustryKind.None && IndustrySpecs.FreightRate(s.Industry) > 0 && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
+        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
         if (s.NeedsServices)
         {
             if (s.Police <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.PoliceStation)));
@@ -233,6 +244,18 @@ public partial class StatusCard : PanelContainer
     {
         bar.Value = value;
         ((StyleBoxFlat)bar.GetThemeStylebox("fill")).BgColor = color;
+    }
+
+    /// <summary>A square for each lorry, filled while it is busy.</summary>
+    private void ShowFleet(int busy, int all)
+    {
+        for (var i = _fleet.GetChildCount(); i < all; i++) _fleet.AddChild(new Panel { CustomMinimumSize = new Vector2(12, 12), MouseFilter = MouseFilterEnum.Ignore });
+        for (var i = 0; i < _fleet.GetChildCount(); i++)
+        {
+            var lorry = _fleet.GetChild<Panel>(i);
+            lorry.Visible = i < all;
+            lorry.AddThemeStyleboxOverride("panel", i < busy ? LorryBusy : LorryFree);
+        }
     }
 
     public void Show(HudData.BuildingInfo s)
@@ -297,7 +320,8 @@ public partial class StatusCard : PanelContainer
         Hint(_occRow, "card.occupants");
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
-        Hint(_deliveryRow, "supply.deliveries");
+        Hint(_deliveryRow, "supply.waiting");
+        Hint(_fleetRow, "supply.fleet");
         Hint(_exitRow, s.Vacant ? "card.block" : s.Abandoned ? "card.closed" : "card.exit");
         Hint(_barRow, zoned ? "card.attendance" : "card.use");
         Hint(_upkeepRow, "card.upkeep");
@@ -308,7 +332,7 @@ public partial class StatusCard : PanelContainer
             : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
         if (s.Vacant && s.Zone != ZoneType.None) _name.Text += L10n.T("card.vacant");
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
-        _freightRow.Visible = firm && !s.Vacant && !s.Abandoned && IndustrySpecs.FreightRate(s.Industry) > 0;
+        _freightRow.Visible = firm && !s.Vacant && !s.Abandoned && IndustrySpecs.RunsLorries(s.Industry);
         if (_freightRow.Visible)
         {
             var tone = Domains.Grade(SimWorld.FreightScoreOf(s.FreightRatio)).Lightened(0.15f);
@@ -316,11 +340,12 @@ public partial class StatusCard : PanelContainer
             _freight.AddThemeColorOverride("font_color", tone);
             _freightIcon.Texture = Icons.Texture("truck", 40, tone);
         }
-        _deliveryRow.Visible = firm && s.Industry == IndustryKind.Logistics && !s.Vacant && !s.Abandoned;
+        _deliveryRow.Visible = _fleetRow.Visible = firm && s.Industry == IndustryKind.Logistics && !s.Vacant && !s.Abandoned;
         if (_deliveryRow.Visible)
         {
-            _delivery.Text = $"{s.Deliveries} / {s.DeliveryCap}";
-            Fill(_deliveryBar, s.DeliveryCap > 0 ? Mathf.Min(1, s.Deliveries / (float)s.DeliveryCap) : 0, s.Deliveries >= s.DeliveryCap ? Palette.Power : Palette.Good);
+            _delivery.Text = $"{s.Waiting} / {s.WaitingCap}";
+            Fill(_deliveryBar, s.WaitingCap > 0 ? Mathf.Min(1, s.Waiting / (float)s.WaitingCap) : 0, s.Waiting >= s.WaitingCap ? Palette.Power : Palette.Good);
+            ShowFleet(s.LorriesBusy, s.Lorries);
             _served.Text = s.ServedMalls.ToString();
         }
         _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : (firm || s.Exit == ExitReason.Customers) && s.Exit != ExitReason.None;

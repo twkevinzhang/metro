@@ -60,7 +60,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
     /// Picks the quickest source for one load, a park before a gate and the first park when they are equal; null when none can reach the mall.
     /// It is on the books by the time this returns, so the lorry may arrive the moment it is sent.
     /// </summary>
-    /// <param name="parks">Those with a lorry left for today.</param>
+    /// <param name="parks">Those with a lorry to spare.</param>
     public Shipment? Order(int mall, in Offer outside, ReadOnlySpan<Offer> parks)
     {
         var gateEstimate = outside.Cell >= 0 ? outside.Seconds * _gateRatio.GetValueOrDefault(outside.Cell, 1f) : float.PositiveInfinity;

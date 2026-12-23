@@ -63,6 +63,10 @@ public sealed class Building
     public float FreightActualToday { get => FirmState.FreightActualToday; set => FirmState.FreightActualToday = value; }
     public int FreightTripsToday { get => FirmState.FreightTripsToday; set => FirmState.FreightTripsToday = value; }
     public float FreightRatio { get => FirmState.FreightRatio; set => FirmState.FreightRatio = value; }
+    /// <inheritdoc cref="FirmState.Packed"/>
+    public float Packed { get => FirmState.Packed; set => FirmState.Packed = value; }
+    /// <summary>Lorry loads in a logistics park's yard, waiting to go out of town.</summary>
+    public int LoadsWaiting { get => FirmState.Waiting; set => FirmState.Waiting = value; }
     public int DeliveriesToday { get => FirmState.DeliveriesToday; set => FirmState.DeliveriesToday = value; }
     public float LastDeliveryRatio { get => FirmState.LastDeliveryRatio; set => FirmState.LastDeliveryRatio = value; }
     public HashSet<int> ServedMalls => FirmState.ServedMalls;

@@ -32,8 +32,9 @@ public sealed partial class SimWorld
         Grow();
         MoveIn();
         MatchJobs();
-        SendFreight();
+        // malls first: what goes out of town takes the lorries that are left
         RestockMalls();
+        SendFreight();
         CityVersion++;
     }
 

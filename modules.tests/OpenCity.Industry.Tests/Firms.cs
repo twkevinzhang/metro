@@ -34,17 +34,17 @@ internal sealed class Firms : IBuildings, ITravelTimes
     /// <summary>The road cell in front of building number <paramref name="x"/>, all on one street.</summary>
     public static int Street(int x) => Grid.Index(x, 80);
 
-    public int Add(IndustryKind kind, int x, byte level = 1, int staff = 5, int jobs = 10, ZoneType zone = ZoneType.Industrial, int? access = null)
+    public int Add(IndustryKind kind, int x, byte level = 1, int staff = 5, int jobs = 10, ZoneType zone = ZoneType.Industrial, int? access = null, int seed = 0)
     {
-        All.Add(NewFirm(All.Count, kind, x, level, staff, jobs, zone, access));
+        All.Add(NewFirm(All.Count, kind, x, level, staff, jobs, zone, access, seed));
         return All.Count - 1;
     }
 
     /// <summary>Pulls a building down and puts another one up under its number.</summary>
     public void Rebuild(int id, IndustryKind kind, int x) => All[id] = NewFirm(id, kind, x, 1, 5, 10, ZoneType.Industrial, null);
 
-    private static Firm NewFirm(int id, IndustryKind kind, int x, byte level, int staff, int jobs, ZoneType zone, int? access) =>
-        new() { Lot = new Lot(id, 0, new(x, 81), 1, BuildingKind.Zoned, zone, kind, false, access ?? Street(x)), Level = level, Staff = staff, Jobs = jobs };
+    private static Firm NewFirm(int id, IndustryKind kind, int x, byte level, int staff, int jobs, ZoneType zone, int? access, int seed = 0) =>
+        new() { Lot = new Lot(id, seed, new(x, 81), 1, BuildingKind.Zoned, zone, kind, false, access ?? Street(x)), Level = level, Staff = staff, Jobs = jobs };
 
     public int Count => All.Count;
     public bool Exists(int id) => id >= 0 && id < All.Count && All[id] is not null;
@@ -72,11 +72,4 @@ internal sealed class Firms : IBuildings, ITravelTimes
         public IEnumerator<FirmState?> GetEnumerator() => firms.Select(f => f?.State).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
-}
-
-/// <summary>Dice that come up as told, and count how often they were thrown.</summary>
-internal sealed class Dice(params double[] rolls) : Random
-{
-    public int Thrown;
-    public override double NextDouble() => rolls[Thrown++ % rolls.Length];
 }

@@ -128,6 +128,12 @@ public static class SaveGame
         public int Deliveries { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? DeliveryRatio { get; set; }
+        /// <summary>Factories: how much of the next lorry load is packed. Null before a firm has started, and in saves made before goods were counted.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? Packed { get; set; }
+        /// <summary>Logistics parks: lorry loads waiting to go out of town, those just on their way there included, as lorries on the road are not saved.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Waiting { get; set; }
     }
 
     public sealed class MallData
@@ -223,6 +229,8 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Packed = b.Packed < 0 ? null : b.Packed,
+                Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
                 Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays } : null,
             });

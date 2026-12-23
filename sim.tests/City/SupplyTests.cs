@@ -156,18 +156,42 @@ public class SupplyTests
         Assert.Equal(0, m.ParkLoadsToday + m.OutsideLoadsToday);
     }
 
-    [Fact] public void ParkAtCapacity_RestGoesOutside()
+    [Fact] public void ParkWithAllLorriesBusy_RestGoesOutside()
     {
         var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+        w.Tuning.LoadMinutes = 600;
         // staffed from the start: with the city growing at its pace, the outsiders' quota may be spent before the park's turn
         for (var k = 0; k < park.Capacity; k++) w.NewResident(Residents.Outside, park.Id);
         foreach (var m in w.Malls()) m.Stock = 0;
         var most = 0;
         w.RunUntil(() => { most = Math.Max(most, park.DeliveriesToday); return w.Clock.Day >= 2; }, 3 * MallTown.Day);
-        Assert.Equal(IndustrySpecs.DeliveriesPerLevel * park.Level, most);
+        Assert.InRange(most, 1, 3);   // one lorry, ten hours to load it
         Assert.True(w.Malls().Sum(m => m.OutsideLoadsToday + m.RecentOutsideLoads.Sum()) > 0, "the overflow went outside");
         Assert.All(w.Malls(), m => Assert.True(m.Stock > 0));
+    }
+
+    [Fact] public void ParkWithNothingToCarry_SendsNoLorry()
+    {
+        var w = MallTown.Create(homes: 0, factories: 0);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 3);
+        for (var k = 0; k < park.Capacity; k++) w.NewResident(Residents.Outside, park.Id);
+        w.Tuning.LogisticsLorries = [8, 8, 8];
+        var most = 0;
+        w.RunUntil(() => { most = Math.Max(most, w.LorriesOut(park.Id)); return false; }, MallTown.Day);
+        Assert.Equal((0, 0), (most, park.LoadsWaiting));
+    }
+
+    [Fact] public void CalledOffDelivery_GivesTheParkItsLorryBack()
+    {
+        var w = MallTown.Create(homes: 0, factories: 0, malls: [(106, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+        foreach (var b in new[] { park, w.At(106) })
+            for (var k = 0; k < b.Capacity; k++) w.NewResident(Residents.Outside, b.Id);
+        var m = w.At(106); m.Stock = 0;
+        Assert.True(w.RunUntil(() => w.LorriesOut(park.Id) == 1, MallTown.Day));
+        w.Bulldoze(m.Cell, m.Cell);
+        Assert.True(w.RunUntil(() => w.LorriesOut(park.Id) == 0 && w.FleetOf(park).Busy == 0, MallTown.Day));
     }
 
     [Fact] public void ParkSharingMallAccessCell_StillDelivers_AndMallOrdersAgain()
@@ -176,6 +200,7 @@ public class SupplyTests
         var m = w.At(110);
         var park = MallTown.GrowIndustry(w, new(m.Cell.X, MallTown.Y + 1), IndustryKind.Logistics, 2);
         Assert.Equal(m.AccessCell, park.AccessCell);
+        w.Tuning.LogisticsLorries = [8, 8, 8];   // enough for what the factories bring as well
         m.Stock = 0;
         var landed = 0;
         var last = 0;

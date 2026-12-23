@@ -18,8 +18,8 @@ public static class FirmSpecs
     public const float CommuteGood = 30f, CommuteAwful = 75f;
     /// <summary>The same for lorry trips, as a multiple of the time they take on empty streets; <see cref="Shared.FreightAwful"/> keeps every firm away.</summary>
     public const float FreightGood = 1.5f;
-    /// <summary>Lorries a logistics park can send out to malls in one day, for each level.</summary>
-    public const int DeliveriesPerLevel = 8;
+    /// <summary>Lorry loads a logistics park has room for, for each level.</summary>
+    public const int LoadsPerLevel = 8;
     /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>
     public static float CommuteWeight(IndustryKind k) => k switch { IndustryKind.Logistics => 0.1f, IndustryKind.Electronics => 0.7f, IndustryKind.Headquarters => 1f, _ => 0.3f };
     /// <summary>What perfect access adds to a kind's appetite, and what the appetite is without any.</summary>
@@ -50,8 +50,10 @@ public static class FirmSpecs
     public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Logistics => 1.6f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
-    /// <summary>Chance per city step and building level of sending the firm's lorry on a round, if it is in.</summary>
-    public static float FreightRate(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.006f, IndustryKind.Logistics => 0.018f, IndustryKind.Electronics => 0.002f, _ => 0f };
+    /// <summary>Lorry loads a factory packs per city step, for each level. A logistics park makes nothing: it passes on what it is brought.</summary>
+    public static float LoadsPerStep(IndustryKind k) => k switch { IndustryKind.Manufacturing => 0.006f, IndustryKind.Electronics => 0.002f, _ => 0f };
+    /// <summary>Whether firms of this kind run lorries at all.</summary>
+    public static bool RunsLorries(IndustryKind k) => k == IndustryKind.Logistics || LoadsPerStep(k) > 0;
     /// <summary>Seconds to pull out, get over a junction and pull in again, on every leg.</summary>
     public const float LegSeconds = 12f;
     /// <summary>How far each new trip moves a firm's average.</summary>

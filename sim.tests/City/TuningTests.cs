@@ -41,23 +41,22 @@ public class TuningTests
         Assert.Equal(allowed, most);
     }
 
-    /// <summary>At the usual pace a park of this level never has more than two out, however large its fleet.</summary>
-    [Theory]
-    [InlineData(0, 0, 0)]
-    [InlineData(10, 4, 8)]
-    public void LogisticsPace_SetsHowOftenAParkSendsItsLorries(double pace, int atLeast, int atMost)
+    [Fact]
+    public void LoadMinutes_SetHowLongAParksLorryStaysIn()
     {
-        var w = MallTown.Create(malls: [(46, 3)]);
-        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 3);
-        w.Tuning.LogisticsLorries = [8, 8, 8];
-        w.Tuning.LogisticsPace = pace;
-        var most = 0;
-        for (var i = 0; i < MallTown.Day / 2; i++)
+        int Trips(int minutes)
         {
-            w.Step();
-            most = Math.Max(most, w.LorriesOut(park.Id));
+            var w = MallTown.Create(malls: []);
+            var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
+            w.Tuning.LoadMinutes = minutes;
+            Assert.True(w.RunUntil(() => park.Occupants > 0, MallTown.Day), "the park is staffed");
+            park.LoadsWaiting = 1000;
+            for (var i = 0; i < MallTown.Day / 2; i++) w.Step();
+            return 1000 - park.LoadsWaiting;
         }
-        Assert.InRange(most, atLeast, atMost);
+        var (quick, slow) = (Trips(0), Trips(240));
+        Assert.InRange(slow, 1, 4);
+        Assert.True(quick > slow * 2, $"{quick} against {slow}");
     }
 
     [Theory]

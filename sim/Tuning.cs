@@ -9,8 +9,8 @@ public sealed class Tuning
     internal LorryFleet Fleet { get; } = new();
     /// <inheritdoc cref="LorryFleet.LogisticsLorries"/>
     public int[] LogisticsLorries { get => Fleet.LogisticsLorries; set => Fleet.LogisticsLorries = value; }
-    /// <inheritdoc cref="LorryFleet.LogisticsPace"/>
-    public double LogisticsPace { get => Fleet.LogisticsPace; set => Fleet.LogisticsPace = value; }
+    /// <inheritdoc cref="LorryFleet.LoadMinutes"/>
+    public int LoadMinutes { get => Fleet.LoadMinutes; set => Fleet.LoadMinutes = value; }
 
     /// <inheritdoc cref="LorryFleet.Lorries"/>
     public int Lorries(IndustryKind k, int level) => Fleet.Lorries(k, level);

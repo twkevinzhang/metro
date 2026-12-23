@@ -30,7 +30,7 @@ internal static class Check
     private static readonly string[] BuildingReadings =
     [
         "Occupants", "LandValue", "OwnValue", "Powered", "Watered", "Sewered", "Garbage", "CollectedToday", "AccessCell", "Education", "VisitorsToday", "VisitorsYesterday",
-        "BoardedToday", "BoardedYesterday", "Crime", "CrimeHeat", "FireRisk", "Health", "CustomersToday", "CustomersBound", "OnTheWay", "DeliveriesToday",
+        "BoardedToday", "BoardedYesterday", "Crime", "CrimeHeat", "FireRisk", "Health", "CustomersToday", "CustomersBound", "OnTheWay", "DeliveriesToday", "Packed", "LoadsWaiting",
     ];
     private static readonly Func<Building, object?>[] Readers = [.. BuildingReadings.Select(Reader)];
 

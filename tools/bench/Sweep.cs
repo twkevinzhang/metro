@@ -5,8 +5,8 @@ using OpenCity.Sim;
 
 /// <summary>
 /// Runs one city under every combination of the given figures, several at a time, and prints a table of how its traffic fares.
-/// usage: sweep [--load=latest|FILE | --scenario=NAME] [--days=2] [--seats=3,6] [--lorries=1/1/2,1/3/8] [--pace=1,3] [--signal=auto,40] [--jobs=N] [--csv=FILE]
-/// --pace is how many times as often as usual logistics parks send out their own lorries.
+/// usage: sweep [--load=latest|FILE | --scenario=NAME] [--days=2] [--seats=3,6] [--lorries=1/1/2,1/3/8] [--loading=30,60] [--signal=auto,40] [--jobs=N] [--csv=FILE]
+/// --loading is how many game minutes logistics parks take to load a lorry once it is back.
 /// Days are whole ones: the rest of the day the city starts in only lets the new figures settle. A city that locks up is not driven any further.
 /// </summary>
 internal static class Sweep
@@ -16,11 +16,10 @@ internal static class Sweep
     private const double LockedShare = 0.25;
 
     /// <param name="Signal">Seconds of a fixed light's round; 0 for lights that answer to whoever waits.</param>
-    private sealed record Setting(int Seats, int[] Lorries, double Pace, double Signal)
+    private sealed record Setting(int Seats, int[] Lorries, int Loading, double Signal)
     {
-        public override string ToString() => $"{Seats} 人、{LorriesText} 台、{PaceText} 倍、{SignalText}";
+        public override string ToString() => $"{Seats} 人、{LorriesText} 台、裝貨 {Loading} 分、{SignalText}";
         public string LorriesText => string.Join('/', Lorries);
-        public string PaceText => Pace.ToString(CultureInfo.InvariantCulture);
         public string SignalText => Signal > 0 ? $"{Signal:0}秒" : "感應";
     }
 
@@ -33,7 +32,7 @@ internal static class Sweep
     {
         try
         {
-            var known = new[] { "load", "scenario", "days", "seats", "lorries", "pace", "signal", "jobs", "csv" };
+            var known = new[] { "load", "scenario", "days", "seats", "lorries", "loading", "signal", "jobs", "csv" };
             if (args.FirstOrDefault(a => !known.Any(k => a.StartsWith($"--{k}=") && a.Length > k.Length + 3)) is { } odd) throw new ArgumentException($"unknown or empty option {odd}");
             string? Option(string name) => args.FirstOrDefault(a => a.StartsWith($"--{name}="))?[(name.Length + 3)..];
             if (Option("load") is not null && Option("scenario") is not null) throw new ArgumentException("give either --load or --scenario");
@@ -41,9 +40,9 @@ internal static class Sweep
             var now = new Tuning();
             var seats = List(Option("seats") ?? now.CarSeats.ToString(), t => Whole(t, 1));
             var lorries = List(Option("lorries") ?? string.Join('/', now.LogisticsLorries), Fleet);
-            var paces = List(Option("pace") ?? now.LogisticsPace.ToString(CultureInfo.InvariantCulture), Times);
+            var loadings = List(Option("loading") ?? now.LoadMinutes.ToString(), t => Whole(t, 0));
             var signals = List(Option("signal") ?? "40", t => t == "auto" ? 0 : Whole(t, 10));
-            var settings = (from s in seats from l in lorries from p in paces from g in signals select new Setting(s, l, p, g)).ToList();
+            var settings = (from s in seats from l in lorries from p in loadings from g in signals select new Setting(s, l, p, g)).ToList();
             // each run also spreads its own driving over the cores
             var jobs = Math.Min(settings.Count, Whole(Option("jobs") ?? Math.Max(1, Environment.ProcessorCount / 2).ToString(), 1));
             var create = City(Option("load"), Option("scenario"));
@@ -74,7 +73,7 @@ internal static class Sweep
     {
         w.Tuning.CarSeats = s.Seats;
         w.Tuning.LogisticsLorries = s.Lorries;
-        w.Tuning.LogisticsPace = s.Pace;
+        w.Tuning.LoadMinutes = s.Loading;
         w.Traffic.FixedSignals = s.Signal > 0;
         if (s.Signal > 0) w.Traffic.SignalCycle = s.Signal;
         var first = w.Clock.Day + 1;
@@ -117,12 +116,12 @@ internal static class Sweep
 
     private static IEnumerable<string> Table(List<Setting> settings, DayResult[][] results)
     {
-        var rows = new List<string[]> { new[] { "每車人數", "物流台數", "出車頻率", "紅綠燈", "通勤(分)", "尖峰車數", "凌晨3點車數", "人口", "最後一天" } };
+        var rows = new List<string[]> { new[] { "每車人數", "物流台數", "裝貨(分)", "紅綠燈", "通勤(分)", "尖峰車數", "凌晨3點車數", "人口", "最後一天" } };
         for (var i = 0; i < settings.Count; i++)
         {
             var (s, r) = (settings[i], results[i]);
             string Days(Func<DayResult, string> of) => string.Join(" → ", r.Select(of));
-            rows.Add([s.Seats.ToString(), s.LorriesText, s.PaceText + "倍", s.SignalText, Days(d => $"{d.Commute:F0}"), Days(d => $"{d.Peak}"), Days(d => $"{d.LeftOver}"), $"{r[^1].Population}", Verdict(r[^1])]);
+            rows.Add([s.Seats.ToString(), s.LorriesText, s.Loading.ToString(), s.SignalText, Days(d => $"{d.Commute:F0}"), Days(d => $"{d.Peak}"), Days(d => $"{d.LeftOver}"), $"{r[^1].Population}", Verdict(r[^1])]);
         }
         var widths = Enumerable.Range(0, rows[0].Length).Select(c => rows.Max(r => Width(r[c]))).ToArray();
         foreach (var r in rows) yield return string.Join("  ", r.Select((t, c) => t + new string(' ', widths[c] - Width(t)))).TrimEnd();
@@ -133,13 +132,13 @@ internal static class Sweep
 
     private static string Csv(List<Setting> settings, DayResult[][] results)
     {
-        var text = new StringBuilder("每車人數,物流1級台數,物流2級台數,物流3級台數,出車頻率倍數,紅綠燈,第幾天,通勤分鐘,尖峰車數,凌晨3點車數,人口\n");
+        var text = new StringBuilder("每車人數,物流1級台數,物流2級台數,物流3級台數,裝貨分鐘,紅綠燈,第幾天,通勤分鐘,尖峰車數,凌晨3點車數,人口\n");
         for (var i = 0; i < settings.Count; i++)
         for (var d = 0; d < results[i].Length; d++)
         {
             var (s, r) = (settings[i], results[i][d]);
             // a column each: a spreadsheet would read 1/1/2 as a date
-            text.Append(CultureInfo.InvariantCulture, $"{s.Seats},{string.Join(',', s.Lorries)},{s.PaceText},{s.SignalText},{d + 1},{r.Commute:F1},{r.Peak},{r.LeftOver},{r.Population}\n");
+            text.Append(CultureInfo.InvariantCulture, $"{s.Seats},{string.Join(',', s.Lorries)},{s.Loading},{s.SignalText},{d + 1},{r.Commute:F1},{r.Peak},{r.LeftOver},{r.Population}\n");
         }
         return text.ToString();
     }
@@ -163,9 +162,6 @@ internal static class Sweep
 
     private static int Whole(string text, int least) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= least ? n : throw new ArgumentException($"'{text}' is not a whole number from {least} up");
-
-    private static double Times(string text) =>
-        double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n : throw new ArgumentException($"'{text}' is not a number of times, like 0.5 or 3");
 
     private static int[] Fleet(string text) =>
         text.Split('/').Select(t => Whole(t, 0)).ToArray() is { Length: 3 } fleet ? fleet : throw new ArgumentException($"'{text}': give lorries for levels 1, 2 and 3, like 1/3/8");

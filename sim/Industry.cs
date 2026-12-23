@@ -11,8 +11,8 @@ public static class IndustrySpecs
     public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with (game minutes).</summary>
     public const float CommuteGood = FirmSpecs.CommuteGood;
-    /// <summary>Lorries a logistics park can send out to malls in one day, for each level.</summary>
-    public const int DeliveriesPerLevel = FirmSpecs.DeliveriesPerLevel;
+    /// <inheritdoc cref="FirmSpecs.LoadsPerLevel"/>
+    public const int LoadsPerLevel = FirmSpecs.LoadsPerLevel;
     /// <summary>Jobs beyond the map that residents can commute to.</summary>
     public const int OutsideJobs = ResidentSpecs.OutsideJobs;
 
@@ -29,8 +29,8 @@ public static class IndustrySpecs
     public static float Pollution(IndustryKind k) => FirmSpecs.Pollution(k);
     /// <summary>Power, water and sewer units per building level.</summary>
     public static int LoadPerLevel(IndustryKind k) => UtilitySpecs.LoadPerLevel(k);
-    /// <summary>Chance per city step and building level of sending the firm's lorry on a round, if it is in.</summary>
-    public static float FreightRate(IndustryKind k) => FirmSpecs.FreightRate(k);
+    /// <summary>Whether firms of this kind run lorries at all.</summary>
+    public static bool RunsLorries(IndustryKind k) => FirmSpecs.RunsLorries(k);
     /// <summary>What preparing one cell costs, once.</summary>
     public static int PrepCost(IndustryKind k) => FirmSpecs.PrepCost(k);
     /// <summary>What one prepared cell costs per day, built on or not.</summary>

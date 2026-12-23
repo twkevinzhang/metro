@@ -84,8 +84,8 @@ public sealed class HudData
         public float OutsideShare;
         /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
         public bool HasLoads;
-        /// <summary>Logistics parks: lorries sent today, the most it can send in a day, and how many malls they went to.</summary>
-        public int Deliveries, DeliveryCap, ServedMalls;
+        /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, and how many malls they went to today.</summary>
+        public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls;
     }
 
     private static float UseOf(SimWorld w, Building b)
@@ -199,8 +199,9 @@ public sealed class HudData
             };
             if (b.Industry == IndustryKind.Logistics)
             {
-                Selected.Deliveries = b.DeliveriesToday;
-                Selected.DeliveryCap = b.Level * IndustrySpecs.DeliveriesPerLevel;
+                Selected.Waiting = b.LoadsWaiting;
+                Selected.WaitingCap = b.Level * IndustrySpecs.LoadsPerLevel;
+                (Selected.LorriesBusy, Selected.Lorries) = w.FleetOf(b);
                 Selected.ServedMalls = b.ServedMalls.Count;
             }
             if (b.IsMall)
