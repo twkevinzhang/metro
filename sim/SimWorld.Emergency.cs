@@ -59,7 +59,11 @@ public sealed partial class SimWorld
 
     private void EmergencyMinute(int minute)
     {
-        if (minute % Emergency.AssessMinutes == 0) _civic.AssessEmergency(Population, ConditionsNow());
+        if (minute % Emergency.AssessMinutes == 0)
+        {
+            _civic.AssessEmergency(Population, ConditionsNow());
+            UpdateSickLeave();
+        }
         _civic.Emergency.Minute(minute);
     }
 

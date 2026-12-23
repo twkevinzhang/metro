@@ -27,6 +27,13 @@ public class EmergencyTests
         Assert.Equal(1f, t.States[plain]!.Health, 5); // 0.6 + 0.3 + 0.1 at most
     }
 
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(0.9f, 0.02f)]
+    [InlineData(0.6f, 0.08f)]
+    [InlineData(0.1f, 0.1f)]
+    public void SickLeave_FollowsHealth(float health, float share) => Assert.Equal(share, CivicServices.SickLeave(new() { Health = health }), 5);
+
     [Fact]
     public void FireRisk_GrowsWithHeightTradeAndBlight_AndAStationTakesItDown()
     {

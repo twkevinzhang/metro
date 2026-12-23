@@ -48,6 +48,9 @@ public sealed class CivicServices
     /// <summary>Park visitors' minute; the other services have their own.</summary>
     public void VisitorsMinute(int minute) => Visitors.Minute(minute, Coverage.Parks);
 
+    /// <summary>Share of a home's workers that is off sick on a day.</summary>
+    public static float SickLeave(CivicState state) => Math.Clamp((1 - state.Health) * CivicSpecs.SickPerHealth, 0, CivicSpecs.SickMax);
+
     /// <summary>Share of its tax that thieves have left a building short of this month.</summary>
     public static float TheftLoss(CivicState state) => Math.Min(CivicSpecs.TheftLossMax, state.Thefts * CivicSpecs.TheftLoss);
 

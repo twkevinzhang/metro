@@ -56,6 +56,26 @@ public class WorkTests
         Assert.Equal(new WorkDay(1, 0, 0, 0), t.Life.Today(firm));
     }
 
+    [Fact]
+    public void TheSick_AreDueButStayAtHome_AndTakeTurns()
+    {
+        var (t, home, firm) = WithStaff(100);
+        t.StaffOf(home).SickShare = 0.08f;
+        var off = new int[100];
+        for (var day = 0; day < 50; day++)
+        {
+            t.Clock.Tick = (long)day * SimClock.TicksPerDay;
+            foreach (var r in t.Everybody) t.People.State[r] = ResidentState.Home;
+            t.CommuteDay();
+            var sick = t.Everybody.Where(r => t.People.State[r] == ResidentState.Home).ToList();
+            Assert.InRange(sick.Count, 6, 10);
+            foreach (var r in sick) off[r]++;
+            Assert.Equal(100, t.Life.Close(firm).Due);
+        }
+        Assert.All(off, n => Assert.InRange(n, 3, 5)); // 8% of 50 days
+        Assert.Equal(100, t.StaffOf(firm).Occupants); // nobody loses a job over it
+    }
+
     private static void GoToWork(Town t, int r, bool fail)
     {
         t.People.State[r] = ResidentState.Home;

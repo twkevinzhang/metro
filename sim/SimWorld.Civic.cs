@@ -94,5 +94,12 @@ public sealed partial class SimWorld
         RevalueLand();
         // crime goes by what the land is worth now
         _civic.Assess(HeadsNow, ConditionsNow());
+        UpdateSickLeave();
+    }
+
+    private void UpdateSickLeave()
+    {
+        foreach (var b in Buildings)
+            if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }) b.StaffState.SickShare = NeedsServices ? CivicServices.SickLeave(b.CivicState) : 0;
     }
 }

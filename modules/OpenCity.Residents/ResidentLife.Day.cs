@@ -15,7 +15,7 @@ public sealed partial class ResidentLife
             if (!people.Alive[r] || people.WorkMinute[r] != minute || people.Job[r] == Residents.None) continue;
             // whoever is still on last night's way home is due as well
             if (people.Job[r] >= 0) staff[people.Job[r]]!.DueToday++;
-            if (people.State[r] != ResidentState.Home) continue;
+            if (people.State[r] != ResidentState.Home || IsSick(r)) continue;
             SetOut(r, ResidentState.ToWork, people.Home[r], people.Job[r], CarOf(r));
         }
         foreach (var r in _departHome[minute])
@@ -24,6 +24,10 @@ public sealed partial class ResidentLife
             SetOut(r, ResidentState.ToHome, people.Job[r], people.Home[r], CarOf(r));
         }
     }
+
+    /// <summary>Whether somebody stays in bed today: people take turns, as many at a time as their home makes sick.</summary>
+    private bool IsSick(int r) =>
+        people.Home[r] >= 0 && people.Job[r] != Residents.None && staff[people.Home[r]] is { SickShare: > 0 and var share } && Turns.Falls(Turns.Third(r), share, clock.Day);
 
     private byte CarOf(int r) => people.Home[r] == Residents.Outside ? VehicleKinds.Commuter : VehicleKinds.Car;
 
@@ -186,6 +190,7 @@ public sealed partial class ResidentLife
             {
                 if (people.State[r] == ResidentState.Shop) LeaveMall(r);
             }
+            else if (IsSick(r)) continue;
             else if (people.State[r] == ResidentState.Home) report(new WantsToShop(r, people.Home[r], mall, Residents.CarFree(r)));
             // still at work: later, then, or tomorrow
             else if (minute + ResidentSpecs.RetryMinutes < Shared.ShopToMinute) _shop[minute + ResidentSpecs.RetryMinutes].Add((r, mall));
