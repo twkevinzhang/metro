@@ -455,7 +455,6 @@ public partial class Main : Node3D
                 SimEvent.Built => Sfx.Build,
                 SimEvent.NotEnoughMoney => Sfx.NoMoney,
                 SimEvent.Bankrupt => Sfx.Bankrupt,
-                SimEvent.LoanTaken => Sfx.Loan,
                 _ => Sfx.Invalid,
             });
         // a new day that left the city richer than the last one

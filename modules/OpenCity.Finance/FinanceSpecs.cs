@@ -5,7 +5,6 @@ public static class FinanceSpecs
 {
     public const long StartMoney = 100_000;
     public const int LoanAmount = 50_000;
-    public const int MaxLoans = 3;
     public const double LoanDailyInterest = 0.001;
     /// <summary>Days in a row the books may close below zero before the city is bankrupt.</summary>
     public const int BankruptDays = 5;

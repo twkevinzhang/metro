@@ -12,14 +12,22 @@ public class BudgetTests
     }
 
     [Fact]
-    public void TakeLoan_Adds50000_MaxThree()
+    public void NobodyCanBorrow()
     {
-        var b = new Budget { Money = 0 };
-        Assert.True(b.TakeLoan());
-        Assert.True(b.TakeLoan());
-        Assert.True(b.TakeLoan());
-        Assert.False(b.TakeLoan());
-        Assert.Equal(150_000, b.Money);
+        Assert.Null(typeof(Budget).GetMethod("TakeLoan"));
+        Assert.Null(typeof(FinanceSpecs).GetField("MaxLoans"));
+    }
+
+    [Fact]
+    public void OldLoans_StillCostInterest_AndCanBePaidBack()
+    {
+        var b = new Budget { Money = 60_000, Loans = 2 };
+        b.Settle(0, 0);
+        Assert.Equal(59_900, b.Money); // 0.1% of 100,000
+        Assert.True(b.RepayLoan());
+        Assert.Equal((1, 9_900), (b.Loans, b.Money));
+        Assert.False(b.RepayLoan()); // not enough left for the other
+        Assert.Equal(1, b.Loans);
     }
 
     [Fact]
@@ -32,11 +40,11 @@ public class BudgetTests
     }
 
     [Fact]
-    public void LoanThatLiftsCashAboveZero_ResetsTheCount()
+    public void CashBackAboveZero_ResetsTheCount()
     {
         var b = new Budget { Money = -1 };
         for (var i = 0; i < 4; i++) b.Settle(0, 0);
-        b.TakeLoan();
+        b.Money += 50_000;
         Assert.False(b.Settle(0, 0));
         Assert.Equal(0, b.NegativeDays);
     }
@@ -111,9 +119,7 @@ public class BudgetTests
     [Fact]
     public void ALoan_CostsItsInterestEveryDay()
     {
-        var b = new Budget { Money = 0 };
-        b.TakeLoan();
-        b.TakeLoan();
+        var b = new Budget { Money = 0, Loans = 2 };
         b.Settle(0, 0);
         Assert.Equal(100, b.LastExpense); // 0.1% of 100,000
     }

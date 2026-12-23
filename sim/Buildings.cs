@@ -124,7 +124,6 @@ public static class Specs
     public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;
     public const int WaterPumpUpkeep = UtilitySpecs.WaterPumpUpkeep;
     public const int UtilityCapacity = UtilitySpecs.PlantCapacity;
-    public const int MaxLoans = FinanceSpecs.MaxLoans;
     public const int BankruptDays = FinanceSpecs.BankruptDays;
     public const int BondDays = FinanceSpecs.BondDays;
     public const float CommuteFailMinutes = Shared.CommuteFailMinutes;

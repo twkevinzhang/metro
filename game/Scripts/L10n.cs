@@ -145,7 +145,7 @@ public static class L10n
         ["perDay"] = ("／日", " a day"),
 
         ["money"] = ("資金", "Funds"),
-        ["money.d"] = ("點開金錢領域圖：稅、開銷、預算與貸款", "Click for the money map: taxes, costs, budget and loans"),
+        ["money.d"] = ("點開金錢領域圖：稅、開銷與預算", "Click for the money map: taxes, costs and budget"),
         ["delta"] = ("昨日收支", "Yesterday's balance"),
         ["pop"] = ("人口", "Population"),
         ["pop.d"] = ("點開人口與通勤領域圖", "Click for the people and commuting map"),
@@ -459,8 +459,7 @@ public static class L10n
         ["underground"] = ("地下管線與捷運", "Underground: pipes and metro"),
         ["gear"] = ("設定", "Settings"),
         ["loans"] = ("貸款", "Loans"),
-        ["loans.d"] = ("每筆 $50,000，日息 0.1%，最多 3 筆", "$50,000 each at 0.1% interest a day, three at most"),
-        ["loan.take"] = ("借一筆", "Borrow"),
+        ["loans.d"] = ("舊存檔留下的貸款：每筆 $50,000，日息 0.1%，只能還、不能再借", "Loans an old save still carries: $50,000 each at 0.1% interest a day; they can be paid back, not taken"),
         ["loan.repay"] = ("還一筆", "Repay one"),
         ["jump.allow"] = ("允許時空跳躍", "Allow time jumps"),
         ["jump.allow.d"] = ("點左上的時鐘，選一個未來的時刻跳過去", "Click the clock at the top left and pick a moment ahead"),

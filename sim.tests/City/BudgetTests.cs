@@ -17,4 +17,17 @@ public class BudgetTests
         for (var i = 0; i < SimWorld.CityStepTicks; i++) w.Step();
         Assert.True(w.DemandR < r0);
     }
+
+    [Fact]
+    public void NobodyCanBorrow_OldLoansCanStillBePaidBack()
+    {
+        Assert.DoesNotContain(typeof(ISimCommand).Assembly.GetTypes(), t => t.Name == "TakeLoan");
+        Assert.Null(typeof(SimWorld).GetMethod("TakeLoan"));
+        Assert.DoesNotContain("LoanTaken", Enum.GetNames<SimEvent>());
+
+        var w = SimWorld.CreateNew(1);
+        (w.Budget.Money, w.Budget.Loans) = (60_000, 1);
+        new RepayLoan().Apply(w);
+        Assert.Equal((0, 10_000), (w.Budget.Loans, w.Budget.Money));
+    }
 }

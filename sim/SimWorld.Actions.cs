@@ -208,12 +208,7 @@ public sealed partial class SimWorld
         return true;
     }
 
-    public void TakeLoan()
-    {
-        if (Budget.TakeLoan()) Emit(SimEvent.LoanTaken);
-        else Emit(SimEvent.Invalid);
-    }
-
+    /// <summary>Pays back one of the loans an old save still carries.</summary>
     public void RepayLoan()
     {
         if (!Budget.RepayLoan()) Emit(SimEvent.NotEnoughMoney);

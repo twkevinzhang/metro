@@ -166,7 +166,6 @@ internal static class Check
         w.DeleteBusLine(w.Buses.Lines[0].Id);
         w.SetMetroTrains(w.Metro.Lines[0].Id, 5);
         w.Budget.SetTax(ZoneType.Residential, 13);
-        w.TakeLoan();
         log = Drive(w, 2, log);
         w.DeleteMetroLine(w.Metro.Lines[0].Id);
         return Drive(w, 1, log);

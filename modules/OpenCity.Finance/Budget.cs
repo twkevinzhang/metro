@@ -16,6 +16,7 @@ public sealed class Budget
     public readonly int[] IndustryTax = [TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate, TaxRules.NeutralRate];
     /// <summary>The factories' rate, for callers that know one industrial tax only.</summary>
     public int TaxI => IndustryTax[(int)IndustryKind.Manufacturing];
+    /// <summary>Loans of 50,000 taken before they were done away with: they cost interest until paid back.</summary>
     public int Loans;
     public int NegativeDays;
     public bool Bankrupt;
@@ -127,14 +128,7 @@ public sealed class Budget
         return false;
     }
 
-    public bool TakeLoan()
-    {
-        if (Loans >= FinanceSpecs.MaxLoans) return false;
-        Loans++;
-        Money += FinanceSpecs.LoanAmount;
-        return true;
-    }
-
+    /// <summary>Pays back one of the loans an old save still carries; there are no new ones.</summary>
     public bool RepayLoan()
     {
         if (Loans == 0 || Money < FinanceSpecs.LoanAmount) return false;

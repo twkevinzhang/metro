@@ -26,7 +26,9 @@ public partial class Hud : CanvasLayer
         public double Held;
     }
     private readonly List<TaxRow> _taxes = new();
-    private HBoxContainer _loanPips = null!, _bonds = null!, _broke = null!;
+    /// <summary>Loans a save from before they were done away with may carry.</summary>
+    private const int OldLoansAtMost = 3;
+    private HBoxContainer _loans = null!, _loanPips = null!, _bonds = null!, _broke = null!;
     private Label _bondDaily = null!, _bondLeft = null!, _brokeDays = null!;
     private readonly Dictionary<(Tool, bool variant), Button> _toolButtons = new();
     private readonly Button[] _speed = new Button[4];
@@ -856,18 +858,16 @@ public partial class Hud : CanvasLayer
         _brokeDays = NewLabel(_broke, 18, Palette.Bad);
         Hint(_broke, "broke.days");
 
-        var loans = new HBoxContainer();
+        // only a city loaded with loans from before they were done away with has this row
+        var loans = _loans = new HBoxContainer { Visible = false };
         loans.AddThemeConstantOverride("separation", 10);
         col.AddChild(loans);
         Hint(NewIcon(loans, "bank", 22), "loans");
         _loanPips = new HBoxContainer();
         loans.AddChild(_loanPips);
-        for (var i = 0; i < Specs.MaxLoans; i++)
+        for (var i = 0; i < OldLoansAtMost; i++)
             _loanPips.AddChild(new ColorRect { CustomMinimumSize = new Vector2(18, 18), Color = new Color(1, 1, 1, 0.15f) });
         loans.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        var take = NewButton(loans, "plus", px: 18);
-        take.TooltipText = L10n.Tip("loan.take");
-        take.Pressed += () => _main.Host.Enqueue(new TakeLoan());
         var repay = NewButton(loans, "minus", px: 18);
         repay.TooltipText = L10n.Tip("loan.repay");
         repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
@@ -1300,6 +1300,7 @@ public partial class Hud : CanvasLayer
             _bondLeft.Text = $"{string.Format(L10n.T("bond.days"), d.BondDays)}   ${d.BondOwed:#,0}";
             _broke.Visible = d.NegativeDays > 0;
             _brokeDays.Text = $"{d.NegativeDays} / {Specs.BankruptDays}";
+            _loans.Visible = d.Loans > 0;
             for (var i = 0; i < _loanPips.GetChildCount(); i++)
                 ((ColorRect)_loanPips.GetChild(i)).Color = i < d.Loans ? new Color(1f, 0.75f, 0.3f) : new Color(1, 1, 1, 0.15f);
         }

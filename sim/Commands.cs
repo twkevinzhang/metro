@@ -5,7 +5,7 @@ public interface ISimCommand
     void Apply(SimWorld w);
 }
 
-public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt, LoanTaken }
+public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt }
 
 public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
 {
@@ -72,11 +72,6 @@ public sealed record SetTax(ZoneType Zone, int Percent) : ISimCommand
 public sealed record SetIndustryTax(IndustryKind Kind, int Percent) : ISimCommand
 {
     public void Apply(SimWorld w) => w.Budget.SetIndustryTax(Kind, Percent);
-}
-
-public sealed record TakeLoan : ISimCommand
-{
-    public void Apply(SimWorld w) => w.TakeLoan();
 }
 
 public sealed record RepayLoan : ISimCommand
