@@ -99,6 +99,15 @@ public sealed partial class ResidentLife
             case ResidentState.FromShop:
                 people.State[r] = ResidentState.Home;
                 break;
+            case ResidentState.ToPark when failed:
+                people.State[r] = ResidentState.Home;
+                break;
+            case ResidentState.ToPark:
+                report(new ReachedPark(r, people.ParkAt[r]));
+                break;
+            case ResidentState.FromPark:
+                people.State[r] = ResidentState.Home;
+                break;
         }
     }
 
@@ -136,6 +145,7 @@ public sealed partial class ResidentLife
     public void PlanShopping(IReadOnlyList<int> malls, Func<int, bool, float[]> nearness, int fromMinute = 0)
     {
         var day = clock.Day;
+        _shopsToday.Clear();
         for (var r = 0; r < people.Capacity; r++)
         {
             if (!people.Alive[r] || people.Home[r] < 0) continue;
@@ -166,6 +176,7 @@ public sealed partial class ResidentLife
         int from = works ? people.HomeMinute[r] + ResidentSpecs.RestMinutes : Shared.ShopFromMinute, to = works ? Shared.ShopToMinute : ResidentSpecs.HomebodyToMinute;
         if (from >= to) return;
         var minute = BusyMinute(from, to, clock.Weekday, Turns.Third(TurnOf(r, day)));
+        _shopsToday.Add(r);
         if (minute >= fromMinute) _shop[minute].Add((r, mall));
     }
 
@@ -213,6 +224,7 @@ public sealed partial class ResidentLife
     public void StayAtMall(int resident)
     {
         people.State[resident] = ResidentState.Shop;
+        WentOut(resident);
         _shop[(clock.MinuteOfDay + ResidentSpecs.ShopStayMinutes) % MinutesPerDay].Add((resident, Residents.None));
     }
 
@@ -224,6 +236,107 @@ public sealed partial class ResidentLife
     {
         for (var r = 0; r < people.Capacity; r++)
             if (people.ShopAt[r] == id) people.ShopAt[r] = Residents.None;
+    }
+
+    // ---- outings ----
+
+    /// <summary>Who has plans to go shopping today: they do not go on an outing as well.</summary>
+    private readonly HashSet<int> _shopsToday = [];
+    /// <summary>By minute of the day: who sets out for which park, or with <see cref="Residents.None"/> has been in one for long enough.</summary>
+    private readonly List<(int Resident, int Park)>[] _outing = NewBuckets<(int, int)>();
+
+    /// <summary>
+    /// At the midnight of a weekend day, after <see cref="PlanShopping"/>: decides who goes on an outing today, to which park and when. Everybody goes on one of the
+    /// two days, the other one the week after; week by week they take turns with the parks in reach, the near ones coming up more often. Whoever goes shopping today stays in.
+    /// After loading a save, only from the current minute on.
+    /// </summary>
+    /// <param name="nearness">For a home and whether its people have no car: how near each of the parks is, 1 = next door, 0 = out of reach.</param>
+    public void PlanOutings(IReadOnlyList<int> parks, Func<int, bool, float[]> nearness, int fromMinute = 0)
+    {
+        if (clock.Weekday < ResidentSpecs.WeekendFrom || parks.Count == 0) return;
+        int day = clock.Day, week = day / 7;
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0 || _shopsToday.Contains(r)) continue;
+            if ((r + week) % 2 != clock.Weekday - ResidentSpecs.WeekendFrom) continue;
+            var near = nearness(people.Home[r], Residents.CarFree(r));
+            double all = 0;
+            foreach (var n in near) all += n;
+            if (all <= 0) continue;
+            var turn = Turns.Other(r + week * 7919L) * all;
+            var i = 0;
+            while (i < near.Length - 1 && (turn -= near[i]) >= 0) i++;
+            while (near[i] <= 0) i--; // rounding took it past the last one in reach
+            var from = people.Job[r] != Residents.None ? Math.Max(people.HomeMinute[r] + ResidentSpecs.RestMinutes, ResidentSpecs.OutingFromMinute) : ResidentSpecs.OutingFromMinute;
+            if (from >= ResidentSpecs.OutingToMinute) continue;
+            var minute = BusyMinute(from, ResidentSpecs.OutingToMinute, clock.Weekday, Turns.Third(TurnOf(r, day)));
+            if (minute >= fromMinute) _outing[minute].Add((r, parks[i]));
+        }
+    }
+
+    /// <summary>Whoever planned an outing for this minute, or has been in a park for long enough, sets out, one after the other.</summary>
+    public void OutingMinute(int minute)
+    {
+        var outing = _outing[minute];
+        foreach (var (r, park) in outing)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0) continue;
+            if (park == Residents.None)
+            {
+                if (people.State[r] == ResidentState.Park) LeavePark(r);
+            }
+            else if (IsSick(r)) continue;
+            else if (people.State[r] == ResidentState.Home) report(new WantsToVisit(r, people.Home[r], park, Residents.CarFree(r)));
+            // still at work: later, then, or not at all this week
+            else if (minute + ResidentSpecs.RetryMinutes < ResidentSpecs.OutingToMinute) _outing[minute + ResidentSpecs.RetryMinutes].Add((r, park));
+        }
+        outing.Clear();
+    }
+
+    /// <summary>Answers <see cref="WantsToVisit"/>: off to this park, or not at all today when it is -1.</summary>
+    public void GoToPark(int resident, int park)
+    {
+        if (park < 0) return;
+        people.ParkAt[resident] = park;
+        SetOut(resident, ResidentState.ToPark, people.Home[resident], park, VehicleKinds.Car);
+    }
+
+    /// <summary>Answers <see cref="ReachedPark"/>: they were let in.</summary>
+    public void StayAtPark(int resident)
+    {
+        people.State[resident] = ResidentState.Park;
+        WentOut(resident);
+        _outing[(clock.MinuteOfDay + ResidentSpecs.ParkStayMinutes) % MinutesPerDay].Add((resident, Residents.None));
+    }
+
+    /// <summary>Home again; the answer to <see cref="ReachedPark"/> when the park is full or gone.</summary>
+    public void LeavePark(int resident)
+    {
+        if (people.State[resident] == ResidentState.Park) report(new LeftPark(people.ParkAt[resident]));
+        SetOut(resident, ResidentState.FromPark, people.ParkAt[resident], people.Home[resident], VehicleKinds.Car);
+    }
+
+    /// <summary>A demolished park: its number may go to another building, which is no business of the people still on their way.</summary>
+    public void ForgetPark(int id)
+    {
+        for (var r = 0; r < people.Capacity; r++)
+            if (people.ParkAt[r] == id) people.ParkAt[r] = Residents.None;
+    }
+
+    /// <summary>Somebody got to a mall or a park today, or strolled into the park next door.</summary>
+    public void WentOut(int resident) => people.OutToday[resident] = true;
+
+    /// <summary>At midnight: how many of each home's people got out today, by building number. Tomorrow starts from nothing.</summary>
+    public void CountOutings(ref int[] wentOut)
+    {
+        if (wentOut.Length < buildings.Count) wentOut = new int[buildings.Count];
+        Array.Clear(wentOut);
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.OutToday[r]) continue;
+            people.OutToday[r] = false;
+            if (people.Alive[r] && people.Home[r] >= 0) wentOut[people.Home[r]]++;
+        }
     }
 
     // ---- midnight ----

@@ -68,6 +68,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
 
     private void Remove(int r)
     {
+        if (people.State[r] == ResidentState.Park) report(new LeftPark(people.ParkAt[r]));
         if (people.Job[r] >= 0 && staff[people.Job[r]] is { } job) job.Occupants--;
         if (people.Home[r] >= 0 && staff[people.Home[r]] is { } home) home.Occupants--;
         people.Remove(r);
@@ -153,6 +154,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 ResidentState.Home => people.Home[r],
                 ResidentState.Work => people.Job[r],
                 ResidentState.Shop => people.ShopAt[r],
+                ResidentState.Park => people.ParkAt[r],
                 _ => -1,
             };
             if (at >= 0) inside[at]++;
@@ -172,6 +174,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 ResidentState.ToWork => ResidentState.Home,
                 ResidentState.ToHome => ResidentState.Work,
                 ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop => ResidentState.Home,
+                ResidentState.ToPark or ResidentState.Park or ResidentState.FromPark => ResidentState.Home,
                 var x => x,
             };
             yield return new(people.Home[r], people.Job[r], people.WorkMinute[r], people.HomeMinute[r], people.Worker[r], state, people.LastDrive[r]);
