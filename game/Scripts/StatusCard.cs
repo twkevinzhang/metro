@@ -452,8 +452,9 @@ public partial class StatusCard : PanelContainer
                 var school = s.Kind is BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University
                     or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic;
                 _barIcon.Texture = Icons.Texture(school ? "people" : icon, 40, school ? Colors.White : tint);
-                // a plant running near its limit is a warning; a full school is a good thing until it overflows
-                var color = s.Use > 0.95f ? Palette.Bad : s.Use > 0.8f ? Palette.Power : Palette.Good;
+                // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
+                var color = s.School is { } seats ? seats.Waiting > 0 ? Palette.Power : Palette.Good
+                    : s.Use > 0.95f ? Palette.Bad : s.Use > 0.8f ? Palette.Power : Palette.Good;
                 Fill(_bar, Mathf.Clamp(s.Use, 0, 1), color);
                 _barText.Text = s.School is { } pupils ? $"{pupils.Studying:#,0}／{pupils.Seats:#,0}" : $"{Mathf.Min(s.Use, 9.99f) * 100:0}%";
             }
