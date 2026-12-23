@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -27,6 +27,20 @@ public partial class ToolController : Node3D
         _lastPreviewEnd = null;
         DensityChanged?.Invoke(low);
     }
+
+    /// <summary>Road tools build elevated roads while this is on, and ramps begin on them where there are roads on both levels.</summary>
+    public bool Raised { get; private set; }
+    public event Action<bool>? LevelChanged;
+
+    public void SetRaised(bool raised)
+    {
+        Raised = raised;
+        _dragStart = null;
+        _lastPreviewEnd = null;
+        LevelChanged?.Invoke(raised);
+    }
+
+    public static bool IsRoad(Tool t) => t is Tool.Road2 or Tool.Road4 or Tool.Road6;
 
     /// <summary>The building a tool places with one click, if it is that kind of tool.</summary>
     public static BuildingKind? Placed(Tool t) => t switch
@@ -440,7 +454,7 @@ public partial class ToolController : Node3D
         if (Tool is Tool.Road2 or Tool.Road4 or Tool.Road6)
         {
             RoadLegs(a, h, _legs);
-            foreach (var (la, lb) in _legs) _main.Host.Enqueue(new PlaceRoad(la, lb, Lanes(Tool)));
+            foreach (var (la, lb) in _legs) _main.Host.Enqueue(Raised ? new PlaceDeck(la, lb, Lanes(Tool)) : new PlaceRoad(la, lb, Lanes(Tool)));
             _lastPreviewEnd = null;
             return;
         }
@@ -450,6 +464,7 @@ public partial class ToolController : Node3D
             Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
+            Tool.Ramp when RampOf(a, h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
             Tool.OneWay => new ToggleOneWay(h),
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape),
             Tool.BusStop => new ToggleBusStop(h),
@@ -510,6 +525,35 @@ public partial class ToolController : Node3D
         }
         if (Tool == Tool.Inspect) Inspected?.Invoke(h);
         _lastPreviewEnd = null;
+    }
+
+    /// <summary>The ramp a drag asks for; null while it has no direction.</summary>
+    private Ramp? RampOf(Int2 a, Int2 h)
+    {
+        if (a == h) return null;
+        var end = RoadEnd(a, h);
+        var way = end.X > a.X ? Dir4.E : end.X < a.X ? Dir4.W : end.Y > a.Y ? Dir4.S : Dir4.N;
+        Ramp? ramp = null;
+        _main.Host.ReadLocked(w => ramp = w.RampFor(a, way, StartsOnDeck(w, a)));
+        return ramp;
+    }
+
+    /// <summary>Whether a ramp from a cell leads down: where there is a road on one level only, from that one.</summary>
+    private bool StartsOnDeck(SimWorld w, Int2 c)
+    {
+        var deck = w.Roads.IsCovered(Grid.Index(c)) && w.Roads.RampAt(c) is null;
+        return deck && (Raised || !w.Roads.IsRoad(c));
+    }
+
+    /// <summary>The cell under the pointer on the level the tool works on; what lies on top is hit first by those that work on both.</summary>
+    private Int2? CellUnder(Vector2 mouse)
+    {
+        Int2? On(float height) => _main.Rig.GroundHit(mouse, height) is { } p && Grid.InBounds(CellAt(p)) ? CellAt(p) : null;
+        if (IsRoad(Tool)) return On(Raised ? Interchange.DeckHeight : 0);
+        if (Tool is not (Tool.Ramp or Tool.Bulldoze or Tool.Inspect) || On(Interchange.DeckHeight) is not { } above) return On(0);
+        var hit = false;
+        _main.Host.ReadLocked(w => hit = Tool == Tool.Ramp ? StartsOnDeck(w, _dragStart ?? above) : w.Roads.IsCovered(Grid.Index(above)));
+        return hit ? above : On(0);
     }
 
     /// <summary>The interchanges any part of which lies in a rectangle.</summary>
@@ -584,8 +628,7 @@ public partial class ToolController : Node3D
     public override void _Process(double delta)
     {
         var mouse = GetViewport().GetMousePosition();
-        var hit = _main.Rig.GroundHit(mouse);
-        Hover = hit is { } p && Grid.InBounds(CellAt(p)) ? CellAt(p) : null;
+        Hover = CellUnder(mouse);
         UpdatePreview();
     }
 
@@ -618,7 +661,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones || Shape(Tool) is not null)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Tool == Tool.CopyZones || Shape(Tool) is not null || Tool == Tool.Ramp || Raised && IsRoad(Tool))
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -640,6 +683,8 @@ public partial class ToolController : Node3D
         long cost = 0;
         float height = 0.6f;
         List<Color>? tints = null;
+        // how far above the ground each of them is shown
+        Func<Int2, float>? lift = null;
         var blocked = false;
         PreviewRoadless = false;
         switch (Tool)
@@ -652,8 +697,34 @@ public partial class ToolController : Node3D
                 var lanes = Lanes(Tool);
                 _main.Host.ReadLocked(w =>
                 {
-                    foreach (var (la, lb) in _legs) cost += w.QuoteRoad(la, lb, lanes);
+                    foreach (var (la, lb) in _legs) cost += Raised ? w.QuoteDeck(la, lb, lanes) : w.QuoteRoad(la, lb, lanes);
+                    if (!Raised) return;
+                    // all of it stays unbuilt if ramps are in its way
+                    var fits = _legs.TrueForAll(l => w.CanPlaceDeck(l.Item1, l.Item2, lanes));
+                    tints = cells.ConvertAll(c => w.CanPlaceDeck(c) && (fits || !w.Roads.IsBeside(Grid.Index(c))) ? new Color(0.55f, 0.8f, 1f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.7f));
                 });
+                if (Raised) lift = _ => Interchange.DeckHeight;
+                break;
+            }
+            case Tool.Ramp:
+            {
+                col = new Color(1, 1, 1, 0.45f);
+                if (RampOf(a, h) is { } ramp)
+                {
+                    cells.Add(ramp.Start);
+                    foreach (var c in ramp.Cells.Append(ramp.End)) if (Grid.InBounds(c) && !cells.Contains(c)) cells.Add(c);
+                    var fits = false;
+                    _main.Host.ReadLocked(w => (fits, cost) = w.CanPlaceRamp(ramp) ? (true, w.QuoteRamp(ramp)) : (false, 0));
+                    col = fits ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
+                    lift = c => ramp.Height((c.X + 0.5f) * Grid.CellMeters, (c.Y + 0.5f) * Grid.CellMeters);
+                }
+                else
+                {
+                    cells.Add(h);
+                    var above = false;
+                    _main.Host.ReadLocked(w => above = StartsOnDeck(w, h));
+                    lift = _ => above ? Interchange.DeckHeight : 0;
+                }
                 break;
             }
             case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf:
@@ -700,6 +771,14 @@ public partial class ToolController : Node3D
                         {
                             lo = new Int2(Math.Min(lo.X, b.Cell.X), Math.Min(lo.Y, b.Cell.Y));
                             hi = new Int2(Math.Max(hi.X, b.Cell.X + b.Size - 1), Math.Max(hi.Y, b.Cell.Y + b.Size - 1));
+                        }
+                    var on = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
+                    lift = c => on.Contains(c) ? Interchange.DeckHeight : 0;
+                    foreach (var ramp in cells.Select(w.Roads.RampAt).OfType<Ramp>().Concat(cells.SelectMany(w.Roads.RampsBeside)).Distinct().ToArray())
+                        foreach (var c in ramp.Cells)
+                        {
+                            lo = new Int2(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y));
+                            hi = new Int2(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y));
                         }
                     foreach (var it in InterchangesIn(w, a, h))
                     {
@@ -866,7 +945,7 @@ public partial class ToolController : Node3D
         for (var i = 0; i < cells.Count; i++)
         {
             var c = cells[i];
-            var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters);
+            var pos = new Vector3((c.X + 0.5f) * Grid.CellMeters, lift?.Invoke(c) ?? 0, (c.Y + 0.5f) * Grid.CellMeters);
             _ghost.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, height, 1)), pos));
             _ghost.SetInstanceColor(i, tints is not null && PreviewAffordable && !blocked ? tints[i] : col);
         }

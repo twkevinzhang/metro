@@ -365,7 +365,7 @@ public partial class Hud : CanvasLayer
             Tip(b, t.ToString());
         }
         // one toolbar button that opens a tray of things to choose from: a picture of each, its name and price
-        void Tray(string icon, Color tint, string key, params Pick[] items)
+        HBoxContainer Tray(string icon, Color tint, string key, params Pick[] items)
         {
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
@@ -400,6 +400,7 @@ public partial class Hud : CanvasLayer
                 _main.Tools.Browse(Domains.Of(items[0].Tool));
             };
             _flyouts.Add((g, fly));
+            return frow;
         }
         Pick P(Tool t) => new(t, (ToolController.Placed(t)?.ToString()) ?? t.ToString());
         var learn = new Color(0.72f, 0.6f, 1f);
@@ -411,12 +412,37 @@ public partial class Hud : CanvasLayer
 
         Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
-        Tray("road4", road, "Roads",
+        var roads = Tray("road4", road, "Roads",
             new(Tool.Road2, "Road2", "road2", Specs.RoadCostPer2Lanes, PerCell: true),
             new(Tool.Road4, "Road4", "road4", Specs.RoadCostPer2Lanes * 2, PerCell: true),
             new(Tool.Road6, "Road6", "road6", Specs.RoadCostPer2Lanes * 3, PerCell: true),
+            new(Tool.Ramp, "Ramp", "ramp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length),
             new(Tool.OneWay, "OneWay", "oneway"),
             R(Tool.Diamond), R(Tool.Trumpet), R(Tool.Cloverleaf));
+        // which level the roads are built on
+        var levels = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        levels.AddThemeConstantOverride("separation", 8);
+        roads.AddChild(levels);
+        roads.MoveChild(levels, 0);
+        var levelGroup = new ButtonGroup();
+        foreach (var (raised, icon, key) in new[] { (true, "deck", "Deck"), (false, "ground", "Ground") })
+        {
+            var b = _levels[raised ? 1 : 0] = NewButton(levels, icon, road, 26, toggle: true);
+            b.ButtonGroup = levelGroup;
+            b.CustomMinimumSize = new Vector2(112, 60);
+            b.IconAlignment = HorizontalAlignment.Left;
+            b.AddThemeConstantOverride("icon_max_width", 34);
+            b.AddThemeFontSizeOverride("font_size", 15);
+            b.ButtonPressed = raised == _main.Tools.Raised;
+            b.Pressed += () => _main.Tools.SetRaised(raised);
+            Tip(b, key);
+            Localized(() => b.Text = L10n.T(key));
+        }
+        _main.Tools.LevelChanged += raised =>
+        {
+            _levels[raised ? 1 : 0].ButtonPressed = true;
+            foreach (var set in _prices) set();
+        };
         row.AddChild(new VSeparator());
         Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
@@ -442,6 +468,11 @@ public partial class Hud : CanvasLayer
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
         _toolButtons[Tool.Inspect].ButtonPressed = true;
     }
+
+    /// <summary>The switch between streets (0) and elevated roads (1), and the prices that go with it.</summary>
+    private readonly Button[] _levels = new Button[2];
+    private readonly List<Action> _prices = [];
+    internal Vector2 LevelPoint(bool raised) => _levels[raised ? 1 : 0].GetGlobalRect().GetCenter();
 
     /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density.</summary>
     private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null);
@@ -501,10 +532,16 @@ public partial class Hud : CanvasLayer
         Localized(() =>
         {
             name.Text = L10n.T(key);
-            price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
+            Price();
             run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
             b.TooltipText = L10n.Tip(key);
         });
+        if (ToolController.IsRoad(tool)) _prices.Add(Price);
+        void Price()
+        {
+            var each = ToolController.IsRoad(tool) && _main.Tools.Raised ? cost * SimWorld.DeckCostFactor : cost;
+            price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(each) + L10n.T("perCell") : Fmt(each);
+        }
         return b;
     }
 

@@ -419,7 +419,7 @@ public sealed class Emergency
 
     private static float[] Unreached()
     {
-        var a = new float[Grid.CellCount];
+        var a = new float[RoadNetwork.NodeCount];
         Array.Fill(a, float.PositiveInfinity);
         return a;
     }
@@ -462,7 +462,7 @@ public sealed class Emergency
             {
                 var link = RoadNetwork.LinkId(cell, d);
                 if (!_map.Roads.LinkExists(link)) continue;
-                var to = RoadNetwork.LinkTo(link);
+                var to = _map.Roads.LinkTo(link);
                 var next = at + _drives.LinkCost(link) * minutes;
                 if (next >= dist[to]) continue;
                 dist[to] = next;

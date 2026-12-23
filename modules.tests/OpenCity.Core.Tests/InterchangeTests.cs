@@ -34,7 +34,7 @@ public class InterchangeTests
         var link = paths.NextLink(from, to);
         while (link >= 0 && cells.Count < 500)
         {
-            cells.Add(RoadNetwork.LinkTo(link));
+            cells.Add(roads.LinkTo(link));
             if (cells[^1] == to) return cells;
             link = paths.NextAfter(link, to);
         }

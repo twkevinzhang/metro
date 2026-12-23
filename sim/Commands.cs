@@ -12,6 +12,18 @@ public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceRoad(A, B, Lanes);
 }
 
+/// <summary>An elevated road.</summary>
+public sealed record PlaceDeck(Int2 A, Int2 B, byte Lanes) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceDeck(A, B, Lanes);
+}
+
+/// <summary>From a road to the level above or below, the way it is to be driven.</summary>
+public sealed record PlaceRamp(Int2 Start, Dir4 Way, bool Down) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceRamp(w.RampFor(Start, Way, Down));
+}
+
 /// <summary>In place of the junction of the highway and a street.</summary>
 public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind) : ISimCommand
 {

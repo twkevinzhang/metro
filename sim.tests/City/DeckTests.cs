@@ -1,0 +1,307 @@
+using OpenCity.Sim;
+
+namespace OpenCity.Sim.Tests.City;
+
+/// <summary>Building elevated roads and the ramps to them.</summary>
+public class DeckTests
+{
+    private const int Y = 40, West = 30, East = 60;
+    private static Int2 At(int x, int y = Y) => new(x, y);
+    private static int Up(int x, int y = Y) => RoadNetwork.Deck(Grid.Index(x, y));
+
+    /// <summary>A street with money to spare, on dry land.</summary>
+    private static SimWorld New()
+    {
+        var w = SimWorld.CreateNew(5);
+        w.Budget.Money = 1_000_000;
+        Assert.True(w.PlaceRoad(At(West), At(East), 4));
+        return w;
+    }
+
+    private static SimWorld Stacked()
+    {
+        var w = New();
+        Assert.True(w.PlaceDeck(At(40), At(50), 4));
+        return w;
+    }
+
+    private static long Paid(SimWorld w, Action build)
+    {
+        var before = w.Budget.Money;
+        build();
+        return before - w.Budget.Money;
+    }
+
+    [Fact]
+    public void ADeckGoesOverStreetsAndWater_ForFiveTimesTheMoney()
+    {
+        var w = New();
+        Assert.Equal(11 * 5 * SimWorld.RoadCost(4), w.QuoteDeck(At(40), At(50), 4));
+        Assert.Equal(11 * 5 * SimWorld.RoadCost(4), Paid(w, () => Assert.True(w.PlaceDeck(At(40), At(50), 4))));
+        Assert.Equal(4, w.Roads.Lanes[Grid.Index(45, Y)]);
+        Assert.Equal(4, w.Roads.Lanes[Up(45)]);
+        // what is there already is not paid for again
+        Assert.Equal(0, w.QuoteDeck(At(40), At(50), 4));
+        var river = Enumerable.Range(0, Grid.Size).First(x => w.IsWater(At(x, 70)));
+        Assert.Equal(5 * SimWorld.RoadCost(2), w.QuoteDeck(At(river, 70), At(river, 70), 2));
+        Assert.True(w.PlaceDeck(At(river, 70), At(river, 70), 2));
+    }
+
+    [Fact]
+    public void ADeckCrossesTheHighway_ButNotAnInterchange()
+    {
+        var w = New();
+        const int x = SimWorld.HighwayX, entry = Grid.Size / 2;
+        Assert.True(w.PlaceDeck(At(x - 3), At(x + 3), 2));
+        Assert.True(w.PlaceInterchange(At(x, entry), InterchangeKind.Diamond));
+        Assert.False(w.PlaceDeck(At(x - 3, entry + 3), At(x + 3, entry + 3), 2));
+        // and none is built below a deck
+        w = New();
+        Assert.True(w.PlaceDeck(At(x - 3, entry + 3), At(x + 3, entry + 3), 2));
+        Assert.False(w.CanPlaceInterchange(At(x, entry), InterchangeKind.Diamond));
+    }
+
+    [Fact]
+    public void HomesMakeWay_PublicBuildingsDoNot_AndNothingIsBuiltBelow()
+    {
+        var w = New();
+        w.PaintZone(At(40, 45), At(44, 45), ZoneType.Residential);
+        var home = w.Build(At(41, 45)).Id;
+        Assert.Equal(5 * 5 * SimWorld.RoadCost(2) + Specs.BulldozeCost, Paid(w, () => Assert.True(w.PlaceDeck(At(40, 45), At(44, 45), 2))));
+        Assert.Null(w.Buildings[home]);
+        Assert.Equal(ZoneType.None, w.Zones[Grid.Index(42, 45)]);
+        w.PaintZone(At(40, 45), At(44, 45), ZoneType.Residential);
+        Assert.Equal(ZoneType.None, w.Zones[Grid.Index(42, 45)]);
+        Assert.False(w.CanBuildOn(At(42, 45)));
+        Assert.False(w.CanZone(At(42, 45)));
+
+        Assert.True(w.PlaceUtility(At(35, 41), BuildingKind.PowerPlant));
+        Assert.False(w.PlaceDeck(At(33, 41), At(38, 41), 2));
+        // a street below is fine
+        Assert.True(w.PlaceRoad(At(42, 43), At(42, 47), 2));
+    }
+
+    [Fact]
+    public void ARampTakesNoGroundBesideTheRoad_AndCarriesOnADeckThatEnds()
+    {
+        var w = Stacked();
+        // where the deck goes on over the street, and up the middle of the street where it begins or ends
+        foreach (var ramp in new Ramp[] { new(At(44), Dir4.E, true, true), new(At(50), Dir4.E, true, true), new(At(37), Dir4.E, false, true), new(At(40), Dir4.W, true, true) })
+        {
+            Assert.Equal(ramp, w.RampFor(ramp.Start, ramp.Way, ramp.Down));
+            Assert.True(w.CanPlaceRamp(ramp));
+            Assert.All(ramp.Cells, c => Assert.Equal(Y, c.Y));
+        }
+        // where the deck does not come near, and where there is none to come down from
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(33), Dir4.E, down: false)));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(33), Dir4.E, down: true)));
+
+        Assert.True(w.PlaceDeck(At(30, 100), At(35, 100), 6));
+        Assert.True(w.PlaceRoad(At(40, 100), At(45, 100), 4));
+        var straight = new Ramp(At(35, 100), Dir4.E, true, false, 6);
+        Assert.Equal(straight, w.RampFor(At(35, 100), Dir4.E, down: true));
+        Assert.True(w.PlaceRamp(straight));
+        // and up from the street
+        Assert.True(w.PlaceDeck(At(50, 100), At(55, 100), 4));
+        Assert.True(w.PlaceRamp(w.RampFor(At(45, 100), Dir4.E, down: false)));
+        Assert.Equal(w.ComponentOf(Up(30, 100)), w.ComponentOf(Up(55, 100)));
+    }
+
+    /// <summary>One that would end just past the end of the deck, or begin just before it, is moved to that end.</summary>
+    [Fact]
+    public void ARampNearTheEndOfADeck_IsBuiltAtThatEnd()
+    {
+        var w = Stacked();
+        for (var x = 37; x <= 39; x++) Assert.Equal(At(37), w.RampFor(At(x), Dir4.E, down: false).Start);
+        for (var x = 48; x <= 50; x++) Assert.Equal(At(50), w.RampFor(At(x), Dir4.E, down: true).Start);
+        for (var x = 51; x <= 53; x++) Assert.Equal(At(53), w.RampFor(At(x), Dir4.W, down: false).Start);
+        Assert.Equal(At(47), w.RampFor(At(47), Dir4.E, down: true).Start);
+        Assert.Equal(At(40), w.RampFor(At(40), Dir4.E, down: false).Start);
+    }
+
+    [Fact]
+    public void ARampNeedsAPlainStretchOfRoad_AndItsMoney()
+    {
+        var w = Stacked();
+        var ramp = w.RampFor(At(43), Dir4.E, down: true);
+        Assert.Equal(4 * 5 * SimWorld.RoadCost(2), w.QuoteRamp(ramp));
+        // a street from the side, on either level
+        Assert.True(w.PlaceRoad(At(45, 41), At(45, 44), 2));
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.True(w.Bulldoze(At(45, 41), At(45, 44)));
+        Assert.True(w.PlaceDeck(At(45, 41), At(45, 44), 2));
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.True(w.Bulldoze(At(45, 41), At(45, 44)));
+        // a bus stop
+        Assert.True(w.ToggleBusStop(At(45)));
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.True(w.ToggleBusStop(At(45)));
+        w.Budget.Money = 100;
+        Assert.False(w.PlaceRamp(ramp));
+        w.Budget.Money = 100_000;
+        Assert.Equal(4 * 5 * SimWorld.RoadCost(2), Paid(w, () => Assert.True(w.PlaceRamp(ramp))));
+        // none twice nor into another of the same way; the other way has its own half of the road
+        Assert.False(w.PlaceRamp(ramp));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(41), Dir4.E, down: true)));
+        Assert.True(w.PlaceRamp(w.RampFor(At(46), Dir4.W, down: true)));
+    }
+
+    [Fact]
+    public void AStreetOneWay_AndADeckOfSixLanes_HaveNoRamps()
+    {
+        var w = New();
+        Assert.True(w.PlaceDeck(At(40), At(50), 6));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
+        w = Stacked();
+        Assert.True(w.ToggleOneWay(At(45)));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+    }
+
+    /// <summary>The road beside a ramp may be widened and get a deck of up to four lanes, but nothing crosses it.</summary>
+    [Fact]
+    public void WhatIsBuiltAlongARamp_AndWhatIsNot()
+    {
+        var w = Stacked();
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.False(w.PlaceRoad(At(45, 35), At(45, 45), 2));
+        Assert.False(w.PlaceDeck(At(45, 35), At(45, 45), 2));
+        Assert.False(w.PlaceDeck(At(40), At(50), 6));
+        Assert.True(w.PlaceDeck(At(40), At(50), 2));
+        Assert.True(w.PlaceRoad(At(30), At(60), 2));
+        Assert.True(w.PlaceRoad(At(30), At(60), 6));
+        Assert.False(w.ToggleOneWay(At(44)));
+        for (var x = 43; x <= 46; x++) Assert.False(w.ToggleBusStop(At(x)));
+        Assert.Single(w.Roads.Ramps);
+
+        // one up the middle: the deck goes on over it as a whole or not at all
+        w = Stacked();
+        Assert.True(w.PlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
+        Assert.True(w.Roads.InTheMiddle(w.Roads.Ramps[0]));
+        Assert.False(w.PlaceDeck(At(51), At(52), 4));
+        Assert.True(w.PlaceDeck(At(51), At(58), 4));
+        Assert.False(w.Roads.InTheMiddle(w.Roads.Ramps[0]));
+    }
+
+    [Fact]
+    public void HomesBesideARamp_KeepTheirWayOutAndTheirPower()
+    {
+        var w = New();
+        Assert.True(w.PlaceUtility(At(31, 41), BuildingKind.PowerPlant));
+        w.PaintZone(At(44, 41), At(44, 41), ZoneType.Residential);
+        var home = w.Build(At(44, 41));
+        Assert.True(w.PlaceDeck(At(40), At(50), 4));
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.Equal(Grid.Index(44, Y), home.AccessCell);
+        Assert.True(home.Powered);
+    }
+
+    [Fact]
+    public void ARampJoinsNoHighway()
+    {
+        var w = New();
+        const int x = SimWorld.HighwayX;
+        Assert.True(w.PlaceDeck(At(x, 30), At(x, 36), 4));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(x, 34), Dir4.S, down: true)));
+    }
+
+    [Fact]
+    public void AnInterchangeIsNotBuiltOnTheRoadARampComesDownTo()
+    {
+        var w = New();
+        const int x = SimWorld.HighwayX, y = Grid.Size / 2;
+        var edge = w.InterchangeFor(At(x, y), InterchangeKind.Diamond).High.X;
+        Assert.True(w.PlaceRoad(At(x + 1, y), At(edge + 8, y), 4));
+        Assert.True(w.PlaceDeck(At(edge + 1, y), At(edge + 8, y), 4));
+        Assert.True(w.CanPlaceInterchange(At(x, y), InterchangeKind.Diamond));
+        // straight down to the last cell of the interchange, its own cells beyond it
+        w.Bulldoze(At(edge + 1, y), At(edge + 4, y));
+        w.Bulldoze(At(edge + 1, y), At(edge + 4, y));
+        Assert.True(w.PlaceRamp(w.RampFor(At(edge + 5, y), Dir4.W, down: true)));
+        Assert.Equal(At(edge, y), w.Roads.Ramps[0].End);
+        Assert.False(w.CanPlaceInterchange(At(x, y), InterchangeKind.Diamond));
+    }
+
+    [Fact]
+    public void TheBulldozerTakesTheTopLevelFirst()
+    {
+        var w = Stacked();
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.Equal(Specs.BulldozeCost, Paid(w, () => w.Bulldoze(At(41), At(41))));
+        Assert.Equal(0, w.Roads.Lanes[Up(41)]);
+        Assert.Equal(4, w.Roads.Lanes[Grid.Index(41, Y)]);
+        w.Bulldoze(At(41), At(41));
+        Assert.Equal(0, w.Roads.Lanes[Grid.Index(41, Y)]);
+        // a ramp goes as a whole, wherever it is hit, and leaves both roads
+        Assert.Equal(Specs.BulldozeCost, Paid(w, () => w.Bulldoze(At(44), At(45))));
+        Assert.Empty(w.Roads.Ramps);
+        Assert.Equal(4, w.Roads.Lanes[Up(44)]);
+        w.Bulldoze(At(44), At(44));
+        Assert.Equal(0, w.Roads.Lanes[Up(44)]);
+        Assert.Equal(4, w.Roads.Lanes[Grid.Index(44, Y)]);
+
+        // likewise one up the middle
+        w = Stacked();
+        Assert.True(w.PlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
+        Assert.Equal(Specs.BulldozeCost, Paid(w, () => w.Bulldoze(At(52), At(52))));
+        Assert.Empty(w.Roads.Ramps);
+        Assert.Equal(4, w.Roads.Lanes[Grid.Index(52, Y)]);
+    }
+
+    [Fact]
+    public void ItCostsThreeTimesTheUpkeep()
+    {
+        static long Spent(SimWorld w)
+        {
+            w.Clock.Tick = 72000 - 1;
+            w.Step();
+            return w.Budget.LastExpense;
+        }
+        var w = Stacked();
+        w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true));
+        Assert.Equal(Spent(New()) + 3 * Specs.RoadUpkeepPer2Lanes * (11 * 2 + 4), Spent(w));
+    }
+
+    [Fact]
+    public void PowerAndWaterCrossOnADeck()
+    {
+        var w = New();
+        Assert.True(w.PlaceDeck(At(30, 100), At(35, 100), 4));
+        Assert.True(w.PlaceRoad(At(40, 100), At(45, 100), 4));
+        Assert.True(w.PlaceRoad(At(20, 100), At(25, 100), 4));
+        Assert.True(w.PlaceRamp(w.RampFor(At(25, 100), Dir4.E, down: false)));
+        Assert.True(w.PlaceRamp(w.RampFor(At(35, 100), Dir4.E, down: true)));
+        Assert.True(w.PlaceUtility(At(21, 101), BuildingKind.PowerPlant));
+        Assert.True(w.PowerReaches(Grid.Index(44, 100)));
+    }
+
+    [Fact]
+    public void ASaveBringsItBack_AndOlderSavesHaveNone()
+    {
+        var w = Stacked();
+        Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.True(w.PlaceRamp(w.RampFor(At(40), Dir4.W, down: true)));
+        var data = SaveGame.Capture(w);
+        Assert.Equal(Grid.CellCount, data.Lanes.Length);
+        var back = SimWorld.Restore(data);
+        Assert.Equal(w.Roads.Ramps, back.Roads.Ramps);
+        Assert.Equal(w.Roads.Lanes, back.Roads.Lanes);
+        Assert.Equal(w.Roads.OneWay, back.Roads.OneWay);
+        for (var link = 0; link < RoadNetwork.LinkCount; link++) Assert.Equal(w.Roads.LinkTo(link), back.Roads.LinkTo(link));
+
+        var old = SaveGame.Capture(New());
+        (old.Decks, old.Ramps) = (null, null);
+        Assert.False(SimWorld.Restore(old).Roads.IsCovered(Grid.Index(45, Y)));
+    }
+
+    /// <summary>Ramps used to stand on ground of their own beside the road.</summary>
+    [Fact]
+    public void ASaveWithRampsOfTheOldKind_LosesThem_AndGetsTheMoneyBack()
+    {
+        var data = SaveGame.Capture(Stacked());
+        data.Ramps = [[Grid.Index(45, Y), (int)Dir4.E, 1, 1, 2], [Grid.Index(37, Y), (int)Dir4.E, 0, 1, 2]];
+        var back = SimWorld.Restore(data);
+        Assert.Empty(back.Roads.Ramps);
+        Assert.Equal(data.Money + 2 * 4 * 5 * SimWorld.RoadCost(2), back.Budget.Money);
+    }
+}

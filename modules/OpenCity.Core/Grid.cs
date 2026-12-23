@@ -25,7 +25,8 @@ public static class Grid
     public static bool InBounds(Int2 c) => c.X >= 0 && c.Y >= 0 && c.X < Size && c.Y < Size;
     public static int Index(Int2 c) => c.Y * Size + c.X;
     public static int Index(int x, int y) => y * Size + x;
-    public static Int2 FromIndex(int i) => new(i % Size, i / Size);
+    /// <summary>The cell with this index. A road on the deck lies over the same cell as the one below (<see cref="RoadNetwork.Deck"/>).</summary>
+    public static Int2 FromIndex(int i) => new(i % Size, i / Size % Size);
 
     /// <summary>Index of neighbour cell, or -1 if off-map.</summary>
     public static int Neighbor(int cell, int dir)

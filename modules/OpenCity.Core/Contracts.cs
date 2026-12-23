@@ -8,7 +8,7 @@ public interface ITravelTimes
     /// <summary>Link to take from one road cell toward another, or -1 if unreachable.</summary>
     int NextLink(int from, int to);
     /// <summary>The same for somebody who has just driven a link: where roads pass over each other it matters which way he comes from.</summary>
-    int NextAfter(int link, int to) => NextLink(RoadNetwork.LinkTo(link), to);
+    int NextAfter(int link, int to) => NextLink(Grid.Neighbor(RoadNetwork.LinkFrom(link), RoadNetwork.LinkDir(link)), to);
     float LinkCost(int link);
 }
 

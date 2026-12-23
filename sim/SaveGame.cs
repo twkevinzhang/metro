@@ -43,6 +43,10 @@ public static class SaveGame
         public List<int>? Interchanges { get; set; }
         /// <summary>What each of them is: kind, whether it is turned, cells of street laid with it to the west and to the east. Null if they are all diamonds.</summary>
         public List<int[]>? InterchangeKinds { get; set; }
+        /// <summary>Elevated roads: cell and lanes. Null in saves made before there were any.</summary>
+        public List<int[]>? Decks { get; set; }
+        /// <summary>Ramps up to them: the cell each begins at, its direction, whether it leads down, 2 if it is at the side (1: on ground of its own there, as they used to be), lanes.</summary>
+        public List<int[]>? Ramps { get; set; }
         /// <summary>Kind of industry per cell; null in saves made before industry had kinds (every industrial cell is manufacturing).</summary>
         public byte[]? Industry { get; set; }
         /// <summary>Commutes and lorry trips per kind of industry, by <see cref="IndustryKind"/>; null in older saves (an easy day).</summary>
@@ -176,8 +180,8 @@ public static class SaveGame
             Tick = w.Clock.Tick,
             Seed = w.Seed,
             OutsideCell = w.OutsideCell,
-            Lanes = (byte[])w.Roads.Lanes.Clone(),
-            OneWay = (sbyte[])w.Roads.OneWay.Clone(),
+            Lanes = w.Roads.Lanes[..Grid.CellCount],
+            OneWay = w.Roads.OneWay[..Grid.CellCount],
             Zones = w.Zones.Select(z => (byte)z).ToArray(),
             Money = w.Budget.Money,
             Taxes = [w.Budget.TaxR, w.Budget.TaxC, w.Budget.TaxI],
@@ -196,6 +200,8 @@ public static class SaveGame
             OutsideCell2 = w.OutsideCell2,
             Interchanges = [.. w.Roads.Interchanges.Select(i => Grid.Index(i.Centre))],
             InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast })],
+            Decks = [.. Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.IsCovered(i) && !w.Roads.IsRamp(RoadNetwork.Deck(i))).Select(i => new[] { i, w.Roads.Lanes[RoadNetwork.Deck(i)] })],
+            Ramps = [.. w.Roads.Ramps.Select(r => new[] { Grid.Index(r.Start), (int)r.Way, r.Down ? 1 : 0, r.Side ? 2 : 0, r.Lanes })],
             Industry = w.Industry.Select(k => (byte)k).ToArray(),
             Bonds = w.Budget.Bonds.Select(b => new[] { b.Daily, b.DaysLeft }).ToList(),
             IndustryTraffic = w.CaptureIndustry(),

@@ -78,7 +78,7 @@ public partial class TerrainRenderer : Node3D
             }
         }
         ulong sig = 1469598103934665603UL;
-        foreach (var i in _bankCells) sig = (sig ^ (ulong)((w.Roads.Lanes[i] > 0 ? 1 : 0) | (w.BuildingAt[i] >= 0 ? 2 : 0))) * 1099511628211UL;
+        foreach (var i in _bankCells) sig = (sig ^ (ulong)((w.Roads.Lanes[i] > 0 || w.Roads.IsRamp(RoadNetwork.Deck(i)) ? 1 : 0) | (w.BuildingAt[i] >= 0 ? 2 : 0))) * 1099511628211UL;
         if (ReferenceEquals(w, _shown) && sig == _bankSig) return;
         _shown = w;
         _bankSig = sig;
@@ -90,7 +90,7 @@ public partial class TerrainRenderer : Node3D
         bool Dry(int x, int y) => Grid.InBounds(new Int2(x, y)) && !w.Water[Grid.Index(x, y)];
         // open land with water on the two sides of a corner gives that corner to the river
         bool LandCut(int x, int y, int dx, int dy) =>
-            Dry(x, y) && w.Roads.Lanes[Grid.Index(x, y)] == 0 && w.BuildingAt[Grid.Index(x, y)] < 0 && Wet(x + dx, y) && Wet(x, y + dy);
+            Dry(x, y) && w.Roads.Lanes[Grid.Index(x, y)] == 0 && !w.Roads.IsRamp(RoadNetwork.Deck(Grid.Index(x, y))) && w.BuildingAt[Grid.Index(x, y)] < 0 && Wet(x + dx, y) && Wet(x, y + dy);
         // sand strip along a bank from p0 to p1, reaching Rim metres toward the water side
         void Bank(Vector3 p0, Vector3 p1, Vector3 toWater)
         {

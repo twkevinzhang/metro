@@ -68,6 +68,7 @@ public sealed partial class SimWorld
             if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c])
                 expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
+        expense += DeckUpkeep();
         foreach (var i in Roads.Interchanges) expense += Specs.InterchangeUpkeep(i.Kind);
 
         for (var c = 0; c < Grid.CellCount; c++)

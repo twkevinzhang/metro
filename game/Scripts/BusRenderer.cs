@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using OpenCity.Sim;
@@ -80,6 +81,9 @@ public partial class BusRenderer : Node3D
         return mm;
     }
 
+    /// <summary>How high above the ground a line passes, where it does.</summary>
+    private readonly Dictionary<int, (float Up, float Aside)> _heights = new();
+
     private static Vector3 Center(int cell, float y = 0)
     {
         var c = Grid.FromIndex(cell);
@@ -96,7 +100,7 @@ public partial class BusRenderer : Node3D
         var takeNext = false;
         foreach (var (id, cells) in _lineCells)
         {
-            if (!cells.Contains(cell)) continue;
+            if (!cells.Contains(cell) && !cells.Contains(RoadNetwork.Deck(cell))) continue;
             if (first < 0) first = id;
             if (takeNext) return id;
             if (id == after) takeNext = true;
@@ -135,9 +139,12 @@ public partial class BusRenderer : Node3D
                 _shelters.SetInstanceTransform(i * 2 + 1, Kerb(center, horizontal, hw, -1, Vector3.Zero));
             }
             _lineCells.Clear();
+            _heights.Clear();
             foreach (var line in w.Buses.Lines)
             {
                 w.BusRoutePath(line, _path);
+                for (var i = 0; i < _path.Count; i++)
+                    if (_path[i] is var node && RoadNetwork.IsDeck(node)) _heights[node] = (w.Roads.HeightOf(node), w.Roads.AsideBy(node));
                 _lineCells[line.Id] = new List<int>(_path);
             }
             _waitingSig = -1;
@@ -203,18 +210,19 @@ public partial class BusRenderer : Node3D
         {
             int a = cells[i - 1], b = cells[i];
             if (a < 0 || b < 0) continue;
-            Vector3 pa = Center(a, 0.11f), pb = Center(b, 0.11f);
+            var (from, to) = (_heights.GetValueOrDefault(a), _heights.GetValueOrDefault(b));
+            Vector3 pa = Center(a, 0.11f + from.Up), pb = Center(b, 0.11f + to.Up);
             var dir = (pb - pa).Normalized();
-            var right = new Vector3(-dir.Z, 0, dir.X);
+            var right = new Vector3(-dir.Z, 0, dir.X).Normalized();
             // overlap a little so corners close up
-            Strip(pa + right * (offset + width / 2) - dir * offset, pb + right * (offset + width / 2) + dir * offset, width, col);
+            Strip(pa + right * (Math.Max(offset, from.Aside) + width / 2) - dir * offset, pb + right * (Math.Max(offset, to.Aside) + width / 2) + dir * offset, width, col);
         }
     }
 
     private void Strip(Vector3 a, Vector3 b, float width, Color col)
     {
         var dir = (b - a).Normalized();
-        var side = new Vector3(-dir.Z, 0, dir.X) * (width / 2);
+        var side = new Vector3(-dir.Z, 0, dir.X).Normalized() * (width / 2);
         _kit.Quad(a - side, a + side, b + side, b - side, Vector3.Up, col);
     }
 

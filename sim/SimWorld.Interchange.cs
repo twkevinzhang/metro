@@ -46,9 +46,12 @@ public sealed partial class SimWorld
         if (!HighwayAt(new(centre.X, it.Low.Y - 1)) || !HighwayAt(new(centre.X, it.High.Y + 1))) return false;
         foreach (var c in Box(it))
         {
+            if (!Grid.InBounds(c) || Roads.IsCovered(Grid.Index(c))) return false;
             if (c.X == centre.X || c.Y == centre.Y && Roads.IsRoad(c)) continue;
             if (!CanBuildOn(c)) return false;
         }
+        // no ramp from a deck comes down on the street inside it
+        if (Roads.Ramps.Any(r => it.Covers(r.Start) || it.Covers(r.End))) return false;
         foreach (var (c, _) in it.Ramps())
             for (var d = 0; d < 4; d++)
                 if (c + Dirs.Offsets[d] is var beside && !it.Covers(beside) && Roads.IsRoad(beside)) return false;

@@ -106,12 +106,12 @@ public partial class CameraRig : Node3D
     }
 
     /// <summary>Mouse ray hit on the ground plane (y = 0).</summary>
-    public Vector3? GroundHit(Vector2 screen)
+    public Vector3? GroundHit(Vector2 screen, float height = 0)
     {
         var o = Camera.ProjectRayOrigin(screen);
         var d = Camera.ProjectRayNormal(screen);
         if (Mathf.Abs(d.Y) < 1e-4f) return null;
-        var t = -o.Y / d.Y;
+        var t = (height - o.Y) / d.Y;
         return t < 0 ? null : o + d * t;
     }
 }

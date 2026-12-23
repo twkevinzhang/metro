@@ -70,7 +70,7 @@ public sealed partial class Traffic
                 }
                 var inner = RoadNetwork.LinkId(cell, (side + 2) & 3);
                 // in the corners the next cell inward lies on the edge itself
-                if (k is > 0 and < Grid.Size - 1 && _roads.LinkExists(inner) && _roads.LinkExists(RoadNetwork.LinkId(RoadNetwork.LinkTo(inner), side))) run.Add(cell);
+                if (k is > 0 and < Grid.Size - 1 && _roads.LinkExists(inner) && _roads.LinkExists(RoadNetwork.LinkId(_roads.LinkTo(inner), side))) run.Add(cell);
             }
             Close();
         }

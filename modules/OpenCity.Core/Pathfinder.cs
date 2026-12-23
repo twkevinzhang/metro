@@ -16,8 +16,8 @@ public sealed class Pathfinder : ITravelTimes
     private readonly Func<int, float> _linkSpeed;
     private readonly Dictionary<int, Tree> _cache = new();
     /// <summary>A cell's node; where it depends on the way one comes from which ways lead on, the first of four, one for each direction of coming.</summary>
-    private readonly int[] _cellToNode = new int[Grid.CellCount];
-    private readonly bool[] _bound = new bool[Grid.CellCount];
+    private readonly int[] _cellToNode = new int[RoadNetwork.NodeCount];
+    private readonly bool[] _bound = new bool[RoadNetwork.NodeCount];
     private int _nodes;
     /// <summary>Roads into each node, one node after the other: where node n's begin, the node each comes from, the link, and what it costs.</summary>
     private int[] _into = [], _fromNode = [], _links = [];
@@ -66,7 +66,7 @@ public sealed class Pathfinder : ITravelTimes
     /// <summary>Estimated travel seconds from the end of a link, for somebody who has just driven it, or +inf.</summary>
     public float SecondsAfter(int link, int destCell)
     {
-        if (RoadNetwork.LinkTo(link) == destCell) return 0;
+        if (_roads.LinkTo(link) == destCell) return 0;
         var t = GetTree(destCell);
         if (t is null) return float.PositiveInfinity;
         var n = NodeAfter(link);
@@ -75,7 +75,7 @@ public sealed class Pathfinder : ITravelTimes
 
     private int NodeAfter(int link)
     {
-        var cell = RoadNetwork.LinkTo(link);
+        var cell = _roads.LinkTo(link);
         var n = _cellToNode[cell];
         return n >= 0 && _bound[cell] ? n + RoadNetwork.LinkDir(link) : n;
     }
@@ -105,7 +105,7 @@ public sealed class Pathfinder : ITravelTimes
     {
         var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
-        return _roads.HasLights(RoadNetwork.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;
+        return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;
     }
 
     private void EnsureGraph()
@@ -117,7 +117,7 @@ public sealed class Pathfinder : ITravelTimes
         _roads.FindBound(_bound);
         // each node by its cell, and the direction one comes in by if that matters, else -1
         var list = new List<(int cell, int by)>(_roads.RoadCellCount);
-        for (var c = 0; c < Grid.CellCount; c++)
+        for (var c = 0; c < RoadNetwork.NodeCount; c++)
         {
             if (_roads.Lanes[c] == 0) continue;
             _cellToNode[c] = list.Count;
@@ -135,13 +135,13 @@ public sealed class Pathfinder : ITravelTimes
             for (var d = 0; d < 4; d++)
             {
                 if (list[n].by >= 0 && list[n].by != d) continue;
-                var u = Grid.Neighbor(list[n].cell, (d + 2) & 3);
+                var u = _roads.Neighbor(list[n].cell, (d + 2) & 3);
                 if (u < 0 || _roads.Lanes[u] == 0 || !_roads.LinkExists(RoadNetwork.LinkId(u, d))) continue;
                 var link = RoadNetwork.LinkId(u, d);
                 if (!_bound[u]) Join(_cellToNode[u], link);
                 else
                     for (var by = 0; by < 4; by++)
-                        if (Grid.Neighbor(u, (by + 2) & 3) is >= 0 and var before && _roads.GoesOn(RoadNetwork.LinkId(before, by), link)) Join(_cellToNode[u] + by, link);
+                        if (_roads.Neighbor(u, (by + 2) & 3) is >= 0 and var before && _roads.GoesOn(RoadNetwork.LinkId(before, by), link)) Join(_cellToNode[u] + by, link);
             }
             _into[n + 1] = links.Count;
         }

@@ -8,8 +8,8 @@ public class RigidBody
     internal int Next, Slot;
     /// <summary>Off the street, in a building: there is room there for everybody.</summary>
     internal bool Off;
-    /// <summary>1 on a road that passes over another, -1 on the one below, else 0.</summary>
-    internal int Level;
+    /// <summary>What it is level with: it can only touch those it shares a bit with (<see cref="RoadNetwork.Planes"/>).</summary>
+    internal int Planes = -1;
     /// <summary>
     /// Stands still and would go on standing: it is not moved and pairs of sleepers are not looked at, until something
     /// pushes it or its owner wakes it.
@@ -20,8 +20,8 @@ public class RigidBody
     /// <summary>Where it was when it was last seen to move.</summary>
     internal float SeenX, SeenY;
 
-    /// <summary>Whether the two cannot meet: both in buildings, or one on a road that passes over the other's.</summary>
-    internal bool Apart(RigidBody o) => Off && o.Off || Level * o.Level < 0;
+    /// <summary>Whether the two cannot meet: both in buildings, or on roads one above the other.</summary>
+    internal bool Apart(RigidBody o) => Off && o.Off || (Planes & o.Planes) == 0;
 
     public float Forward => Vx * C + Vy * S;
 

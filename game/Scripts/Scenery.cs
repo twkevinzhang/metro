@@ -79,7 +79,7 @@ public partial class Scenery : Node3D
         ulong sig = 1469598103934665603UL;
         for (var i = 0; i < Grid.CellCount; i++)
         {
-            ulong v = (ulong)(w.Roads.Lanes[i] > 0 ? 1 : 0) | (ulong)(w.Zones[i] != ZoneType.None ? 2 : 0) | (ulong)(w.BuildingAt[i] >= 0 ? 4 : 0) | (ulong)(w.Water[i] ? 8 : 0);
+            ulong v = (ulong)(w.Roads.Lanes[i] > 0 || w.Roads.IsCovered(i) ? 1 : 0) | (ulong)(w.Zones[i] != ZoneType.None ? 2 : 0) | (ulong)(w.BuildingAt[i] >= 0 ? 4 : 0) | (ulong)(w.Water[i] ? 8 : 0);
             sig = (sig ^ v) * 1099511628211UL;
         }
         foreach (var g in w.Gates) sig = (sig ^ (ulong)g) * 1099511628211UL;
@@ -100,7 +100,7 @@ public partial class Scenery : Node3D
             if (inside)
             {
                 var i = Grid.Index(x, y);
-                if (w.Roads.Lanes[i] > 0 || w.Water[i]) continue;
+                if (w.Roads.Lanes[i] > 0 || w.Roads.IsCovered(i) || w.Water[i]) continue;
                 if (w.BuildingAt[i] >= 0)
                 {
                     var b = w.Buildings[w.BuildingAt[i]]!;

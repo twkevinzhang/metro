@@ -32,7 +32,7 @@ public sealed partial class SimWorld
             Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
             return true;
         }
-        if (Roads.IsIntersection(i) || IsGate(i) || Roads.Highway[i])
+        if (Roads.IsIntersection(i) || Roads.IsBeside(i) || IsGate(i) || Roads.Highway[i])
         {
             Emit(SimEvent.Invalid);
             return false;

@@ -1,20 +1,26 @@
 namespace OpenCity.Sim;
 
-/// <summary>Roads occupy grid cells. Directed links connect neighbouring road cells (center to center, 24 m).</summary>
+/// <summary>
+/// Roads occupy grid cells, on the ground and on a deck above it: each cell has a place for a road (a node) on either, the deck's
+/// numbered after all those on the ground, and one for the ramps between the two after that. Directed links connect neighbouring roads (center to center, 24 m).
+/// </summary>
 public sealed partial class RoadNetwork
 {
     public const int MaxLanes = 6;
     public const float LinkLength = Grid.CellMeters;
 
-    public readonly byte[] Lanes = new byte[Grid.CellCount];
+    public const int NodeCount = 3 * Grid.CellCount;
+    public const int LinkCount = NodeCount * 4;
+
+    public readonly byte[] Lanes = new byte[NodeCount];
     /// <summary>-1 = two-way, otherwise the Dir4 of allowed travel.</summary>
-    public readonly sbyte[] OneWay = new sbyte[Grid.CellCount];
+    public readonly sbyte[] OneWay = new sbyte[NodeCount];
 
     /// <summary>Outermost lane reserved for buses (only takes effect with two or more lanes in a direction).</summary>
-    public readonly bool[] BusLane = new bool[Grid.CellCount];
+    public readonly bool[] BusLane = new bool[NodeCount];
 
     /// <summary>Part of the highway to the outside world: fast, free to keep, and not the city's to change.</summary>
-    public readonly bool[] Highway = new bool[Grid.CellCount];
+    public readonly bool[] Highway = new bool[NodeCount];
 
     public const float HighwaySpeed = 25f;
     /// <summary>Speed limits of the city's streets by how many lanes they have, in metres per second.</summary>
@@ -51,7 +57,7 @@ public sealed partial class RoadNetwork
     public static int LinkId(int cell, int dir) => cell * 4 + dir;
     public static int LinkFrom(int link) => link >> 2;
     public static int LinkDir(int link) => link & 3;
-    public static int LinkTo(int link) => Grid.Neighbor(link >> 2, link & 3);
+    public int LinkTo(int link) => Neighbor(link >> 2, link & 3);
 
     public bool LinkExists(int link)
     {
@@ -59,12 +65,15 @@ public sealed partial class RoadNetwork
         if (Lanes[from] == 0) return false;
         var to = LinkTo(link);
         if (to < 0 || Lanes[to] == 0) return false;
+        // a ramp at the side is driven one way only, though another may use the same place the other way
+        if (IsAside(from) || IsAside(to)) return _tracks[link] is not null;
         var opp = (sbyte)((Dir4)(link & 3)).Opposite();
         return OneWay[from] != opp && OneWay[to] != opp;
     }
 
     public int LanesForward(int link)
     {
+        if (_tracks[link] is { } tracks) return tracks.Length;
         var from = link >> 2;
         var to = LinkTo(link);
         var l = LinkLanes(from, to);
@@ -78,6 +87,8 @@ public sealed partial class RoadNetwork
     {
         var to = LinkTo(link);
         if (Highway[link >> 2] && Highway[to]) return OneWay[link >> 2] < 0 && OneWay[to] < 0 ? HighwaySpeed : RampSpeed;
+        if (_sideOn[link] != 0 || IsRamp(link >> 2) || IsRamp(to)) return RampSpeed;
+        if (IsDeck(link >> 2)) return DeckSpeed;
         var l = LinkLanes(link >> 2, to);
         return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
     }
@@ -86,21 +97,21 @@ public sealed partial class RoadNetwork
     {
         var n = 0;
         for (var d = 0; d < 4; d++)
-            if (IsRoad(Grid.Neighbor(cell, d))) n++;
+            if (IsRoad(Neighbor(cell, d))) n++;
         return n;
     }
 
-    public bool IsIntersection(int cell) => Lanes[cell] > 0 && !IsOverpass(cell) && NeighborCount(cell) >= 3;
+    public bool IsIntersection(int cell) => Lanes[cell] > 0 && (Parts(cell) || !IsAside(cell) && !IsOverpass(cell) && NeighborCount(cell) >= 3);
 
     /// <summary>A corner: exactly two road neighbours at right angles. Drawn and driven as a quarter-circle.</summary>
     public bool IsBend(int cell, out int dirA, out int dirB)
     {
         dirA = dirB = -1;
-        if (cell < 0 || Lanes[cell] == 0) return false;
+        if (cell < 0 || Lanes[cell] == 0 || Parts(cell) || IsAside(cell)) return false;
         var n = 0;
         for (var d = 0; d < 4; d++)
         {
-            if (!IsRoad(Grid.Neighbor(cell, d))) continue;
+            if (!IsRoad(Neighbor(cell, d))) continue;
             if (n == 0) dirA = d; else dirB = d;
             n++;
         }
@@ -115,7 +126,7 @@ public sealed partial class RoadNetwork
     public void Place(int link, float pos, float lateral, out float x, out float z, out float heading)
     {
         const float half = LinkLength / 2;
-        int fromCell = LinkFrom(link), d = LinkDir(link);
+        int fromCell = LinkFrom(link), d = Way(link);
         var from = Grid.FromIndex(fromCell);
         var off = Dirs.Offsets[d];
         float cx = (from.X + 0.5f) * Grid.CellMeters, cz = (from.Y + 0.5f) * Grid.CellMeters;
@@ -161,7 +172,13 @@ public sealed partial class RoadNetwork
     /// <summary>The link a road runs on into: straight on, or round the bend. -1 when it ends.</summary>
     public int Onward(int link)
     {
-        int to = LinkTo(link), d = LinkDir(link);
+        int to = LinkTo(link), d = Way(link);
+        if (IsAside(to))
+        {
+            // its last link has a number of its own
+            var last = LinkId(to, (d + 3) & 3);
+            return LinkExists(LinkId(to, d)) ? LinkId(to, d) : LinkExists(last) ? last : -1;
+        }
         if (IsBend(to, out var a, out var b)) d = a == ((d + 2) & 3) ? b : a;
         var on = LinkId(to, d);
         return LinkExists(on) ? on : -1;
@@ -170,7 +187,7 @@ public sealed partial class RoadNetwork
     public const float LaneWidth = 3.5f;
 
     /// <summary>Metres from the middle of a junction to the middle of the stop lines painted there; wide junctions have none.</summary>
-    public float? PaintedStopLine(int cell) => Lanes[cell] <= 4 ? Lanes[cell] * LaneWidth / 2 + 4.25f : null;
+    public float? PaintedStopLine(int cell) => !Parts(cell) && Lanes[cell] <= 4 ? Lanes[cell] * LaneWidth / 2 + 4.25f : null;
 
     /// <summary>Metres a lane's middle lies to the right of the centre line; lane 0 is the innermost.</summary>
     public float Lateral(int link, int lane)
@@ -180,7 +197,23 @@ public sealed partial class RoadNetwork
         return oneWay ? (lane - (LanesForward(link) - 1) / 2f) * LaneWidth : LaneWidth / 2 + lane * LaneWidth;
     }
 
+    /// <summary>The same at a place along the link: beside a ramp lanes move over for it.</summary>
+    public float Lateral(int link, int lane, float pos)
+    {
+        if (_tracks[link] is not { } tracks) return Lateral(link, lane);
+        var (from, to) = tracks[Math.Min(lane, tracks.Length - 1)];
+        var t = Math.Clamp(pos / LinkLength, 0, 1);
+        return from + (to - from) * t * t * (3 - 2 * t);
+    }
+
     internal void Set(int cell, byte lanes)
+    {
+        Lay(cell, lanes);
+        // the lanes beside a ramp depend on how many there are
+        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any()) Wire();
+    }
+
+    private void Lay(int cell, byte lanes)
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
         if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; }

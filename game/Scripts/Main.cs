@@ -132,6 +132,8 @@ public partial class Main : Node3D
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
+        var decks = Array.Find(args, a => a.StartsWith("--deck="));
+        if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));

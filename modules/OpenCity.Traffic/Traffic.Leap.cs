@@ -56,7 +56,7 @@ public sealed partial class Traffic
     /// <summary>Per link: lanes whose first car cannot leave.</summary>
     private readonly int[] _held = new int[LinkSlots];
     /// <summary>Per junction, for either of its streets: when somebody last drove over it.</summary>
-    private readonly double[] _crossed = new double[Grid.CellCount * 2];
+    private readonly double[] _crossed = new double[RoadNetwork.NodeCount * 2];
     /// <summary>Per link: the road its traffic runs along up to the next junction, itself included.</summary>
     private readonly int[][] _stretch = new int[LinkSlots][];
     private int _stretchVersion = -1;
@@ -149,14 +149,14 @@ public sealed partial class Traffic
         // whoever stands further back rolls up a little whenever one gets away in front
         if (t.BlockedSince >= 0 && t.Link >= 0 && !t.Holds) t.BlockedSince = Math.Max(t.BlockedSince, _lastOut[t.Link]);
         var paths = PathsFor(t.Kind);
-        var next = t.Link >= 0 && t.Cell == RoadNetwork.LinkTo(t.Link) ? paths.NextAfter(t.Link, t.Dest) : paths.NextLink(t.Cell, t.Dest);
+        var next = t.Link >= 0 && t.Cell == _roads.LinkTo(t.Link) ? paths.NextAfter(t.Link, t.Dest) : paths.NextLink(t.Cell, t.Dest);
         if (next < 0 || (t.BlockedSince >= 0 && at >= t.BlockedSince + GridlockSeconds))
         {
             Done(t, next < 0 ? TripOutcome.NoRoute : TripOutcome.GaveUp, at);
             return;
         }
         var junction = t.Link >= 0 && _roads.IsIntersection(t.Cell);
-        var axis = junction && ((Dir4)RoadNetwork.LinkDir(t.Link)).IsHorizontal() ? 0 : 1;
+        var axis = junction && ((Dir4)_roads.Way(t.Link)).IsHorizontal() ? 0 : 1;
         if (t.Link < 0 && !t.HasTurn)
         {
             t.HasTurn = true;
@@ -182,7 +182,7 @@ public sealed partial class Traffic
             }
             var turn = own ? at : Math.Max(at, _nextOut[t.Link]);
             // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
-            if (FixedSignals && _roads.HasLights(t.Cell)) turn = _streets.NextGreen(t.Cell, RoadNetwork.LinkDir(t.Link), turn);
+            if (FixedSignals && _roads.HasLights(t.Cell)) turn = _streets.NextGreen(t.Cell, _roads.Way(t.Link), turn);
             if (turn > at)
             {
                 Plan(t, turn);
@@ -233,7 +233,7 @@ public sealed partial class Traffic
         do
         {
             takes += RoadNetwork.LinkLength / _roads.SpeedLimit(t.Road[t.Links]);
-            t.Cell = RoadNetwork.LinkTo(t.Road[t.Links++]);
+            t.Cell = _roads.LinkTo(t.Road[t.Links++]);
         } while (t.Cell != t.Dest && t.Links < t.Road.Length);
         // under fixed lights the wait is reckoned at the junction itself
         if (t.Cell != t.Dest && _roads.HasLights(t.Cell) && !FixedSignals) takes += RedLight;
@@ -251,7 +251,7 @@ public sealed partial class Traffic
             if (!_roads.LinkExists(link)) continue;
             road.Clear();
             road.Add(link);
-            while (road.Count < Grid.Size && !_roads.IsIntersection(RoadNetwork.LinkTo(road[^1])) && _roads.Onward(road[^1]) is >= 0 and var on) road.Add(on);
+            while (road.Count < Grid.Size && !_roads.IsIntersection(_roads.LinkTo(road[^1])) && _roads.Onward(road[^1]) is >= 0 and var on) road.Add(on);
             _stretch[link] = road.ToArray();
         }
     }
@@ -276,7 +276,7 @@ public sealed partial class Traffic
 
     /// <summary>Cars a lane takes: fewer before a stop line, and out of a junction only as many as leave it clear.</summary>
     private int Fits(int link, bool outOfJunction) =>
-        _stretch[link].Length * CarsPerLink - (_roads.IsIntersection(RoadNetwork.LinkTo(_stretch[link][^1])) ? LostAtLine : 0) - (outOfJunction ? LostToJunction : 0);
+        _stretch[link].Length * CarsPerLink - (_roads.IsIntersection(_roads.LinkTo(_stretch[link][^1])) ? LostAtLine : 0) - (outOfJunction ? LostToJunction : 0);
 
     private bool OwnLane(int link, byte kind) => kind == VehicleKinds.Bus && _roads.BusLaneActive(link);
 
@@ -295,13 +295,13 @@ public sealed partial class Traffic
     private double Green(int cell, int axis, double at) => !FixedSignals && _roads.HasLights(cell) && at - _crossed[cell * 2 + 1 - axis] < Shares ? GreenShared : 1;
 
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
-    private double Clears(int link, int next) => ((RoadNetwork.LinkDir(link) ^ RoadNetwork.LinkDir(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(RoadNetwork.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
+    private double Clears(int link, int next) => ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
 
     /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
     private int Oncoming(int link, int next)
     {
-        var dir = RoadNetwork.LinkDir(link);
-        if (((RoadNetwork.LinkDir(next) - dir) & 3) != 3 || Grid.Neighbor(RoadNetwork.LinkTo(link), dir) is not (>= 0 and var beyond)) return -1;
+        var dir = _roads.Way(link);
+        if (((_roads.Way(next) - dir) & 3) != 3 || _roads.Neighbor(_roads.LinkTo(link), dir) is not (>= 0 and var beyond)) return -1;
         var facing = RoadNetwork.LinkId(beyond, (dir + 2) & 3);
         return _roads.LinkExists(facing) ? facing : -1;
     }

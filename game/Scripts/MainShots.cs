@@ -693,4 +693,115 @@ public partial class Main
         GD.Print($"INTERCHANGE gone {State()}");
         GetTree().Quit();
     }
+
+    /// <summary>Builds an elevated road over the avenue of the sample city by hand, with ramps, looks at it with traffic on both levels, and tears a piece down.</summary>
+    private async Task DeckShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1);
+        const int y = Grid.Size / 2, west = 17, east = 65;
+        async Task Look(string name, float x, float z, float dist, float pitch, float yaw)
+        {
+            Rig.Target = new Vector3((x + 0.5f) * 24, 0, (z + 0.5f) * 24);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.7);
+            if (name != "") Shoot(name);
+        }
+        void Shoot(string name)
+        {
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        async Task Pull(Int2 a, Int2 b, string name = "")
+        {
+            await Mouse(a, null);
+            await Mouse(a, true);
+            await Mouse(b, null);
+            await Wait(0.2);
+            if (name != "") Shoot(name);
+            await Mouse(b, false);
+            await Wait(0.2);
+        }
+        string State()
+        {
+            var state = "";
+            Host.ReadLocked(w => state = $"deck={Enumerable.Range(0, Grid.CellCount).Count(w.Roads.IsCovered)} ramps={w.Roads.Ramps.Count} money={w.Budget.Money}");
+            return state;
+        }
+        SetSpeed(GameSpeed.Paused);
+        GD.Print($"DECK before {State()}");
+        await Look("", (west + east) / 2, y, 900, 75, 0);
+        await Button(_hud.ToolPoint(Tool.Road4), MouseButton.Left);
+        await Wait(0.3);
+        Shoot("01-tray");
+        await Button(_hud.LevelPoint(true), MouseButton.Left);
+        await Button(_hud.CardPoint(Tool.Road4), MouseButton.Left);
+        GD.Print($"DECK tool={Tools.Tool} raised={Tools.Raised}");
+        await Pull(new(west, y), new(east, y), "02-drag");
+        GD.Print($"DECK built {State()}");
+        Tools.SetTool(Tool.Ramp);
+        // down where the deck is chosen, up where the ground is
+        await Pull(new(30, y), new(32, y), "03-ramp");
+        await Pull(new(33, y), new(31, y));
+        // the end of the deck, up and down its middle
+        await Pull(new(west, y), new(west - 2, y));
+        await Pull(new(east, y), new(east + 2, y));
+        // a street crosses
+        await Pull(new(36, y), new(38, y), "04-blocked");
+        await Button(_hud.LevelPoint(false), MouseButton.Left);
+        await Pull(new(40, y), new(42, y));
+        await Pull(new(43, y), new(41, y));
+        await Pull(new(west - 3, y), new(west - 1, y));
+        await Pull(new(east + 3, y), new(east + 1, y));
+        GD.Print($"DECK ramps {State()}");
+        // over a street of four lanes, one of two, and a deck of two that begins on its way; with a clear view of them
+        Host.ReadLocked(w => w.Budget.Money += 500_000);
+        foreach (var row in new[] { 81, 86, 91 })
+            foreach (var x in new[] { 25, 30, 35, 40 }) Host.Enqueue(new Bulldoze(new(x, row), new(x + 3, row + 3)));
+        foreach (var (row, first, lanes) in new (int, int, byte)[] { (90, 24, 4), (85, 24, 4), (75, 43, 2) })
+        {
+            Host.Enqueue(new PlaceDeck(new(first, row), new(64, row), lanes));
+            foreach (var (x, way, down) in new[] { (30, Dir4.E, true), (33, Dir4.W, false), (40, Dir4.E, false), (43, Dir4.W, true), (55, Dir4.E, true), (58, Dir4.W, false) })
+                if (x >= first - 3) Host.Enqueue(new PlaceRamp(new(x, row), way, down));
+        }
+        await Wait(0.5);
+        GD.Print($"DECK all {State()}");
+        Tools.SetTool(Tool.Inspect);
+        Domains.Set(Domain.None);
+        SetSpeed(GameSpeed.Normal);
+        JumpToHour(8.2);
+        await Wait(6);
+        await Look("10-six", 31.5f, y, 130, 40, 20);
+        await Look("11-four", 31.5f, 90, 130, 40, 20);
+        await Look("12-four-low", 41.5f, 90, 90, 16, 20);
+        await Look("13-two", 31.5f, 85, 130, 40, 20);
+        await Look("14-two-top", 31.5f, 85, 130, 88, 0);
+        await Look("15-two-low", 41.5f, 85, 90, 16, 20);
+        await Look("16-middle", 15.5f, y, 120, 35, 30);
+        await Look("17-middle-two", 41.5f, 75, 120, 60, 0);
+        await Look("18-deck-two", 56.5f, 75, 120, 75, 0);
+        var both = "";
+        Host.ReadLocked(w =>
+        {
+            w.SnapshotVehicles(_views);
+            both = $"above={_views.Count(v => v.Y > 5)} climbing={_views.Count(v => v.Y is > 0.5f and < 5)} all={_views.Count}";
+        });
+        GD.Print($"DECK traffic {both}");
+        SetOverlay(true);
+        await Look("20-traffic", 36, 86, 330, 65, 0);
+        SetOverlay(false);
+        JumpToHour(21.5);
+        await Look("21-night", 31.5f, 90, 190, 30, 25);
+        JumpToHour(32.5);
+        SetSpeed(GameSpeed.Paused);
+        await Look("", 41, y, 300, 60, 0);
+        Tools.SetTool(Tool.Bulldoze);
+        await Pull(new(41, y), new(42, y), "30-bulldoze");
+        GD.Print($"DECK torn {State()} camera={Rig.Target} mouse={GetViewport().GetMousePosition()} hover={Tools.Hover}");
+        Tools.SetTool(Tool.Inspect);
+        await Look("31-gap", 42, y, 130, 30, 20);
+        GetTree().Quit();
+    }
 }

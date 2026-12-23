@@ -101,6 +101,9 @@ public sealed partial class SimWorld
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
             w.Roads.AddInterchange(new(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]));
         }
+        foreach (var deck in d.Decks ?? []) w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
+        foreach (var r in d.Ramps ?? [])
+            if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
@@ -134,6 +137,8 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
+        // ramps of a kind there no longer is are paid back
+        w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
         foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();

@@ -74,12 +74,12 @@ public partial class SignalRenderer : Node3D
         var r = w.Roads;
         List<Head> heads = [];
         List<Transform3D> posts = [], arms = [];
-        for (var cell = 0; cell < Grid.CellCount; cell++)
+        for (var cell = 0; cell < RoadNetwork.NodeCount; cell++)
         {
             if (!r.HasLights(cell)) continue;
             for (var dir = 0; dir < 4; dir++)
             {
-                var from = Grid.Neighbor(cell, (dir + 2) & 3);
+                var from = r.Neighbor(cell, (dir + 2) & 3);
                 if (from < 0 || RoadNetwork.LinkId(from, dir) is var link && !r.LinkExists(link)) continue;
                 var at = w.Traffic.LightAt(link);
                 float inner = r.Lateral(link, 0) - RoadNetwork.LaneWidth / 2, outer = r.Lateral(link, r.LanesForward(link) - 1) + RoadNetwork.LaneWidth / 2;
@@ -87,7 +87,8 @@ public partial class SignalRenderer : Node3D
                 r.Place(link, at, side, out var x, out var z, out _);
                 // right of the way it goes is local +Z; the arm reaches back over the lanes
                 var turned = new Basis(Vector3.Up, -dir * Mathf.Pi / 2);
-                var foot = new Vector3(x, 0, z);
+                // below an elevated road it stands lower, to fit in
+                var foot = new Vector3(x, r.Height(link, x, z) - (!RoadNetwork.IsDeck(cell) && (r.IsCovered(cell) || r.IsCovered(from)) ? 0.9f : 0), z);
                 var reach = side - (inner + outer) / 2;
                 posts.Add(new(turned, foot));
                 arms.Add(new(turned.ScaledLocal(new(1, 1, reach)), foot));
@@ -103,7 +104,7 @@ public partial class SignalRenderer : Node3D
                 {
                     Cell = cell, Dir = dir,
                     Lens = new(turned, foot + turned * new Vector3(-0.2f, 0, -reach)),
-                    Line = new(turned.ScaledLocal(new(1, 1, outer - inner)), new(x, 0, z)),
+                    Line = new(turned.ScaledLocal(new(1, 1, outer - inner)), new(x, r.Height(link, x, z), z)),
                 });
             }
         }

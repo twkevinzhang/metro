@@ -31,7 +31,7 @@ public sealed partial class SimWorld
 
     public bool PlaceRoad(Int2 a, Int2 b, byte lanes)
     {
-        if (a.X != b.X && a.Y != b.Y || lanes is not (2 or 4 or 6) || !Grid.InBounds(a) || !Grid.InBounds(b))
+        if (a.X != b.X && a.Y != b.Y || lanes is not (2 or 4 or 6) || !Grid.InBounds(a) || !Grid.InBounds(b) || CrossesRamp(a, b))
         {
             Emit(SimEvent.Invalid);
             return false;
@@ -42,7 +42,7 @@ public sealed partial class SimWorld
             // a street may cross the highway but not run alongside it: every cell would become a junction
             var alongHighway = a.X == b.X && a.Y != b.Y && !Roads.Highway[Grid.Index(c)]
                 && (HighwayAt(c + Dirs.Offsets[0]) || HighwayAt(c + Dirs.Offsets[2]));
-            if (id >= 0 && Buildings[id]!.Kind != BuildingKind.Zoned || alongHighway || !Roads.Highway[Grid.Index(c)] && KeptByInterchange(c))
+            if (id >= 0 && Buildings[id]!.Kind != BuildingKind.Zoned || alongHighway || Roads.RampAt(c) is not null || !Roads.Highway[Grid.Index(c)] && KeptByInterchange(c))
             {
                 Emit(SimEvent.Invalid);
                 return false;
@@ -73,9 +73,21 @@ public sealed partial class SimWorld
         long cost = 0;
         var ids = new HashSet<int>();
         var interchanges = new HashSet<Interchange>();
+        var ramps = new HashSet<Ramp>();
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
+            // what is on top goes first, and hides what is below it
+            if (Roads.IsBeside(i))
+            {
+                foreach (var r in Roads.RampsBeside(c)) if (ramps.Add(r)) cost += Specs.BulldozeCost;
+                continue;
+            }
+            if (Roads.IsCovered(i))
+            {
+                if (Roads.RampAt(c) is not { } ramp || ramps.Add(ramp)) cost += Specs.BulldozeCost;
+                continue;
+            }
             if (InterchangeAt(c) is { } it && interchanges.Add(it)) cost += Specs.BulldozeCost;
             if (Roads.Lanes[i] > 0 && !Roads.Highway[i]) cost += Specs.BulldozeCost;
             if (BuildingAt[i] >= 0 && ids.Add(BuildingAt[i])) cost += Specs.BulldozeCost;
@@ -85,12 +97,19 @@ public sealed partial class SimWorld
             Emit(SimEvent.NotEnoughMoney);
             return false;
         }
-        var roadsChanged = interchanges.Count > 0;
+        var roadsChanged = interchanges.Count + ramps.Count > 0;
         foreach (var i in interchanges) TakeAway(i);
         foreach (var id in ids) Demolish(id);
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
+            if (Roads.IsBeside(i)) continue;
+            if (Roads.IsCovered(i))
+            {
+                if (Roads.RampAt(c) is null) Roads.Set(RoadNetwork.Deck(i), 0);
+                roadsChanged = true;
+                continue;
+            }
             _land.Clear(i);
             if (Roads.Lanes[i] > 0 && !IsFixedGate(i) && !Roads.Highway[i])
             {
@@ -98,6 +117,8 @@ public sealed partial class SimWorld
                 roadsChanged = true;
             }
         }
+        foreach (var r in ramps) Roads.RemoveRamp(r);
+        DropLooseRamps();
         CityVersion++;
         if (roadsChanged) AfterRoadsChanged();
         return true;
@@ -111,7 +132,7 @@ public sealed partial class SimWorld
         if (Roads.Highway[i]) return false;
         var horizontal = Roads.IsRoad(cell + Dirs.Offsets[0]) || Roads.IsRoad(cell + Dirs.Offsets[2]);
         var vertical = Roads.IsRoad(cell + Dirs.Offsets[1]) || Roads.IsRoad(cell + Dirs.Offsets[3]);
-        if (Roads.IsIntersection(i)) return false;
+        if (Roads.IsIntersection(i) || Roads.IsBeside(i)) return false;
         if (horizontal == vertical && horizontal) return false; // corner
         var (fwd, back) = horizontal || !vertical ? (Dir4.E, Dir4.W) : (Dir4.S, Dir4.N);
         var cur = Roads.OneWay[i];
@@ -152,7 +173,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 || Water[i] || InterchangeAt(c) is not null) continue;
+            if (Roads.Lanes[i] > 0 || Roads.IsCovered(i) || Water[i] || InterchangeAt(c) is not null) continue;
             PaintZoneCell(i, zone, low);
         }
         CityVersion++;
@@ -222,7 +243,7 @@ public sealed partial class SimWorld
     }
 
     private bool IndustryCanTake(int i) =>
-        Roads.Lanes[i] == 0 && !Water[i] && InterchangeAt(Grid.FromIndex(i)) is null && (BuildingAt[i] < 0 || Buildings[BuildingAt[i]]!.Kind == BuildingKind.Zoned);
+        Roads.Lanes[i] == 0 && !Roads.IsCovered(i) && !Water[i] && InterchangeAt(Grid.FromIndex(i)) is null && (BuildingAt[i] < 0 || Buildings[BuildingAt[i]]!.Kind == BuildingKind.Zoned);
 
     /// <summary>What preparing the rectangle for a kind of industry costs: every cell that is not that kind yet.</summary>
     public long QuoteIndustry(Int2 a, Int2 b, IndustryKind kind)
@@ -268,7 +289,7 @@ public sealed partial class SimWorld
     /// <summary>Whether one cell of a hand-placed lot is free: no road, water or other hand-placed building (zoned ones give way).</summary>
     public bool CanBuildOn(Int2 c)
     {
-        if (!Grid.InBounds(c) || Roads.IsRoad(c) || Water[Grid.Index(c)] || InterchangeAt(c) is not null) return false;
+        if (!Grid.InBounds(c) || Roads.IsRoad(c) || Roads.IsCovered(Grid.Index(c)) || Water[Grid.Index(c)] || InterchangeAt(c) is not null) return false;
         var id = BuildingAt[Grid.Index(c)];
         return id < 0 || Buildings[id]!.Kind == BuildingKind.Zoned;
     }

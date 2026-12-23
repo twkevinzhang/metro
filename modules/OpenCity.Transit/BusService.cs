@@ -82,7 +82,7 @@ public sealed class BusService
         return -1;
     }
 
-    /// <summary>Road cells a line's buses drive, stop to stop, with -1 after each leg.</summary>
+    /// <summary>Roads a line's buses drive, stop to stop, with -1 after each leg; those on the deck have numbers of their own.</summary>
     public void RoutePath(BusLine line, List<int> cells)
     {
         cells.Clear();
@@ -91,11 +91,11 @@ public sealed class BusService
             int c = line.Route[i], dest = line.Route[(i + 1) % line.Route.Length];
             cells.Add(c);
             var link = -1;
-            for (var guard = 0; c != dest && guard < Grid.CellCount; guard++)
+            for (var guard = 0; c != dest && guard < RoadNetwork.NodeCount; guard++)
             {
                 link = link < 0 ? _paths.NextLink(c, dest) : _paths.NextAfter(link, dest);
                 if (link < 0) break;
-                c = RoadNetwork.LinkTo(link);
+                c = _roads.LinkTo(link);
                 cells.Add(c);
             }
             cells.Add(-1);

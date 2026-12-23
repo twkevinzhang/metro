@@ -54,7 +54,7 @@ public partial class Domains : Node3D
 
     public static Domain Of(Tool t) => t switch
     {
-        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf => Domain.Roads,
+        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf => Domain.Roads,
         Tool.ZoneR => Domain.Homes,
         Tool.ZoneC => Domain.Shops,
         Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Industry,

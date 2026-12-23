@@ -9,7 +9,7 @@ public struct VehicleView
     public float Speed;
     /// <summary>Direction of travel in radians (0 = +X, π/2 = +Z); follows the curve through a bend.</summary>
     public float Heading;
-    /// <summary>Height above the ground, and how steeply it climbs, in radians: the highway rises over a street at an interchange.</summary>
+    /// <summary>Height above the ground, and how steeply it climbs, in radians: the highway rises over a street at an interchange, and ramps lead up to the deck.</summary>
     public float Y, Pitch;
     /// <summary>Owner id from the traffic model; for buses the world replaces it with the line colour.</summary>
     public int Tag;
@@ -23,7 +23,7 @@ public sealed partial class Traffic
 {
     /// <summary>Metres from one waiting car to the next outside the gates.</summary>
     public const float Gap = 7.5f;
-    private const int LinkSlots = Grid.CellCount * 4;
+    private const int LinkSlots = RoadNetwork.LinkCount;
 
     public delegate void ArriveHandler(int owner, bool failed, float travelPhysicsSeconds);
 
@@ -58,7 +58,7 @@ public sealed partial class Traffic
     /// <summary>For tests: hears of the trips in place of the city.</summary>
     internal ArriveHandler? OnArrive { get; set; }
     /// <summary>Cells where an arriving vehicle drives on off the map.</summary>
-    internal readonly bool[] Exits = new bool[Grid.CellCount];
+    internal readonly bool[] Exits = new bool[RoadNetwork.NodeCount];
     /// <summary>Vehicles on the road, and those that cannot get on to it yet.</summary>
     public int Count => _streets.Cars.Count;
     public int PendingCount => _streets.Waiting;
@@ -191,9 +191,9 @@ public sealed partial class Traffic
     {
         output.Clear();
         foreach (var t in _trips)
-            if (t.Kind == kind && t.Link >= 0) output.Add((t.Owner, Whereabouts(t)));
+            if (t.Kind == kind && t.Link >= 0) output.Add((t.Owner, RoadNetwork.CellOf(Whereabouts(t))));
         foreach (var c in _streets.Cars)
-            if (c.Kind == kind) output.Add((c.Owner, SolidTraffic.CellOf(c)));
+            if (c.Kind == kind) output.Add((c.Owner, RoadNetwork.CellOf(_streets.NodeOf(c))));
     }
 
     public void Snapshot(List<VehicleView> output)
@@ -202,11 +202,11 @@ public sealed partial class Traffic
         foreach (var c in _streets.Cars)
         {
             var link = SolidTraffic.LinkOf(c);
-            var v = new VehicleView { X = c.X, Z = c.Y, Dir = (byte)RoadNetwork.LinkDir(link), Heading = c.H, Kind = c.Kind, Seed = c.Seed, Speed = Math.Max(0, c.Forward), Tag = c.Owner };
-            if (c.Level > 0)
+            var v = new VehicleView { X = c.X, Z = c.Y, Dir = (byte)_roads.Way(link), Heading = c.H, Kind = c.Kind, Seed = c.Seed, Speed = Math.Max(0, c.Forward), Tag = c.Owner };
+            if (_roads.Rises(link))
             {
                 // between the two axles
-                float rear = _roads.Height(link, c.Y - c.S * c.HalfL), front = _roads.Height(link, c.Y + c.S * c.HalfL);
+                float dx = c.C * c.HalfL, dz = c.S * c.HalfL, rear = _roads.Height(link, c.X - dx, c.Y - dz), front = _roads.Height(link, c.X + dx, c.Y + dz);
                 (v.Y, v.Pitch) = ((rear + front) / 2, MathF.Atan2(front - rear, 2 * c.HalfL));
             }
             output.Add(v);
@@ -216,8 +216,8 @@ public sealed partial class Traffic
     /// <summary>A standing vehicle in the kerb lane of a link (used for buses waiting at a stop).</summary>
     public VehicleView ViewAt(int link, float pos, byte kind, int tag, int seed)
     {
-        _roads.Place(link, pos, _roads.Lateral(link, _roads.LanesForward(link) - 1), out var x, out var z, out var heading);
-        return new VehicleView { X = x, Z = z, Dir = (byte)RoadNetwork.LinkDir(link), Heading = heading, Kind = kind, Seed = seed, Speed = 0, Tag = tag };
+        _roads.Place(link, pos, _roads.Lateral(link, _roads.LanesForward(link) - 1, pos), out var x, out var z, out var heading);
+        return new VehicleView { X = x, Z = z, Dir = (byte)_roads.Way(link), Heading = heading, Kind = kind, Seed = seed, Speed = 0, Tag = tag };
     }
 
     /// <summary>Origin and destination cells of every vehicle currently on links leaving or entering a cell.</summary>
@@ -225,6 +225,6 @@ public sealed partial class Traffic
     {
         output.Clear();
         foreach (var c in _streets.Cars)
-            if (SolidTraffic.LinkOf(c) is var link && (RoadNetwork.LinkFrom(link) == cell || RoadNetwork.LinkTo(link) == cell)) output.Add((c.Origin, c.Dest));
+            if (SolidTraffic.LinkOf(c) is var link && (RoadNetwork.LinkFrom(link) == cell || _roads.LinkTo(link) == cell)) output.Add((c.Origin, c.Dest));
     }
 }

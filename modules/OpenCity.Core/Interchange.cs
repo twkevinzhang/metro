@@ -98,8 +98,8 @@ public sealed partial class RoadNetwork
 {
     private enum Meeting : byte { Junction, Over, Merge, StreetMerge }
 
-    private readonly Meeting[] _meetings = new Meeting[Grid.CellCount];
-    private readonly sbyte[] _levels = new sbyte[Grid.CellCount * 4];
+    private readonly Meeting[] _meetings = new Meeting[NodeCount];
+    private readonly sbyte[] _levels = new sbyte[LinkCount];
     private readonly List<Interchange> _interchanges = [];
 
     /// <summary>Speed limit on the ramps, in metres per second.</summary>
@@ -111,7 +111,7 @@ public sealed partial class RoadNetwork
     public bool IsOverpass(int cell) => _meetings[cell] == Meeting.Over;
 
     /// <summary>Whether ramps meet the highway or a street here without lights: nobody crosses it.</summary>
-    public bool IsMerge(int cell) => _meetings[cell] is Meeting.Merge or Meeting.StreetMerge;
+    public bool IsMerge(int cell) => Parts(cell) || _meetings[cell] is Meeting.Merge or Meeting.StreetMerge;
 
     /// <summary>Whether traffic lights, or whoever's turn it is, decide who goes here.</summary>
     public bool HasLights(int cell) => IsIntersection(cell) && !IsMerge(cell);
@@ -143,10 +143,24 @@ public sealed partial class RoadNetwork
             Along(new(i.Centre.X, i.Low.Y), Dir4.N);
             Along(new(i.Centre.X, i.High.Y), Dir4.S);
         }
-
-        void Along(Int2 from, Dir4 way)
+        foreach (var r in _ramps)
         {
-            var link = LinkId(Grid.Index(from), (int)way);
+            if (!r.Side) continue;
+            foreach (var c in r.Cells)
+                for (var node = Grid.Index(c); node < NodeCount; node += Grid.CellCount)
+                    if (IsBeside(node) || IsAside(node) && Lanes[node] > 0) bound[node] = true;
+        }
+        foreach (var r in _ramps)
+        {
+            if (!r.Side) continue;
+            for (var node = Grid.Index(r.Start); node < 2 * Grid.CellCount; node += Grid.CellCount) Follow(LinkId(node, (int)r.Way.Opposite()));
+            for (var node = Grid.Index(r.End); node < 2 * Grid.CellCount; node += Grid.CellCount) Follow(LinkId(node, (int)r.Way));
+        }
+
+        void Along(Int2 from, Dir4 way) => Follow(LinkId(Grid.Index(from), (int)way));
+
+        void Follow(int link)
+        {
             if (!LinkExists(link)) return;
             for (; link >= 0 && !bound[LinkTo(link)]; link = Onward(link))
             {
@@ -160,7 +174,7 @@ public sealed partial class RoadNetwork
     internal bool GoesOn(int link, int on)
     {
         if (!MayTurn(link, on)) return false;
-        if (LinkDir(on) != ((LinkDir(link) + 2) & 3)) return true;
+        if (Way(on) != ((Way(link) + 2) & 3)) return true;
         for (var d = 0; d < 4; d++)
             if (LinkId(LinkFrom(on), d) is var other && other != on && LinkExists(other) && MayTurn(link, other)) return false;
         return true;
@@ -169,8 +183,11 @@ public sealed partial class RoadNetwork
     /// <summary>Whether one may go on from a link to another that begins where it ends.</summary>
     public bool MayTurn(int link, int on)
     {
-        int from = LinkDir(link), to = LinkDir(on);
-        return _meetings[LinkFrom(on)] switch
+        int from = Way(link), to = Way(on), at = LinkFrom(on);
+        // on a ramp at the side whoever comes the other way is on another one
+        if (IsAside(at)) return from == to;
+        if (Parts(at)) return ((from ^ to) & 1) == 0;
+        return _meetings[at] switch
         {
             Meeting.Over => from == to,
             // along the road, or on or off it to the right

@@ -1,11 +1,11 @@
 namespace OpenCity.Sim;
 
-/// <summary>Power, water and sewers: they follow the roads from each plant, and what lies nearest is served first.</summary>
+/// <summary>Power, water and sewers: they follow the roads from each plant, over ramps and decks as well, and what lies nearest is served first.</summary>
 public sealed class PowerGrid
 {
-    private readonly bool[] _powerReach = new bool[Grid.CellCount];
-    private readonly bool[] _waterReach = new bool[Grid.CellCount];
-    private readonly bool[] _sewerReach = new bool[Grid.CellCount];
+    private readonly bool[] _powerReach = new bool[RoadNetwork.NodeCount];
+    private readonly bool[] _waterReach = new bool[RoadNetwork.NodeCount];
+    private readonly bool[] _sewerReach = new bool[RoadNetwork.NodeCount];
 
     /// <summary>What the plants could still supply. Below zero when more was connected than there was.</summary>
     public int PowerSpare { get; private set; }
@@ -62,13 +62,17 @@ public sealed class PowerGrid
                 var u = queue.Dequeue();
                 for (var d = 0; d < 4; d++)
                 {
-                    var n = Grid.Neighbor(u, d);
+                    var n = roads.Neighbor(u, d);
+                    // beside a ramp no road joins, but who lives there is served
+                    if (n < 0 && !RoadNetwork.IsDeck(u) && Grid.Neighbor(u, d) is >= 0 and var lotAt && roads.Lanes[lotAt] == 0) n = lotAt;
                     if (n < 0) continue;
                     if (roads.Lanes[n] > 0)
                     {
                         if (!reach[n]) { reach[n] = true; queue.Enqueue(n); }
                         continue;
                     }
+                    // nothing opens onto a deck
+                    if (RoadNetwork.IsDeck(n)) continue;
                     var id = buildingAt[n];
                     if (id < 0 || !served.Add(id)) continue;
                     var lot = buildings.Lot(id);
