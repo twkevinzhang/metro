@@ -56,6 +56,12 @@ public sealed class Building
     public float Education { get => CivicState.Education; set => CivicState.Education = value; }
     public int VisitorsToday { get => CivicState.VisitorsToday; set => CivicState.VisitorsToday = value; }
     public int VisitorsYesterday { get => CivicState.VisitorsYesterday; set => CivicState.VisitorsYesterday = value; }
+    /// <inheritdoc cref="CivicState.VisitorsNow"/>
+    public int VisitorsNow => CivicState.VisitorsNow;
+    public int TurnedAwayYesterday => CivicState.TurnedAwayYesterday;
+    /// <inheritdoc cref="CivicState.Leisure"/>
+    public float Leisure => CivicState.Leisure;
+    public float OutShareYesterday => CivicState.OutShareYesterday;
     public float Crime { get => CivicState.Crime; set => CivicState.Crime = value; }
     public float CrimeHeat { get => CivicState.CrimeHeat; set => CivicState.CrimeHeat = value; }
     public float FireRisk { get => CivicState.FireRisk; set => CivicState.FireRisk = value; }
@@ -155,6 +161,8 @@ public static class Specs
     public const float PlaygroundBonus = CivicSpecs.PlaygroundBonus, SportsParkBonus = CivicSpecs.SportsParkBonus, AmusementParkBonus = CivicSpecs.AmusementParkBonus;
     /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
     public const int AmusementTicket = 6;
+    /// <inheritdoc cref="CivicSpecs.ParkCapacity"/>
+    public static int ParkCapacity(BuildingKind k) => CivicSpecs.ParkCapacity(k);
 
     public static bool IsPark(BuildingKind k) => CivicSpecs.IsPark(k);
     /// <summary>How many cells around its lot a park lifts land value and draws visitors from (0 = not a park).</summary>

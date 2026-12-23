@@ -237,6 +237,7 @@ public sealed partial class SimWorld
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) Life.ForgetMall(id);
+        if (Specs.IsPark(b.Kind)) Life.ForgetPark(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)
             Occupy(Grid.Index(b.Cell.X + dx, b.Cell.Y + dy), -1);

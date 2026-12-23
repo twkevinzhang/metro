@@ -46,6 +46,20 @@ public class EmergencyTests
         Assert.True(s.Leisure > before);
     }
 
+    /// <summary>Or the day a village becomes a town, health would fall all at once for outings nobody had to make.</summary>
+    [Fact]
+    public void InAVillage_LeisureNeverFalls_ButStillRecovers()
+    {
+        var s = new CivicState();
+        for (var day = 0; day < 5; day++) CivicServices.CloseOutings(s, parkNear: false, wentOut: 0, occupants: 20, town: false);
+        Assert.Equal((1f, 0f), (s.Leisure, s.OutShareYesterday));
+        s.Leisure = 0.5f;
+        CivicServices.CloseOutings(s, parkNear: false, wentOut: 0, occupants: 20, town: false);
+        Assert.Equal(0.5f, s.Leisure);
+        CivicServices.CloseOutings(s, parkNear: true, wentOut: 0, occupants: 20, town: false);
+        Assert.Equal(0.6f, s.Leisure, 5);
+    }
+
     [Theory]
     [InlineData(5_000, 0.6f - 0.2f)]
     [InlineData(100, 0.6f + 0.3f)] // a village misses neither its clinic nor its outings

@@ -15,6 +15,9 @@ public sealed partial class SimWorld
             case WantsToShop who: SendShopping(who); break;
             case ReachedMall visit: ArriveAtMall(visit); break;
             case MissedMall missed: _malls.Miss(missed.Mall); break;
+            case WantsToVisit who: SendToPark(who); break;
+            case ReachedPark visit: ArriveAtPark(visit); break;
+            case LeftPark left: _civic.Visitors.Leave(left.Park); break;
             case Commuted trip: CountJobCommute(Buildings[trip.Job]!, trip.Minutes); break;
         }
     }

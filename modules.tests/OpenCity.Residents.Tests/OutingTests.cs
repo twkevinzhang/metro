@@ -143,7 +143,7 @@ public class OutingTests
         RunDay(t);
         var r = Assert.Single(t.Told.OfType<WantsToVisit>()).Resident;
         var trip = Assert.Single(t.Told.OfType<SetsOut>());
-        Assert.Equal((r, 0, Park, false), (trip.Resident, trip.From, trip.To, trip.Commute));
+        Assert.Equal((r, 0, Park, false, VehicleKinds.Visitor), (trip.Resident, trip.From, trip.To, trip.Commute, trip.Kind)); // the park map picks these cars out
         Assert.Equal(ResidentState.ToPark, t.People.State[r]);
         t.Answer = null;
         t.Told.Clear();
@@ -167,7 +167,7 @@ public class OutingTests
         t.Life.OutingMinute(at + 60);
         Assert.Equal(new LeftPark(Park), t.Told[0]);
         var home = Assert.IsType<SetsOut>(t.Told[1]);
-        Assert.Equal((Park, 0), (home.From, home.To));
+        Assert.Equal((Park, 0, VehicleKinds.Visitor), (home.From, home.To, home.Kind));
         t.Arrive(r, 20);
         Assert.Equal(ResidentState.Home, t.People.State[r]);
 

@@ -298,7 +298,7 @@ public sealed partial class ResidentLife
     {
         if (park < 0) return;
         people.ParkAt[resident] = park;
-        SetOut(resident, ResidentState.ToPark, people.Home[resident], park, VehicleKinds.Car);
+        SetOut(resident, ResidentState.ToPark, people.Home[resident], park, VehicleKinds.Visitor);
     }
 
     /// <summary>Answers <see cref="ReachedPark"/>: they were let in.</summary>
@@ -313,7 +313,7 @@ public sealed partial class ResidentLife
     public void LeavePark(int resident)
     {
         if (people.State[resident] == ResidentState.Park) report(new LeftPark(people.ParkAt[resident]));
-        SetOut(resident, ResidentState.FromPark, people.ParkAt[resident], people.Home[resident], VehicleKinds.Car);
+        SetOut(resident, ResidentState.FromPark, people.ParkAt[resident], people.Home[resident], VehicleKinds.Visitor);
     }
 
     /// <summary>A demolished park: its number may go to another building, which is no business of the people still on their way.</summary>
