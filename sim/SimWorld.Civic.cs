@@ -102,4 +102,26 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
             if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }) b.StaffState.SickShare = NeedsServices ? CivicServices.SickLeave(b.CivicState) : 0;
     }
+
+    /// <summary>Share of the people in the city that a service does not get to; 0 while the city is too small to miss it. Police and fire brigade are there for staff as well as residents.</summary>
+    public float LeftOut(BuildingKind service)
+    {
+        if (Population < (service == BuildingKind.ElementarySchool ? CivicSpecs.SchoolsFromPopulation : CivicSpecs.ServicesFromPopulation)) return 0;
+        var homesOnly = service is BuildingKind.ElementarySchool or BuildingKind.Clinic;
+        int all = 0, without = 0;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.Zoned } || homesOnly && b.Zone != ZoneType.Residential) continue;
+            all += b.Occupants;
+            var reached = service switch
+            {
+                BuildingKind.PoliceStation => PoliceAt(b.Cell) > 0,
+                BuildingKind.FireStation => FireAt(b.Cell) > 0,
+                BuildingKind.Clinic => ClinicAt(b.Cell) > 0,
+                _ => ElementaryNear(b.Cell),
+            };
+            if (!reached) without += b.Occupants;
+        }
+        return all > 0 ? without / (float)all : 0;
+    }
 }

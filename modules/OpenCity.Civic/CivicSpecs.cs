@@ -72,6 +72,10 @@ public static class CivicSpecs
 
     /// <summary>Villages get by without police, fire brigade and clinics.</summary>
     public const int ServicesFromPopulation = 2_000;
+    /// <summary>And without a school until this many live there.</summary>
+    public const int SchoolsFromPopulation = 1_000;
+    /// <summary>A service is called for once it does not get to more than this share of the people.</summary>
+    public const float LeftOutTolerated = 0.1f;
     /// <summary>People one station's staff can look after.</summary>
     public const int PoliceServes = 8_000, FireStationServes = 10_000, ClinicServes = 6_000;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>

@@ -164,4 +164,26 @@ public class SafetyTests
         Assert.Equal(due - firm.TaxPaid, robbed.TheftLossYesterday - plain.TheftLossYesterday);
         Assert.Equal(0, firm.CivicState.Thefts);
     }
+
+    [Fact]
+    public void ServicesAreCalledFor_UntilOneIsNear_AndThieveryIsSaved()
+    {
+        var w = DemoCity.Create(42);
+        w.Prebuild(40);
+        Assert.True(w.Population >= CivicSpecs.ServicesFromPopulation);
+        BuildingKind[] kinds = [BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool];
+        var before = kinds.Select(w.LeftOut).ToArray();
+        foreach (var b in w.Buildings.Where(b => b is not null && kinds.Contains(b.Kind)).ToArray()) w.Bulldoze(b!.Cell, b.Cell);
+        Assert.All(before, share => Assert.InRange(share, 0f, 0.99f));
+        Assert.All(kinds, k => Assert.Equal(1f, w.LeftOut(k)));
+        // without a clinic people fall ill
+        Assert.All(w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }), b => Assert.InRange(b!.StaffState.SickShare, 0.05f, 0.1f));
+
+        var shop = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial })!;
+        shop.CivicState.Thefts = 2;
+        w.TheftLossYesterday = 123;
+        var again = SimWorld.Restore(SaveGame.Capture(w));
+        Assert.Equal((2, 123L), (again.Buildings[shop.Id]!.CivicState.Thefts, again.TheftLossYesterday));
+        Assert.Equal(0f, SimWorld.CreateEmpty(1).LeftOut(BuildingKind.Clinic));
+    }
 }

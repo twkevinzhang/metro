@@ -809,6 +809,7 @@ public partial class Domains : Node3D
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
+                if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
                 break;
             }
             case Domain.People:

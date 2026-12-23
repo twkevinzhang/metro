@@ -11,7 +11,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Crime, Fire, Health, School, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Overtaxed, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -37,10 +37,9 @@ public partial class Bubbles : Node3D
         // a mall that is about to shrink for want of customers, or closed for it
         Problem.Quiet => ("bag", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Unstocked => ("box", new Color(0.86f, 0.16f, 0.16f)),
-        Problem.Crime => ("police", new Color(0.2f, 0.4f, 0.85f)),
-        Problem.Fire => ("fire", new Color(0.95f, 0.4f, 0.1f)),
-        Problem.Health => ("clinic", new Color(0.1f, 0.65f, 0.55f)),
-        _ => ("university", new Color(0.5f, 0.35f, 0.8f)),
+        Problem.Theft => ("crime", new Color(0.2f, 0.4f, 0.85f)),
+        Problem.Fire => ("fire", new Color(0.95f, 0.25f, 0.05f)),
+        _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
     /// <summary>Every problem a zoned building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
@@ -55,16 +54,9 @@ public partial class Bubbles : Node3D
         if (b.TrashPile) m |= 1 << (int)Problem.Trash;
         if (b.WeakDays >= 2) m |= 1 << (int)Problem.Quiet;
         if (b.IsMall && b.Stock == 0) m |= 1 << (int)Problem.Unstocked;
-        if (w.NeedsServices && b.Occupants > 0)
-        {
-            if (w.PoliceAt(b.Cell) == 0) m |= 1 << (int)Problem.Crime;
-            if (w.FireAt(b.Cell) == 0) m |= 1 << (int)Problem.Fire;
-            if (b.Zone == ZoneType.Residential && w.ClinicAt(b.Cell) == 0) m |= 1 << (int)Problem.Health;
-        }
         if (b.Zone == ZoneType.Residential)
         {
             if (b.CommuteYesterday > 60) m |= 1 << (int)Problem.Jam;
-            if (!w.ElementaryNear(b.Cell) && b.Occupants > 0 && w.Population >= 1000) m |= 1 << (int)Problem.School;
         }
         else if (b.BadDays > 0 && b.Exit != ExitReason.None)
             m |= 1 << (int)(b.Exit switch { ExitReason.Tax => Problem.Overtaxed, ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
@@ -83,7 +75,7 @@ public partial class Bubbles : Node3D
     private readonly List<(Vector3 at, Color data)>[] _lists = new List<(Vector3, Color)>[(int)Problem.Count];
     private readonly Dictionary<int, Cluster> _clusters = new();
     private readonly Stack<Cluster> _pool = new();
-    private int _version = -1, _grain = -1, _wanted = -1;
+    private int _version = -1, _grain = -1, _wanted = -1, _events;
 
     public override void _Ready()
     {
@@ -92,7 +84,7 @@ public partial class Bubbles : Node3D
             var (icon, tint) = Look((Problem)i);
             var mat = Shaders.Make(Fx.Bubble);
             mat.SetShaderParameter("tex", Icons.Bubble(icon, tint));
-            mat.RenderPriority = 20;
+            mat.RenderPriority = (Problem)i == Problem.Fire ? 21 : 20;
             _mm[i] = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -127,7 +119,12 @@ public partial class Bubbles : Node3D
     public void Sync(SimWorld w, float cameraDistance, Func<Building, Vector3> top)
     {
         var grain = cameraDistance < 280 ? 1 : cameraDistance < 650 ? 4 : cameraDistance < 1300 ? 9 : 16;
-        if (_version == w.CityVersion && grain == _grain) return;
+        var events = new HashCode();
+        foreach (var f in w.Fires) events.Add(f.Cell);
+        foreach (var e in w.Crimes) events.Add(e);
+        var now = events.ToHashCode();
+        if (_version == w.CityVersion && grain == _grain && now == _events) return;
+        _events = now;
         _version = w.CityVersion;
         _grain = grain;
         foreach (var c in _clusters.Values)
@@ -157,11 +154,11 @@ public partial class Bubbles : Node3D
         {
             if (b is null) continue;
             var mask = ProblemsOf(w, b);
-            // up close, a street that lacks a school or a station shares a few bubbles instead of one per building
-            const int shared = 1 << (int)Problem.School | 1 << (int)Problem.Crime | 1 << (int)Problem.Fire | 1 << (int)Problem.Health;
-            if (grain == 1 && (b.Seed & 3) != 0) mask &= ~shared;
             if (mask != 0) Note(b.Cell, mask, top(b) + new Vector3(0, 1, 0));
         }
+        // only where something is lost by it: shops and firms
+        foreach (var e in w.Crimes)
+            if (e.Steals && w.BuildingOn(e.Cell) is { Zone: ZoneType.Commercial or ZoneType.Industrial } robbed) Note(e.Cell, 1 << (int)Problem.Theft, top(robbed) + new Vector3(0, 1, 0));
         foreach (var c in w.IdleIndustryBlocks()) Note(c, 1 << (int)Problem.IdleLand, Ground(c));
         foreach (var (c, why) in w.BlockedLand())
         {
@@ -198,6 +195,13 @@ public partial class Bubbles : Node3D
                 var scale = 1 + MathF.Min(0.45f, MathF.Log2(c.N[p]) * 0.11f);
                 _lists[p].Add((c.Sum[p] / c.N[p], new Color(scale, (key * 0.618f) % 1f, (k - (count - 1) / 2f) * 0.92f, 0)));
             }
+        }
+        // a fire is never left out nor counted among its neighbours' troubles: one bubble each, however far away, the larger the more buildings burn
+        foreach (var blaze in w.Blazes)
+        {
+            var at = Vector3.Zero;
+            foreach (var c in blaze) at += w.BuildingOn(c) is { } b ? top(b) + new Vector3(0, 1, 0) : Ground(c);
+            _lists[(int)Problem.Fire].Add((at / blaze.Count, new Color(1.3f + 0.2f * (blaze.Count - 1), 0, 0, 0)));
         }
         for (var p = 0; p < _mm.Length; p++)
         {

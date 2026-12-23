@@ -454,6 +454,8 @@ public partial class Hud : CanvasLayer
         Tray("police", new Color(0.55f, 0.72f, 1f), "Police", P(Tool.Police));
         Tray("fire", new Color(1f, 0.55f, 0.3f), "Fire", P(Tool.Fire));
         Tray("clinic", new Color(0.4f, 0.85f, 0.75f), "Health", P(Tool.Clinic));
+        foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
+            _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
         Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
@@ -464,6 +466,35 @@ public partial class Hud : CanvasLayer
     }
 
     private Button _turn = null!;
+
+    /// <summary>A toolbar button that shows a red dot while too many people are out of reach of its service.</summary>
+    private sealed record Call(BuildingKind Service, string Key, Button Button, Control Dot);
+    private readonly List<Call> _calls = [];
+
+    private static Panel NewDot(Button on)
+    {
+        var dot = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        dot.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(1f, 0.23f, 0.2f), BorderColor = new Color(0.08f, 0.09f, 0.11f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7,
+            BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2, BorderWidthBottom = 2, AntiAliasing = true,
+        });
+        on.AddChild(dot);
+        dot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        (dot.OffsetLeft, dot.OffsetRight, dot.OffsetTop, dot.OffsetBottom) = (-15, -1, 1, 15);
+        return dot;
+    }
+
+    private void RefreshCalls(HudData d)
+    {
+        foreach (var c in _calls)
+        {
+            var share = d.LeftOut[c.Service];
+            c.Dot.Visible = share > CivicSpecs.LeftOutTolerated;
+            var tip = L10n.Tip(c.Key) + (c.Dot.Visible ? "\n" + string.Format(L10n.T("leftOut." + c.Service), Mathf.RoundToInt(share * 100)) : "");
+            if (c.Button.TooltipText != tip) c.Button.TooltipText = tip;
+        }
+    }
     internal Vector2 TurnPoint => _turn.GetGlobalRect().GetCenter();
 
     /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density. Raised: whether it builds on the elevated level, or leads down from it.</summary>
@@ -1219,6 +1250,7 @@ public partial class Hud : CanvasLayer
         _pop.Text = Fmt(d.Population);
         _jobs.Text = Fmt(d.Jobs);
         UpdateDemand(d);
+        RefreshCalls(d);
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
         _clock.Text = $"{L10n.Date(d.Day)} {L10n.Weekday(d.Day)}  {h:00}:{m:00}";

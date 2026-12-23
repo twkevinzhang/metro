@@ -117,6 +117,9 @@ public sealed class HudData
         };
     }
 
+    /// <summary>The services the toolbar has a button for, with the share of the people each does not get to.</summary>
+    public readonly Dictionary<BuildingKind, float> LeftOut = new() { [BuildingKind.PoliceStation] = 0, [BuildingKind.FireStation] = 0, [BuildingKind.Clinic] = 0, [BuildingKind.ElementarySchool] = 0 };
+
     public void Capture(SimWorld w, Int2? selected, int selectedLine, int selectedMetro = -1)
     {
         Money = w.Budget.Money;
@@ -124,6 +127,7 @@ public sealed class HudData
         Expense = w.Budget.LastExpense;
         Population = w.Population;
         Jobs = w.Jobs;
+        foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
         Day = w.Clock.Day + 1;
         Hour = w.Clock.HourOfDay;
         DemandR = w.DemandR;
