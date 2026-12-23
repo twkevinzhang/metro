@@ -17,6 +17,7 @@ public sealed class SimHost
     /// <summary>The end of a skip is driven for real, so that the city is found with its streets full: ten minutes.</summary>
     public const int ArrivalTicks = 10 * SimClock.TicksPerGameMinute;
     private long _skipFrom, _skipTo = -1;
+    private bool _skipDriven;
     private int _readers;
 
     public SimHost(SimWorld world) => World = world;
@@ -50,12 +51,13 @@ public sealed class SimHost
     public float? SkipProgress { get; private set; }
 
     /// <summary>Jumps to a tick ahead, whatever the speed, and then goes on as before. See <see cref="SimWorld.BeginLeap"/>.</summary>
-    public void SkipTo(long tick)
+    /// <param name="driven">Every car is driven all the way, as if the player had watched, instead of only the last minutes.</param>
+    public void SkipTo(long tick, bool driven = false)
     {
         lock (_lock)
         {
             if (tick <= World.Clock.Tick || World.Budget.Bankrupt) return;
-            (_skipFrom, _skipTo) = (World.Clock.Tick, tick);
+            (_skipFrom, _skipTo, _skipDriven) = (World.Clock.Tick, tick, driven);
             SkipProgress = 0;
         }
     }
@@ -79,7 +81,7 @@ public sealed class SimHost
         {
             while (World.Clock.Tick < _skipTo && !World.Budget.Bankrupt && sw.Elapsed.TotalMilliseconds < SkipSliceMs)
             {
-                if (World.Clock.Tick >= _skipTo - ArrivalTicks) World.EndLeap();
+                if (_skipDriven || World.Clock.Tick >= _skipTo - ArrivalTicks) World.EndLeap();
                 else World.BeginLeap();
                 World.Step();
                 n++;

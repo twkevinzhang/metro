@@ -20,5 +20,8 @@ public class TimeJumpTests
         Assert.Equal(At(day + 1, 8), stops.Single(s => s.Key == TimeJump.Morning).Tick);
         Assert.Contains(stops, s => s.Tick == now + SimClock.TicksPerDay);
         Assert.Contains(stops, s => s.Key == "3d" && s.Tick == now + 3 * SimClock.TicksPerDay);
+        Assert.Equal([("1w", now + 7L * SimClock.TicksPerDay), ("2w", now + 14L * SimClock.TicksPerDay)], stops.TakeLast(2));
+        // a day from eight in the morning is tomorrow morning: one stop, not two
+        Assert.Equal(hour == 8 ? 9 : 10, stops.Count);
     }
 }

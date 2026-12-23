@@ -30,7 +30,7 @@ public static class TimeJump
 {
     public const string Morning = "morning";
     private const double MorningHour = 8;
-    private static readonly (string key, double hours)[] Spans = [("1h", 1), ("3h", 3), ("6h", 6), ("12h", 12), ("24h", 24), ("2d", 48), ("3d", 72), ("5d", 120), ("7d", 168)];
+    private static readonly (string key, double hours)[] Spans = [("1h", 1), ("3h", 3), ("6h", 6), ("12h", 12), ("24h", 24), ("2d", 48), ("3d", 72), ("1w", 168), ("2w", 336)];
 
     /// <summary>In the order they come. A span that ends exactly tomorrow morning gives way to it.</summary>
     public static List<(string Key, long Tick)> Stops(long now)

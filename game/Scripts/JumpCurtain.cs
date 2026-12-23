@@ -13,6 +13,7 @@ public partial class JumpCurtain : Control
     private Label _from = null!, _to = null!;
     private ProgressBar _bar = null!;
     private long _goal;
+    private bool _driven;
     private int _frames, _arrived;
 
     public JumpCurtain(Main main) => _main = main;
@@ -47,12 +48,13 @@ public partial class JumpCurtain : Control
     private static StyleBoxFlat Round(Color c) => new() { BgColor = c, CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
 
     /// <summary>From one moment to another: by day, or by the hour when it is the same day.</summary>
-    public void Jump(long now, long goal)
+    /// <param name="driven">See <see cref="SimHost.SkipTo"/>.</param>
+    public void Jump(long now, long goal, bool driven = false)
     {
         (int day, string time) a = Moment(now), b = Moment(goal);
         (_from.Text, _to.Text) = a.day == b.day ? (a.time, b.time) : (L10n.Date(a.day), L10n.Date(b.day));
         _bar.Value = 0;
-        (_goal, _frames, _arrived) = (goal, 0, 0);
+        (_goal, _driven, _frames, _arrived) = (goal, driven, 0, 0);
         Modulate = Colors.White;
         Visible = true;
     }
@@ -72,7 +74,7 @@ public partial class JumpCurtain : Control
         {
             // nobody sees the city now, and the jump can use the time it takes to draw
             GetViewport().Disable3D = true;
-            _main.Host.SkipTo(_goal);
+            _main.Host.SkipTo(_goal, _driven);
         }
         if (_main.Host.SkipProgress is { } done)
         {
