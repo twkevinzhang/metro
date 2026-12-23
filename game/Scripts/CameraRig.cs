@@ -10,6 +10,8 @@ public partial class CameraRig : Node3D
     public float Yaw = Mathf.DegToRad(-35);
     public float Pitch = Mathf.DegToRad(48);
     public float Distance = 520;
+    /// <summary>Low enough to look at the street below an elevated road.</summary>
+    private static readonly float MinPitch = Mathf.DegToRad(3);
     /// <summary>True while a right-drag rotated the view (so the release is not a "cancel" click).</summary>
     public bool RotatedThisDrag { get; private set; }
 
@@ -57,7 +59,7 @@ public partial class CameraRig : Node3D
                 break;
             case InputEventMouseMotion mm when (mm.ButtonMask & MouseButtonMask.Right) != 0:
                 Yaw -= mm.Relative.X * 0.006f;
-                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * 0.004f, Mathf.DegToRad(18), Mathf.DegToRad(86));
+                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * 0.004f, MinPitch, Mathf.DegToRad(86));
                 _dragAccum += mm.Relative.Length();
                 if (_dragAccum > 4) RotatedThisDrag = true;
                 break;
