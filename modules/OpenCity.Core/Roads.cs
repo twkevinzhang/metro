@@ -41,7 +41,7 @@ public sealed partial class RoadNetwork
     /// Lanes of the road a link belongs to. A junction cell stores the lane count of whichever road was drawn last,
     /// so it does not count: otherwise a side street drawn across an avenue would pinch the avenue to one lane.
     /// </summary>
-    private int LinkLanes(int from, int to)
+    public int LinkLanes(int from, int to)
     {
         bool fi = IsIntersection(from), ti = IsIntersection(to);
         if (fi == ti) return Math.Min(Lanes[from], Lanes[to]);
@@ -186,8 +186,36 @@ public sealed partial class RoadNetwork
 
     public const float LaneWidth = 3.5f;
 
-    /// <summary>Metres from the middle of a junction to the middle of the stop lines painted there; wide junctions have none.</summary>
-    public float? PaintedStopLine(int cell) => !Parts(cell) && Lanes[cell] <= 4 ? Lanes[cell] * LaneWidth / 2 + 4.25f : null;
+    /// <summary>Half the width of the widest road crossing a given direction at a junction.</summary>
+    public float HalfAcross(int cell, int dir)
+    {
+        var half = LaneWidth;
+        if (Parts(cell)) return half;
+        for (var d = 0; d < 4; d++)
+            if (((d ^ dir) & 1) == 1 && Neighbor(cell, d) is >= 0 and var n && Lanes[n] > 0) half = Math.Max(half, Lanes[n] * LaneWidth / 2);
+        return half;
+    }
+
+    /// <summary>Metres from the edge of the road that crosses to the middle of the stop line, with the crosswalk between them; and to where the lanes begin.</summary>
+    private const float LineBeyond = 4.25f;
+    public const float LanesBeyondLine = 0.35f;
+
+    /// <summary>
+    /// Metres from the middle of a junction to the middle of the stop line on its side <paramref name="arm"/>. Before a wide road the
+    /// line lies in the next cell, and there is none if that is more than a plain stretch of road. Where ramps meet a road nothing is
+    /// painted, but those who wait there keep as far back.
+    /// </summary>
+    public float? PaintedStopLine(int cell, int arm)
+    {
+        if (!IsIntersection(cell) || Parts(cell)) return null;
+        var line = (IsMerge(cell) ? Lanes[cell] * LaneWidth / 2 : HalfAcross(cell, arm)) + LineBeyond;
+        return line + LanesBeyondLine <= LinkLength / 2 || !IsMerge(cell) && IsPlain(Neighbor(cell, arm)) ? line : null;
+    }
+
+    /// <summary>A stretch of road on the level that leads straight on, with no ramp in it or beside it.</summary>
+    private bool IsPlain(int cell) =>
+        IsRoad(cell) && !IsIntersection(cell) && !IsBend(cell, out _, out _) && !IsAside(cell) && !IsBeside(cell) && !IsRamp(cell) && !IsOverpass(cell)
+        && Level(LinkId(cell, (int)Dir4.S)) <= 0 && Level(LinkId(cell, (int)Dir4.N)) <= 0;
 
     /// <summary>Metres a lane's middle lies to the right of the centre line; lane 0 is the innermost.</summary>
     public float Lateral(int link, int lane)

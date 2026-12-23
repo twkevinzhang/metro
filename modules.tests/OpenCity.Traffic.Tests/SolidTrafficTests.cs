@@ -326,13 +326,16 @@ public class SolidTrafficTests
     [InlineData(4, 4)]
     [InlineData(4, 2)]
     [InlineData(2, 4)]
+    [InlineData(6, 2)]
+    [InlineData(2, 6)]
+    [InlineData(6, 6)]
     public void They_wait_behind_the_painted_line(byte lanes, byte crossing)
     {
         var roads = new RoadNetwork();
         Line(roads, O, O + 8, O + 16, O + 8, lanes);
         Line(roads, O + 8, O, O + 8, O + 16, crossing);
         var junction = Grid.Index(O + 8, O + 8);
-        var line = (O + 8.5f) * Grid.CellMeters - roads.PaintedStopLine(junction)!.Value;
+        var line = (O + 8.5f) * Grid.CellMeters - roads.PaintedStopLine(junction, (int)Dir4.W)!.Value;
         var s = Streets(roads);
         s.FixedSignals = true;
         var waited = new HashSet<Car>();

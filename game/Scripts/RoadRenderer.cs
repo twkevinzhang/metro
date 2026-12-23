@@ -18,7 +18,8 @@ public partial class RoadRenderer : Node3D
     private static readonly Color HighwayAsphalt = new(0.12f, 0.12f, 0.13f);
     private static readonly Color Shoulder = new(0.4f, 0.4f, 0.4f);
     private static readonly Color Barrier = new(0.74f, 0.74f, 0.72f);
-    private const float ShoulderWidth = 1.6f;
+    private const float ShoulderWidth = 1.6f, SidewalkWidth = 2.4f;
+    public const float BridgeLift = TerrainRenderer.WaterY + 0.05f;
     /// <summary>Raises the cell being built: bridge decks sit just above the water.</summary>
     private float _lift;
     /// <summary>Height of the road being built at a place (x, z), where it climbs: the highway over a street, or a ramp.</summary>
@@ -231,7 +232,9 @@ public partial class RoadRenderer : Node3D
         {
             if (!r.IsRoad(r.Neighbor(node, d))) continue;
             ways |= 1 << d;
-            Slab(d, half, H);
+            // at a junction every road that meets there has its own width
+            var wide = r.LinkLanes(node, r.Neighbor(node, d)) * 3.5f / 2 + ShoulderWidth;
+            Slab(d, 0, H, r.IsIntersection(node) ? wide : half);
         }
         _kit.Box(new(cx - half, low, cz - half), new(cx + half, top, cz + half), Concrete, bottom: true);
 
@@ -246,7 +249,7 @@ public partial class RoadRenderer : Node3D
         var beam = alongX ? new Vector3(0.6f, 0, across) : new Vector3(across, 0, 0.6f);
         _kit.Box(new Vector3(cx, low - 0.7f, cz) - beam, new Vector3(cx, low, cz) + beam, Concrete, bottom: true);
 
-        void Slab(int d, float a0, float a1)
+        void Slab(int d, float a0, float a1, float half)
         {
             var off = Dirs.Offsets[d];
             Vector3 p = new(cx + off.X * a0 - off.Y * half, low, cz + off.Y * a0 + off.X * half), q = new(cx + off.X * a1 + off.Y * half, top, cz + off.Y * a1 - off.X * half);
@@ -321,8 +324,9 @@ public partial class RoadRenderer : Node3D
     {
         ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL) ^ (Settings.Signals ? 8UL : 0UL);
         var r = w.Roads;
-        for (var y = cy * Chunk - 1; y <= cy * Chunk + Chunk; y++)
-        for (var x = cx * Chunk - 1; x <= cx * Chunk + Chunk; x++)
+        // how a road is marked depends on the junction beside it, and that on the roads it joins
+        for (var y = cy * Chunk - 2; y <= cy * Chunk + Chunk + 1; y++)
+        for (var x = cx * Chunk - 2; x <= cx * Chunk + Chunk + 1; x++)
         {
             if (x < 0 || y < 0 || x >= Grid.Size || y >= Grid.Size) continue;
             var i = Grid.Index(x, y);
@@ -403,7 +407,7 @@ public partial class RoadRenderer : Node3D
             n++;
         }
         var bridge = !raised && w.Water[i];
-        _lift = raised ? Interchange.DeckHeight : bridge ? TerrainRenderer.WaterY + 0.05f : 0;
+        _lift = LiftAt(w, i);
         if (raised && r.RampAt(new(x, y)) is { } ramp) (_slope, _alongX) = (ramp.Height, ramp.Way.IsHorizontal());
         if (way < 0 && r.IsBend(i, out var bendA, out var bendB))
         {
@@ -423,11 +427,14 @@ public partial class RoadRenderer : Node3D
             var link = RoadNetwork.LinkId(i, (int)(r.Level(RoadNetwork.LinkId(i, (int)Dir4.S)) > 0 ? Dir4.S : Dir4.N));
             (_slope, _alongX) = ((_, z) => r.Height(link, z), false);
         }
-        Pave(w, i, cx, cz, conn, way, r.Lanes[i], r.OneWay[i], r.Highway[i] || raised);
+        if (!r.IsMerge(i) && !r.IsOverpass(i) && (conn[0] && conn[2] && (conn[1] || conn[3]) || conn[1] && conn[3] && (conn[0] || conn[2]))) PaveJunction(w, i, cx, cz, conn, way);
+        else Pave(w, i, cx, cz, conn, way, r.Lanes[i], r.OneWay[i], r.Highway[i] || raised);
         _slope = null;
     }
 
-    /// <summary>A straight piece of road or a junction, with arms to the sides it is connected on.</summary>
+    private static float LiftAt(SimWorld w, int node) => RoadNetwork.IsDeck(node) ? Interchange.DeckHeight : w.Water[node] ? BridgeLift : 0;
+
+    /// <summary>A straight piece of road, or one that ramps meet, with arms to the sides it is connected on.</summary>
     private void Pave(SimWorld w, int i, float cx, float cz, bool[] conn, int way, byte lanes, sbyte oneWay, bool highway)
     {
         var r = w.Roads;
@@ -437,7 +444,6 @@ public partial class RoadRenderer : Node3D
         // where ramps meet the highway or a street without lights it runs straight through, open at the side
         var merge = r.IsMerge(i);
         const float rampHalf = Interchange.RampLanes * 3.5f / 2;
-        var intersection = !merge && conn[0] && conn[1] && (conn[2] || conn[3]) || !merge && conn[2] && conn[3] && (conn[0] || conn[1]);
         bool Ramp(int d) => merge && r.Neighbor(i, d) is >= 0 and var nb && r.Highway[nb] && r.OneWay[nb] >= 0;
 
         // asphalt; on the congestion map each arm has its own colour and the middle of the cell the worst of them
@@ -459,7 +465,7 @@ public partial class RoadRenderer : Node3D
         Strip(cx - hw, cz - hw, cx + hw, cz + hw, 0.02f, Overlay ? Heat(worst) : plain);
 
         // sidewalks; the highway has hard shoulders, guard rails and a central barrier instead
-        const float sw = 2.4f;
+        const float sw = SidewalkWidth;
         if (highway)
         {
             for (var d = 0; d < 4; d++)
@@ -475,7 +481,7 @@ public partial class RoadRenderer : Node3D
                 }
                 if (!conn[d] || Ramp(d)) continue;
                 // lateral + is the side of direction d+1
-                var a0 = merge ? rampHalf : intersection ? hw + ShoulderWidth : 0;
+                var a0 = merge ? rampHalf : 0;
                 Arm(cx, cz, d, side1 ? a0 : 0, H, hw, hw + ShoulderWidth, 0.03f, Shoulder);
                 Arm(cx, cz, d, side3 ? a0 : 0, H, -hw - ShoulderWidth, -hw, 0.03f, Shoulder);
                 if (Overlay) continue;
@@ -483,7 +489,7 @@ public partial class RoadRenderer : Node3D
                 ArmBox(cx, cz, d, side3 ? a0 : 0, H, -hw - ShoulderWidth, -hw - ShoulderWidth + 0.25f, 0, 0.75f, Barrier);
                 Arm(cx, cz, d, side1 ? a0 : 0, H, hw - 0.3f, hw - 0.12f, 0.04f, White);
                 Arm(cx, cz, d, side3 ? a0 : 0, H, -hw + 0.12f, -hw + 0.3f, 0.04f, White);
-                if (!intersection && oneWay < 0 && !raised) ArmBox(cx, cz, d, 0, H, -0.3f, 0.3f, 0, 0.9f, Barrier);
+                if (oneWay < 0 && !raised) ArmBox(cx, cz, d, 0, LanesEnd(d), -0.3f, 0.3f, 0, 0.9f, Barrier);
             }
         }
         else
@@ -531,41 +537,37 @@ public partial class RoadRenderer : Node3D
         for (var d = 0; d < 4; d++)
         {
             if (!conn[d] || Ramp(d)) continue;
-            var start = intersection ? hw + (lanes <= 4 ? 4.6f : 0.5f) : 0;
-
-            // bus lanes: the kerb lane of each direction that has one, painted red
-            var nb = d == way ? i : r.Neighbor(i, d);
-            var armHw = (intersection ? r.Lanes[nb] : lanes) * 3.5f / 2;
-            if (r.BusLaneActive(RoadNetwork.LinkId(i, d))) Arm(cx, cz, d, start, H, armHw - 3.3f, armHw - 0.25f, 0.03f, BusLanePaint);
-            if (d != way && r.BusLaneActive(RoadNetwork.LinkId(nb, (d + 2) & 3))) Arm(cx, cz, d, start, H, -armHw + 0.25f, -armHw + 3.3f, 0.03f, BusLanePaint);
-            if (oneWay < 0)
-            {
-                if (!highway || raised || intersection) Arm(cx, cz, d, start, H, -0.12f, 0.12f, 0.04f, Yellow);
-                var per = lanes / 2;
-                for (var k = 1; k < per; k++)
-                {
-                    Dashed(cx, cz, d, start, k * 3.5f);
-                    Dashed(cx, cz, d, start, -k * 3.5f);
-                }
-            }
-            else
-            {
-                for (var k = 1; k < lanes; k++) Dashed(cx, cz, d, start, -hw + k * 3.5f);
-            }
-
-            if (intersection && r.PaintedStopLine(i) is { } line)
-            {
-                for (var s = -hw + 0.4f; s < hw - 0.3f; s += 1.1f)
-                    Arm(cx, cz, d, hw + 1.0f, hw + 3.6f, s, s + 0.55f, 0.04f, White);
-                // where there are traffic lights, the light on the road is the stop line (SignalRenderer)
-                if (Settings.Signals) continue;
-                // stop bar on the incoming half (right-hand traffic)
-                var (lo, hi) = oneWay >= 0 ? (-hw, hw) : (-hw, 0f);
-                Arm(cx, cz, d, line - 0.25f, line + 0.25f, lo, hi, 0.04f, White);
-            }
+            LaneMarks(r, i, cx, cz, d, d == way, 0, LanesEnd(d), lanes, oneWay, !highway || raised);
         }
 
-        if (oneWay >= 0 && !intersection) Arrow(cx, cz, oneWay);
+        if (oneWay >= 0) Arrow(cx, cz, oneWay);
+
+        // before a wide junction the crosswalk and the stop line reach into this cell
+        float LanesEnd(int d) => d != way && r.Neighbor(i, d) is >= 0 and var next && r.PaintedStopLine(next, (d + 2) & 3) is { } line
+            ? Math.Min(H, Grid.CellMeters - line - RoadNetwork.LanesBeyondLine) : H;
+    }
+
+    /// <summary>What divides the lanes on one side of a cell, from one distance to another, and the paint of the bus lanes.</summary>
+    private void LaneMarks(RoadNetwork r, int i, float cx, float cz, int d, bool gate, float start, float end, int lanes, int oneWay, bool middle)
+    {
+        if (start >= end) return;
+        // bus lanes: the kerb lane of each direction that has one, painted red
+        var hw = lanes * 3.5f / 2;
+        if (r.BusLaneActive(RoadNetwork.LinkId(i, d))) Arm(cx, cz, d, start, end, hw - 3.3f, hw - 0.25f, 0.03f, BusLanePaint);
+        if (!gate && r.BusLaneActive(RoadNetwork.LinkId(r.Neighbor(i, d), (d + 2) & 3))) Arm(cx, cz, d, start, end, -hw + 0.25f, -hw + 3.3f, 0.03f, BusLanePaint);
+        if (oneWay < 0)
+        {
+            if (middle) Arm(cx, cz, d, start, end, -0.12f, 0.12f, 0.04f, Yellow);
+            for (var k = 1; k < lanes / 2; k++)
+            {
+                Dashed(cx, cz, d, start, end, k * 3.5f);
+                Dashed(cx, cz, d, start, end, -k * 3.5f);
+            }
+        }
+        else
+        {
+            for (var k = 1; k < lanes; k++) Dashed(cx, cz, d, start, end, -hw + k * 3.5f);
+        }
     }
 
     /// <summary>Rectangle along direction d from the cell center: along a0..a1, lateral l0..l1 (lateral = +90° clockwise).</summary>
@@ -727,18 +729,18 @@ public partial class RoadRenderer : Node3D
             for (var k = 1; k < lanes; k++) Dashes(H - hw + k * 3.5f);
     }
 
-    private void Dashed(float cx, float cz, int d, float start, float lateral)
+    private void Dashed(float cx, float cz, int d, float start, float end, float lateral)
     {
         const float dash = 3f, period = 6f;
         var off = Dirs.Offsets[d];
         var world0 = off.X != 0 ? cx : cz;
         var sign = off.X + off.Y;
-        for (var a = start; a < H; a += 0.5f)
+        for (var a = start; a < end; a += 0.5f)
         {
             var wpos = world0 + sign * a;
             var phase = ((wpos % period) + period) % period;
             if (phase >= dash) continue;
-            var len = Math.Min(Math.Min(dash - phase, H - a), 3f);
+            var len = Math.Min(Math.Min(dash - phase, end - a), 3f);
             Arm(cx, cz, d, a, a + len, lateral - 0.08f, lateral + 0.08f, 0.04f, White);
             a += len - 0.5f;
         }

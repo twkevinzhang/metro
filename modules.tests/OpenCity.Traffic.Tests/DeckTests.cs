@@ -65,7 +65,8 @@ public class DeckTests
             s.Run(1);
             Clear();
             bumps += s.Traffic.Overlaps(0.1f);
-            if (i % 30 != 0) continue;
+            // not in step with those who set out
+            if (i % 7 != 0) continue;
             var views = new List<VehicleView>();
             s.Traffic.Snapshot(views);
             var up = views.Where(v => v.Y == Interchange.DeckHeight).ToList();

@@ -350,7 +350,7 @@ public class RoadChangeTests
     /// </summary>
     [Theory]
     [InlineData(1, false), InlineData(2, false), InlineData(3, false), InlineData(4, false), InlineData(5, false), InlineData(6, false)]
-    [InlineData(5, true), InlineData(2, true), InlineData(3, true), InlineData(4, true)]
+    [InlineData(5, true), InlineData(2, true), InlineData(3, true), InlineData(7, true)]
     [InlineData(1, false, true), InlineData(2, false, true), InlineData(3, false, true), InlineData(4, true, true)]
     public void InATownAlwaysUnderRepair_EveryTripEndsExactlyOnce(int seed, bool leaps, bool buildings = false)
     {

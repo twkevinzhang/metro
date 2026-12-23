@@ -305,8 +305,8 @@ public sealed class SolidTraffic
     public bool Light(int cell, int dir) => _roads.IsMerge(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((_roads.Way(c.Leg.End) ^ dir) & 1) == 1)));
 
-    /// <summary>How far down a link its traffic light stands.</summary>
-    public float LightAt(int link) => RoadNetwork.LinkLength - HalfAcross(_roads.LinkTo(link), _roads.Way(link)) - LineSetback;
+    /// <summary>How far down a link its traffic light stands where no stop line is painted.</summary>
+    public float LightAt(int link) => RoadNetwork.LinkLength - _roads.HalfAcross(_roads.LinkTo(link), _roads.Way(link)) - LineSetback;
 
     /// <summary>Whether a vehicle that stands at its stop is this owner's.</summary>
     public bool Stands(int owner) => _standing.ContainsKey(owner);
@@ -398,19 +398,9 @@ public sealed class SolidTraffic
         return _legs[link] = new Leg { Links = [.. links], Length = links.Count * RoadNetwork.LinkLength, End = at, Cell = _roads.LinkTo(at), Drifts = _roads.Parts(RoadNetwork.LinkFrom(link)) || _roads.Drifts(link) };
     }
 
-    /// <summary>Half the width of the widest road crossing a given direction at a junction.</summary>
-    private float HalfAcross(int cell, int dir)
-    {
-        float half = RoadNetwork.LaneWidth;
-        if (_roads.Parts(cell)) return half;
-        for (var d = 0; d < 4; d++)
-            if (((d ^ dir) & 1) == 1 && _roads.Neighbor(cell, d) is >= 0 and var n && _roads.Lanes[n] > 0) half = Math.Max(half, _roads.Lanes[n] * RoadNetwork.LaneWidth / 2);
-        return half;
-    }
-
     /// <summary>Where the middle of a vehicle comes to rest before the junction ahead: its front behind the painted line, and clear of the road that crosses.</summary>
     private float StopAt(Leg leg, float halfL) =>
-        leg.Length - Math.Max(HalfAcross(leg.Cell, _roads.Way(leg.End)) + LineSetback, _roads.IsIntersection(leg.Cell) && _roads.PaintedStopLine(leg.Cell) is { } line ? line + BehindLine : 0) - halfL;
+        leg.Length - Math.Max(_roads.HalfAcross(leg.Cell, _roads.Way(leg.End)) + LineSetback, _roads.PaintedStopLine(leg.Cell, (_roads.Way(leg.End) + 2) & 3) is { } line ? line + BehindLine : 0) - halfL;
 
     private void Join(Car c, Leg leg, float along)
     {
@@ -653,7 +643,7 @@ public sealed class SolidTraffic
             var link = _paths(c.Kind).NextLink(origin, c.Dest);
             if (link < 0) continue;
             var leg = LegFrom(link);
-            var along = _roads.IsIntersection(origin) ? HalfAcross(origin, _roads.Way(link)) + 1 + c.HalfL : 1;
+            var along = _roads.IsIntersection(origin) ? _roads.HalfAcross(origin, _roads.Way(link)) + 1 + c.HalfL : 1;
             // from outside they come in on every lane, out of a lot only into the outermost
             for (var lane = Kerb(link, c.Kind); lane >= (Exits[origin] ? 0 : Kerb(link, c.Kind)); lane--)
             {
@@ -895,7 +885,7 @@ public sealed class SolidTraffic
     private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false)
     {
         var link = leg.Links[0];
-        var enter = HalfAcross(RoadNetwork.LinkFrom(link), _roads.Way(link)) + 0.5f;
+        var enter = _roads.HalfAcross(RoadNetwork.LinkFrom(link), _roads.Way(link)) + 0.5f;
         var room = StopAt(leg, 0) - enter;
         float taken = 0, behind = enter + 2 * c.HalfL + 1;
         if (_junctions.TryGetValue(RoadNetwork.LinkFrom(link), out var j))
@@ -923,7 +913,7 @@ public sealed class SolidTraffic
     {
         var link = c.Then!.Links[0];
         int from = c.Leg.End, d0 = _roads.Way(from), d1 = _roads.Way(link);
-        c.Enter = HalfAcross(j.Cell, d1) + 0.5f + c.HalfL;
+        c.Enter = _roads.HalfAcross(j.Cell, d1) + 0.5f + c.HalfL;
         float start = StopAt(c.Leg, 0) + 0.5f, end = Math.Max(2, c.Enter - c.HalfL);
         _roads.Place(from, RoadNetwork.LinkLength - (c.Leg.Length - start), c.Lat, out var ax, out var ay, out _);
         // on to a ramp or past it, or off it: straight on, and over from there
