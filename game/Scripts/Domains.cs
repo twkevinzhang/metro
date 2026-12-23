@@ -27,7 +27,7 @@ public partial class Domains : Node3D
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
         [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.fill", Ramp: 1)],
-        [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute", Ramp: 1)],
+        [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute", Ramp: 1), new("shops.freight", Ramp: 1, Live: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach", Ramp: 1)],
         [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Ramp: 1, Pipes: 1)],
@@ -530,6 +530,12 @@ public partial class Domains : Node3D
                     break;
                 case "shops.commute":
                     if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);
+                    break;
+                case "shops.freight":
+                    // the parks are what the malls' shelves hang on, so they show too, as they do on their own map
+                    if (zoned && b!.IsMall) Put(i, Grade(b.Stock / (float)CommerceSpecs.StockCap(b.Level)), 1);
+                    else if (zoned && b!.IsCornerShop) Put(i, Vacant, 1);
+                    else if (b is { Abandoned: false, Industry: IndustryKind.Logistics }) Put(i, Grade(SimWorld.FreightScoreOf(b.FreightRatio)), 1);
                     break;
                 case "shops.footfall" when w.Roads.Lanes[i] == 0 && !w.Water[i] && (b is null || b.Kind == BuildingKind.Zoned):
                 {
