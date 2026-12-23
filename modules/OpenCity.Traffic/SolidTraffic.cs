@@ -1216,11 +1216,16 @@ public sealed class SolidTraffic
                 o.Asleep = false;
         _gone.Clear();
         // what held a sleeper may have gone without being seen to go: now and then it looks again
+        var asleep = false;
         foreach (var b in _bodies.All)
+        {
             if (b.Asleep && (_steps + (uint)b.Seed) % LookAgain == 0) b.Asleep = false;
+            asleep |= b.Asleep;
+        }
         // first who moves, then whom they wake: waking only ever sets, so the order it happens in changes nothing
         Awake(_stir);
-        Awake(_rouse);
+        // most of the time nobody sleeps, and then there is nobody to look round for
+        if (asleep) Awake(_rouse);
     }
 
     private void Stirs(Car b)

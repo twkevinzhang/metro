@@ -101,10 +101,56 @@ public sealed partial class RoadNetwork
         return n;
     }
 
-    public bool IsIntersection(int cell) => Lanes[cell] > 0 && (Parts(cell) || !IsAside(cell) && !IsOverpass(cell) && NeighborCount(cell) >= 3);
+    public bool IsIntersection(int cell)
+    {
+        if (!Remembered()) return Crosses(cell);
+        var known = _crossing[cell];
+        if (known == 0) _crossing[cell] = known = Crosses(cell) ? (byte)2 : (byte)1;
+        return known == 2;
+    }
+
+    private bool Crosses(int cell) => Lanes[cell] > 0 && (Parts(cell) || !IsAside(cell) && !IsOverpass(cell) && NeighborCount(cell) >= 3);
 
     /// <summary>A corner: exactly two road neighbours at right angles. Drawn and driven as a quarter-circle.</summary>
     public bool IsBend(int cell, out int dirA, out int dirB)
+    {
+        if (cell < 0 || !Remembered()) return Bends(cell, out dirA, out dirB);
+        // bit 7: known; bit 6: a bend; below them the two directions, one more than each
+        int known = _bends[cell];
+        if (known == 0)
+        {
+            known = 128 | (Bends(cell, out dirA, out dirB) ? 64 : 0) | (dirA + 1) | (dirB + 1) << 3;
+            _bends[cell] = (byte)known;
+        }
+        dirA = (known & 7) - 1;
+        dirB = (known >> 3 & 7) - 1;
+        return (known & 64) != 0;
+    }
+
+    // What a road is by its neighbours is asked for every vehicle at every step, and changes only when a road does.
+    private readonly byte[] _crossing = new byte[NodeCount];
+    private readonly byte[] _bends = new byte[NodeCount];
+    private volatile int _shapesOf = -1;
+    /// <summary>While ramps are being joined to their roads the tables change under one <see cref="Version"/>: nothing is remembered then.</summary>
+    private bool _rewiring;
+    private readonly object _forgetting = new();
+
+    private bool Remembered()
+    {
+        if (_rewiring) return false;
+        if (_shapesOf == Version) return true;
+        // vehicles are driven on many cores at once: one of them forgets, the others wait for it
+        lock (_forgetting)
+        {
+            if (_shapesOf == Version) return true;
+            Array.Clear(_crossing);
+            Array.Clear(_bends);
+            _shapesOf = Version;
+        }
+        return true;
+    }
+
+    private bool Bends(int cell, out int dirA, out int dirB)
     {
         dirA = dirB = -1;
         if (cell < 0 || Lanes[cell] == 0 || Parts(cell) || IsAside(cell)) return false;

@@ -174,6 +174,7 @@ public sealed partial class RoadNetwork
     /// <summary>Closes the ramps off from what lies beside them, joins them to the roads at their ends, and finds where the lanes there run.</summary>
     private void Wire()
     {
+        _rewiring = true;
         Array.Clear(_wired);
         Array.Clear(_rampAt);
         Array.Clear(_sideOn);
@@ -225,6 +226,7 @@ public sealed partial class RoadNetwork
             if (r.Side) Track(r);
         Widen();
         Version++;
+        _rewiring = false;
 
         void Join(int from, int dir, int to)
         {

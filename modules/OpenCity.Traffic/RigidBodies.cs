@@ -160,8 +160,11 @@ public sealed class RigidBodies<T> where T : RigidBody
         Index();
     }
 
-    /// <summary>Bodies from which the search for contacts, and the driving, is shared out over the cores.</summary>
-    public const int Parallel = 256;
+    /// <summary>
+    /// Bodies from which the search for contacts, and the driving, is shared out over the cores. Up to some 900 vehicles handing the
+    /// work out was measured to cost more than it saves, and it keeps every core busy that another city could be run on.
+    /// </summary>
+    public const int Parallel = 2048;
     private readonly List<List<Contact>> _found = [];
 
     private void Touching(int from, int to, List<Contact> into)
