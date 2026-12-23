@@ -29,6 +29,7 @@ public sealed partial class SimWorld
         KeepShopTimes();
         UpdateDemand();
         if (CoverHomes()) RevalueLand();
+        CountHireable();
         Grow();
         MoveIn();
         MatchJobs();

@@ -91,6 +91,15 @@ public sealed class HudData
         public int[] ArrivedBy = [0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
         public int[] CameBy = [0, 0, 0];
+        /// <summary>Schools: their stage in the whole city.</summary>
+        public SchoolCount? School;
+        /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>
+        public int[]? Schooled;
+        /// <summary>Firms that ask for schooling: what they ask for, and how many posts stand open for want of it.</summary>
+        public Schooling Wanted;
+        public int Short;
+        /// <summary>Such a firm with a university nearby.</summary>
+        public bool Campus;
         /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
@@ -103,7 +112,26 @@ public sealed class HudData
         public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls;
     }
 
-    private static float UseOf(SimWorld w, Building b)
+    /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
+    private (int Building, long City) _counted = (-1, -1);
+    private SchoolCount? _school;
+    private int[]? _schooled;
+
+    private void CountResidentsFor(SimWorld w, Building b)
+    {
+        if (_counted == (b.Id, w.CityVersion)) return;
+        _counted = (b.Id, w.CityVersion);
+        _school = b.Kind switch
+        {
+            BuildingKind.ElementarySchool => w.SchoolCount(Schooling.Elementary),
+            BuildingKind.HighSchool => w.SchoolCount(Schooling.HighSchool),
+            BuildingKind.University => w.SchoolCount(Schooling.University),
+            _ => null,
+        };
+        _schooled = b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false } ? w.SchoolingOf(b) : null;
+    }
+
+    private static float UseOf(SimWorld w, Building b, SchoolCount? school)
     {
         int Count(BuildingKind k)
         {
@@ -112,7 +140,7 @@ public sealed class HudData
             return n;
         }
         float Plants(int spare) => 1 - spare / (float)(Count(b.Kind) * Specs.UtilityCapacity);
-        float Pupils(float share, int seats) => w.Population * share / (Count(b.Kind) * seats);
+        float Pupils() => school is { Seats: > 0 } s ? s.Studying / (float)s.Seats : 0;
         float Served(int serves) => w.Population / (float)(Count(b.Kind) * serves);
         return b.Kind switch
         {
@@ -120,9 +148,7 @@ public sealed class HudData
             BuildingKind.WaterPump => Plants(w.WaterSpare),
             BuildingKind.SewagePlant => Plants(w.SewerSpare),
             BuildingKind.GarbageDump => b.CollectedToday / (float)Specs.DumpDailyCapacity,
-            BuildingKind.ElementarySchool => Pupils(Specs.ElementaryShare, Specs.ElementarySeats),
-            BuildingKind.HighSchool => Pupils(Specs.HighSchoolShare, Specs.HighSchoolSeats),
-            BuildingKind.University => Pupils(Specs.UniversityShare, Specs.UniversitySeats),
+            BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Pupils(),
             BuildingKind.PoliceStation => Served(Specs.PoliceServes),
             BuildingKind.FireStation => Served(Specs.FireStationServes),
             BuildingKind.Clinic => Served(Specs.ClinicServes),
@@ -217,22 +243,31 @@ public sealed class HudData
             {
                 Vacant = true, Block = w.LandBlockAt(i), Id = -1, Zone = w.Zones[i], Kind = BuildingKind.Zoned, Industry = w.Industry[i], Low = w.LowDensity[i], Cell = plot, Size = 1,
                 LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot), ShopNear = w.ShopNear(plot),
-                Elementary = w.ElementaryNear(plot) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(plot) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Elementary = w.ElementaryNear(plot) ? 1 : 0, HighSchool = w.HighSchoolNear(plot) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Police = w.PoliceAt(plot), Fire = w.FireAt(plot), Clinic = w.ClinicAt(plot), NeedsServices = w.NeedsServices,
             };
         }
         else if (selected is { } c && w.BuildingOn(c) is { } b)
         {
+            CountResidentsFor(w, b);
             Selected = new BuildingInfo
             {
                 Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
-                Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,
+                Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
-                Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
+                Use = UseOf(w, b, _school), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
+                School = _school,
+                Schooled = _schooled,
+                Wanted = Shared.SchoolingNeeded(b.Industry),
             };
+            if (Selected.Wanted != Schooling.None && !b.Abandoned)
+            {
+                Selected.Short = Math.Max(0, b.Capacity - b.Occupants);
+                Selected.Campus = w.CampusNear(b);
+            }
             if (b.Industry == IndustryKind.Logistics)
             {
                 Selected.Waiting = b.LoadsWaiting;

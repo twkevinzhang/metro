@@ -24,6 +24,8 @@ public sealed partial class SimWorld
             if (mall && ExpectedCustomers(i) < CommerceSpecs.CustomersNeeded(1)) continue;
             if (corner && _cornerShops.BlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
+            // whoever this firm is counting on is spoken for: the next one needs people of its own
+            if (b.Industry != IndustryKind.None) _hireable[(int)b.Industry] = Math.Max(0, _hireable[(int)b.Industry] - b.Capacity);
             if (mall) _malls.Grew(b.Id);
             if (corner) _cornerShops.Plan(b.Lot);
         }

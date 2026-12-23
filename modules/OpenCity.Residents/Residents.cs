@@ -26,6 +26,14 @@ public sealed class Residents
     private const int IndexMask = (1 << IndexBits) - 1;
     /// <summary>~55% of residents hold or seek jobs; the rest (kids, retirees) stay local.</summary>
     public bool[] Worker = [];
+    /// <summary>The last stage of school somebody has finished.</summary>
+    public Schooling[] Schooled = [];
+    /// <summary>Days done of the next stage; kept while somebody has no seat.</summary>
+    public byte[] StudyDays = [];
+    /// <summary>Holds a seat at the next stage.</summary>
+    public bool[] Enrolled = [];
+    /// <summary>The day somebody began to wait for a seat, or -1 for whoever does not wait.</summary>
+    public int[] WaitingSince = [];
     private readonly Stack<int> _free = new();
 
     public int Capacity { get; private set; }
@@ -43,6 +51,7 @@ public sealed class Residents
         FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0; LastDrive[r] = 0; Drives[r] = false;
         Alive[r] = true;
         Worker[r] = worker;
+        Schooled[r] = Schooling.None; StudyDays[r] = 0; Enrolled[r] = false; WaitingSince[r] = -1;
         Generation[r] = (short)((Generation[r] + 1) & 0x3FF);
         AliveCount++;
         return r;
@@ -76,6 +85,7 @@ public sealed class Residents
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
         Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap); Array.Resize(ref Ride, cap);
         Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);
+        Array.Resize(ref Schooled, cap); Array.Resize(ref StudyDays, cap); Array.Resize(ref Enrolled, cap); Array.Resize(ref WaitingSince, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);
         Capacity = cap;
     }

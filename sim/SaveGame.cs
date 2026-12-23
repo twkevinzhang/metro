@@ -190,6 +190,16 @@ public static class SaveGame
         /// <summary>How long the last drive to work took, in whole game minutes.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public byte Drive { get; set; }
+        /// <summary>The last stage of school finished, as <see cref="Schooling"/>; saves from before schooling have none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public byte Schooled { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public byte StudyDays { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Enrolled { get; set; }
+        /// <summary>The day they began to wait for a seat; left out for whoever does not wait.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Waiting { get; set; }
     }
 
     public static void Save(SimWorld w, Stream s) => JsonSerializer.Serialize(s, Capture(w));
@@ -269,6 +279,7 @@ public static class SaveGame
             d.Residents.Add(new ResidentData
             {
                 Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive),
+                Schooled = (byte)r.Schooled, StudyDays = r.StudyDays, Enrolled = r.Enrolled, Waiting = r.WaitingSince < 0 ? null : r.WaitingSince,
             });
         return d;
     }

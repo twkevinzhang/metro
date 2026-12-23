@@ -56,9 +56,40 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="IndustryLand.HighwayDistance"/>
     public int HighwayDistance(int cell) => _industryLand.HighwayDistance(cell);
 
+    /// <summary>By kind: see <see cref="Hireable"/>. Counted at each city step, and brought down by every firm that moves in meanwhile.</summary>
+    private readonly int[] _hireable = new int[FirmSpecs.Kinds];
+
+    /// <summary>
+    /// People schooled enough for a kind that it could still win over: those who hold no post asking for as much, less
+    /// the posts of this kind that stand open already. The same people do not bring one firm after another.
+    /// </summary>
+    public int Hireable(IndustryKind k) => _hireable[(int)k];
+
+    private void CountHireable()
+    {
+        foreach (var k in FirmSpecs.All)
+        {
+            var need = Shared.SchoolingNeeded(k);
+            if (need == Schooling.None) continue;
+            var open = 0;
+            foreach (var b in Buildings)
+                if (b is { Abandoned: false } && b.Industry == k) open += Math.Max(0, b.Capacity - b.Occupants);
+            _hireable[(int)k] = Math.Max(0, Life.Hireable(need) - open);
+        }
+    }
+
+    /// <summary>For tests: everybody who lives here has finished this stage of school.</summary>
+    internal void TeachEveryone(Schooling level)
+    {
+        for (var r = 0; r < People.Capacity; r++)
+            if (People.Alive[r] && People.Home[r] >= 0) Life.Grant(r, level);
+        CountHireable();
+        RecomputeCivic();
+    }
+
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>
     public IndustryBlock IndustryBlockAt(int cell) =>
-        _industryLand.BlockAt(cell, Education, FirmRules.JudgesLand(Industry[cell], Education) ? LandValueAt(cell) : 0);
+        _industryLand.BlockAt(cell, Hireable(Industry[cell]), FirmRules.JudgesLand(Industry[cell], Hireable(Industry[cell])) ? LandValueAt(cell) : 0);
 
     private IndustryBlock[] IndustryBlocks()
     {
@@ -68,7 +99,7 @@ public sealed partial class SimWorld
     }
 
     /// <inheritdoc cref="IndustryLand.KindBlock"/>
-    public IndustryBlock KindBlock(IndustryKind k) => _industryLand.KindBlock(k, Education, IndustryBlocks());
+    public IndustryBlock KindBlock(IndustryKind k) => _industryLand.KindBlock(k, Hireable(k), IndustryBlocks());
 
     private void CountIdleLand() => _industryLand.CountIdleDay();
 

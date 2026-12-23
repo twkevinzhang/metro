@@ -73,7 +73,8 @@ public sealed class Budget
             return (long)(b.Occupants * TaxRules.PerResident * TaxR * density * land * (1 + TaxRules.EducationHomeTax * b.Education));
         var present = Math.Min(b.Arrivals, b.Occupants);
         var rate = b.Industry != IndustryKind.None ? Tax(b.Industry) * b.JobFactor : Tax(b.Zone) * density;
-        return (long)(present * TaxRules.PerStaff * rate * land * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade);
+        var campus = b.Campus && TaxRules.OnCampus(b.Industry) ? TaxRules.CampusTax : 1f;
+        return (long)(present * TaxRules.PerStaff * rate * land * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade * campus);
     }
 
     /// <summary>Somebody has paid at the gate of an event.</summary>

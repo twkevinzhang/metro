@@ -25,24 +25,24 @@ public class FirmRulesTests
     }
 
     [Theory]
-    [InlineData(IndustryKind.None, 0, 1f, 1f, IndustryBlock.NotIndustry)]
-    [InlineData(IndustryKind.Manufacturing, int.MaxValue, 0f, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Logistics, 30, 0f, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Logistics, 31, 0f, 0f, IndustryBlock.Highway)]
-    [InlineData(IndustryKind.Electronics, 99, 0.39f, 0f, IndustryBlock.Education)]
-    [InlineData(IndustryKind.Electronics, 99, 0.4f, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Headquarters, 99, 0.74f, 1f, IndustryBlock.Education)]
-    [InlineData(IndustryKind.Headquarters, 99, 0.75f, 0.59f, IndustryBlock.LandValue)]
-    [InlineData(IndustryKind.Headquarters, 99, 0.75f, 0.6f, IndustryBlock.None)]
-    public void EachKindAsksForSomethingElse(IndustryKind kind, int highway, float education, float landValue, IndustryBlock why) =>
-        Assert.Equal(why, FirmRules.BlockOf(kind, highway, education, landValue));
+    [InlineData(IndustryKind.None, 0, 0, 1f, IndustryBlock.NotIndustry)]
+    [InlineData(IndustryKind.Manufacturing, int.MaxValue, 0, 0f, IndustryBlock.None)]
+    [InlineData(IndustryKind.Logistics, 30, 0, 0f, IndustryBlock.None)]
+    [InlineData(IndustryKind.Logistics, 31, 0, 0f, IndustryBlock.Highway)]
+    [InlineData(IndustryKind.Electronics, 99, 15, 0f, IndustryBlock.Education)]
+    [InlineData(IndustryKind.Electronics, 99, 16, 0f, IndustryBlock.None)]
+    [InlineData(IndustryKind.Headquarters, 99, 29, 1f, IndustryBlock.Education)]
+    [InlineData(IndustryKind.Headquarters, 99, 30, 0.59f, IndustryBlock.LandValue)]
+    [InlineData(IndustryKind.Headquarters, 99, 30, 0.6f, IndustryBlock.None)]
+    public void EachKindAsksForSomethingElse(IndustryKind kind, int highway, int hireable, float landValue, IndustryBlock why) =>
+        Assert.Equal(why, FirmRules.BlockOf(kind, highway, hireable, landValue));
 
     [Fact]
-    public void OnlyHeadquartersInASchooledCity_AskWhatTheLandIsWorth()
+    public void OnlyHeadquartersWithGraduatesToHire_AskWhatTheLandIsWorth()
     {
-        Assert.True(FirmRules.JudgesLand(IndustryKind.Headquarters, 0.75f));
-        Assert.False(FirmRules.JudgesLand(IndustryKind.Headquarters, 0.74f));
-        Assert.False(FirmRules.JudgesLand(IndustryKind.Electronics, 1f));
+        Assert.True(FirmRules.JudgesLand(IndustryKind.Headquarters, 30));
+        Assert.False(FirmRules.JudgesLand(IndustryKind.Headquarters, 29));
+        Assert.False(FirmRules.JudgesLand(IndustryKind.Electronics, 1_000));
     }
 
     [Theory]

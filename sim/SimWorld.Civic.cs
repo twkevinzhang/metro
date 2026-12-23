@@ -5,6 +5,7 @@ public sealed partial class SimWorld
 {
     private readonly CivicServices _civic;
     private Conditions[] _conditions = [];
+    private float[] _homeEducation = [];
     private float[] _stationBonus => Transit.Metro.StationLift;
 
     private CivicServices NewCivicServices() => new(View, new StateView<CivicState>(Buildings, b => b.CivicState), BuildingAt, Roads, _components, Traffic.Paths, Clock,
@@ -50,15 +51,20 @@ public sealed partial class SimWorld
     /// <summary>Land value a building loses to crime, fire risk and (homes only) poor health.</summary>
     public float ServiceGap(Building b) => NeedsServices ? CivicServices.LandGap(b.CivicState, b.Zone) : 0;
 
-    /// <summary>Seats against pupils for each stage, 0..1.</summary>
-    public float ElementaryCover => _civic.Coverage.ElementaryCover;
-    public float HighSchoolCover => _civic.Coverage.HighSchoolCover;
-    public float UniversityCover => _civic.Coverage.UniversityCover;
+    /// <summary>The seats and the reach of the schools as the residents are told of them.</summary>
+    public Schools SchoolsNow => new(_civic.Coverage.ElementarySeats, _civic.Coverage.HighSchoolSeats, _civic.Coverage.UniversitySeats, _civic.Coverage.ElementaryReach, _civic.Coverage.HighSchoolReach);
+    /// <summary>Seats of a stage in the whole city.</summary>
+    public int SchoolSeats(Schooling stage) => SchoolsNow.Seats(stage);
+    /// <summary>A stage of school in the whole city, as it stands this moment.</summary>
+    public SchoolCount SchoolCount(Schooling stage) => Life.CountSchool(stage, SchoolsNow);
     /// <summary>Resident-weighted average education of all homes, 0..1.</summary>
-    public float Education { get => _civic.Coverage.Education; internal set => _civic.Coverage.Education = value; }
+    public float Education => _civic.Coverage.Education;
 
     public bool ElementaryNear(Int2 c) => _civic.Coverage.ElementaryNear(c);
     public bool HighSchoolNear(Int2 c) => _civic.Coverage.HighSchoolNear(c);
+    /// <summary>Whether a building stands within reach of a university; what that is worth depends on its kind.</summary>
+    public bool CampusNear(Building b) => _civic.Coverage.CampusNear(b.Cell, b.Size);
+    public bool CampusAt(Int2 c) => _civic.Coverage.CampusNear(c, 1);
 
     public float ParkBonusAt(Int2 c) => Grid.InBounds(c) ? _civic.Coverage.ParkBonus[Grid.Index(c)] : 0;
 
@@ -92,8 +98,9 @@ public sealed partial class SimWorld
         _civic.Survey(People.AliveCount);
         CoverHomes();
         RevalueLand();
+        Life.HomeSchooling(ref _homeEducation);
         // crime goes by what the land is worth now
-        _civic.Assess(HeadsNow, ConditionsNow());
+        _civic.Assess(HeadsNow, ConditionsNow(), _homeEducation);
         UpdateSickLeave();
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
@@ -33,7 +34,7 @@ public partial class Domains : Node3D
         [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Ramp: 1, Pipes: 1)],
         [Domain.Sewage] = [new("sewage.normal", Clay: false), new("sewage.reach", Ramp: 1, Pipes: 2)],
         [Domain.Garbage] = [new("garbage.normal", Clay: false), new("garbage.piles", Ramp: 1, Highlight: SimWorld.KindGarbage, Live: true)],
-        [Domain.Education] = [new("edu.normal", Clay: false), new("edu.level", Ramp: 1), new("edu.school1", Ramp: 2), new("edu.school2", Ramp: 2)],
+        [Domain.Education] = [new("edu.normal", Clay: false), new("edu.level", Ramp: 1), new("edu.school1", Ramp: 2), new("edu.school2", Ramp: 2), new("edu.campus", Ramp: 2)],
         [Domain.Parks] = [new("parks.normal", Clay: false), new("parks.reach", Ramp: 2), new("parks.value", Ramp: 1), new("parks.visitors", Ramp: 2), new("parks.traffic", Highlight: KindVisitor, Live: true)],
         [Domain.Police] = [new("police.normal", Clay: false), new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
         [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
@@ -593,6 +594,16 @@ public partial class Domains : Node3D
                     else if (near) Put(i, tint, 0.4f);
                     break;
                 }
+                case "edu.campus":
+                {
+                    // the firms that want graduates, and whether a university stands near enough to add to what they pay
+                    var wants = Shared.SchoolingNeeded(b is { Kind: BuildingKind.Zoned } ? b.Industry : w.Industry[i]) != Schooling.None;
+                    var near = b is not null ? w.CampusNear(b) : w.CampusAt(cell);
+                    if (b is { Kind: BuildingKind.University }) Put(i, strong, 1);
+                    else if (wants) Put(i, near ? tint : Vacant, 1);
+                    else if (near) Put(i, tint, 0.4f);
+                    break;
+                }
                 case "parks.reach":
                 {
                     var lift = w.ParkBonusAt(cell);
@@ -726,6 +737,7 @@ public partial class Domains : Node3D
     {
         void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
         static string Pct(float v) => $"{v * 100:0}%";
+        static string Seats(SchoolCount s) => $"{s.Studying:#,0}／{s.Seats:#,0}";
         static string Minutes(float v) => v > 0 ? $"{v:0} {L10n.T("minutes")}" : "–";
         switch (Current)
         {
@@ -762,9 +774,12 @@ public partial class Domains : Node3D
                 break;
             case Domain.Education:
                 Add("university", "stat.edu", Pct(w.Education));
-                Add("school1", "stat.seats1", Pct(w.ElementaryCover));
-                Add("school2", "stat.seats2", Pct(w.HighSchoolCover));
-                Add("university", "stat.seats3", Pct(w.UniversityCover));
+                Add("school1", "stat.seats1", Seats(w.SchoolCount(Schooling.Elementary)));
+                Add("school2", "stat.seats2", Seats(w.SchoolCount(Schooling.HighSchool)));
+                Add("university", "stat.seats3", Seats(w.SchoolCount(Schooling.University)));
+                Add("clock", "stat.waiting", ByStage(s => s.Waiting));
+                Add("cross", "stat.outOfReach", ByStage(s => s.OutOfReach));
+                string ByStage(Func<SchoolCount, int> of) => string.Join("／", new[] { Schooling.Elementary, Schooling.HighSchool, Schooling.University }.Select(stage => of(w.SchoolCount(stage)).ToString("#,0")));
                 break;
             case Domain.Parks:
             {

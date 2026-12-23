@@ -14,18 +14,19 @@ public static class FirmRules
 
     /// <summary>What keeps firms of a kind off a cell set aside for them, or None when they would come.</summary>
     /// <param name="highwayDistance">In cells; only logistics cares.</param>
+    /// <param name="hireable">People schooled enough for this kind whom no post of it is waiting for yet.</param>
     /// <param name="landValue">Counts only where <see cref="JudgesLand"/> says so.</param>
-    public static IndustryBlock BlockOf(IndustryKind kind, int highwayDistance, float education, float landValue) => kind switch
+    public static IndustryBlock BlockOf(IndustryKind kind, int highwayDistance, int hireable, float landValue) => kind switch
     {
         IndustryKind.None => IndustryBlock.NotIndustry,
         IndustryKind.Logistics when highwayDistance > FirmSpecs.LogisticsHighwayCells => IndustryBlock.Highway,
-        var k when education < FirmSpecs.EducationNeeded(k) => IndustryBlock.Education,
+        var k when hireable < FirmSpecs.TalentNeeded(k) => IndustryBlock.Education,
         IndustryKind.Headquarters when landValue < FirmSpecs.HeadquartersLandValue => IndustryBlock.LandValue,
         _ => IndustryBlock.None,
     };
 
     /// <summary>Whether it comes down to what the land is worth, which takes a while to work out.</summary>
-    public static bool JudgesLand(IndustryKind kind, float education) => kind == IndustryKind.Headquarters && !(education < FirmSpecs.HeadquartersEducation);
+    public static bool JudgesLand(IndustryKind kind, int hireable) => kind == IndustryKind.Headquarters && hireable >= FirmSpecs.TalentNeeded(kind);
 
     /// <summary>Why a firm would rather leave, the gravest reason first.</summary>
     public static ExitReason ExitReasonOf(in FirmDay day) =>

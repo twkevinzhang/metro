@@ -4,8 +4,10 @@ namespace OpenCity.Sim;
 public sealed partial class ResidentLife
 {
     private readonly List<int> _vacant = [];
-    /// <summary>By home: the nearest firm that had a place when somebody from there last looked.</summary>
-    private readonly Dictionary<int, int> _nearest = [];
+    /// <summary>By home, schooling and the schooling one's post asks for already: the best firm that had a place when somebody like that from there last looked.</summary>
+    private readonly Dictionary<(int Home, Schooling Level, int Above), int> _nearest = [];
+    /// <summary>The most schooling any firm in <see cref="_vacant"/> asks for.</summary>
+    private Schooling _topNeed;
     /// <summary>What the newcomers so far are short of the next one who works, as a share.</summary>
     private double _workersDue;
 
@@ -65,7 +67,12 @@ public sealed partial class ResidentLife
         return -1;
     }
 
-    /// <summary>Residents out of work take the nearest open job there is, or one out of town when the city has none left.</summary>
+    private Schooling NeedOf(int firm) => Shared.SchoolingNeeded(buildings.Lot(firm).Industry);
+
+    /// <summary>
+    /// Residents out of work take an open job they are schooled for: one that asks for the most there is, and the nearest of
+    /// those. When the city has none left for them, they take one out of town.
+    /// </summary>
     /// <param name="workingOutside">Residents who had a job out of town at the last count.</param>
     /// <param name="linked">Road networks that lead outside.</param>
     public void FindWork(int workingOutside, IReadOnlySet<int> linked)
@@ -76,7 +83,15 @@ public sealed partial class ResidentLife
                 && !buildings.Abandoned(id) && buildings.HasUtilities(id) && staff[id]!.Occupants < buildings.Capacity(id))
                 _vacant.Add(id);
 
-        var places = _vacant.Sum(id => buildings.Capacity(id) - staff[id]!.Occupants);
+        // places open to somebody of each schooling
+        Span<int> places = stackalloc int[4];
+        _topNeed = Schooling.None;
+        foreach (var id in _vacant)
+        {
+            var need = NeedOf(id);
+            if (need > _topNeed) _topNeed = need;
+            for (var level = (int)need; level < places.Length; level++) places[level] += buildings.Capacity(id) - staff[id]!.Occupants;
+        }
         _nearest.Clear();
         var outsideJobsLeft = ResidentSpecs.OutsideJobs - workingOutside;
         for (var r = 0; r < people.Capacity; r++)
@@ -86,16 +101,17 @@ public sealed partial class ResidentLife
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
             // places only fill up meanwhile, so what was nearest stays so until it is full
-            if (!_nearest.TryGetValue(home.Id, out var best) || best >= 0 && IsFull(best)) _nearest[home.Id] = best = NearestVacancy(home, network);
+            var schooled = people.Schooled[r];
+            var best = BestVacancy(home, network, schooled, above: -1);
             if (best >= 0)
             {
                 people.Job[r] = best;
                 staff[best]!.Occupants++;
-                places--;
+                for (var level = (int)NeedOf(best); level < places.Length; level++) places[level]--;
                 KeepOfficeHours(r, best);
                 people.UnemployedDays[r] = 0;
             }
-            else if (places <= 0 && linked.Contains(network) && outsideJobsLeft > 0)
+            else if (places[(int)schooled] <= 0 && linked.Contains(network) && outsideJobsLeft > 0)
             {
                 outsideJobsLeft--;
                 people.Job[r] = Residents.Outside;
@@ -104,24 +120,77 @@ public sealed partial class ResidentLife
         }
     }
 
+    /// <summary>
+    /// How many firms that ask for this schooling could still win over: residents who work or would like to, are schooled
+    /// enough, and hold no post that asks for as much.
+    /// </summary>
+    public int Hireable(Schooling need)
+    {
+        var n = 0;
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0 || !people.Worker[r] || people.Schooled[r] < need) continue;
+            if (people.Job[r] < 0 || Shared.SchoolingNeeded(buildings.Lot(people.Job[r]).Industry) < need) n++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// Whoever has learned more than their post asks for moves to an open one that asks for more, as long as they are
+    /// schooled for it. Only from home: nobody walks out in the middle of the day. Goes by the open posts <see cref="FindWork"/> found.
+    /// </summary>
+    public void SwitchJobs()
+    {
+        if (_topNeed == Schooling.None) return;
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || !people.Worker[r] || people.Home[r] < 0 || people.Job[r] == Residents.None || people.State[r] != ResidentState.Home) continue;
+            var now = people.Job[r] >= 0 ? NeedOf(people.Job[r]) : Schooling.None;
+            if (people.Schooled[r] <= now || _topNeed <= now) continue;
+            var home = buildings.Lot(people.Home[r]);
+            var network = components.Of(home.AccessCell);
+            if (network < 0) continue;
+            var best = BestVacancy(home, network, people.Schooled[r], above: (int)now);
+            if (best < 0) continue;
+            if (people.Job[r] >= 0) staff[people.Job[r]]!.Occupants--;
+            people.Job[r] = best;
+            staff[best]!.Occupants++;
+            KeepOfficeHours(r, best);
+            people.FailDays[r] = 0;
+            people.LastDrive[r] = 0;
+        }
+    }
+
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
-    /// <summary>The nearest firm with a place left on this road network, or -1.</summary>
-    private int NearestVacancy(in Lot home, int network)
+    /// <summary>What <see cref="NearestVacancy"/> finds, remembered until that firm is full: places only fill up meanwhile.</summary>
+    private int BestVacancy(in Lot home, int network, Schooling schooled, int above)
+    {
+        var key = (home.Id, schooled, above);
+        if (!_nearest.TryGetValue(key, out var best) || best >= 0 && IsFull(best)) _nearest[key] = best = NearestVacancy(home, network, schooled, above);
+        return best;
+    }
+
+    /// <summary>The firm on this road network with a place left that asks for the most schooling somebody has, and the nearest of those; or -1.</summary>
+    /// <param name="above">Only firms that ask for more than this count.</param>
+    private int NearestVacancy(in Lot home, int network, Schooling schooled, int above)
     {
         var best = -1;
         var bestDist = int.MaxValue;
+        var bestNeed = Schooling.None;
         foreach (var id in _vacant)
         {
+            var need = NeedOf(id);
+            if (need > schooled || (int)need <= above || best >= 0 && need < bestNeed) continue;
             var firm = buildings.Lot(id);
             var dist = firm.Cell.ManhattanTo(home.Cell);
-            if (dist >= bestDist || IsFull(id) || components.Of(firm.AccessCell) != network) continue;
-            (best, bestDist) = (id, dist);
+            if (best >= 0 && need == bestNeed && dist >= bestDist || IsFull(id) || components.Of(firm.AccessCell) != network) continue;
+            (best, bestDist, bestNeed) = (id, dist, need);
         }
         return best;
     }
 
-    /// <summary>Commuters from outside fill what <see cref="FindWork"/> has just left open: by road first, then along each metro line that leads out.</summary>
+    /// <summary>Commuters from outside fill what <see cref="FindWork"/> has just left open where no schooling is asked for: by road first, then along each metro line that leads out.</summary>
     /// <param name="left">How many more may come.</param>
     /// <param name="linked">Road networks that lead outside.</param>
     /// <param name="lines">For each metro line from outside, where the stations stand that it brings people to, changes included.</param>
@@ -131,7 +200,7 @@ public sealed partial class ResidentLife
         var budget = Math.Min(ResidentSpecs.HiresPerStep, left);
         foreach (var id in _vacant)
         {
-            if (!linked.Contains(NetworkOf(id))) continue;
+            if (NeedOf(id) != Schooling.None || !linked.Contains(NetworkOf(id))) continue;
             Hire(id, ref budget, ref left);
             if (budget <= 0) break;
         }
@@ -141,6 +210,7 @@ public sealed partial class ResidentLife
             foreach (var id in _vacant)
             {
                 if (budget <= 0) break;
+                if (NeedOf(id) != Schooling.None) continue;
                 var door = Grid.FromIndex(buildings.Lot(id).AccessCell);
                 if (Array.Exists(reached, s => s.ManhattanTo(door) <= walkCells)) Hire(id, ref budget, ref left);
             }

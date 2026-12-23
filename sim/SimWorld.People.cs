@@ -22,6 +22,15 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="ResidentLife.CountByBuilding"/>
     public void CountPeople(ref int[] inside, ref int[] jobless) => Life.CountByBuilding(ref inside, ref jobless);
 
+    /// <summary>How many of those who live in a home have got how far at school, by <see cref="Schooling"/>.</summary>
+    public int[] SchoolingOf(Building home)
+    {
+        var counts = new int[4];
+        for (var r = 0; r < People.Capacity; r++)
+            if (People.Alive[r] && People.Home[r] == home.Id) counts[(int)People.Schooled[r]]++;
+        return counts;
+    }
+
     /// <summary>For tests: somebody new, who is given working hours of their own.</summary>
     internal int NewResident(int home, int job, bool worker = true) => Life.Add(home, job, worker);
 

@@ -6,10 +6,8 @@ public static class CivicSpecs
     public const int ElementarySeats = 600, ElementaryRadius = 12;
     public const int HighSchoolSeats = 900, HighSchoolRadius = 20;
     public const int UniversitySeats = 2_500;
-    /// <summary>Share of residents who are of each school age.</summary>
-    public const float ElementaryShare = 0.10f, HighSchoolShare = 0.07f, UniversityShare = 0.05f;
-    /// <summary>How much each stage adds to a home's education (sums to 1).</summary>
-    public const float ElementaryWeight = 0.4f, HighSchoolWeight = 0.35f, UniversityWeight = 0.25f;
+    /// <summary>Cells around a university in which the firms that want graduates gain from it.</summary>
+    public const int CampusRadius = 10;
 
     public const int SmallParkRadius = 3, LargeParkRadius = 6, PlaygroundRadius = 4, SportsParkRadius = 7, AmusementParkRadius = 10;
     public const float SmallParkBonus = 0.14f, LargeParkBonus = 0.24f, PlaygroundBonus = 0.16f, SportsParkBonus = 0.18f, AmusementParkBonus = 0.20f;

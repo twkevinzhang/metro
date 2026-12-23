@@ -20,10 +20,10 @@ public class IndustryLandTests
             _kinds[Grid.Index(x, y)] = kind;
     }
 
-    private IndustryBlock[] Blocks(float education = 0)
+    private IndustryBlock[] Blocks(int hireable = 0)
     {
         var blocks = new IndustryBlock[Grid.CellCount];
-        for (var i = 0; i < blocks.Length; i++) blocks[i] = _land.BlockAt(i, education, 0);
+        for (var i = 0; i < blocks.Length; i++) blocks[i] = _land.BlockAt(i, hireable, 0);
         return blocks;
     }
 

@@ -13,6 +13,13 @@ public static class Shared
     public const float BusLaneBoost = 1.3f;
     /// <summary>People go out to shop between these minutes of the day.</summary>
     public const int ShopFromMinute = 600, ShopToMinute = 1320;
+    /// <summary>The least schooling a kind of industry takes its staff with; shops and the rest take anybody.</summary>
+    public static Schooling SchoolingNeeded(IndustryKind k) => k switch
+    {
+        IndustryKind.Electronics => Schooling.HighSchool,
+        IndustryKind.Headquarters => Schooling.University,
+        _ => Schooling.None,
+    };
     /// <summary>The share of residents who work.</summary>
     public const double WorkerShare = 0.55;
     /// <summary>How often a day somebody without and with a job goes shopping when there is one mall, next door. More malls add up, to once a day at most.</summary>
