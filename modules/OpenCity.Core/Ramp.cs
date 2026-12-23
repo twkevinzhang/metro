@@ -148,6 +148,13 @@ public sealed partial class RoadNetwork
     /// </summary>
     public bool InTheMiddle(Ramp r) => r.Side && !IsCovered(Grid.Index(r.Cell(1))) && !IsCovered(Grid.Index(r.Cell(2)));
 
+    /// <summary>Lanes each way that a deck keeps beside a ramp: one of three makes way for it, else all but the innermost.</summary>
+    public int KeptBeside(Ramp r) => !InTheMiddle(r) && Narrowest(r, true) > 2 ? 2 : 1;
+
+    /// <summary>Lanes each way where one of the two roads along a ramp has the fewest.</summary>
+    private int Narrowest(Ramp r, bool deck) =>
+        Math.Max(1, r.Cells.Select(c => (int)Lanes[deck ? Deck(Grid.Index(c)) : Grid.Index(c)]).Where(n => n > 0).DefaultIfEmpty(2).Min() / 2);
+
     internal void AddRamp(Ramp ramp)
     {
         _ramps.Add(ramp);
@@ -235,16 +242,18 @@ public sealed partial class RoadNetwork
 
     /// <summary>
     /// Shares out the width of the road beside a ramp: the deck keeps its inner lane, the ramp has the place next to it, and the
-    /// street what is left on either side. In the middle of the road the ramp has the innermost place.
+    /// street what is left on either side. In the middle of the road the ramp has the innermost place. A deck of six lanes keeps
+    /// two each way and the ramp has the outermost place, down to the street's outer lane: beyond it there is no room to pass.
     /// </summary>
     private void Track(Ramp r)
     {
         int way = (int)r.Way, right = (way + 1) & 3;
         var middle = InTheMiddle(r);
         var at = Enumerable.Range(0, Ramp.Length).Select(k => Grid.Index(r.Cell(k))).ToArray();
-        int street = Half(at), deck = middle ? Half([r.Down ? at[0] : at[^1]], true) : Half(at, true), place = middle ? 0 : 1;
+        int street = Narrowest(r, false), deck = Narrowest(r, true), kept = KeptBeside(r), place = middle ? 0 : kept;
+        var outer = place == 2;
         // the lane of either road that leads on to it or that it leads to
-        int below = middle || street < 3 ? 0 : 1, above = middle ? 0 : deck - 1;
+        int below = outer ? street - 1 : middle || street < 3 ? 0 : 1, above = middle ? 0 : deck - 1;
 
         int leaves = r.Down ? above : below, joins = r.Down ? below : above;
         // beside the only lane it comes down, or up, next to that; who joins whom is settled where they meet
@@ -253,19 +262,19 @@ public sealed partial class RoadNetwork
         var second = LinkId(LinkTo(first), way);
         _tracks[first] = [(LaneAt(leaves), LaneAt(place))];
         _tracks[second] = [(LaneAt(place), LaneAt(place))];
-        _tracks[LinkId(LinkTo(second), (way + 3) & 3)] = [(LaneAt(place), LaneAt(alone ? place : joins))];
+        _tracks[LinkId(LinkTo(second), (way + 3) & 3)] = [(LaneAt(place), LaneAt(alone ? Math.Min(place, 1) : joins))];
 
         // what stays on the street, and where it passes
         var stays = street == 1 ? [0] : Enumerable.Range(0, street).Where(l => l != below).ToArray();
         var room = Enumerable.Range(0, MaxLanes / 2).Where(p => p != place).ToArray();
         // under the deck where it need not go round
-        if (!middle && street == 2) room = room[1..];
+        if (!middle && !outer && street == 2) room = room[1..];
         for (var k = 0; k < Ramp.Length - 1; k++)
         {
             Beside(LinkId(at[k], way), [.. stays.Select((lane, i) => (
                 LaneAt(k == 0 ? lane : room[i]),
                 LaneAt(k == Ramp.Length - 2 && !(r.Down && street == 1) ? lane : room[i])))]);
-            if (!middle) Beside(LinkId(Deck(at[k]), way), [(LaneAt(0), LaneAt(0))]);
+            if (!middle) Beside(LinkId(Deck(at[k]), way), [.. Enumerable.Range(0, kept).Select(lane => (LaneAt(lane), LaneAt(lane)))]);
         }
         for (var k = 0; k < Ramp.Length; k++)
             foreach (var node in new[] { at[k], Deck(at[k]) })
@@ -274,13 +283,6 @@ public sealed partial class RoadNetwork
         void Beside(int link, (float, float)[] lanes)
         {
             if (LinkExists(link)) _tracks[link] = lanes;
-        }
-
-        // lanes each way of the narrowest of some cells
-        int Half(int[] cells, bool up = false)
-        {
-            var lanes = cells.Select(c => (int)Lanes[up ? Deck(c) : c]).Where(n => n > 0).DefaultIfEmpty(2).Min();
-            return Math.Max(1, lanes / 2);
         }
     }
 }

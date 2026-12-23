@@ -15,8 +15,8 @@ public partial class RoadRenderer
     private const float Taper = 12, Nose = 6;
     /// <summary>A ramp lower than this stands on a wall of earth.</summary>
     private const float Headroom = 3.6f;
-    /// <summary>Edge of the deck beside a ramp.</summary>
-    private const float Narrow = Lane + 0.1f;
+    /// <summary>What is left of the deck's hard shoulder beside a ramp.</summary>
+    private const float Narrow = 0.1f;
 
     private static float Ease(float t)
     {
@@ -32,6 +32,8 @@ public partial class RoadRenderer
         /// <summary>From the beginning of the ramp to the middle of the cell.</summary>
         public float Start => Ramp is { } o ? (Math.Abs(Grid.FromIndex(Cell).X - o.Start.X) + Math.Abs(Grid.FromIndex(Cell).Y - o.Start.Y)) * Grid.CellMeters : 0;
         public bool Middle => Ramp is { } o && r.InTheMiddle(o);
+        /// <summary>Lanes of the deck that go on beside the ramp.</summary>
+        public int Kept => Ramp is { } o ? r.KeptBeside(o) : 1;
 
         /// <summary>Whether the ramp runs along here.</summary>
         public bool On(float a) => Ramp is not null && Start + a is >= 0 and <= Run;
@@ -48,7 +50,7 @@ public partial class RoadRenderer
             return r.Lateral(r.RampLink(Ramp!.Value, k), 0, s - k * Grid.CellMeters);
         }
         /// <summary>Where the ramp and the deck are still, or again, one road.</summary>
-        public bool Open(float a) => Top(a) > Interchange.DeckHeight - 0.3f || !Middle && FromHigh(a) < Grid.CellMeters && Mid(a) - Lane / 2 < 3.3f;
+        public bool Open(float a) => Top(a) > Interchange.DeckHeight - 0.3f || !Middle && FromHigh(a) < Grid.CellMeters && Mid(a) - Lane / 2 < Kept * Lane - 0.2f;
         /// <summary>Hard shoulder of the ramp where it meets the deck.</summary>
         public float Verge(float a) => Middle ? 0 : ShoulderWidth * (1 - Ease(FromHigh(a) / Taper));
 
@@ -75,7 +77,7 @@ public partial class RoadRenderer
             if (Ramp is not { } o) return (plain, ShoulderWidth);
             if (!On(ahead ? 1 : -1)) return (!o.Down && Past(a) >= 0 ? Merging(plain, a) : plain, ShoulderWidth);
             var t = Ease(FromLow(a) / Taper);
-            return (Mathf.Lerp(plain, Lane, t), Mathf.Lerp(ShoulderWidth, Narrow - Lane, t));
+            return (Mathf.Lerp(plain, Kept * Lane, t), Mathf.Lerp(ShoulderWidth, Narrow, t));
         }
 
         /// <summary>A lane that came off the ramp goes on for a while beside the others.</summary>
@@ -158,12 +160,11 @@ public partial class RoadRenderer
                 Wall(way, from, to, a => Outer(a) - Rail, Rail, _ => top, RailHeight, Closed);
                 Band(way, from, to, a => Edge(a) - 0.3f, a => Edge(a) - 0.12f, _ => top + 0.04f, White, a => Closed(a) || Dash(a));
                 Band(way, from, to, _ => 0, _ => 0.12f, _ => top + 0.04f, Yellow);
-                if (!on)
-                    for (var k = 1; k < r.Lanes[node] / 2; k++)
-                    {
-                        var at = k * Lane;
-                        Band(way, from, to, _ => at - 0.08f, _ => at + 0.08f, _ => top + 0.04f, White, Dash);
-                    }
+                for (var k = 1; k < (on ? h.Kept : r.Lanes[node] / 2); k++)
+                {
+                    var at = k * Lane;
+                    Band(way, from, to, _ => at - 0.08f, _ => at + 0.08f, _ => top + 0.04f, White, Dash);
+                }
             }
 
             void OnRamp(Half h, float from, float to)

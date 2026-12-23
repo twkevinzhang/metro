@@ -210,10 +210,11 @@ public class DeckTests
         w.Budget.Money = 4 * 5 * SimWorld.RoadCost(2);
         Assert.False(w.PlaceRamp(ramp));
         Assert.Equal(0, w.Roads.Lanes[Up(39)]);
-        // one of six lanes has no room for a ramp
+        // one of six lanes is carried on as wide as it is
         w.Budget.Money = 1_000_000;
         Assert.True(w.PlaceDeck(At(West), At(38), 6));
-        Assert.Equal(Obstacle.WideDeck, w.WhyNoRamp(w.RampOver(At(41), false, true)!.Value));
+        Assert.True(w.PlaceRamp(w.RampOver(At(41), false, true)!.Value));
+        Assert.Equal((6, 6, 0), (w.Roads.Lanes[Up(39)], w.Roads.Lanes[Up(40)], w.Roads.Lanes[Up(41)]));
     }
 
     [Fact]
@@ -232,7 +233,7 @@ public class DeckTests
 
         w = New();
         Assert.True(w.PlaceDeck(At(40), At(50), 6));
-        Assert.Equal(Obstacle.WideDeck, Why(43));
+        Assert.Equal(Obstacle.None, Why(43));
 
         // three cells between two streets
         w = New();
@@ -247,7 +248,7 @@ public class DeckTests
         var w = Stacked();
         Assert.Equal(Obstacle.None, w.WhyNoDeck(At(35), At(39), 4));
         Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
-        Assert.Equal(Obstacle.WideDeck, w.WhyNoDeck(At(40), At(50), 6));
+        Assert.Equal(Obstacle.None, w.WhyNoDeck(At(40), At(50), 6));
         Assert.Equal(Obstacle.Ramp, w.WhyNoDeck(At(45, 35), At(45, 45), 2));
         Assert.True(w.PlaceUtility(At(35, 41), BuildingKind.PowerPlant));
         Assert.Equal(Obstacle.Building, w.WhyNoDeck(At(33, 41), At(38, 41), 2));
@@ -309,18 +310,18 @@ public class DeckTests
     }
 
     [Fact]
-    public void AStreetOneWay_AndADeckOfSixLanes_HaveNoRamps()
+    public void AStreetOneWay_HasNoRamps_AndADeckOfSixLanesHas()
     {
         var w = New();
         Assert.True(w.PlaceDeck(At(40), At(50), 6));
-        Assert.False(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
-        Assert.False(w.CanPlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
+        Assert.True(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.True(w.CanPlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
         w = Stacked();
         Assert.True(w.ToggleOneWay(At(45)));
         Assert.False(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
     }
 
-    /// <summary>The road beside a ramp may be widened and get a deck of up to four lanes, but nothing crosses it.</summary>
+    /// <summary>The road beside a ramp may be widened, and so may the deck, but nothing crosses it.</summary>
     [Fact]
     public void WhatIsBuiltAlongARamp_AndWhatIsNot()
     {
@@ -328,7 +329,7 @@ public class DeckTests
         Assert.True(w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
         Assert.False(w.PlaceRoad(At(45, 35), At(45, 45), 2));
         Assert.False(w.PlaceDeck(At(45, 35), At(45, 45), 2));
-        Assert.False(w.PlaceDeck(At(40), At(50), 6));
+        Assert.True(w.PlaceDeck(At(40), At(50), 6));
         Assert.True(w.PlaceDeck(At(40), At(50), 2));
         Assert.True(w.PlaceRoad(At(30), At(60), 2));
         Assert.True(w.PlaceRoad(At(30), At(60), 6));

@@ -702,6 +702,8 @@ public partial class Main
         NewCity(true);
         await Wait(1);
         const int y = Grid.Size / 2, west = 17, east = 65;
+        // the same with decks of six lanes in place of four
+        var wide = OS.GetCmdlineUserArgs().Contains("--wide");
         async Task Look(string name, float x, float z, float dist, float pitch, float yaw)
         {
             Rig.Target = new Vector3((x + 0.5f) * 24, 0, (z + 0.5f) * 24);
@@ -737,7 +739,7 @@ public partial class Main
         await Wait(0.3);
         Shoot("01-tray");
         await Button(_hud.LevelPoint(true), MouseButton.Left);
-        await Button(_hud.CardPoint(Tool.Road4), MouseButton.Left);
+        await Button(_hud.CardPoint(wide ? Tool.Road6 : Tool.Road4), MouseButton.Left);
         GD.Print($"DECK tool={Tools.Tool} raised={Tools.Raised}");
         await Pull(new(west, y), new(east, y), "02-drag");
         GD.Print($"DECK built {State()}");
@@ -764,7 +766,7 @@ public partial class Main
         Host.ReadLocked(w => w.Budget.Money += 500_000);
         foreach (var row in new[] { 81, 86, 91 })
             foreach (var x in new[] { 25, 30, 35, 40 }) Host.Enqueue(new Bulldoze(new(x, row), new(x + 3, row + 3)));
-        foreach (var (row, first, lanes) in new (int, int, byte)[] { (90, 24, 4), (85, 24, 4), (75, 43, 2) })
+        foreach (var (row, first, lanes) in new (int, int, byte)[] { (90, 24, (byte)(wide ? 6 : 4)), (85, 24, (byte)(wide ? 6 : 4)), (75, 43, 2) })
         {
             Host.Enqueue(new PlaceDeck(new(first, row), new(64, row), lanes));
             foreach (var (x, way, down) in new[] { (30, Dir4.E, true), (33, Dir4.W, false), (40, Dir4.E, false), (43, Dir4.W, true), (55, Dir4.E, true), (58, Dir4.W, false) })

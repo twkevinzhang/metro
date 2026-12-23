@@ -200,6 +200,30 @@ public class DeckTests
         Assert.All(Along(roads, UpEast), l => Assert.Equal(new[] { 5.25f }, Lanes(roads, l).From));
     }
 
+    /// <summary>Its outermost lane is the ramp and the two others go on; below, the outer lane is the one it leads to, and none has to move.</summary>
+    [Theory]
+    [InlineData(2), InlineData(4), InlineData(6)]
+    public void SixLanesAbove_TheOuterGoesDown_AndTheOthersGoOn(byte street)
+    {
+        var roads = Boulevard(6, street);
+        foreach (var r in new[] { UpEast, DownEast })
+        {
+            Assert.All(Along(roads, r, true), l => Assert.Equal(new[] { 1.75f, 5.25f }, Lanes(roads, l).To));
+            var stays = street == 6 ? new[] { 1.75f, 5.25f } : [1.75f];
+            Assert.All(Along(roads, r, false), l =>
+            {
+                Assert.Equal(stays, Lanes(roads, l).From);
+                Assert.Equal(stays, Lanes(roads, l).To);
+            });
+            Assert.Equal(new[] { 8.75f }, Lanes(roads, Along(roads, r)[1]).To);
+        }
+        Assert.Equal(new[] { 8.75f }, Lanes(roads, Along(roads, DownEast)[0]).From);
+        Assert.Equal(new[] { 8.75f }, Lanes(roads, Along(roads, UpEast)[2]).To);
+        // beside the only lane there is it comes down next to that
+        Assert.Equal(new[] { street == 6 ? 8.75f : 5.25f }, Lanes(roads, Along(roads, DownEast)[2]).To);
+        Assert.Equal(new[] { street / 2 * 3.5f - 1.75f }, Lanes(roads, Along(roads, UpEast)[0]).From);
+    }
+
     /// <summary>Where the deck begins there is none beside the ramp: it leads straight up the middle, and what stays below passes on the right.</summary>
     [Theory]
     [InlineData(2, 5.25f), InlineData(4, 5.25f)]
@@ -221,7 +245,7 @@ public class DeckTests
     public void NoLaneRunsIntoAnother()
     {
         foreach (byte street in new byte[] { 2, 4, 6 })
-        foreach (byte deck in new byte[] { 2, 4 })
+        foreach (byte deck in new byte[] { 2, 4, 6 })
         foreach (var r in new[] { UpEast, DownEast })
         {
             var roads = Boulevard(deck, street);

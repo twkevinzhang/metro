@@ -3,16 +3,13 @@ namespace OpenCity.Sim;
 /// <summary>Why something cannot be built where the player wants it.</summary>
 public enum Obstacle
 {
-    None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, WideDeck, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
+    None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
     Highway, Interchange, Ramp, Deck, Road, Building, Water,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Lanes of a deck that still leave room for a ramp at its side.</summary>
-    private const byte MostBesideRamp = 4;
-
     /// <summary>What keeps a hand-placed building off a cell; zoned ones give way. The one being moved is not in its own way.</summary>
     private Obstacle WhyNotOn(Int2 c, int moving = -1)
     {
@@ -61,7 +58,7 @@ public sealed partial class SimWorld
         : BuildingOn(c) is { Kind: not BuildingKind.Zoned } ? Obstacle.Building
         : Obstacle.None;
 
-    /// <summary>The same for one with so many lanes from cell to cell: it goes along ramps at the side, over the whole of each, and leaves them room.</summary>
+    /// <summary>The same for one with so many lanes from cell to cell: it goes along ramps at the side, and over the whole of each.</summary>
     public Obstacle WhyNoDeck(Int2 a, Int2 b, byte lanes)
     {
         if (!Grid.InBounds(a) || !Grid.InBounds(b)) return Obstacle.Edge;
@@ -69,10 +66,7 @@ public sealed partial class SimWorld
         foreach (var c in over)
             if (WhyNoDeck(c) is var why and not Obstacle.None) return why;
         if (CrossesRamp(a, b)) return Obstacle.Ramp;
-        var along = Roads.Ramps.Where(r => r.Side && r.Cells.Any(over.Contains)).ToArray();
-        return along.Length > 0 && lanes > MostBesideRamp ? Obstacle.WideDeck
-            : along.Any(r => !Reaches(r, over)) ? Obstacle.HalfRamp
-            : Obstacle.None;
+        return Roads.Ramps.Any(r => r.Side && r.Cells.Any(over.Contains) && !Reaches(r, over)) ? Obstacle.HalfRamp : Obstacle.None;
     }
 
     /// <summary>What keeps a ramp away: roads at both ends for it to join, and nothing in its way that does not give way.</summary>
@@ -95,12 +89,7 @@ public sealed partial class SimWorld
         var missing = MissingDeck(ramp);
         if (!Reaches(ramp, missing.ToHashSet())) return Obstacle.NoDeck;
         if (found.Length > 0) return found.Min();
-        if (missing.Count > 0)
-        {
-            var lanes = DeckBefore(ramp);
-            if (lanes > MostBesideRamp) return Obstacle.WideDeck;
-            if (WhyNoDeck(missing[0], missing[^1], lanes) is var why and not Obstacle.None) return why;
-        }
+        if (missing.Count > 0 && WhyNoDeck(missing[0], missing[^1], DeckBefore(ramp)) is var no and not Obstacle.None) return no;
         // the end on the deck is as good as there when the deck is carried on to it
         bool leaves = missing.Count == 0 || !ramp.Down, arrives = missing.Count == 0 || ramp.Down;
         if (leaves && Joins(ramp.From) is var start and not Obstacle.None) return start;
@@ -111,7 +100,7 @@ public sealed partial class SimWorld
             ? Obstacle.None
             : Obstacle.RoadEnds;
 
-        // a street both ways without any other to its side, on either level, and room for the ramp on the deck
+        // a street both ways without any other to its side, on either level
         Obstacle Beside(Int2 c)
         {
             if (!Roads.IsRoad(c)) return Obstacle.NoRoad;
@@ -124,7 +113,7 @@ public sealed partial class SimWorld
             if (Buses.Stops.ContainsKey(i)) return Obstacle.BusStop;
             if (Roads.OneWay[i] >= 0) return Obstacle.OneWay;
             if (Roads.RampAt(c) is not null || Roads.RampsBeside(c).Any(r => r.Way == ramp.Way)) return Obstacle.Ramp;
-            return Roads.Lanes[RoadNetwork.Deck(i)] > MostBesideRamp ? Obstacle.WideDeck : Obstacle.None;
+            return Obstacle.None;
         }
 
         Obstacle Joins(int road) =>

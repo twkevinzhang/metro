@@ -29,6 +29,7 @@ public class DeckTests
     [InlineData(false, false, 4, 4, false), InlineData(true, false, 4, 4, false), InlineData(false, true, 4, 4, false)]
     [InlineData(false, false, 2, 2, false), InlineData(false, true, 2, 4, false), InlineData(false, false, 6, 4, false)]
     [InlineData(false, false, 4, 4, true), InlineData(false, true, 2, 2, true)]
+    [InlineData(false, false, 4, 6, false), InlineData(false, false, 2, 6, true)]
     public void EveryWayIsOpen(bool signals, bool leap, byte street, byte deck, bool middle)
     {
         var s = Boulevard(cross: 3, lanes: deck, street: street, middle: middle);
@@ -48,6 +49,7 @@ public class DeckTests
     [Theory]
     [InlineData(4, 4, false), InlineData(2, 4, false), InlineData(2, 2, false), InlineData(4, 2, false), InlineData(6, 4, false)]
     [InlineData(4, 4, true), InlineData(2, 4, true), InlineData(2, 2, true), InlineData(6, 2, true)]
+    [InlineData(2, 6, false), InlineData(4, 6, false), InlineData(6, 6, false), InlineData(4, 6, true)]
     public void BothLevelsAreUsedAtOnce_AndNobodyTouches(byte street, byte deck, bool middle)
     {
         var s = Boulevard(cross: 4, lanes: deck, street: street, middle: middle);
@@ -68,7 +70,9 @@ public class DeckTests
             s.Traffic.Snapshot(views);
             var up = views.Where(v => v.Y == Interchange.DeckHeight).ToList();
             climbing += views.Count(v => v.Y is > 0.5f and < Interchange.DeckHeight - 0.5f && v.Pitch != 0);
-            stacked += up.Count(a => views.Exists(b => b.Y == 0 && Math.Abs(a.X - b.X) < 4 && Math.Abs(a.Z - b.Z) < 1.5f));
+            // those on a wide deck keep to its outer lanes, further out than the lanes below
+            var aside = deck == 6 ? 8 : 1.5f;
+            stacked += up.Count(a => views.Exists(b => b.Y == 0 && Math.Abs(a.X - b.X) < 4 && Math.Abs(a.Z - b.Z) < aside));
         }
         Assert.Equal(0, bumps);
         Assert.True(climbing > 10, $"climbing {climbing}");
