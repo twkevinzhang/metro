@@ -111,10 +111,11 @@ public class SupplyTests
         Assert.False(w.LowDensity[Grid.Index(shop.Cell)]);
     }
 
-    [Fact] public void NearPark_SuppliesMoreThanOutside()
+    [Fact] public void NearParkWithLorriesToSpare_SuppliesMoreThanOutside()
     {
         var w = MallTown.Create(malls: [(110, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
+        w.Tuning.LogisticsLorries = [20, 20, 20];   // more than the factories keep busy
         var m = w.At(110); m.Stock = 0;
         var sent = 0;
         w.RunUntil(() => { sent = Math.Max(sent, park.DeliveriesToday); return w.Clock.Day >= 3; }, 4 * MallTown.Day);   // both counters reset at midnight
