@@ -55,6 +55,18 @@ public class UpgradeRulesTests
     public void Homes_AreToldWhenAShopWouldDo(ZoneType zone, float own, float lift, bool shopNear, UpgradeNeed need) =>
         Assert.Equal(need, UpgradeRules.Lacks(new LandState { Level = 2, OwnValue = own, LandValue = 0.70f }, zone, 40, 40, lift, shopNear));
 
+    /// <summary>At its best 3 in 100 a step, before the city's pace; a fifth of that for land, and for a commute, that is only just good enough.</summary>
+    [Theory]
+    [InlineData(1, 0.80f, 1f, 0.03)]
+    [InlineData(1, 1f, 1f, 0.03)]
+    [InlineData(1, 0.60f, 1f, 0.006)]
+    [InlineData(2, 0.75f, 1f, 0.006)]
+    [InlineData(1, 0.70f, 1f, 0.018)]
+    [InlineData(1, 0.80f, 0f, 0.006)]
+    [InlineData(1, 0.60f, 0f, 0.0012)]
+    public void BetterLandAndCommute_GrowSooner(byte level, float value, float commute, double chance) =>
+        Assert.Equal(chance, UpgradeRules.Chance(new LandState { Level = level, LandValue = value }, commute), 5);
+
     [Theory]
     [InlineData(0.24f, UpgradeNeed.Demand)]
     [InlineData(0.25f, UpgradeNeed.None)]

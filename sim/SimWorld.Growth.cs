@@ -21,7 +21,7 @@ public sealed partial class SimWorld
             if (!_grid.CanServe(road, load)) continue;
             if (Rng.NextDouble() > demand * LandSpecs.BuildChance * GrowthPace) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
-            if (mall && ExpectedCustomers(i, 1) < CommerceSpecs.CustomersNeeded(1)) continue;
+            if (mall && ExpectedCustomers(i) < CommerceSpecs.CustomersNeeded(1)) continue;
             if (corner && _cornerShops.BlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
             if (mall) _malls.Grew(b.Id);
@@ -30,7 +30,7 @@ public sealed partial class SimWorld
 
         foreach (var b in Buildings)
         {
-            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > LandSpecs.UpgradeChance * GrowthPace) continue;
+            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > UpgradeRules.Chance(b.LandState, CommuteScoreOf(b.CommuteYesterday)) * GrowthPace) continue;
             _grid.Reserve(b.LoadPerLevel);
             b.Level++;
             if (b.IsMall) _malls.Grew(b.Id);
@@ -64,7 +64,7 @@ public sealed partial class SimWorld
         var need = UpgradeRules.Lacks(b.LandState, b.Zone, b.Occupants, b.Capacity, LandLift(cell), _shopNear[cell]);
         if (b.IsMall)
         {
-            if (ExpectedCustomers(cell, b.Level + 1, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
+            if (ExpectedCustomers(cell, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;
         }
         else if (b.IsCornerShop)
         {

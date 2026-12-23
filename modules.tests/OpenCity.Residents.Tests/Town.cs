@@ -20,7 +20,7 @@ internal sealed class Town : IBuildings
     /// <summary>What the rest of the city does the moment it is told something.</summary>
     public Action<ResidentEvent>? Answer;
 
-    public Town(int seed = 1)
+    public Town()
     {
         var roads = new RoadNetwork();
         for (var x = 20; x <= 140; x++)
@@ -30,7 +30,7 @@ internal sealed class Town : IBuildings
         }
         _components = new RoadComponents(roads);
         _components.Recompute();
-        Life = new ResidentLife(People, this, new Staff(this), _components, Clock, new Random(seed), e =>
+        Life = new ResidentLife(People, this, new Staff(this), _components, Clock, e =>
         {
             Told.Add(e);
             Answer?.Invoke(e);
@@ -60,6 +60,9 @@ internal sealed class Town : IBuildings
     public int AddFirm(int x, int capacity = 100, int street = Main, IndustryKind industry = IndustryKind.Manufacturing) => Add(ZoneType.Industrial, x, capacity, street, industry);
     public void Darken(int id) => _buildings[id]!.Dark = true;
     public void GiveUp(int id) => _buildings[id]!.Abandoned = true;
+
+    /// <summary>Everybody makes plans for the day, with these malls this near to every home.</summary>
+    public void PlanShopping(int fromMinute = 0, float near = 1, params int[] malls) => Life.PlanShopping(malls, (_, _) => [.. malls.Select(_ => near)], fromMinute);
 
     /// <summary>Lets every commuter of the day set out; those who are not answered stay on the road.</summary>
     public void CommuteDay()

@@ -8,12 +8,20 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="ResidentLife.PlanShopping"/>
     private void PlanShopping(int fromMinute = 0)
     {
-        _malls.StartDay();
-        Life.PlanShopping(fromMinute);
+        // everybody in a block takes as long to the malls
+        var known = new Dictionary<(int Block, bool CarFree), float[]>();
+        Life.PlanShopping(_malls.Standing, Nearness, fromMinute);
+
+        float[] Nearness(int home, bool carFree)
+        {
+            var door = CellOf(home);
+            var from = (door < 0 ? -1 : BlockOf(door), carFree);
+            return known.TryGetValue(from, out var near) ? near : known[from] = _malls.NearnessFrom(door, carFree);
+        }
     }
 
-    /// <summary>Somebody would like to go shopping: finds them a mall and keeps them a place there.</summary>
-    private void SendShopping(WantsToShop who) => Life.GoShopping(who.Resident, _malls.Pick(CellOf(who.Home), who.CarFree, Rng));
+    /// <summary>Somebody would like to go to a mall: keeps them a place there, if there is one.</summary>
+    private void SendShopping(WantsToShop who) => Life.GoShopping(who.Resident, _malls.Admit(who.Mall, CellOf(who.Home), who.CarFree) ? who.Mall : Residents.None);
 
     private void ArriveAtMall(ReachedMall visit)
     {

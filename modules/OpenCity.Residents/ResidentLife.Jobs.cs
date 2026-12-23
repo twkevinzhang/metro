@@ -4,6 +4,10 @@ namespace OpenCity.Sim;
 public sealed partial class ResidentLife
 {
     private readonly List<int> _vacant = [];
+    /// <summary>By home: the nearest firm that had a place when somebody from there last looked.</summary>
+    private readonly Dictionary<int, int> _nearest = [];
+    /// <summary>What the newcomers so far are short of the next one who works, as a share.</summary>
+    private double _workersDue;
 
     /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
     /// <param name="byMetro">Whether a metro line leads outside.</param>
@@ -33,7 +37,10 @@ public sealed partial class ResidentLife
             var leadsOut = linked.Contains(network);
             for (var k = 0; k < n; k++)
             {
-                var worker = rng.NextDouble() < ResidentSpecs.WorkerShare;
+                // a job each time the shares of the newcomers add up to one more
+                _workersDue += ResidentSpecs.WorkerShare;
+                var worker = _workersDue >= 1;
+                if (worker) _workersDue--;
                 if (worker && leadsOut && NextCommuter(from, network) is var r and >= 0)
                 {
                     people.Home[r] = id;
@@ -59,7 +66,7 @@ public sealed partial class ResidentLife
         return -1;
     }
 
-    /// <summary>Residents out of work take the nearest open job among a few they look at, or else, now and then, one out of town.</summary>
+    /// <summary>Residents out of work take the nearest open job there is, or one out of town when the city has none left.</summary>
     /// <param name="workingOutside">Residents who had a job out of town at the last count.</param>
     /// <param name="linked">Road networks that lead outside.</param>
     public void FindWork(int workingOutside, IReadOnlySet<int> linked)
@@ -70,6 +77,8 @@ public sealed partial class ResidentLife
                 && !buildings.Abandoned(id) && buildings.HasUtilities(id) && staff[id]!.Occupants < buildings.Capacity(id))
                 _vacant.Add(id);
 
+        var places = _vacant.Sum(id => buildings.Capacity(id) - staff[id]!.Occupants);
+        _nearest.Clear();
         var outsideJobsLeft = ResidentSpecs.OutsideJobs - workingOutside;
         for (var r = 0; r < people.Capacity; r++)
         {
@@ -77,37 +86,40 @@ public sealed partial class ResidentLife
             var home = buildings.Lot(people.Home[r]);
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
-            var best = -1;
-            var bestDist = int.MaxValue;
-            for (var k = 0; k < ResidentSpecs.FirmsLookedAt && _vacant.Count > 0; k++)
-            {
-                var idx = rng.Next(_vacant.Count);
-                var id = _vacant[idx];
-                if (staff[id]!.Occupants >= buildings.Capacity(id))
-                {
-                    _vacant[idx] = _vacant[^1];
-                    _vacant.RemoveAt(_vacant.Count - 1);
-                    continue;
-                }
-                var firm = buildings.Lot(id);
-                if (components.Of(firm.AccessCell) != network) continue;
-                var dist = firm.Cell.ManhattanTo(home.Cell);
-                if (dist < bestDist) { bestDist = dist; best = id; }
-            }
+            // places only fill up meanwhile, so what was nearest stays so until it is full
+            if (!_nearest.TryGetValue(home.Id, out var best) || best >= 0 && IsFull(best)) _nearest[home.Id] = best = NearestVacancy(home, network);
             if (best >= 0)
             {
                 people.Job[r] = best;
                 staff[best]!.Occupants++;
+                places--;
                 KeepOfficeHours(r, best);
                 people.UnemployedDays[r] = 0;
             }
-            else if (_vacant.Count == 0 && linked.Contains(network) && outsideJobsLeft > 0 && rng.NextDouble() < ResidentSpecs.OutsideJobChance)
+            else if (places <= 0 && linked.Contains(network) && outsideJobsLeft > 0)
             {
                 outsideJobsLeft--;
                 people.Job[r] = Residents.Outside;
                 people.UnemployedDays[r] = 0;
             }
         }
+    }
+
+    private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
+
+    /// <summary>The nearest firm with a place left on this road network, or -1.</summary>
+    private int NearestVacancy(in Lot home, int network)
+    {
+        var best = -1;
+        var bestDist = int.MaxValue;
+        foreach (var id in _vacant)
+        {
+            var firm = buildings.Lot(id);
+            var dist = firm.Cell.ManhattanTo(home.Cell);
+            if (dist >= bestDist || IsFull(id) || components.Of(firm.AccessCell) != network) continue;
+            (best, bestDist) = (id, dist);
+        }
+        return best;
     }
 
     /// <summary>Commuters from outside fill what <see cref="FindWork"/> has just left open: by road first, then along each metro line that leads out.</summary>

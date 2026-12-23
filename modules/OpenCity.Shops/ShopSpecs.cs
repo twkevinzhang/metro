@@ -5,22 +5,22 @@ public static class ShopSpecs
 {
     /// <summary>Nobody goes shopping further away than this (game minutes, one way).</summary>
     public const float MaxTripMinutes = 45f;
-    /// <summary>Added to every trip before malls are compared, so that one next door does not take everybody.</summary>
-    public const float NearnessMinutes = 5f;
-    /// <summary>The share of the city that goes shopping on a day, for estimates.</summary>
+    /// <summary>A trip no longer than this is as good as next door: finding a parking space alone takes as long.</summary>
+    public const float NextDoorMinutes = 18f;
+    /// <summary>The share of the people next door to a mall who go there on a day, for estimates.</summary>
     public const float ShopperShare = 0.30f;
     /// <summary>Customers a day that each job in a mall lives off.</summary>
     public const float CustomersPerJob = 1.25f;
     /// <summary>A mall with this many times the customers it needs is full.</summary>
     public const float FullRate = 1.5f;
 
-    /// <summary>Shoppers without a mall that make a city of nobody as keen on malls as can be, and how many more it takes for each resident.</summary>
+    /// <summary>Shoppers that malls have no staff to live off yet: so many make a city of nobody as keen on malls as can be, and it takes so many more for each resident.</summary>
     public const float KeenShoppers = 30f, KeenShoppersPerResident = 0.1f;
 
     /// <summary>Below this share of the customers it needs a mall has a weak day; after so many in a row it may shrink, each day with this chance.</summary>
     public const float WeakRate = 0.5f;
     public const int WeakDaysToShrink = 4;
-    /// <summary>By chance, so that rivals do not all shrink on the same day: the first to go leaves its customers to the rest.</summary>
+    /// <summary>By chance, so that neighbours do not all shrink on the same day.</summary>
     public const double ShrinkChance = 0.25;
 
     /// <summary>A mall orders more once its stock and what is on the way fall below this share of its cap.</summary>
@@ -47,6 +47,6 @@ public static class ShopSpecs
     /// <summary>Shares a lorry brings to a mall of this level.</summary>
     public static int LoadSize(int level) => Math.Max(1, StockCap(level) / LoadsPerCap);
 
-    /// <summary>How strongly a mall with so many jobs draws people this many game minutes away.</summary>
-    public static float Pull(int capacity, float minutes) => minutes > MaxTripMinutes ? 0 : capacity / ((minutes + NearnessMinutes) * (minutes + NearnessMinutes));
+    /// <summary>How often people this many game minutes away go to a mall, against those next door: 1 down to 0 for the longest trip.</summary>
+    public static float Nearness(float minutes) => Math.Clamp((MaxTripMinutes - minutes) / (MaxTripMinutes - NextDoorMinutes), 0f, 1f);
 }

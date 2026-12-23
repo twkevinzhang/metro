@@ -64,7 +64,7 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(46, 3), (48, 2)]);
         foreach (var m in w.Malls()) m.Stock = 0;
         w.RunTo(6, 0);
-        Assert.All(w.Malls(), m => Assert.True(m.Stock > 0 && m.EmptyYesterday < m.RecentCustomers[0] / 10, $"stock {m.Stock} empty {m.EmptyYesterday} customers {m.RecentCustomers[0]}"));
+        Assert.All(w.Malls(), m => Assert.True(m.Stock > 0 && m.EmptyYesterday * 10 < m.RecentCustomers[0], $"stock {m.Stock} empty {m.EmptyYesterday} customers {m.RecentCustomers[0]}"));
     }
 
     [Fact] public void CutOff_NoTrucks_StockOnlyFalls()

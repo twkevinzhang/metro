@@ -131,48 +131,12 @@ public class FootfallTests
         ZoneShops(w, 40, 50);
         Run(w, Day * 2);
         var cell = Grid.Index(45, Y - 1);
-        Assert.Equal((0f, 0, IndustryBlock.Customers), (w.ExpectedCustomers(cell, 1), w.MallLevelAt(cell), w.LandBlockAt(cell)));
+        Assert.Equal((0f, 0, IndustryBlock.Customers), (w.ExpectedCustomers(cell), w.MallLevelAt(cell), w.LandBlockAt(cell)));
         Assert.Empty(w.Malls());
         // the street is gone: nothing can be said about the land any more
         w.Bulldoze(new(30, Y), new(60, Y));
         Run(w, SimWorld.CityStepTicks);
         Assert.Equal((-1, IndustryBlock.Road), (w.MallLevelAt(cell), w.LandBlockAt(cell)));
-    }
-
-    [Fact]
-    public void FirstOfTheDayTakesTheCustomers()
-    {
-        var w = MallTown.Create(homes: 1, factories: 2);
-        w.Budget.TaxC = 14; // twelve shoppers less a fifth: enough for one small mall, not for two
-        ZoneShops(w, 40, 50);
-        w.Prebuild(100);
-        Assert.Single(w.Malls());
-    }
-
-    [Fact]
-    public void OverzonedLandStaysEmpty()
-    {
-        var w = MallTown.Create(homes: 12, factories: 12);
-        ZoneShops(w, 36, 60);
-        ZoneShops(w, 70, 80);
-        for (var day = 0; day < 10; day++)
-        {
-            foreach (var m in w.Malls()) m.Stock = 1_000_000; // no lorries yet: shelves would run dry
-            Run(w, Day);
-            Assert.True(w.Malls().Sum(b => CommerceSpecs.CustomersNeeded(b.Level)) <= w.Population * 0.30 * 1.2);
-            Assert.DoesNotContain(w.Buildings, b => b is { Exit: ExitReason.Customers });
-        }
-        Assert.NotEmpty(w.Malls());
-    }
-
-    [Fact]
-    public void ThoseTurnedAwayYesterday_AreCountedForOneNewcomerOnly()
-    {
-        var w = MallTown.Create(homes: 12, factories: 12, malls: [(34, 1)]);
-        w.RunTo(2, 0); // one tiny mall for a whole town: nearly everybody stayed at home
-        ZoneShops(w, 36, 60);
-        w.Prebuild(100);
-        Assert.InRange(w.Malls().Sum(b => CommerceSpecs.CustomersNeeded(b.Level)), w.Population * 0.30 * 0.5, w.Population * 0.30 * 1.2);
     }
 
     [Fact]
@@ -185,24 +149,24 @@ public class FootfallTests
         w.LowDensity[Grid.Index(mall.Cell)] = false; // free to grow
         foreach (var b in w.Buildings) if (b is { Zone: ZoneType.Residential }) b.Occupants = 0;
         var homes = w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).ToList();
-        homes[0]!.Occupants = 333; // a hair under a hundred customers
+        homes[0]!.Occupants = 1000;
+        w.CountFootfall();
+        var enough = (int)MathF.Ceiling(100 * 1000 / w.ExpectedCustomers(Grid.Index(mall.Cell), mall));
+        homes[0]!.Occupants = enough - 1; // a hair under a hundred customers
         w.CountFootfall();
         Assert.Equal(UpgradeNeed.Customers, w.UpgradeNeeds(mall));
-        homes[0]!.Occupants = 334;
+        homes[0]!.Occupants = enough;
         w.CountFootfall();
         Assert.Equal(UpgradeNeed.None, w.UpgradeNeeds(mall));
         Assert.Equal(3, w.MallLevelAt(Grid.Index(mall.Cell)));
     }
 
     [Fact]
-    public void Estimate_TakesRivalsIntoAccount()
+    public void Estimate_IgnoresOtherMalls()
     {
-        var w = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);
+        SimWorld alone = MallTown.Create(homes: 10, factories: 10), beside = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);
         var cell = Grid.Index(47, Y - 1);
-        var beside = w.ExpectedCustomers(cell, 2);
-        var alone = w.ExpectedCustomers(cell, 2, instead: w.At(46));
-        Assert.InRange(beside, alone * 0.45f, alone * 0.55f);
-        Assert.InRange(alone, w.Population * 0.28f, w.Population * 0.31f);
+        Assert.Equal(alone.ExpectedCustomers(cell) / alone.Population, beside.ExpectedCustomers(cell) / beside.Population, 0.01f);
     }
 
     [Fact]
@@ -219,11 +183,11 @@ public class FootfallTests
     {
         var w = MallTown.Create(homes: 4, factories: 4);
         var cell = Grid.Index(46, Y - 1);
-        var usual = w.ExpectedCustomers(cell, 1);
+        var usual = w.ExpectedCustomers(cell);
         w.Budget.TaxC = 14;
-        Assert.Equal(usual * 0.8f, w.ExpectedCustomers(cell, 1), 2);
+        Assert.Equal(usual * 0.8f, w.ExpectedCustomers(cell), 2);
         w.Budget.TaxC = 20;
-        Assert.True(w.ExpectedCustomers(cell, 1) >= 0);
+        Assert.True(w.ExpectedCustomers(cell) >= 0);
     }
 
     [Fact]
@@ -231,7 +195,7 @@ public class FootfallTests
     {
         var w = MallTown.Create(metro: true, malls: [(46, 2), (48, 2), (50, 2), (52, 3), (84, 3), (88, 2), (110, 2), (116, 3)]);
         w.RunTo(10, 0);
-        var off = w.Malls().Select(b => (b.Cell.X, Guess: w.ExpectedCustomers(Grid.Index(b.Cell), b.Level, b), Real: b.RecentCustomers.Average())).ToList();
+        var off = w.Malls().Select(b => (b.Cell.X, Guess: MathF.Min(w.ExpectedCustomers(Grid.Index(b.Cell), b), CommerceSpecs.CustomersNeeded(b.Level) * CommerceSpecs.FullRate), Real: b.RecentCustomers.Average())).ToList();
         Assert.True(off.Count(o => Math.Abs(o.Guess - o.Real) <= o.Real * 0.3) * 2 > off.Count, string.Join(" ", off.Select(o => $"{o.X}:{o.Guess:F0}/{o.Real:F0}")));
     }
 }

@@ -13,8 +13,8 @@ public abstract record ResidentEvent;
 /// <param name="RememberedDrive">Commutes: physics seconds this drive took last time, 0 when there is nothing to remember.</param>
 public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive) : ResidentEvent;
 
-/// <summary>Somebody at home would like to go shopping now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
-public sealed record WantsToShop(int Resident, int Home, bool CarFree) : ResidentEvent;
+/// <summary>Somebody at home would like to go to this mall now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
+public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree) : ResidentEvent;
 
 /// <summary>A customer is at the door. The answer is <see cref="ResidentLife.StayAtMall"/> or <see cref="ResidentLife.LeaveMall"/>, given at once.</summary>
 /// <param name="Mall">-1 when it was demolished while they were on their way.</param>

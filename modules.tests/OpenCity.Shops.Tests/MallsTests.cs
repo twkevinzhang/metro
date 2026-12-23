@@ -1,6 +1,6 @@
 namespace OpenCity.Sim.Tests;
 
-/// <summary>Which mall people pick, and what a mall's day makes of it.</summary>
+/// <summary>Whom a mall lets in, and what a mall's day makes of it.</summary>
 public class MallsTests
 {
     private static readonly int Home = ShopTown.Street(5);
@@ -14,73 +14,56 @@ public class MallsTests
     }
 
     [Fact]
-    public void Pull_FallsWithTheSquareOfTheTrip_AndEndsAtTheLongestOne()
+    public void Nearness_FallsEvenly_AndEndsAtTheLongestTrip()
     {
-        Assert.Equal(20 / 100f, ShopSpecs.Pull(20, 5));
-        Assert.Equal(20 / 2500f, ShopSpecs.Pull(20, 45));
-        Assert.Equal(0, ShopSpecs.Pull(20, 45.01f));
-        Assert.Equal(0, ShopSpecs.Pull(20, float.PositiveInfinity));
+        Assert.Equal(1, ShopSpecs.Nearness(0));
+        Assert.Equal(1, ShopSpecs.Nearness(18));
+        Assert.Equal(0.5f, ShopSpecs.Nearness(31.5f));
+        Assert.Equal(0, ShopSpecs.Nearness(45));
+        Assert.Equal(0, ShopSpecs.Nearness(float.PositiveInfinity));
     }
 
-    // ---- picking ----
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(0.16, 0)]    // 4 of 24 parts are the small one's
-    [InlineData(0.17, 1)]
-    [InlineData(0.99, 1)]
-    public void Pick_DrawsByPull_AndKeepsAPlace(double roll, int expected)
-    {
-        var t = new ShopTown();
-        t.AddMall(50, level: 1);
-        t.AddMall(60, level: 2);
-        var dice = new Dice(roll);
-        Assert.Equal(expected, t.Malls.Pick(Home, false, dice));
-        Assert.Equal(1, dice.Thrown);
-        Assert.Equal(1, t[expected].CustomersBound);
-        Assert.Equal(0, t[1 - expected].CustomersBound);
-    }
+    // ---- setting out ----
 
     [Fact]
-    public void Pick_GoesByTheTimesOfThoseWithoutACar()
+    public void Nearness_IsToldForEachMall_ByTheTimesOfThoseWithAndWithoutACar()
     {
         var t = new ShopTown();
-        var (road, station) = (t.AddMall(50), t.AddMall(60));
-        t.SetMinutes(0, 5, 5, carFree: float.PositiveInfinity);
-        t.SetMinutes(0, 6, 50, carFree: 10);
-        Assert.Equal(road, t.Malls.Pick(Home, false, new Dice(0.99)));
-        Assert.Equal(station, t.Malls.Pick(Home, true, new Dice(0)));
-    }
-
-    [Fact]
-    public void AllFull_NobodyIsPicked_AndOneIsCountedAsTurnedAway()
-    {
-        var t = new ShopTown();
-        foreach (var id in new[] { t.AddMall(50), t.AddMall(60) }) t[id].CustomersBound = 8;   // 7.5 is full
-        var dice = new Dice(0);
-        Assert.Equal(-1, t.Malls.Pick(Home, true, dice));
-        Assert.Equal(0, dice.Thrown);
-        Assert.Equal((0, 1), (t.Malls.TurnedAway(0, carFree: false), t.Malls.TurnedAway(0, carFree: true)));
-        t[0].CustomersBound = 7;
-        Assert.Equal(0, t.Malls.Pick(Home, true, dice));
-        Assert.Equal(1, t.Malls.TurnedAway(0, carFree: true));
-    }
-
-    [Fact]
-    public void NoMallInReach_CountsNobodyAsTurnedAway()
-    {
-        var t = new ShopTown();
-        Assert.Equal(-1, t.Malls.Pick(Home, false, new Dice(0)));
         t.AddMall(50);
-        t.SetMinutes(0, 5, 46);
-        var dice = new Dice(0);
-        Assert.Equal(-1, t.Malls.Pick(Home, false, dice));
-        Assert.Equal(-1, t.Malls.Pick(-1, false, dice));
-        Assert.Equal((0, 0), (dice.Thrown, t.Malls.TurnedAway(0, false)));
+        t.AddMall(60, level: 3);
+        t.SetMinutes(0, 5, 31.5f, carFree: float.PositiveInfinity);
+        t.SetMinutes(0, 6, 50, carFree: 31.5f);
+        Assert.Equal([0.5f, 0], t.Malls.NearnessFrom(Home, false));
+        Assert.Equal([0, 0.5f], t.Malls.NearnessFrom(Home, true));
+        Assert.Equal([0, 0], t.Malls.NearnessFrom(-1, true));
+        t.All[0] = null;
+        Assert.Equal(0, t.Malls.NearnessFrom(Home, false)[0]);
     }
 
     [Fact]
-    public void OnlyMallsInBusinessArePicked()
+    public void AFullMall_LetsNobodyIn_AndTheOthersAreNoFuller()
+    {
+        var t = new ShopTown();
+        int full = t.AddMall(50), other = t.AddMall(60);
+        t[full].CustomersBound = 7;     // 7.5 is full
+        Assert.True(t.Malls.Admit(full, Home, false));
+        Assert.False(t.Malls.Admit(full, Home, false));
+        Assert.Equal((8, 0), (t[full].CustomersBound, t[other].CustomersBound));
+    }
+
+    [Fact]
+    public void TooFar_OrWithoutAStreet_NobodyIsLetIn()
+    {
+        var t = new ShopTown();
+        var mall = t.AddMall(50);
+        Assert.False(t.Malls.Admit(mall, -1, false));
+        t.SetMinutes(0, 5, 45);
+        Assert.False(t.Malls.Admit(mall, Home, false));
+        Assert.Equal(0, t[mall].CustomersBound);
+    }
+
+    [Fact]
+    public void OnlyMallsInBusinessLetPeopleIn()
     {
         var t = new ShopTown();
         var (gone, derelict, dark, empty, cutOff, reused) = (t.AddMall(50), t.AddMall(51), t.AddMall(52), t.AddMall(53), t.AddMall(54), t.AddMall(55));
@@ -90,10 +73,8 @@ public class MallsTests
         t.All[empty]!.People = 0;
         t.Rebuild(cutOff, ZoneType.Commercial, 54, access: -1);
         t.Rebuild(reused, ZoneType.Commercial, 55, low: true);
-        Assert.Equal(-1, t.Malls.Pick(Home, false, new Dice(0)));
-        Assert.Equal(0, t.Malls.TurnedAway(0, false));
-        var open = t.AddMall(56);
-        Assert.Equal(open, t.Malls.Pick(Home, false, new Dice(0)));
+        Assert.All(new[] { gone, derelict, dark, empty, cutOff, reused }, id => Assert.False(t.Malls.Admit(id, Home, false)));
+        Assert.True(t.Malls.Admit(t.AddMall(56), Home, false));
     }
 
     // ---- arriving ----

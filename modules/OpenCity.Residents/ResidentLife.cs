@@ -12,34 +12,41 @@ public readonly record struct SavedResident(int Home, int Job, short WorkMinute,
 /// Where a trip goes is decided here; how it is made, and how long that takes, is not.
 /// </summary>
 /// <param name="staff">Who lives or works in each building, by its number.</param>
-/// <param name="rng">Shared with the growth of the city, so what is drawn here, and when, decides what is built there.</param>
 /// <param name="report">Told of everything that somebody else has to act on.</param>
-public sealed partial class ResidentLife(Residents people, IBuildings buildings, IReadOnlyList<StaffState?> staff, RoadComponents components, SimClock clock, Random rng, Action<ResidentEvent> report)
+public sealed partial class ResidentLife(Residents people, IBuildings buildings, IReadOnlyList<StaffState?> staff, RoadComponents components, SimClock clock, Action<ResidentEvent> report)
 {
     private const int MinutesPerDay = 1440;
 
-    /// <summary>By minute of the day: who sets out for work, for home and for the shops then. Those who have left or changed their hours are dropped when their minute comes.</summary>
-    private readonly List<int>[] _departWork = NewBuckets(), _departHome = NewBuckets(), _shop = NewBuckets();
+    /// <summary>By minute of the day: who sets out for work and for home then. Those who have left or changed their hours are dropped when their minute comes.</summary>
+    private readonly List<int>[] _departWork = NewBuckets<int>(), _departHome = NewBuckets<int>();
+    /// <summary>By minute of the day: who sets out for which mall, or with <see cref="Residents.None"/> has been in one for long enough.</summary>
+    private readonly List<(int Resident, int Mall)>[] _shop = NewBuckets<(int, int)>();
+    /// <summary>People who have been given hours so far: each gets the next ones.</summary>
+    private int _hoursGiven;
 
-    private static List<int>[] NewBuckets()
+    private static List<T>[] NewBuckets<T>()
     {
-        var b = new List<int>[MinutesPerDay];
+        var b = new List<T>[MinutesPerDay];
         for (var i = 0; i < b.Length; i++) b[i] = [];
         return b;
     }
 
     private int NetworkOf(int building) => components.Of(buildings.Lot(building).AccessCell);
 
-    /// <summary>Somebody new, with working hours drawn for them.</summary>
+    /// <summary>Somebody new, with the working hours that are next in turn.</summary>
     /// <param name="home">Building or <see cref="Residents.Outside"/>.</param>
     /// <param name="job">Building or <see cref="Residents.None"/>.</param>
     public int Add(int home, int job, bool worker = true)
     {
-        var r = people.Add(home, job, (short)rng.Next(ResidentSpecs.WorkFrom, ResidentSpecs.WorkTo + 1), (short)rng.Next(ResidentSpecs.HomeFrom, ResidentSpecs.HomeTo + 1), worker);
+        var n = _hoursGiven++;
+        var r = people.Add(home, job, Between(ResidentSpecs.WorkFrom, ResidentSpecs.WorkTo, Turns.Of(n)), Between(ResidentSpecs.HomeFrom, ResidentSpecs.HomeTo, Turns.Other(n)), worker);
         Settle(r);
         if (job >= 0) KeepOfficeHours(r, job);
         return r;
     }
+
+    /// <summary>The minute at this share of the way from one to the other, both included.</summary>
+    private static short Between(int from, int to, double share) => (short)(from + (int)(share * (to - from + 1)));
 
     private void Settle(int r)
     {
@@ -53,7 +60,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
     private void KeepOfficeHours(int r, int job)
     {
         if (buildings.Lot(job).Industry != IndustryKind.Headquarters) return;
-        var minute = (short)rng.Next(ResidentSpecs.HeadquartersWorkFrom, ResidentSpecs.HeadquartersWorkTo + 1);
+        var minute = Between(ResidentSpecs.HeadquartersWorkFrom, ResidentSpecs.HeadquartersWorkTo, Turns.Of(_hoursGiven++));
         if (people.WorkMinute[r] == minute) return;
         people.WorkMinute[r] = minute;
         _departWork[minute].Add(r);
@@ -102,6 +109,13 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
     {
         for (var r = 0; r < people.Capacity && staff[id]!.Occupants > keep; r++)
             if (people.Alive[r] && people.Job[r] == id) Quit(r);
+    }
+
+    /// <summary>Residents move away until no more than this many are left; the last to come go first.</summary>
+    public void MoveOut(int id, int keep)
+    {
+        for (var r = people.Capacity - 1; r >= 0 && staff[id]!.Occupants > keep; r--)
+            if (people.Alive[r] && people.Home[r] == id) Remove(r);
     }
 
     public Census Count()

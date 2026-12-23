@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     internal ResidentLife Life { get; }
 
-    private ResidentLife NewResidentLife() => new(People, View, new StateView<StaffState>(Buildings, b => b.StaffState), _components, Clock, Rng, OnResident);
+    private ResidentLife NewResidentLife() => new(People, View, new StateView<StaffState>(Buildings, b => b.StaffState), _components, Clock, OnResident);
 
     private void OnResident(ResidentEvent e)
     {

@@ -25,12 +25,8 @@ public static class ResidentSpecs
 
     // ---- finding work ----
 
-    /// <summary>Firms somebody looks at in one city step; the nearest that will do is taken.</summary>
-    public const int FirmsLookedAt = 6;
-    /// <summary>Jobs beyond the map that residents can commute to.</summary>
+    /// <summary>Jobs beyond the map that residents can commute to, once the city has none left.</summary>
     public const int OutsideJobs = 200;
-    /// <summary>Chance per city step of finding one of them, once the city has none left.</summary>
-    public const double OutsideJobChance = 0.25;
     /// <summary>Nobody is hired from outside while more than one in this many residents is out of work.</summary>
     public const int ResidentsPerJobless = 20;
     /// <summary>People from outside hired per city step at pace 1.</summary>
@@ -47,9 +43,9 @@ public static class ResidentSpecs
 
     /// <summary>Those without a job go before the afternoon rush, which is when the trains have room.</summary>
     public const int HomebodyToMinute = 960;
-    /// <summary>Those with a job go once they have been home this long, and try again this often when they are late.</summary>
+    /// <summary>Those with a job go once they have been home this long. Whoever is late, or still out at another mall, tries again this often.</summary>
     public const int RestMinutes = 60, RetryMinutes = 30;
-    /// <summary>Chance that somebody without and with a job goes shopping on a day: about three in ten of the whole city.</summary>
-    public const double HomebodyShopChance = 0.45, WorkerShopChance = 0.18;
+    /// <summary>How often a day somebody without and with a job goes to a mall next door: about three in ten of the whole city. The further away, the less often; each mall for itself.</summary>
+    public const double HomebodyShopRate = 0.45, WorkerShopRate = 0.18;
     public const int ShopStayMinutes = 30;
 }

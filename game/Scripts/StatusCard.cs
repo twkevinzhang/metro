@@ -231,6 +231,7 @@ public partial class StatusCard : PanelContainer
             return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
+        if (home && s.Overtaxed) return Say("taxed", Soon, HomeTax.Tolerated.ToString());
         if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
         if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return Say("fine", Calm);

@@ -21,12 +21,15 @@ public static class LandSpecs
     /// <summary>Taken off what a building earns itself by a missing sewer, and by bags on the curb.</summary>
     public const float NoSewerPenalty = 0.15f, TrashPenalty = 0.2f;
 
-    /// <summary>Chance per city step that somebody builds on a free cell the city wants in full, and that a building with all it needs grows; both times the city's pace.</summary>
+    /// <summary>Chance per city step that somebody builds on a free cell the city wants in full, and that a building with all it needs grows where land and commute are at their best; both times the city's pace.</summary>
     public const double BuildChance = 0.12, UpgradeChance = 0.03;
     /// <summary>A building grows once it is this full, and while the city wants at least this much more of its kind.</summary>
     public const float FullEnough = 0.9f, DemandNeeded = 0.25f;
     /// <summary>Land value the next level asks for: a base, and as much again for each level there is.</summary>
     public const float UpgradeValueBase = 0.45f, UpgradeValuePerLevel = 0.15f;
+
+    /// <summary>Land worth this much more than the next level asks for is as good as it gets, and a building where land or commute are only just good enough grows at this share of the pace, for each of the two.</summary>
+    public const float UpgradeValueSpare = 0.2f, SlowestUpgrade = 0.2f;
 
     /// <summary>A workplace has had a bad day when fewer of its staff than this got there.</summary>
     public const float BadAttendance = 0.3f;

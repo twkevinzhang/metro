@@ -15,15 +15,15 @@ public class JobMarketTests
     }
 
     [Fact]
-    public void TheNearestOfThoseLookedAt_IsTaken()
+    public void TheNearestFirm_FillsUpFirst()
     {
         var t = new Town();
-        var home = t.AddHome(30);
-        int near = t.AddFirm(40), far = t.AddFirm(130);
-        for (var i = 0; i < 100; i++) t.Life.Add(home, Residents.None);
+        int west = t.AddHome(30), east = t.AddHome(120);
+        int near = t.AddFirm(40, capacity: 60), far = t.AddFirm(130);
+        for (var i = 0; i < 100; i++) t.Life.Add(i < 80 ? west : east, Residents.None);
         t.Life.FindWork(0, t.Linked());
-        Assert.Equal(100, t.StaffOf(near).Occupants + t.StaffOf(far).Occupants);
-        Assert.InRange(t.StaffOf(far).Occupants, 0, 8); // missed the near one in all six looks
+        Assert.Equal((60, 40), (t.StaffOf(near).Occupants, t.StaffOf(far).Occupants));
+        Assert.All(t.Everybody.Where(r => t.People.Home[r] == east), r => Assert.Equal(far, t.People.Job[r]));
     }
 
     [Fact]
@@ -48,23 +48,29 @@ public class JobMarketTests
         var t = new Town();
         var home = t.AddHome(30, capacity: 1000);
         for (var i = 0; i < 400; i++) t.Life.Add(home, Residents.None);
-        for (var step = 0; step < 40; step++) t.Life.FindWork(taken + t.Life.Count().OutsideJobs, leadsOut ? t.Linked(Town.Main) : t.Linked(Town.Island));
+        for (var step = 0; step < 2; step++) t.Life.FindWork(taken + t.Life.Count().OutsideJobs, leadsOut ? t.Linked(Town.Main) : t.Linked(Town.Island));
         Assert.Equal(expected, t.Life.Count().OutsideJobs);
     }
 
-    /// <summary>The city grows by the same random numbers, so these have to be drawn in this order and no others.</summary>
     [Fact]
-    public void Hours_AreDrawnForWorkThenHome_ThenTheOffice()
+    public void Hours_AreSpreadEvenly()
     {
-        var t = new Town(seed: 9);
-        int factory = t.AddFirm(60), office = t.AddFirm(61, industry: IndustryKind.Headquarters);
-        int a = t.Life.Add(Residents.Outside, factory), b = t.Life.Add(Residents.Outside, office), c = t.Life.Add(Residents.Outside, factory);
-        var rng = new Random(9);
-        Assert.Equal((rng.Next(390, 511), rng.Next(990, 1111)), (t.People.WorkMinute[a], t.People.HomeMinute[a]));
-        rng.Next(390, 511);
-        Assert.Equal(rng.Next(990, 1111), t.People.HomeMinute[b]);
-        Assert.Equal(rng.Next(510, 541), t.People.WorkMinute[b]);
-        Assert.Equal((rng.Next(390, 511), rng.Next(990, 1111)), (t.People.WorkMinute[c], t.People.HomeMinute[c]));
+        var t = new Town();
+        var firm = t.AddFirm(60);
+        for (var i = 0; i < 1210; i++) t.Life.Add(Residents.Outside, firm);
+        var staff = t.Everybody.ToList();
+        Assert.All(staff.GroupBy(r => t.People.WorkMinute[r]), g => { Assert.InRange(g.Key, 390, 510); Assert.InRange(g.Count(), 7, 13); });
+        Assert.All(staff.GroupBy(r => t.People.HomeMinute[r]), g => { Assert.InRange(g.Key, 990, 1110); Assert.InRange(g.Count(), 7, 13); });
+        Assert.Equal((121, 121), (staff.Select(r => t.People.WorkMinute[r]).Distinct().Count(), staff.Select(r => t.People.HomeMinute[r]).Distinct().Count()));
+    }
+
+    [Fact]
+    public void ElevenNewcomersInTwenty_Work()
+    {
+        var t = new Town();
+        t.AddHome(30, capacity: 200);
+        for (var i = 0; i < 6; i++) t.Life.MoveIn(1, 1, t.Linked());
+        Assert.InRange(t.Everybody.Count(r => t.People.Worker[r]) / (double)t.People.AliveCount, 0.54, 0.56);
     }
 
     [Fact]

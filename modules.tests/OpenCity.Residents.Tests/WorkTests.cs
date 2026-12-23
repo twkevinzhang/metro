@@ -113,6 +113,15 @@ public class WorkTests
     }
 
     [Fact]
+    public void MoveOut_KeepsTheLongestResidents_AndFreesTheirJobs()
+    {
+        var (t, home, firm) = WithStaff(10);
+        t.Life.MoveOut(home, keep: 4);
+        Assert.Equal((4, 4), (t.StaffOf(firm).Occupants, t.StaffOf(home).Occupants));
+        Assert.Equal([0, 1, 2, 3], t.Everybody);
+    }
+
+    [Fact]
     public void Evict_SendsResidentsAway_AndStaffHome()
     {
         var t = new Town();

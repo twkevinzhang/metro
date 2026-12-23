@@ -1,21 +1,25 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>People pick a mall by how big and how near it is, and go there for real.</summary>
+/// <summary>People go to every mall in reach, the near ones more often, and they go there for real.</summary>
 public class ShoppingTests
 {
     private static int Y => MallTown.Y;
 
     [Fact]
-    public void AboutThreeInTenShop_MostOfThemByDay()
+    public void AMallNextDoor_DrawsNearlyThreeInTen_MostOfThemByDay()
     {
-        var w = MallTown.Create(malls: [(46, 3), (47, 3), (48, 3), (49, 3)]);
+        var w = MallTown.Create(homes: 8, factories: 8, malls: [(33, 3)]);
         w.RunTo(3, 16);
-        var byFour = w.Malls().Sum(b => b.CustomersToday);
+        var byFour = w.At(33).CustomersToday;
         w.RunTo(4, 0);
-        var all = w.Malls().Sum(b => b.RecentCustomers[0]);
-        Assert.InRange(all / (float)w.Population, 0.25f, 0.35f);
+        var all = w.At(33).RecentCustomers[0];
+        Assert.InRange(all / (float)w.Population, 0.2f, 0.31f);
         Assert.True(byFour * 2 > all, $"{byFour} of {all} before four");
     }
+
+    /// <summary>Every drive to the shops ends with the hunt for a space, so that much must not count as distance.</summary>
+    [Fact]
+    public void ParkingAlone_IsNextDoor() => Assert.Equal(ShopSpecs.NextDoorMinutes, TripChooser.ShopParkingSeconds * SimClock.CalendarPerPhysics / 60, 3);
 
     /// <summary>A shop's staff time their trip to work as a firm's do: the commerce map shows it.</summary>
     [Fact]
@@ -49,12 +53,16 @@ public class ShoppingTests
         Assert.True(w.At(115).RecentCustomers[0] > 0);
     }
 
+    /// <summary>The town with one mall and the same town with three: the first does as well in both.</summary>
     [Fact]
-    public void BiggerMallGetsMore()
+    public void MallsDoNotTakeEachOthersCustomers()
     {
-        var w = MallTown.Create(homes: 6, factories: 6, malls: [(46, 2), (47, 3)]);
-        w.RunTo(3, 0);
-        Assert.True(w.At(47).RecentCustomers[0] > w.At(46).RecentCustomers[0] * 1.5, $"{w.At(46).RecentCustomers[0]} small, {w.At(47).RecentCustomers[0]} big");
+        SimWorld one = MallTown.Create(homes: 6, factories: 6, malls: [(46, 3)]), three = MallTown.Create(homes: 6, factories: 6, malls: [(46, 3), (47, 3), (48, 3)]);
+        one.RunTo(4, 0);
+        three.RunTo(4, 0);
+        double alone = one.At(46).RecentCustomers.Average() / one.Population, beside = three.At(46).RecentCustomers.Average() / three.Population;
+        Assert.InRange(beside, alone * 0.85, alone * 1.15);
+        Assert.InRange(three.At(48).RecentCustomers.Average() / three.Population, alone * 0.8, alone * 1.2);
     }
 
     [Fact]

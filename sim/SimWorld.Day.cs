@@ -59,6 +59,11 @@ public sealed partial class SimWorld
             DerelictClock.CloseDay(b.LandState, bad);
             if (DerelictClock.GivesUp(b.LandState, b.HasUtilities, Rng)) Abandon(b);
             else if (fullDay) ReviewMall(b);
+            else if (b.Zone == ZoneType.Residential && HomeTax.Shrinks(b.Level, Budget.TaxR, Rng))
+            {
+                b.Level--;
+                Life.MoveOut(b.Id, keep: b.Capacity);
+            }
             Life.Close(b.Id);
             b.DeliveriesToday = 0;
             b.ServedMalls.Clear();

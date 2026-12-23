@@ -12,8 +12,75 @@ public class ShoppingTests
         var home = t.AddHome(30, capacity: people);
         Assert.Equal(Mall, t.Add(ZoneType.Commercial, 60, 100));
         for (var i = 0; i < people; i++) t.Life.Add(home, Residents.None, worker: false);
-        t.Life.PlanShopping();
+        t.PlanShopping(malls: Mall);
         return t;
+    }
+
+    /// <summary>A home full of people without a job, two shops, and no plans yet.</summary>
+    private static Town WithTwoMalls(int people)
+    {
+        var t = new Town();
+        var home = t.AddHome(30, capacity: people);
+        t.Add(ZoneType.Commercial, 60, 100);
+        t.Add(ZoneType.Commercial, 61, 100);
+        for (var i = 0; i < people; i++) t.Life.Add(home, Residents.None, worker: false);
+        return t;
+    }
+
+    private static int Asked(Town t, int mall) => t.Told.OfType<WantsToShop>().Count(w => w.Mall == mall);
+
+    [Fact]
+    public void ASecondMall_TakesNobodyFromTheFirst()
+    {
+        Town one = WithTwoMalls(1000), two = WithTwoMalls(1000);
+        one.PlanShopping(malls: Mall);
+        two.PlanShopping(malls: [Mall, Mall + 1]);
+        RunTo(one, 1199);
+        RunTo(two, 1199);
+        Assert.Equal(Asked(one, Mall), Asked(two, Mall));
+        Assert.InRange(Asked(two, Mall + 1), 430, 470);
+    }
+
+    [Fact]
+    public void TheFurtherAway_TheLessOften()
+    {
+        var t = WithTwoMalls(1000);
+        t.PlanShopping(near: 0.5f, malls: Mall);
+        RunTo(t, 1199);
+        Assert.InRange(Asked(t, Mall), 215, 235);
+    }
+
+    /// <summary>Without dice: in twenty days everybody has been there nine times, one after the other.</summary>
+    [Fact]
+    public void Everybody_TakesTheirTurn()
+    {
+        var t = WithTwoMalls(100);
+        for (var day = 0; day < 20; day++)
+        {
+            t.Clock.Tick = day * (long)SimClock.TicksPerDay;
+            t.PlanShopping(malls: Mall);
+            for (var m = 0; m < 1440; m++) t.Life.ShoppingMinute(m);
+        }
+        Assert.All(t.Told.OfType<WantsToShop>().GroupBy(w => w.Resident), g => Assert.InRange(g.Count(), 8, 10));
+        Assert.Equal(100, t.Told.OfType<WantsToShop>().Select(w => w.Resident).Distinct().Count());
+    }
+
+    [Fact]
+    public void WhoeverMissesTheShopsToday_GoesTomorrow()
+    {
+        var t = WithTwoMalls(200);
+        t.PlanShopping(malls: Mall);
+        foreach (var r in t.Everybody) t.People.State[r] = ResidentState.Shop; // busy at another mall all day
+        for (var m = 0; m < 1440; m++) t.Life.ShoppingMinute(m);
+        Assert.Empty(t.Told);
+        foreach (var r in t.Everybody) t.People.State[r] = ResidentState.Home;
+        t.PlanShopping(near: 0, malls: Mall);   // nobody's turn
+        for (var m = 0; m < 1440; m++) t.Life.ShoppingMinute(m);
+        Assert.InRange(t.Told.Count, 80, 100);
+        t.Told.Clear();
+        t.PlanShopping(near: 0, malls: Mall);
+        for (var m = 0; m < 1440; m++) t.Life.ShoppingMinute(m);
+        Assert.Empty(t.Told);
     }
 
     private static void RunTo(Town t, int minute)
@@ -46,7 +113,7 @@ public class ShoppingTests
         var t = new Town();
         int home = t.AddHome(30), firm = t.AddFirm(60);
         for (var i = 0; i < 2000; i++) t.Life.Add(home, firm);
-        t.Life.PlanShopping();
+        t.PlanShopping(malls: Mall);
         t.Answer = e => Assert.True(t.Clock.MinuteOfDay >= t.People.HomeMinute[((WantsToShop)e).Resident] + 60);
         RunTo(t, 1199);
         Assert.InRange(t.Told.Count, 300, 420);
@@ -57,7 +124,7 @@ public class ShoppingTests
     {
         var t = WithShoppers(0);
         for (var i = 0; i < 1000; i++) t.Life.Add(0, Residents.None, worker: false);
-        t.Life.PlanShopping(fromMinute: 780);
+        t.PlanShopping(fromMinute: 780, malls: Mall);
         RunTo(t, 779);
         Assert.Empty(t.Told);
         RunTo(t, 960);

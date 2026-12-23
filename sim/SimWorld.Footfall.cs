@@ -42,7 +42,7 @@ public sealed partial class SimWorld
 
     // ---- how many customers a place can count on ----
 
-    /// <summary>Counts afresh who lives where and what the malls draw.</summary>
+    /// <summary>Counts afresh who lives where.</summary>
     internal void CountFootfall()
     {
         Span<int> people = stackalloc int[BlockCount];
@@ -52,12 +52,12 @@ public sealed partial class SimWorld
         _malls.CountFootfall(people);
     }
 
-    /// <summary>Customers a day that a mall of this level on this cell could count on, with all the malls there are. 0 where nobody can get to or nothing is known yet.</summary>
-    /// <param name="instead">A mall that this one would take the place of, as when it grows.</param>
-    public float ExpectedCustomers(int cell, int level, Building? instead = null)
+    /// <summary>Customers a day who would come to a mall on this cell, whatever malls there are besides. 0 where nobody can get to or nothing is known yet.</summary>
+    /// <param name="here">The mall that stands there already, if any.</param>
+    public float ExpectedCustomers(int cell, Building? here = null)
     {
-        var road = instead is { AccessCell: >= 0 } && Grid.Index(instead.Cell) == cell ? instead.AccessCell : AdjacentRoad(cell);
-        return _malls.Expected(road, level, instead?.Id ?? -1, TaxRules.Pressure(Budget.TaxC));
+        var road = here is { AccessCell: >= 0 } ? here.AccessCell : AdjacentRoad(cell);
+        return _malls.Expected(road, TaxRules.Pressure(Budget.TaxC));
     }
 
     /// <summary>The largest mall this cell has customers for, 0 = not even the smallest; -1 = no street beside it, or its travel times are not known yet.</summary>
@@ -65,6 +65,6 @@ public sealed partial class SimWorld
     {
         var here = BuildingAt[cell] >= 0 && Buildings[BuildingAt[cell]] is { IsMall: true, Abandoned: false } b ? b : null;
         var road = here?.AccessCell ?? AdjacentRoad(cell);
-        return road < 0 || !_shopTimes.Known(BlockOf(road)) ? -1 : _malls.LevelFor(road, here?.Id ?? -1, TaxRules.Pressure(Budget.TaxC));
+        return road < 0 || !_shopTimes.Known(BlockOf(road)) ? -1 : _malls.LevelFor(road, TaxRules.Pressure(Budget.TaxC));
     }
 }
