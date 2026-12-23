@@ -753,7 +753,8 @@ public partial class Main
         await Put(33, true);
         // the end of the deck, up and down its middle
         await Put(west, true);
-        await Put(east, false);
+        // turned the wrong way: only one fits there
+        await Put(east, true, "03-end");
         // a bus stop
         await Put(36, false, "04-blocked");
         await Button(_hud.LevelPoint(false), MouseButton.Left);

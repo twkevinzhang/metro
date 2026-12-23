@@ -35,7 +35,7 @@ public static class L10n
         ["Deck"] = ("高架", "Elevated"),
         ["Deck.d"] = ("蓋在道路、空地與河的上方，造價是地面的五倍\n公共建築與交流道上方不能蓋", "Over streets, open land and the river, for five times the money\nNot over public buildings or interchanges"),
         ["Ramp"] = ("坡道", "Ramp"),
-        ["Ramp.d"] = ("點道路放置，接到另一層；R 或旋轉鈕改變方向\n長 4 格，會自動對齊兩個路口之間\n這 4 格不能有路口或公車站\n高架停在路口前時，會一起補到坡道\n單行道與高速公路不能接", "Click a road to join it to the other level; R or the turn button changes the way it is driven\nFour cells long; it finds its place between two junctions\nNo junction or bus stop on those four cells\nAn elevated road that ends at a junction is carried on to it\nNot on one-way streets or the highway"),
+        ["Ramp.d"] = ("點道路放置，接到另一層；兩個方向都能蓋時，用 R 或旋轉鈕選\n長 4 格，會自動對齊兩個路口之間\n這 4 格不能有路口或公車站\n高架停在路口前時，會一起補到坡道\n單行道與高速公路不能接", "Click a road to join it to the other level; where it fits both ways, R or the turn button chooses\nFour cells long; it finds its place between two junctions\nNo junction or bus stop on those four cells\nAn elevated road that ends at a junction is carried on to it\nNot on one-way streets or the highway"),
         ["Ramp.down"] = ("下高架", "Down"),
         ["Ramp.down.d"] = ("坡道從高架下到地面", "The ramp leads from the elevated road to the ground"),
         ["Ramp.up"] = ("上高架", "Up"),

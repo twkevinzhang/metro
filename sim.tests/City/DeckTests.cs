@@ -168,6 +168,24 @@ public class DeckTests
         Assert.Equal((Dir4.S, Dir4.N), (w.RampOver(At(70, 30), false, true)!.Value.Way, w.RampOver(At(70, 30), true, true)!.Value.Way));
     }
 
+    /// <summary>At the end of a deck only one way leads off it, or on to it: it is that one, turned or not.</summary>
+    [Theory]
+    [InlineData(4), InlineData(6)]
+    public void WhereOnlyOneWayFits_TheRampIsThatOne(byte lanes)
+    {
+        var w = New();
+        Assert.True(w.PlaceDeck(At(40), At(50), lanes));
+        foreach (var turned in new[] { false, true })
+        {
+            Assert.Equal(new Ramp(At(50), Dir4.E, true, true), w.RampOver(At(51), turned, down: true));
+            Assert.Equal(new Ramp(At(53), Dir4.W, false, true), w.RampOver(At(51), turned, down: false));
+        }
+        // the one down beside it does not keep it off
+        Assert.True(w.PlaceRamp(w.RampOver(At(51), false, true)!.Value));
+        Assert.Equal(new Ramp(At(53), Dir4.W, false, true), w.RampOver(At(51), false, down: false));
+        Assert.True(w.PlaceRamp(w.RampOver(At(51), false, false)!.Value));
+    }
+
     /// <summary>A deck that ends just before a street, or over it, is carried on to the ramp beyond, and paid for with it.</summary>
     [Theory]
     [InlineData(38, 2)]

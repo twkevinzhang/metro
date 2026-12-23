@@ -88,19 +88,17 @@ public sealed partial class SimWorld
         return asked;
     }
 
-    /// <summary>The ramp for a pointer over a road: along that road, eastward or southward and <paramref name="turned"/> the other way. Null where there is no road.</summary>
+    /// <summary>The ramp for a pointer over a road: along that road, eastward or southward and <paramref name="turned"/>
+    /// the other way, unless only one of the two fits. Null where there is no road.</summary>
     public Ramp? RampOver(Int2 cell, bool turned, bool down)
     {
         if (!Grid.InBounds(cell) || !Paved(cell)) return null;
-        Ramp? first = null;
-        foreach (var way in new[] { Dir4.E, Dir4.S })
-        {
-            if (!Paved(cell + Dirs.Offsets[(int)way]) && !Paved(cell + Dirs.Offsets[(int)way.Opposite()])) continue;
-            var ramp = RampFor(cell, turned ? way.Opposite() : way, down);
-            if (CanPlaceRamp(ramp)) return ramp;
-            first ??= ramp;
-        }
-        return first;
+        var ways = new[] { Dir4.E, Dir4.S }.Where(d => Paved(cell + Dirs.Offsets[(int)d]) || Paved(cell + Dirs.Offsets[(int)d.Opposite()])).ToArray();
+        Ramp?[] ramps = [.. new[] { turned, !turned }.SelectMany(back => ways.Select(d => (Ramp?)RampFor(cell, back ? d.Opposite() : d, down)))];
+        return ramps.FirstOrDefault(r => CanPlaceRamp(r!.Value))
+            // what is in the way matters only where there is a deck to lead to
+            ?? ramps.FirstOrDefault(r => WhyNoRamp(r!.Value) != Obstacle.NoDeck)
+            ?? ramps.FirstOrDefault();
 
         bool Paved(Int2 c) => Roads.IsRoad(c) || Grid.InBounds(c) && Roads.IsCovered(Grid.Index(c));
     }
