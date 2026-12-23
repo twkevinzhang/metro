@@ -149,10 +149,13 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(110, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 2);
         var m = w.At(110); m.Stock = 0;
+        park.LoadsWaiting = 4;
         Assert.True(w.RunUntil(() => m.OnTheWay > 0 && park.DeliveriesToday > 0 && park.ServedMalls.Count == 0, MallTown.Day));
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var id = w.DeliveryIds.First();
+        var had = park.LoadsWaiting;
         typeof(SimWorld).GetMethod("OnDeliveryArrive", flags)!.Invoke(w, [id, true, 0f]);   // the lorry timed out
+        Assert.Equal(had + 1, park.LoadsWaiting);   // its load is back in the yard
         Assert.Empty(park.ServedMalls);
         Assert.Equal(0, m.ParkLoadsToday + m.OutsideLoadsToday);
     }
@@ -162,6 +165,7 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(108, 3), (109, 3), (110, 3), (111, 3)]);
         var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 1);
         w.Tuning.LoadMinutes = 600;
+        park.LoadsWaiting = 8;
         // staffed from the start: with the city growing at its pace, the outsiders' quota may be spent before the park's turn
         for (var k = 0; k < park.Capacity; k++) w.NewResident(Residents.Outside, park.Id);
         foreach (var m in w.Malls()) m.Stock = 0;
@@ -183,6 +187,17 @@ public class SupplyTests
         Assert.Equal((0, 0), (most, park.LoadsWaiting));
     }
 
+    [Fact] public void EmptyPark_LeavesTheMallToOutside()
+    {
+        var w = MallTown.Create(homes: 0, factories: 0, malls: [(106, 3)]);
+        var park = MallTown.GrowIndustry(w, new(112, MallTown.Y + 1), IndustryKind.Logistics, 3);
+        foreach (var b in new[] { park, w.At(106) })
+            for (var k = 0; k < b.Capacity; k++) w.NewResident(Residents.Outside, b.Id);
+        var m = w.At(106); m.Stock = 0;
+        Assert.True(w.RunUntil(() => m.OutsideLoadsToday > 0, MallTown.Day));
+        Assert.Equal((0, 0), (m.ParkLoadsToday, park.DeliveriesToday));
+    }
+
     [Fact] public void CalledOffDelivery_GivesTheParkItsLorryBack()
     {
         var w = MallTown.Create(homes: 0, factories: 0, malls: [(106, 3)]);
@@ -190,6 +205,7 @@ public class SupplyTests
         foreach (var b in new[] { park, w.At(106) })
             for (var k = 0; k < b.Capacity; k++) w.NewResident(Residents.Outside, b.Id);
         var m = w.At(106); m.Stock = 0;
+        park.LoadsWaiting = 1;
         Assert.True(w.RunUntil(() => w.LorriesOut(park.Id) == 1, MallTown.Day));
         w.Bulldoze(m.Cell, m.Cell);
         Assert.True(w.RunUntil(() => w.LorriesOut(park.Id) == 0 && w.FleetOf(park).Busy == 0, MallTown.Day));

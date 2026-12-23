@@ -31,7 +31,7 @@ public sealed partial class SimWorld
         _parkOffers.Clear();
         foreach (var p in Buildings)
         {
-            if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || _freight.FreeLorries(p.Id) == 0) continue;
+            if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || !_freight.CanServe(p.Id)) continue;
             _parkOffers.Add(new(p.Id, p.Seed, p.AccessCell, Traffic.Paths.TravelSeconds(p.AccessCell, mall.AccessCell) * p.LastDeliveryRatio));
         }
         if (_restocking.Order(mall.Id, outside, CollectionsMarshal.AsSpan(_parkOffers)) is not { } load) return;
@@ -48,8 +48,8 @@ public sealed partial class SimWorld
     private void OnDeliveryArrive(int id, bool failed, float travel)
     {
         var done = _restocking.Finish(id, failed, travel);
-        // one that was called off has already driven home
-        _freight.Returned(id, done?.Seconds ?? 0);
+        // one that was called off has already driven home, its load still on board
+        _freight.Returned(id, done?.Seconds ?? 0, delivered: done is { Failed: false });
         if (done is not { } trip) return;
         // the park may be gone, or its number reused by another building: then nobody is scored
         if (Buildings.ElementAtOrDefault(trip.Park) is not { Industry: IndustryKind.Logistics } park || park.Seed != trip.Seed) return;

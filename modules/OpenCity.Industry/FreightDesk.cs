@@ -2,8 +2,8 @@ namespace OpenCity.Sim;
 
 /// <summary>
 /// The firms' own lorries: who has a load and a lorry to carry it, where it goes, and how the trip counts for the firm.
-/// Factories take their goods to a logistics park, which passes on as many loads as it was brought. What malls order is not
-/// its business, but a park's lorries are the same for both, and so are the figures they count towards.
+/// Factories take their goods to a logistics park, which passes on as many loads as it was brought: to the malls that order
+/// from it, and out of town. Who orders is not its business, but the lorries and the loads are the same for both.
 /// </summary>
 /// <param name="firms">What is kept about each firm, by building number.</param>
 /// <param name="send">Puts a lorry on the road. One that ends where it starts is back before this returns.</param>
@@ -82,8 +82,12 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     }
 
     /// <summary>Whether there is a load and a lorry to take it.</summary>
-    public bool IsDue(int firm) =>
-        Works(firm, out var kind) && (kind == IndustryKind.Logistics ? firms[firm]!.Waiting > 0 : firms[firm]!.Packed >= 1) && FreeLorries(firm) > 0;
+    /// <param name="keep">Loads a park holds back from going out of town, for the malls.</param>
+    public bool IsDue(int firm, int keep = 0) =>
+        Works(firm, out var kind) && (kind == IndustryKind.Logistics ? firms[firm]!.Waiting > keep : firms[firm]!.Packed >= 1) && FreeLorries(firm) > 0;
+
+    /// <summary>Whether a park has a load and a lorry for a mall.</summary>
+    public bool CanServe(int park) => firms[park]!.Waiting > 0 && FreeLorries(park) > 0;
 
     /// <summary>The logistics park this firm ships to, the one it reaches soonest whatever its load, as long as it has room. -1 when the goods have to go out of town: those of a park itself, or with no such park in reach.</summary>
     public int ParkFor(int firm)
@@ -131,19 +135,25 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         DriveOn(id, round);
     }
 
-    /// <summary>One of a park's lorries is off to a mall. Has to be told before it sets out: it may be there at once.</summary>
+    /// <summary>One of a park's lorries is off to a mall with one of its loads. Has to be told before it sets out: it may be there at once.</summary>
     /// <param name="trip">The number of the trip, for <see cref="Returned"/>.</param>
     public void Lend(int park, int trip)
     {
-        _lent[trip] = (park, firms[park]!);
+        var state = firms[park]!;
+        state.Waiting--;
+        state.Leaving++;
+        _lent[trip] = (park, state);
         _lorryOut[park] = LorriesOut(park) + 1;
     }
 
     /// <summary>A lorry that was lent has ended its trip, however that went.</summary>
     /// <param name="back">Seconds it takes to drive home, 0 when it is there already.</param>
-    public void Returned(int trip, float back)
+    /// <param name="delivered">False when the mall never got the load: it goes back into the yard.</param>
+    public void Returned(int trip, float back, bool delivered)
     {
         if (!_lent.Remove(trip, out var lorry)) return;
+        lorry.State.Leaving--;
+        if (!delivered) lorry.State.Waiting++;
         LorryBack(lorry.Firm);
         Rest(lorry.Firm, lorry.State, back);
     }

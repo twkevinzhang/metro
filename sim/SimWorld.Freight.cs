@@ -16,11 +16,13 @@ public sealed partial class SimWorld
 
     private void SendFreight()
     {
+        // a park keeps a load back for the malls, who would otherwise find it empty and send for one from outside
+        var keep = Buildings.Any(m => m is { IsMall: true } && ShopRules.IsOpen(View, m.Id)) ? FirmSpecs.LoadsKeptForMalls : 0;
         foreach (var b in Buildings)
         {
             if (b is null) continue;
             _freight.Pack(b.Id);
-            while (_freight.IsDue(b.Id))
+            while (_freight.IsDue(b.Id, keep))
             {
                 // asked one after the other, each only if it comes to that: looking up a drive settles it until the next refresh
                 var park = _freight.ParkFor(b.Id);

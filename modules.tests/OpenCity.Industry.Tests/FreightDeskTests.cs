@@ -265,6 +265,32 @@ public class FreightDeskTests
     }
 
     [Fact]
+    public void LoadForMall_ComesBack_WhenItNeverGotThere()
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40, level: 3);
+        Assert.False(f.Desk.CanServe(park)); // nothing in the yard, nothing for a mall
+        f.All[park]!.State.Waiting = 1;
+        Assert.True(f.Desk.CanServe(park));
+        f.Desk.Lend(park, trip: 3);
+        Assert.False(f.Desk.CanServe(park));
+        f.Desk.Returned(3, back: 0, delivered: false);
+        Assert.Equal((1, 0), (f.All[park]!.State.Waiting, f.All[park]!.State.Leaving));
+    }
+
+    [Fact]
+    public void Park_KeepsLoadsBackForMalls()
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40, level: 3);
+        f.All[park]!.State.Waiting = 1;
+        Assert.True(f.Desk.IsDue(park));
+        Assert.False(f.Desk.IsDue(park, keep: 1));
+        f.All[park]!.State.Waiting = 2;
+        Assert.True(f.Desk.IsDue(park, keep: 1));
+    }
+
+    [Fact]
     public void LorriesLentToMalls_AreTheSameOnes()
     {
         var f = new Firms();
@@ -272,14 +298,17 @@ public class FreightDeskTests
         f.All[park]!.State.Waiting = 5;
         f.Desk.Lend(park, trip: 7);
         Assert.Equal((1, 1), (f.Desk.LorriesOut(park), f.Desk.FreeLorries(park)));
+        Assert.Equal(4, f.All[park]!.State.Waiting); // the mall's load comes out of the same yard
         f.Desk.Send(park, Gate);
         Assert.False(f.Desk.IsDue(park));
 
-        f.Desk.Returned(7, back: 60);
+        f.Desk.Returned(7, back: 60, delivered: true);
+        Assert.Equal(3, f.All[park]!.State.Waiting);
         Assert.Equal((1, 0), (f.Desk.LorriesOut(park), f.Desk.FreeLorries(park)));
         f.Clock.Tick = (long)((60 + 300) / SimClock.PhysicsPerTick);
         Assert.Equal(1, f.Desk.FreeLorries(park));
-        f.Desk.Returned(7, back: 60); // nobody waits for it any more
+        f.Desk.Returned(7, back: 60, delivered: true); // nobody waits for it any more
+        Assert.Equal(3, f.All[park]!.State.Waiting);
         Assert.Equal(1, f.Desk.LorriesOut(park));
     }
 

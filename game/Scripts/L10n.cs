@@ -324,7 +324,7 @@ public static class L10n
         ["block.Road"] = ("沒有臨路", "No street beside it"),
         ["exit.Tax"] = ("稅太高，想出走", "Leaving: taxes too high"),
         ["exit.Attendance"] = ("員工到不了，想出走", "Leaving: staff cannot get here"),
-        ["exit.Freight"] = ("貨出不去，想出走", "Leaving: freight is stuck"),
+        ["exit.Freight"] = ("貨物無法送達，想出走", "Leaving: goods cannot be delivered"),
         ["exit.Customers"] = ("客人太少", "Too few customers"),
         ["exit.Utilities"] = ("缺水或缺電，想出走", "Leaving: no power or water"),
         ["view.power.reach"] = ("供電", "Supply"),

@@ -20,6 +20,8 @@ public static class FirmSpecs
     public const float FreightGood = 1.5f;
     /// <summary>Lorry loads a logistics park has room for, for each level.</summary>
     public const int LoadsPerLevel = 8;
+    /// <summary>Loads a park does not send out of town while there are malls that may order them.</summary>
+    public const int LoadsKeptForMalls = 1;
     /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>
     public static float CommuteWeight(IndustryKind k) => k switch { IndustryKind.Logistics => 0.1f, IndustryKind.Electronics => 0.7f, IndustryKind.Headquarters => 1f, _ => 0.3f };
     /// <summary>What perfect access adds to a kind's appetite, and what the appetite is without any.</summary>
