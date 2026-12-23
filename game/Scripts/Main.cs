@@ -76,7 +76,7 @@ public partial class Main : Node3D
         _bus = Add(new BusRenderer());
         _terrain = Add(new TerrainRenderer());
         _audio = Add(new AudioDirector());
-        _audio.SetVolume(Settings.Volume);
+        _audio.SetVolume(Settings.Loudness);
         Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
@@ -150,7 +150,7 @@ public partial class Main : Node3D
 
     private static int Seed() => (int)(Time.GetUnixTimeFromSystem() % int.MaxValue);
 
-    private void OnSettingsChanged() => _audio.SetVolume(Settings.Volume);
+    private void OnSettingsChanged() => _audio.SetVolume(Settings.Loudness);
 
     public override void _ExitTree()
     {

@@ -336,12 +336,19 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         p.AddChild(row);
+        var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
+        mute.Pressed += () =>
+        {
+            Settings.SetMuted(!Settings.Muted);
+            mute.Icon = Icons.Texture(Settings.Muted ? "muted" : "sound", 52);
+        };
         var gear = NewButton(row, "gear", toggle: true);
         gear.Toggled += on => _settings.Visible = on;
         var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = NewButton(row, "load");
         load.Pressed += () => { if (_saves.Visible) CloseSaves(); else OpenSaves(); };
+        Tip(mute, "mute");
         Tip(gear, "gear");
         Tip(save, "save");
         Tip(load, "load");

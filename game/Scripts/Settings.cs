@@ -17,6 +17,10 @@ public static class Settings
     public const float VolumeDefault = 0.7f;
     /// <summary>Master sound volume, 0 (off) to 1.</summary>
     public static float Volume { get; private set; } = VolumeDefault;
+    /// <summary>Silent whatever the volume is; the slider keeps its place for when the sound comes back.</summary>
+    public static bool Muted { get; private set; }
+    /// <summary>What is to be heard: the volume, or nothing.</summary>
+    public static float Loudness => Muted ? 0 : Volume;
 
     /// <summary>0 Taiwanese Mandarin, 1 English; a fresh install follows the system language.</summary>
     public static int Language { get; private set; } = OS.GetLocale().StartsWith("zh") ? 0 : 1;
@@ -42,6 +46,8 @@ public static class Settings
         TimeJump = jump.VariantType == Variant.Type.Bool && jump.AsBool();
         var signals = cfg.GetValue("game", "signals", true);
         Signals = signals.VariantType != Variant.Type.Bool || signals.AsBool();
+        var muted = cfg.GetValue("audio", "muted", false);
+        Muted = muted.VariantType == Variant.Type.Bool && muted.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
         Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
@@ -62,6 +68,12 @@ public static class Settings
     public static void SetVolume(float v)
     {
         Volume = Mathf.Clamp(v, 0, 1);
+        Save();
+    }
+
+    public static void SetMuted(bool on)
+    {
+        Muted = on;
         Save();
     }
 
@@ -89,6 +101,7 @@ public static class Settings
         cfg.SetValue("input", "pan", PanSensitivity);
         cfg.SetValue("video", "quality", Quality);
         cfg.SetValue("audio", "volume", Volume);
+        cfg.SetValue("audio", "muted", Muted);
         cfg.SetValue("ui", "language", Language);
         cfg.SetValue("game", "time_jump", TimeJump);
         cfg.SetValue("game", "signals", Signals);

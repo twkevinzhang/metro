@@ -74,7 +74,7 @@ public partial class AudioDirector : Node
         voice.Play();
     }
 
-    /// <summary>Per-frame mix of the ambience layers. night/traffic/city/height/water are all 0..1.</summary>
+    /// <summary>Per-frame mix of the ambience layers. night/traffic/city/height/water are all 0..1. While the game is paused the city falls silent; only the sounds of the player's own clicks go on.</summary>
     public void UpdateAmbience(float delta, float night, float traffic, float city, float height, float water, bool paused)
     {
         if (!_ready) return;
@@ -82,7 +82,7 @@ public partial class AudioDirector : Node
         height = Mathf.Clamp(height, 0f, 1f); water = Mathf.Clamp(water, 0f, 1f);
 
         float near = Mathf.Lerp(1f, 0.35f, height);
-        float busy = traffic * (paused ? 0.15f : 1f);
+        float busy = paused ? 0f : traffic;
         Span<float> target = stackalloc float[5];
         target[(int)Layer.Hum] = Mathf.Clamp(0.7f * busy + 0.3f * city, 0f, 1f) * Mathf.Lerp(1f, 0.25f, height);
         target[(int)Layer.Birds] = (1f - Mathf.SmoothStep(0.25f, 0.6f, night)) * Mathf.Lerp(1f, 0.3f, city) * near;
@@ -90,7 +90,10 @@ public partial class AudioDirector : Node
         target[(int)Layer.Wind] = 0.1f + 0.9f * height * Mathf.Sqrt(height);
         target[(int)Layer.Water] = water * Mathf.Lerp(1f, 0.4f, height);
 
-        float k = 1f - Mathf.Exp(-Mathf.Max(delta, 0f) * 2.2f);
+        if (paused) target.Clear();
+
+        // into a pause it falls silent in about half a second, out of it and otherwise it drifts
+        float k = 1f - Mathf.Exp(-Mathf.Max(delta, 0f) * (paused ? 7f : 2.2f));
         for (int i = 0; i < _layers.Length; i++)
         {
             _level[i] += (target[i] - _level[i]) * k;

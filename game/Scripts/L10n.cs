@@ -480,6 +480,7 @@ public static class L10n
         ["demo.large"] = ("示範大城", "Large demo city"),
         ["pan"] = ("兩指平移靈敏度", "Two-finger pan speed"),
         ["sound"] = ("音量", "Volume"),
+        ["mute"] = ("靜音", "Mute"),
         ["quality"] = ("畫質", "Graphics quality"),
         ["language"] = ("語言", "Language"),
 
