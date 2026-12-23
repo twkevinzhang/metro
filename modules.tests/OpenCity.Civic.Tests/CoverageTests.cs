@@ -33,11 +33,44 @@ public class CoverageTests
     {
         var t = new Town();
         for (var i = 0; i < 8; i++) t.Add(BuildingKind.LargePark, 60 + i, 84);
+        for (var i = 0; i < 8; i++) t.Add(BuildingKind.ElementarySchool, 60 + i, 86);
         for (var i = 0; i < 8; i++) t.Add(BuildingKind.GarbageDump, 100 + i, 84);
         t.LookOver();
         Assert.Equal(0.6f, t.Civic.Coverage.PlaceLift[Grid.Index(64, 85)]);
         Assert.Equal(-0.25f, t.Civic.Coverage.PlaceLift[Grid.Index(104, 85)]);
-        Assert.True(t.Civic.Coverage.ParkBonus[Grid.Index(64, 85)] > 0.6f); // only what the land makes of it is capped
+    }
+
+    [Fact]
+    public void ParksAround_CountAsTheBestTwo()
+    {
+        float At(params (BuildingKind kind, int x)[] parks)
+        {
+            var t = new Town();
+            foreach (var (kind, x) in parks) t.Add(kind, x, access: -1);
+            t.LookOver();
+            Assert.Equal(t.Civic.Coverage.ParkBonus[Grid.Index(71, 81)], t.Civic.Coverage.PlaceLift[Grid.Index(71, 81)], 4);
+            return t.Civic.Coverage.ParkBonus[Grid.Index(71, 81)];
+        }
+        var one = At((BuildingKind.SmallPark, 70));
+        var two = At((BuildingKind.SmallPark, 70), (BuildingKind.SmallPark, 72));
+        Assert.Equal(one * 2, two, 4);
+        // a third that is no better than the two there are adds nothing
+        Assert.Equal(two, At((BuildingKind.SmallPark, 70), (BuildingKind.SmallPark, 72), (BuildingKind.SmallPark, 69)), 4);
+        // a better one takes the place of the worse of the two
+        var better = At((BuildingKind.SmallPark, 70), (BuildingKind.SmallPark, 72), (BuildingKind.Playground, 73));
+        Assert.True(better > two);
+        Assert.Equal(At((BuildingKind.SmallPark, 70), (BuildingKind.Playground, 73)), better, 4);
+    }
+
+    [Fact]
+    public void ParkNear_IsTheParksOwnReach()
+    {
+        var t = new Town();
+        t.Add(BuildingKind.Playground, 70, access: -1);
+        t.LookOver();
+        Assert.True(t.Civic.Coverage.ParkNear(new Int2(74, 81)));
+        Assert.False(t.Civic.Coverage.ParkNear(new Int2(76, 81)));
+        Assert.False(t.Civic.Coverage.ParkNear(new Int2(-1, 81)));
     }
 
     [Fact]
