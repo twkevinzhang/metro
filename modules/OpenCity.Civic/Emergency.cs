@@ -13,6 +13,7 @@ public sealed class Emergency
     public const int AssessMinutes = 60;
     private const int FireFightTicks = CivicSpecs.FireFightMinutes * SimClock.TicksPerGameMinute;
     private const int FireBurnTicks = CivicSpecs.FireBurnMinutes * SimClock.TicksPerGameMinute;
+    private const int FireSpreadTicks = CivicSpecs.FireSpreadMinutes * SimClock.TicksPerGameMinute;
     private const int TreatTicks = CivicSpecs.TreatMinutes * SimClock.TicksPerGameMinute;
     private const int CallWaitTicks = CivicSpecs.CallWaitMinutes * SimClock.TicksPerGameMinute;
     private const int MaxFires = 40, MaxCalls = 80, ResponderIdWrap = 50_000_000;
@@ -42,6 +43,9 @@ public sealed class Emergency
     private readonly List<Responder> _responders = [];
     private int _nextResponderId;
     private readonly List<FireEvent> _fires = [];
+    /// <summary>For each building on fire the cells of all that caught it one from the other, in that order; and those that have had their chance to spread it.</summary>
+    private readonly Dictionary<Int2, List<Int2>> _blazeOf = [];
+    private readonly HashSet<Int2> _spread = [];
     private readonly List<SickCall> _calls = [];
     /// <summary>Buildings that can catch fire and homes that can call, with running totals of their weights for a weighted draw.</summary>
     private readonly List<int> _fireIds = [], _callIds = [];
@@ -64,6 +68,8 @@ public sealed class Emergency
 
     /// <summary>Buildings burning right now.</summary>
     public IReadOnlyList<FireEvent> Fires => _fires;
+    /// <summary>The same, with buildings that caught fire from each other taken together.</summary>
+    public IEnumerable<IReadOnlyList<Int2>> Blazes => _fires.GroupBy(f => _blazeOf[f.Cell], f => f.Cell).Select(g => g.ToArray());
     public int FiresToday { get; private set; }
     public int FiresOutToday { get; private set; }
     /// <summary>Buildings lost to a fire no engine reached in time.</summary>
@@ -205,7 +211,7 @@ public sealed class Emergency
             if (r.Duty != Duty.OnScene || _clock.Tick < r.Until) continue;
             if (r.Kind == VehicleKinds.FireEngine && FireIndex(r.Scene) is >= 0 and var at)
             {
-                _fires.RemoveAt(at);
+                Out(at);
                 FiresOutToday++;
             }
             SendHome(r);
@@ -213,14 +219,15 @@ public sealed class Emergency
         for (var i = _fires.Count - 1; i >= 0; i--)
         {
             var e = _fires[i];
-            if (_map.On(e.Cell) is not { Kind: BuildingKind.Zoned } b) _fires.RemoveAt(i);
+            if (_map.On(e.Cell) is not { Kind: BuildingKind.Zoned } b) Out(i);
             else if (!e.Attended && tick - e.StartTick >= FireBurnTicks)
             {
                 // burnt to the ground: the lot stays zoned and builds anew
-                _fires.RemoveAt(i);
+                Out(i);
                 BurnedToday++;
                 _send(new ServiceOrder.BurnedDown(b.Id));
             }
+            else if (!e.Attended && tick - e.StartTick >= FireSpreadTicks && _spread.Add(e.Cell)) Spread(b);
         }
         for (var i = _calls.Count - 1; i >= 0; i--)
         {
@@ -279,9 +286,37 @@ public sealed class Emergency
     public bool StartFire(Int2 cell)
     {
         if (_map.On(cell) is not { Kind: BuildingKind.Zoned } b || FireIndex(b.Cell) >= 0) return false;
-        _fires.Add(new FireEvent(b.Cell, (int)_clock.Tick, false));
-        FiresToday++;
+        Ignite(b.Cell, []);
         return true;
+    }
+
+    private void Ignite(Int2 cell, List<Int2> blaze)
+    {
+        blaze.Add(cell);
+        _blazeOf[cell] = blaze;
+        _fires.Add(new FireEvent(cell, (int)_clock.Tick, false));
+        FiresToday++;
+    }
+
+    private void Out(int at)
+    {
+        _blazeOf.Remove(_fires[at].Cell);
+        _spread.Remove(_fires[at].Cell);
+        _fires.RemoveAt(at);
+    }
+
+    /// <summary>Sets the zoned building wall to wall with this one on fire that is most at risk. Streets, open land and public buildings keep a fire in.</summary>
+    private void Spread(Lot from)
+    {
+        var blaze = _blazeOf[from.Cell];
+        if (blaze.Count >= CivicSpecs.FireSpreadMax || _fires.Count >= MaxFires) return;
+        Lot? next = null;
+        for (var k = 0; k < from.Size; k++)
+            foreach (var c in new Int2[] { new(from.Cell.X + k, from.Cell.Y - 1), new(from.Cell.X + from.Size, from.Cell.Y + k), new(from.Cell.X + k, from.Cell.Y + from.Size), new(from.Cell.X - 1, from.Cell.Y + k) })
+                // what has been built anew where it burned already is spared
+                if (_map.On(c) is { Kind: BuildingKind.Zoned } b && _fires.TrueForAll(f => f.Cell != b.Cell) && !blaze.Contains(b.Cell)
+                    && (next is not { } best || _states[b.Id]!.FireRisk > _states[best.Id]!.FireRisk)) next = b;
+        if (next is { } caught) Ignite(caught.Cell, blaze);
     }
 
     /// <summary>Starts an emergency call at a home right now (what the dice do on their own through the day).</summary>

@@ -88,6 +88,81 @@ public class EmergencyTests
         Assert.Equal((0, 1, 0, 1), (t.Civic.Emergency.FiresToday, t.Civic.Emergency.FiresYesterday, t.Civic.Emergency.BurnedToday, t.Civic.Emergency.BurnedYesterday));
     }
 
+    /// <summary>Runs the minutes on up to and including the last.</summary>
+    private static void Burn(Town t, int first, int last)
+    {
+        for (var m = first; m <= last; m++)
+        {
+            t.AtMinute(m);
+            t.Civic.Emergency.Minute(m);
+        }
+    }
+
+    [Fact]
+    public void Fire_NobodyReaches_SpreadsFromDoorToDoor_ToFourBuildingsAtMost()
+    {
+        var t = new Town();
+        for (var x = 70; x < 80; x++) t.AddHome(x);
+        t.Civic.Emergency.StartFire(Scene);
+        Burn(t, 0, 59);
+        Assert.Single(t.Civic.Emergency.Fires);
+        Burn(t, 60, 60);
+        Assert.Equal([70, 71], t.Civic.Emergency.Fires.Select(f => f.Cell.X).Order());
+        Burn(t, 61, 180);
+        Assert.Equal([72, 73], t.Civic.Emergency.Fires.Select(f => f.Cell.X).Order());
+        Assert.Equal([72, 73], Assert.Single(t.Civic.Emergency.Blazes).Select(c => c.X).Order());
+        Burn(t, 181, 600);
+        Assert.Equal((4, 4), (t.Civic.Emergency.FiresToday, t.Civic.Emergency.BurnedToday));
+        Assert.Empty(t.Civic.Emergency.Fires);
+        Assert.Empty(t.Civic.Emergency.Blazes);
+        // nothing of it was left to chance
+        Assert.Empty(t.Emergencies.Throws);
+    }
+
+    [Fact]
+    public void Fire_StopsAtStreetsOpenLandAndPublicBuildings()
+    {
+        var t = new Town();
+        t.AddHome(70);
+        t.AddHome(70, 79); // across the street
+        t.AddHome(72); // beyond an empty lot
+        t.Add(BuildingKind.SmallPark, 70, 82);
+        t.AddHome(71, 82); // corner to corner
+        t.Civic.Emergency.StartFire(Scene);
+        Burn(t, 0, 300);
+        Assert.Equal((1, 1), (t.Civic.Emergency.FiresToday, t.Civic.Emergency.BurnedToday));
+    }
+
+    [Fact]
+    public void Fire_TakesTheNeighbourMostAtRiskFirst()
+    {
+        var t = new Town { People = new(5_000, 5_000, 0, 0) };
+        t.AddHome(69);
+        t.AddHome(70);
+        t.AddZoned(ZoneType.Industrial, 71);
+        t.LookOver();
+        t.Emergencies.Doubles.Enqueue(1);
+        t.Civic.Emergency.StartFire(Scene);
+        t.AtMinute(60);
+        t.Civic.Emergency.Minute(60);
+        Assert.Contains(t.Civic.Emergency.Fires, f => f.Cell == new Int2(71, 81));
+        Assert.DoesNotContain(t.Civic.Emergency.Fires, f => f.Cell == new Int2(69, 81));
+    }
+
+    [Fact]
+    public void Fire_WithAnEngineAtIt_DoesNotSpread()
+    {
+        var t = new Town();
+        t.AddHome(70);
+        t.AddHome(71);
+        t.Add(BuildingKind.FireStation, 66, size: 2);
+        t.Civic.Emergency.StartFire(Scene);
+        Burn(t, 0, 50);
+        t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 0, failed: false);
+        Burn(t, 51, 200);
+        Assert.Equal((1, 1, 0), (t.Civic.Emergency.FiresToday, t.Civic.Emergency.FiresOutToday, t.Civic.Emergency.BurnedToday));
+    }
+
     [Fact]
     public void Fire_IsFoughtByTheEngineThatGetsThereSoonest()
     {

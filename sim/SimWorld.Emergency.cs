@@ -5,6 +5,8 @@ public sealed partial class SimWorld
 {
     /// <summary>Buildings burning right now.</summary>
     public IReadOnlyList<FireEvent> Fires => _civic.Emergency.Fires;
+    /// <summary>The same, with buildings that caught fire from each other taken together.</summary>
+    public IEnumerable<IReadOnlyList<Int2>> Blazes => _civic.Emergency.Blazes;
     public int FiresToday => _civic.Emergency.FiresToday;
     public int FiresOutToday => _civic.Emergency.FiresOutToday;
     /// <summary>Buildings lost to a fire no engine reached in time.</summary>

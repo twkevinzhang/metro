@@ -91,6 +91,8 @@ public static class CivicSpecs
     public const float FireEventRate = 0.00002f;
     /// <summary>An engine puts a fire out this many game minutes after arriving; a fire no engine reaches in <see cref="FireBurnMinutes"/> takes the building.</summary>
     public const int FireFightMinutes = 20, FireBurnMinutes = 120;
+    /// <summary>A building that has burned this long without an engine sets one next door on fire, until so many have caught it.</summary>
+    public const int FireSpreadMinutes = 60, FireSpreadMax = 4;
     /// <summary>What <see cref="CivicState.Health"/> is made of: a floor, a clinic in reach with full cover and parks (up to a cap) on top.</summary>
     public const float HealthBase = 0.6f, HealthFromClinic = 0.3f, HealthFromParkMax = 0.1f;
     /// <summary>What trash on the curb, no water, no sewer and industry nearby (<see cref="DirtyPlants"/> plants or more) take off it.</summary>
