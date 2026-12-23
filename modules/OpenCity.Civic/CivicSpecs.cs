@@ -111,6 +111,8 @@ public static class CivicSpecs
     public const int FireSpreadMinutes = 60, FireSpreadMax = 4;
     /// <summary>What <see cref="CivicState.Health"/> is made of: a floor, a clinic in reach with full cover and parks (up to a cap) on top.</summary>
     public const float HealthBase = 0.6f, HealthFromClinic = 0.3f, HealthFromParkMax = 0.1f;
+    /// <summary>Health lost in a town home whose people never get out to a mall or a park, and how far a day moves <see cref="CivicState.Leisure"/> towards the share who did.</summary>
+    public const float HealthFromStayingIn = 0.2f, LeisureStep = 0.2f;
     /// <summary>Share of a home's workers that is off sick: so much for all the health it is short of, and no more than this.</summary>
     public const float SickPerHealth = 0.2f, SickMax = 0.1f;
     /// <summary>What trash on the curb, no water, no sewer and industry nearby (<see cref="DirtyPlants"/> plants or more) take off it.</summary>

@@ -119,7 +119,7 @@ public sealed class Emergency
     /// <summary>
     /// Fire risk of every zoned building (industry, tall buildings and derelict neighbours raise it, a fire station in
     /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer and industry
-    /// nearby hurt, a clinic in reach and parks help; a village does not miss its clinic).
+    /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings).
     /// </summary>
     /// <param name="blight">By cell, from the last time crime was looked at.</param>
     internal void Assess(bool town, ReadOnlySpan<Conditions> conditions, ReadOnlySpan<float> blight, ReadOnlySpan<float> parkBonus, ServiceReach fire, ServiceReach clinic)
@@ -157,6 +157,7 @@ public sealed class Emergency
             var c = conditions[b.Id];
             var health = CivicSpecs.HealthBase + CivicSpecs.HealthFromClinic * (!town ? 1 : clinic.At(i))
                 + Math.Min(CivicSpecs.HealthFromParkMax, parkBonus[i])
+                - (town ? CivicSpecs.HealthFromStayingIn * (1 - state.Leisure) : 0)
                 - (c.TrashPile ? CivicSpecs.HealthFromTrash : 0) - (c.Watered ? 0 : CivicSpecs.HealthNoWater) - (c.Sewered ? 0 : CivicSpecs.HealthNoSewer)
                 - CivicSpecs.HealthFromIndustry * Math.Min(1f, _industryNear[i]);
             state.Health = Math.Clamp(health, 0f, 1f);

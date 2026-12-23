@@ -27,6 +27,38 @@ public class EmergencyTests
         Assert.Equal(1f, t.States[plain]!.Health, 5); // 0.6 + 0.3 + 0.1 at most
     }
 
+    [Fact]
+    public void HomesThatNeverGoOut_LoseTheirLeisureSlowly()
+    {
+        var s = new CivicState();
+        Assert.Equal((1f, 1f), (s.Leisure, s.OutShareYesterday));
+        for (var day = 0; day < 5; day++) CivicServices.CloseOutings(s, parkNear: false, wentOut: 0, occupants: 20);
+        Assert.Equal(0.32768f, s.Leisure, 4); // below 0.35 within five days
+        Assert.Equal(0f, s.OutShareYesterday);
+        CivicServices.CloseOutings(s, parkNear: false, wentOut: 5, occupants: 20);
+        Assert.Equal(0.25f, s.OutShareYesterday);
+        CivicServices.CloseOutings(s, parkNear: true, wentOut: 0, occupants: 20); // a park next door is as good as going
+        Assert.Equal(1f, s.OutShareYesterday);
+        CivicServices.CloseOutings(s, parkNear: false, wentOut: 30, occupants: 20);
+        Assert.Equal(1f, s.OutShareYesterday);
+        var before = s.Leisure;
+        CivicServices.CloseOutings(s, parkNear: false, wentOut: 0, occupants: 0); // an empty home misses nothing
+        Assert.True(s.Leisure > before);
+    }
+
+    [Theory]
+    [InlineData(5_000, 0.6f - 0.2f)]
+    [InlineData(100, 0.6f + 0.3f)] // a village misses neither its clinic nor its outings
+    public void Health_FallsWithLeisure_InATown(int heads, float health)
+    {
+        var t = new Town { People = new(heads, heads, 0, 0) };
+        int stuck = t.AddHome(70), fine = t.AddHome(100);
+        t.States[stuck]!.Leisure = 0;
+        t.LookOver();
+        Assert.Equal(health, t.States[stuck]!.Health, 5);
+        Assert.Equal(0.2f, t.States[fine]!.Health - t.States[stuck]!.Health + (heads < 1000 ? 0.2f : 0), 5);
+    }
+
     [Theory]
     [InlineData(1f, 0f)]
     [InlineData(0.9f, 0.02f)]

@@ -19,4 +19,6 @@ public sealed class CivicState
     public float FireRisk;
     /// <summary>Homes: how healthy life is here, 0..1.</summary>
     public float Health = 1f;
+    /// <summary>Homes: how much its people have been getting out lately, 0..1, and the share of them who did over the last full day.</summary>
+    public float Leisure = 1f, OutShareYesterday = 1f;
 }
