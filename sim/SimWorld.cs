@@ -101,7 +101,11 @@ public sealed partial class SimWorld
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
             w.Roads.AddInterchange(new(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]));
         }
-        foreach (var deck in d.Decks ?? []) w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
+        foreach (var deck in d.Decks ?? [])
+        {
+            w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
+            if (deck.Length > 2) w.Roads.SetOneWay(RoadNetwork.Deck(deck[0]), (sbyte)deck[2]);
+        }
         foreach (var r in d.Ramps ?? [])
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])

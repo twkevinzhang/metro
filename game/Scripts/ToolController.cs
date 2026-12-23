@@ -30,17 +30,19 @@ public partial class ToolController : Node3D
 
     /// <summary>Road tools build elevated roads while this is on, and ramps lead down from them; else ramps lead up.</summary>
     public bool Raised { get; private set; }
-    public event Action<bool>? LevelChanged;
 
     public void SetRaised(bool raised)
     {
         Raised = raised;
         _dragStart = null;
         _lastPreviewEnd = null;
-        LevelChanged?.Invoke(raised);
     }
 
-    public static bool IsRoad(Tool t) => t is Tool.Road2 or Tool.Road4 or Tool.Road6;
+    /// <summary>Which of the two cards for the tool in hand it is: low density, or the one that has to do with the elevated road.</summary>
+    public bool Variant => Tool is Tool.ZoneR or Tool.ZoneC ? LowDensity : (IsRoad(Tool) || Tool == Tool.Ramp) && Raised;
+
+    /// <summary>The tools that lay roads, on either level.</summary>
+    public static bool IsRoad(Tool t) => t is Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay;
 
     /// <summary>The building a tool places with one click, if it is that kind of tool.</summary>
     public static BuildingKind? Placed(Tool t) => t switch
@@ -235,7 +237,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.OneWay or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -468,10 +470,11 @@ public partial class ToolController : Node3D
             _lastPreviewEnd = null;
             return;
         }
-        if (Tool is Tool.Road2 or Tool.Road4 or Tool.Road6)
+        if (IsRoad(Tool))
         {
             RoadLegs(a, h, _legs);
-            foreach (var (la, lb) in _legs) _main.Host.Enqueue(Raised ? new PlaceDeck(la, lb, Lanes(Tool)) : new PlaceRoad(la, lb, Lanes(Tool)));
+            foreach (var (la, lb) in _legs)
+                _main.Host.Enqueue(Tool == Tool.OneWay ? new PlaceOneWay(la, lb, Raised) : Raised ? new PlaceDeck(la, lb, Lanes(Tool)) : new PlaceRoad(la, lb, Lanes(Tool)));
             _lastPreviewEnd = null;
             return;
         }
@@ -482,7 +485,6 @@ public partial class ToolController : Node3D
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
-            Tool.OneWay => new ToggleOneWay(h),
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
@@ -541,6 +543,13 @@ public partial class ToolController : Node3D
         }
         if (Tool == Tool.Inspect) Inspected?.Invoke(h);
         _lastPreviewEnd = null;
+    }
+
+    /// <summary>Shows the arrow half way between two cells.</summary>
+    private void Point(Int2 a, Int2 b, Dir4 way, float height)
+    {
+        _arrow.Transform = new Transform3D(new Basis(Vector3.Up, -(int)way * Mathf.Pi / 2), new Vector3((a.X + b.X + 1) * Grid.CellMeters / 2f, height, (a.Y + b.Y + 1) * Grid.CellMeters / 2f));
+        _arrow.Visible = true;
     }
 
     /// <summary>The ramp for the road under the pointer; null where there is none.</summary>
@@ -667,7 +676,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.OneWay)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -751,9 +760,7 @@ public partial class ToolController : Node3D
                 Int2 first = ramp.Cell(0), last = ramp.Cell(Ramp.Length - 1);
                 var over = false;
                 _main.Host.ReadLocked(w => over = ramp.Cells.Any(c => Grid.InBounds(c) && w.Roads.IsCovered(Grid.Index(c))));
-                _arrow.Transform = new Transform3D(new Basis(Vector3.Up, -(int)ramp.Way * Mathf.Pi / 2),
-                    new Vector3((first.X + last.X + 1) * Grid.CellMeters / 2f, over ? Interchange.DeckHeight + 1 : Interchange.DeckHeight / 2 + 1, (first.Y + last.Y + 1) * Grid.CellMeters / 2f));
-                _arrow.Visible = true;
+                Point(first, last, ramp.Way, over ? Interchange.DeckHeight + 1 : Interchange.DeckHeight / 2 + 1);
                 break;
             }
             case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf:
@@ -922,11 +929,25 @@ public partial class ToolController : Node3D
                 break;
             }
             case Tool.OneWay:
-                cells.Add(h);
-                col = new Color(1, 1, 1, 0.35f);
-                _main.Host.ReadLocked(w => PreviewWhy = w.WhyNoOneWay(h));
+            {
+                RoadLegs(a, h, _legs);
+                foreach (var (la, lb) in _legs) Rect(la, lb, cells);
+                col = new Color(0.55f, 0.8f, 1f, Raised ? 0.6f : 0.45f);
+                var (from, to) = _legs[^1];
+                var opens = false;
+                _main.Host.ReadLocked(w =>
+                {
+                    foreach (var (la, lb) in _legs) cost += w.QuoteOneWay(la, lb, Raised);
+                    PreviewWhy = _legs.Select(l => w.WhyNoOneWay(l.a, l.b, Raised)).FirstOrDefault(o => o != Obstacle.None);
+                    opens = w.RunsOneWay(from, to, Raised);
+                });
                 blocked = PreviewWhy != Obstacle.None;
+                if (Raised) lift = _ => Interchange.DeckHeight;
+                // the way it will be driven; none where it is opened both ways again
+                if (from == to || opens || blocked) break;
+                Point(from, to, to.X == from.X ? to.Y > from.Y ? Dir4.S : Dir4.N : to.X > from.X ? Dir4.E : Dir4.W, (Raised ? Interchange.DeckHeight : 0) + 1);
                 break;
+            }
             case Tool.CopyZones when _copied is null:
                 Rect(a, h, cells);
                 col = new Color(1, 1, 1, 0.3f);

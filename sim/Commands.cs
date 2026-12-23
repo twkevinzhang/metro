@@ -35,9 +35,10 @@ public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
     public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);
 }
 
-public sealed record ToggleOneWay(Int2 Cell) : ISimCommand
+/// <summary>A one-way road, driven from A to B; at a single cell the road that is there is turned.</summary>
+public sealed record PlaceOneWay(Int2 A, Int2 B, bool Raised) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.ToggleOneWay(Cell);
+    public void Apply(SimWorld w) => w.PlaceOneWay(A, B, Raised);
 }
 
 public sealed record PaintZone(Int2 A, Int2 B, ZoneType Zone, bool Low = false) : ISimCommand

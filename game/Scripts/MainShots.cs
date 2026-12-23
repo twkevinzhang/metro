@@ -737,13 +737,15 @@ public partial class Main
         await Look("", (west + east) / 2, y, 900, 75, 0);
         await Button(_hud.ToolPoint(Tool.Road4), MouseButton.Left);
         await Wait(0.3);
-        Shoot("01-tray");
-        await Button(_hud.LevelPoint(true), MouseButton.Left);
-        await Button(_hud.CardPoint(wide ? Tool.Road6 : Tool.Road4), MouseButton.Left);
+        Shoot("01-tray-streets");
+        await Button(_hud.ToolPoint(Tool.Road4, true), MouseButton.Left);
+        await Wait(0.3);
+        Shoot("01-tray-decks");
+        await Button(_hud.CardPoint(wide ? Tool.Road6 : Tool.Road4, true), MouseButton.Left);
         GD.Print($"DECK tool={Tools.Tool} raised={Tools.Raised}");
         await Pull(new(west, y), new(east, y), "02-drag");
         GD.Print($"DECK built {State()}");
-        Tools.SetTool(Tool.Ramp);
+        await Button(_hud.CardPoint(Tool.Ramp, true), MouseButton.Left);
         async Task Put(int x, bool turned, string name = "")
         {
             if (Tools.Turned != turned) Tools.TurnRamp();
@@ -757,7 +759,7 @@ public partial class Main
         await Put(east, true, "03-end");
         // a bus stop
         await Put(36, false, "04-blocked");
-        await Button(_hud.LevelPoint(false), MouseButton.Left);
+        await Button(_hud.CardPoint(Tool.Ramp), MouseButton.Left);
         await Put(40, false);
         await Put(43, true);
         await Put(west - 3, false);
@@ -847,8 +849,7 @@ public partial class Main
             return s;
         }
         await Look(32, y, 330);
-        Tools.SetTool(Tool.Ramp);
-        Tools.SetRaised(true);
+        _hud.PressTool(Tool.Ramp, true);
         async Task Point(Int2 at, string name)
         {
             await Mouse(at, null);
@@ -878,14 +879,14 @@ public partial class Main
         await Click(new(31, y));
         Input.ParseInputEvent(new InputEventKey { Pressed = true, Keycode = Key.R, PhysicalKeycode = Key.R });
         Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.R, PhysicalKeycode = Key.R });
-        await Button(_hud.LevelPoint(false), MouseButton.Left);
+        await Button(_hud.CardPoint(Tool.Ramp), MouseButton.Left);
         await Look(41, y, 330);
         await Point(new(42, y), "02-up");
         await Click(new(42, y));
         // a deck that ends before a junction is carried on
         const int row = 90;
         Host.ReadLocked(w => w.PlaceDeck(new(24, row), new(38, row), 2));
-        await Button(_hud.LevelPoint(true), MouseButton.Left);
+        await Button(_hud.CardPoint(Tool.Ramp, true), MouseButton.Left);
         await Look(40, row, 330);
         await Point(new(42, row), "02-carried");
         await Click(new(42, row));
@@ -896,7 +897,7 @@ public partial class Main
         await Look(32, y, 330);
         Tools.SetTool(Tool.BusStop);
         await Hold(new(29, y - 5), new(29, y - 5), "03-junction");
-        await Button(_hud.ToolPoint(Tool.Road4), MouseButton.Left);
+        await Button(_hud.ToolPoint(Tool.Ramp), MouseButton.Left);
         await Wait(0.3);
         var card = ToWindow(_hud.CardPoint(Tool.Ramp));
         Input.WarpMouse(card);
@@ -904,6 +905,18 @@ public partial class Main
         await Wait(1.5);
         RenderingServer.ForceDraw();
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "04-tip.png"));
+        // one-way roads on either level: while dragged, when built, and the same drag again
+        foreach (var raised in new[] { false, true })
+        {
+            var (from, to, name) = (new Int2(28, 112), new Int2(38, 117), raised ? "10-deck" : "10-street");
+            await Button(_hud.ToolPoint(Tool.OneWay, raised), MouseButton.Left);
+            await Button(_hud.CardPoint(Tool.OneWay, raised), MouseButton.Left);
+            await Look(33, 114, 330);
+            await Hold(from, to, name + "-drag");
+            await Point(new(33, 122), name + "-built");
+            await Hold(from, to, name + "-again");
+            Host.ReadLocked(w => GD.Print($"RULES   {name} raised={Tools.Raised} oneway={w.Roads.OneWay.Count(d => d >= 0)}"));
+        }
         await Look(35, y, 420);
         foreach (var (d, name) in new[] { (Domain.Bus, "05-bus"), (Domain.Homes, "06-homes"), (Domain.Shops, "07-shops"), (Domain.Roads, "08-roads"), (Domain.None, "09-all") })
         {

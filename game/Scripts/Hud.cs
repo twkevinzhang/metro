@@ -28,7 +28,7 @@ public partial class Hud : CanvasLayer
     private readonly List<TaxRow> _taxes = new();
     private HBoxContainer _loanPips = null!, _bonds = null!, _broke = null!;
     private Label _bondDaily = null!, _bondLeft = null!, _brokeDays = null!;
-    private readonly Dictionary<Tool, Button> _toolButtons = new();
+    private readonly Dictionary<(Tool, bool variant), Button> _toolButtons = new();
     private readonly Button[] _speed = new Button[4];
     private float _flash;
     private bool _syncingSliders;
@@ -42,7 +42,7 @@ public partial class Hud : CanvasLayer
     /// <summary>The red cross on the domain panel.</summary>
     private Button? _leaveMap;
     private ZoneTable? _zoneTable;
-    private readonly Dictionary<(Tool, bool low), Button> _cards = new();
+    private readonly Dictionary<(Tool, bool variant), Button> _cards = new();
     private PanelContainer _domain = null!;
     private VBoxContainer _domainBody = null!;
     private VBoxContainer? _domainFigures;
@@ -271,7 +271,7 @@ public partial class Hud : CanvasLayer
         _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
         _clock = NewLabel(watch, 18);
         Both(_dayIcon, _clock, "clock");
-        _clock.CustomMinimumSize = new Vector2(140, 0);
+        _clock.CustomMinimumSize = new Vector2(180, 0);
         var names = new[] { "pause", "play1", "play2", "play3" };
         var group = new ButtonGroup();
         for (var i = 0; i < 4; i++)
@@ -363,7 +363,7 @@ public partial class Hud : CanvasLayer
                 if (t == Tool.Inspect) _main.Tools.PutAway();
                 else _main.Tools.SetTool(t);
             };
-            _toolButtons[t] = b;
+            _toolButtons[(t, false)] = b;
             Tip(b, t.ToString());
         }
         // one toolbar button that opens a tray of things to choose from: a picture of each, its name and price
@@ -385,10 +385,11 @@ public partial class Hud : CanvasLayer
                 card.Pressed += () =>
                 {
                     if (item.Low is { } low && _main.Tools.LowDensity != low) _main.Tools.SetLowDensity(low);
+                    if (item.Raised is { } raised) _main.Tools.SetRaised(raised);
                     _main.Tools.SetTool(item.Tool);
                 };
-                _toolButtons[item.Tool] = g;
-                _cards[(item.Tool, item.Low ?? false)] = card;
+                _toolButtons[(item.Tool, item.Variant)] = g;
+                _cards[(item.Tool, item.Variant)] = card;
             }
             g.Pressed += () =>
             {
@@ -414,44 +415,18 @@ public partial class Hud : CanvasLayer
 
         Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
-        var roads = Tray("road4", road, "Roads",
-            new(Tool.Road2, "Road2", "road2", Specs.RoadCostPer2Lanes, PerCell: true),
-            new(Tool.Road4, "Road4", "road4", Specs.RoadCostPer2Lanes * 2, PerCell: true),
-            new(Tool.Road6, "Road6", "road6", Specs.RoadCostPer2Lanes * 3, PerCell: true),
-            new(Tool.Ramp, "Ramp", "ramp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length),
-            new(Tool.OneWay, "OneWay", "oneway"),
-            R(Tool.Diamond), R(Tool.Trumpet), R(Tool.Cloverleaf));
-        // which level the roads are built on
-        var levels = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        levels.AddThemeConstantOverride("separation", 8);
-        roads.AddChild(levels);
-        roads.MoveChild(levels, 0);
-        var levelGroup = new ButtonGroup();
-        foreach (var (raised, icon, key) in new[] { (true, "deck", "Deck"), (false, "ground", "Ground") })
-        {
-            var b = _levels[raised ? 1 : 0] = NewButton(levels, icon, road, 26, toggle: true);
-            b.ButtonGroup = levelGroup;
-            b.CustomMinimumSize = new Vector2(112, 60);
-            b.IconAlignment = HorizontalAlignment.Left;
-            b.AddThemeConstantOverride("icon_max_width", 34);
-            b.AddThemeFontSizeOverride("font_size", 15);
-            b.ButtonPressed = raised == _main.Tools.Raised;
-            b.Pressed += () => _main.Tools.SetRaised(raised);
-            // with a ramp in hand it is the way that one leads
-            void Name()
-            {
-                var k = _main.Tools.Tool != Tool.Ramp ? key : raised ? "Ramp.down" : "Ramp.up";
-                (b.Text, b.TooltipText) = (L10n.T(k), L10n.Tip(k));
-            }
-            Localized(Name);
-            _main.Tools.ToolChanged += _ => Name();
-        }
-        var turn = _turn = NewButton(roads, "turn", road, 34);
+        Pick Lay(Tool t, int lanes, bool raised) =>
+            new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
+        Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
+        Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
+        Tray("road4", road, "Streets", Lanes(false));
+        var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
+        Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Trumpet), R(Tool.Cloverleaf));
+        var turn = _turn = NewButton(decks, "turn", road, 34);
         turn.CustomMinimumSize = new Vector2(84, 128);
         turn.VerticalIconAlignment = VerticalAlignment.Top;
         turn.AddThemeConstantOverride("icon_max_width", 44);
         turn.AddThemeFontSizeOverride("font_size", 15);
-        roads.MoveChild(turn, _cards[(Tool.Ramp, false)].GetIndex() + 1);
         turn.Pressed += () => _main.Tools.TurnRamp();
         Tip(turn, "Turn");
         Localized(() => turn.Text = L10n.T("Turn"));
@@ -462,11 +437,6 @@ public partial class Hud : CanvasLayer
         }
         Usable();
         _main.Tools.ToolChanged += _ => Usable();
-        _main.Tools.LevelChanged += raised =>
-        {
-            _levels[raised ? 1 : 0].ButtonPressed = true;
-            foreach (var set in _prices) set();
-        };
         row.AddChild(new VSeparator());
         Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
@@ -490,18 +460,18 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
-        _toolButtons[Tool.Inspect].ButtonPressed = true;
+        _toolButtons[(Tool.Inspect, false)].ButtonPressed = true;
     }
 
-    /// <summary>The switch between streets (0) and elevated roads (1), and the prices that go with it.</summary>
-    private readonly Button[] _levels = new Button[2];
     private Button _turn = null!;
     internal Vector2 TurnPoint => _turn.GetGlobalRect().GetCenter();
-    private readonly List<Action> _prices = [];
-    internal Vector2 LevelPoint(bool raised) => _levels[raised ? 1 : 0].GetGlobalRect().GetCenter();
 
-    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density.</summary>
-    private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null);
+    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density. Raised: whether it builds on the elevated level, or leads down from it.</summary>
+    private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null, bool? Raised = null)
+    {
+        /// <summary>Tells the two cards of one tool apart (<see cref="ToolController.Variant"/>).</summary>
+        public bool Variant => Low ?? Raised ?? false;
+    }
 
     /// <summary>A tray card: the model itself (or the tool's icon), its name, what it costs to build and to run.</summary>
     private Button NewCard(Control parent, Pick pick, Color tint)
@@ -558,21 +528,15 @@ public partial class Hud : CanvasLayer
         Localized(() =>
         {
             name.Text = L10n.T(key);
-            Price();
+            price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
             run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
             b.TooltipText = L10n.Tip(key) + (ToolController.Placed(tool) is { } kind && !Specs.IsPark(kind) ? "\n" + L10n.T("needs.street") : "");
         });
-        if (ToolController.IsRoad(tool)) _prices.Add(Price);
-        void Price()
-        {
-            var each = ToolController.IsRoad(tool) && _main.Tools.Raised ? cost * SimWorld.DeckCostFactor : cost;
-            price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(each) + L10n.T("perCell") : Fmt(each);
-        }
         return b;
     }
 
     /// <summary>Centre of a tool's toolbar button (development checks).</summary>
-    internal Vector2 ToolPoint(Tool t) => _toolButtons[t].GetGlobalRect().GetCenter();
+    internal Vector2 ToolPoint(Tool t, bool variant = false) => _toolButtons[(t, variant)].GetGlobalRect().GetCenter();
 
     internal Vector2 MovePoint => _card.MovePoint;
     internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
@@ -582,29 +546,29 @@ public partial class Hud : CanvasLayer
     /// <summary>A tray of choices is on screen; one of its cards is picked (development checks).</summary>
     internal bool TrayOpen => _flyouts.Exists(f => f.panel.Visible);
     internal bool CardPicked => _flyouts.Exists(f => f.panel.Visible) && System.Linq.Enumerable.Any(_cards.Values, c => c.IsVisibleInTree() && c.ButtonPressed);
-    internal Vector2 CardPoint(Tool t, bool low = false) => _cards[(t, low)].GetGlobalRect().GetCenter();
+    internal Vector2 CardPoint(Tool t, bool variant = false) => _cards[(t, variant)].GetGlobalRect().GetCenter();
 
     /// <summary>Press a toolbar button as the mouse would (development checks).</summary>
-    internal void PressTool(Tool t, bool low = false)
+    internal void PressTool(Tool t, bool variant = false)
     {
-        if (!_cards.TryGetValue((t, low), out var card))
+        if (!_cards.TryGetValue((t, variant), out var card))
         {
-            _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+            _toolButtons[(t, variant)].EmitSignal(BaseButton.SignalName.Pressed);
             return;
         }
-        if (!card.IsVisibleInTree()) _toolButtons[t].EmitSignal(BaseButton.SignalName.Pressed);
+        if (!card.IsVisibleInTree()) _toolButtons[(t, variant)].EmitSignal(BaseButton.SignalName.Pressed);
         card.ButtonPressed = true;
         card.EmitSignal(BaseButton.SignalName.Pressed);
     }
 
     public void OnToolChanged(Tool t)
     {
-        if (!_toolButtons.TryGetValue(t == Tool.Move ? Tool.Inspect : t, out var b)) return;
+        if (!_toolButtons.TryGetValue((t == Tool.Move ? Tool.Inspect : t, _main.Tools.Variant), out var b)) return;
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
         b.ButtonPressed = true;
         foreach (var other in _cards.Values) other.ButtonPressed = false;
-        if (_cards.TryGetValue((t, t is Tool.ZoneR or Tool.ZoneC && _main.Tools.LowDensity), out var card)) card.ButtonPressed = true;
+        if (_cards.TryGetValue((t, _main.Tools.Variant), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
             panel.Visible = _main.Tools.Choosing && button == b;
     }

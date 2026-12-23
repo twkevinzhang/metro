@@ -111,7 +111,7 @@ public sealed partial class SimWorld
                 if (Grid.Neighbor(i, ((int)ramp.Way + side) & 3) is >= 0 and var beside && (Roads.Lanes[beside] > 0 || Roads.IsCovered(beside))) return Obstacle.Junction;
             if (IsGate(i)) return Obstacle.Edge;
             if (Buses.Stops.ContainsKey(i)) return Obstacle.BusStop;
-            if (Roads.OneWay[i] >= 0) return Obstacle.OneWay;
+            if (Roads.OneWay[i] >= 0 || Roads.OneWay[RoadNetwork.Deck(i)] >= 0) return Obstacle.OneWay;
             if (Roads.RampAt(c) is not null || Roads.RampsBeside(c).Any(r => r.Way == ramp.Way)) return Obstacle.Ramp;
             return Obstacle.None;
         }
@@ -121,6 +121,7 @@ public sealed partial class SimWorld
             : Roads.IsRamp(road) ? Obstacle.Ramp
             : Roads.Highway[road] ? Obstacle.Highway
             : InterchangeAt(Grid.FromIndex(road)) is not null ? Obstacle.Interchange
+            : Roads.OneWay[road] >= 0 ? Obstacle.OneWay
             : Obstacle.None;
     }
 
@@ -156,20 +157,6 @@ public sealed partial class SimWorld
             : Roads.IsIntersection(i) ? Obstacle.Junction
             : Roads.IsBeside(i) ? Obstacle.Ramp
             : IsGate(i) ? Obstacle.Edge
-            : Obstacle.None;
-    }
-
-    /// <summary>What keeps a street from being made one-way.</summary>
-    public Obstacle WhyNoOneWay(Int2 cell)
-    {
-        if (!Roads.IsRoad(cell)) return Obstacle.NoRoad;
-        var i = Grid.Index(cell);
-        var horizontal = Roads.IsRoad(cell + Dirs.Offsets[0]) || Roads.IsRoad(cell + Dirs.Offsets[2]);
-        var vertical = Roads.IsRoad(cell + Dirs.Offsets[1]) || Roads.IsRoad(cell + Dirs.Offsets[3]);
-        return Roads.Highway[i] ? Obstacle.Highway
-            : Roads.IsIntersection(i) ? Obstacle.Junction
-            : Roads.IsBeside(i) ? Obstacle.Ramp
-            : horizontal && vertical ? Obstacle.Corner
             : Obstacle.None;
     }
 }

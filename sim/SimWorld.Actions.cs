@@ -56,46 +56,6 @@ public sealed partial class SimWorld
 
     private bool HighwayAt(Int2 c) => Grid.InBounds(c) && Roads.Highway[Grid.Index(c)];
 
-    /// <summary>Cycles two-way → one direction → the other → two-way along the whole straight run.</summary>
-    public bool ToggleOneWay(Int2 cell)
-    {
-        if (WhyNoOneWay(cell) != Obstacle.None) return false;
-        var i = Grid.Index(cell);
-        var horizontal = Roads.IsRoad(cell + Dirs.Offsets[0]) || Roads.IsRoad(cell + Dirs.Offsets[2]);
-        var vertical = Roads.IsRoad(cell + Dirs.Offsets[1]) || Roads.IsRoad(cell + Dirs.Offsets[3]);
-        var (fwd, back) = horizontal || !vertical ? (Dir4.E, Dir4.W) : (Dir4.S, Dir4.N);
-        var cur = Roads.OneWay[i];
-        sbyte next = cur == -1 ? (sbyte)fwd : cur == (sbyte)fwd ? (sbyte)back : (sbyte)-1;
-
-        foreach (var c in StraightRun(cell, fwd))
-            if (!Roads.Highway[Grid.Index(c)]) Roads.SetOneWay(Grid.Index(c), next);
-        AfterRoadsChanged();
-        return true;
-    }
-
-    private IEnumerable<Int2> StraightRun(Int2 start, Dir4 axis)
-    {
-        yield return start;
-        foreach (var d in new[] { axis, axis.Opposite() })
-        {
-            var c = start + Dirs.Offsets[(int)d];
-            while (Roads.IsRoad(c) && !Roads.IsIntersection(Grid.Index(c)) && i_isStraight(c, axis))
-            {
-                yield return c;
-                c += Dirs.Offsets[(int)d];
-            }
-        }
-
-        bool i_isStraight(Int2 c, Dir4 ax)
-        {
-            // the highway passes over: the street goes on on the other side
-            if (Roads.IsOverpass(Grid.Index(c))) return true;
-            var side1 = Roads.IsRoad(c + Dirs.Offsets[((int)ax + 1) & 3]);
-            var side2 = Roads.IsRoad(c + Dirs.Offsets[((int)ax + 3) & 3]);
-            return !side1 && !side2;
-        }
-    }
-
     /// <summary>Zoned buildings of another zone or density are torn down; hand-placed ones, roads and water are left alone.</summary>
     public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
