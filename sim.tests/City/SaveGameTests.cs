@@ -90,8 +90,13 @@ public class SaveGameTests
             Assert.Equal((b.Attendance, b.FreightRatio, b.Exit, b.CommuteYesterday), (c.Attendance, c.FreightRatio, c.Exit, c.CommuteYesterday));
             Assert.Equal((b.FreightMean, b.FreightActualToday, b.FreightTripsToday), (c.FreightMean, c.FreightActualToday, c.FreightTripsToday));
             Assert.Equal((b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday), (c.ArrivalsToday, c.CommuteSumToday, c.CommuteCountToday));
+            Assert.Equal(b.CameBy, c.CameBy);
+            Assert.Equal(b.CameByYesterday, c.CameByYesterday);
+            // everybody who made it in came by something, and only workplaces count them
+            Assert.InRange(b.CameBy.Sum(), b.Zone == ZoneType.Residential ? 0 : b.ArrivalsToday, b.Zone == ZoneType.Residential ? 0 : b.CommuteCountToday);
         }
         Assert.Contains(r.Buildings, b => b is { ArrivalsToday: > 0 });
+        Assert.Contains(r.Buildings, b => b is not null && b.CameByYesterday.Sum() > 0);
         for (var i = 0; i < 72000 / 2 + 3000; i++) { w.Step(); r.Step(); }
         // the next day's figures come from the whole day, not from the part after loading. Cars on the road
         // start their trip over on loading, so the two cities drift apart a little
@@ -128,7 +133,10 @@ public class SaveGameTests
 
         var d = SaveGame.Capture(w);
         foreach (var b in d.Buildings) b.Mall = null;
+        // nor does a save from before the staff's way to work was counted know how they came
+        Assert.All(d.Buildings, b => Assert.Null(b.CameByYesterday));
         var old = SimWorld.Restore(d).Buildings[mall.Id]!;
+        Assert.Equal([0, 0, 0], old.CameByYesterday);
         Assert.Equal((1f, CommerceSpecs.GraceDays, 0), (SimWorld.CustomerRate(old), old.Grace, old.WeakDays));
     }
 

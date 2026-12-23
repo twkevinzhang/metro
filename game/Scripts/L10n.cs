@@ -528,6 +528,7 @@ public static class L10n
         ["supply.stock"] = ("庫存", "Stock"),
         ["supply.outside"] = ("外地", "Outside"),
         ["supply.park"] = ("物流園區", "Logistics park"),
+        ["card.commuters"] = ("昨日員工搭捷運、公車、開車來上班的比例", "How yesterday's staff came to work: metro, bus, car"),
         ["supply.empty"] = ("空手而回", "Left empty-handed"),
         ["supply.waiting"] = ("待送", "Waiting to go out"),
         ["supply.fleet"] = ("車隊", "Lorries"),

@@ -129,6 +129,8 @@ public sealed partial class SimWorld
                 DeliveriesToday = bd.Deliveries, LastDeliveryRatio = bd.DeliveryRatio ?? 1f,
                 Packed = bd.Packed ?? -1f, LoadsWaiting = bd.Waiting,
             };
+            if (bd.CameBy is { Length: 3 }) b.CameBy = [.. bd.CameBy];
+            if (bd.CameByYesterday is { Length: 3 }) b.CameByYesterday = [.. bd.CameByYesterday];
             if (b.Zone is ZoneType.Residential or ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
             if (b.IsMall)

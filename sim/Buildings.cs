@@ -38,6 +38,8 @@ public sealed class Building
     public int DueToday { get => StaffState.DueToday; set => StaffState.DueToday = value; }
     public float CommuteSumToday { get => StaffState.CommuteSumToday; set => StaffState.CommuteSumToday = value; }
     public int CommuteCountToday { get => StaffState.CommuteCountToday; set => StaffState.CommuteCountToday = value; }
+    public int[] CameBy { get => StaffState.CameBy; set => StaffState.CameBy = value; }
+    public int[] CameByYesterday { get => StaffState.CameByYesterday; set => StaffState.CameByYesterday = value; }
 
     public UtilityState UtilityState { get; } = new();
     public bool Powered { get => UtilityState.Powered; set => UtilityState.Powered = value; }

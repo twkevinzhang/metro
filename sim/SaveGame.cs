@@ -120,6 +120,9 @@ public static class SaveGame
         public int Due { get; set; }
         public float CommuteSum { get; set; }
         public int CommuteCount { get; set; }
+        /// <summary>How the staff came in today and yesterday, by car, bus and metro. Null where nobody did, and in saves made before that was counted.</summary>
+        public int[]? CameBy { get; set; }
+        public int[]? CameByYesterday { get; set; }
         public float FreightMean { get; set; }
         public float FreightActual { get; set; }
         public int FreightTrips { get; set; }
@@ -236,6 +239,7 @@ public static class SaveGame
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
+                CameBy = b.CameBy.Any(n => n > 0) ? [.. b.CameBy] : null, CameByYesterday = b.CameByYesterday.Any(n => n > 0) ? [.. b.CameByYesterday] : null,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,

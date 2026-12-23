@@ -78,6 +78,8 @@ public sealed class HudData
         public bool Mall;
         public int Customers = -1, CustomersNeeded;
         public int[] ArrivedBy = [0, 0, 0];
+        /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
+        public int[] CameBy = [0, 0, 0];
         /// <summary>Customers over the last days against what it needs, and the days until it may shrink or close; -1 when it is in no danger.</summary>
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
@@ -203,7 +205,7 @@ public sealed class HudData
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
                 Use = UseOf(w, b), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
-                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell),
+                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
             };
             if (b.Industry == IndustryKind.Logistics)
             {

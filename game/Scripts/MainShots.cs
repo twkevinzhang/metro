@@ -239,7 +239,7 @@ public partial class Main
                     GD.Print($"PLAYTEST-SHOP home noShop={!s.ShopNear} red={_hud.ShopBadgeIsRed}");
                     continue;
                 }
-                var sum = ShopRow.Shares(s.ArrivedBy).Sum();
+                var sum = ModeRow.Shares(s.ArrivedBy).Sum();
                 Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
             }
         }

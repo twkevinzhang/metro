@@ -37,6 +37,7 @@ public partial class StatusCard : PanelContainer
     private static StyleBoxFlat Lorry(Color color) =>
         new() { BgColor = color, CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
     private ShopRow _shop = null!;
+    private ModeRow _staffModes = null!;
 
     private Button _close = null!;
     public event Action? Close;
@@ -145,6 +146,7 @@ public partial class StatusCard : PanelContainer
         _barIcon = Hud.NewIcon(bar, "people", 20);
         _bar = Hud.NewBar(bar, 150);
         _barText = Hud.NewLabel(bar, 16);
+        col.AddChild(_staffModes = new ModeRow());
 
         col.AddChild(_shop = new ShopRow());
 
@@ -359,6 +361,7 @@ public partial class StatusCard : PanelContainer
             _missing[i].TooltipText = L10n.T("grow." + Missing[i].need);
         }
         _barRow.Visible = false;
+        _staffModes.Show(zoned && !home && !s.Vacant && !s.Abandoned ? s.CameBy : null, "card.commuters");
         _shop.Show(s);
         var advice = Advice(s);
         _hint.Visible = advice is not null;

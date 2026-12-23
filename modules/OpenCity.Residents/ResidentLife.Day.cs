@@ -81,6 +81,8 @@ public sealed partial class ResidentLife
             case ResidentState.ToWork:
                 people.State[r] = ResidentState.Work;
                 people.LastCommute[r] = minutes;
+                // however late: whoever got there came by something
+                if (!failed && people.Job[r] >= 0) staff[people.Job[r]]!.CameBy[(int)people.Ride[r]]++;
                 CountCommute(r, minutes, failed || minutes > Shared.CommuteFailMinutes);
                 break;
             case ResidentState.ToHome:
@@ -239,6 +241,8 @@ public sealed partial class ResidentLife
         var day = Today(id);
         var s = staff[id]!;
         (s.DueToday, s.ArrivalsToday, s.CommuteSumToday, s.CommuteCountToday) = (0, 0, 0, 0);
+        (s.CameBy, s.CameByYesterday) = (s.CameByYesterday, s.CameBy);
+        Array.Clear(s.CameBy);
         return day;
     }
 

@@ -179,6 +179,30 @@ public class WorkTests
     }
 
     [Fact]
+    public void TheWorkplaceKnowsHowItsStaffCame_AndKeepsItForADay()
+    {
+        var (t, home, firm) = WithStaff(6);
+        t.CommuteDay();
+        var staff = t.Everybody.ToList();
+        t.Life.GoesByTransit(staff[0], ShopMode.Metro);
+        t.Life.GoesByTransit(staff[1], ShopMode.Metro);
+        t.Life.GoesByTransit(staff[2], ShopMode.Bus);
+        // a passenger who gave the ride up drove the rest of the way; one who never got there came by nothing
+        t.Life.GoesByTransit(staff[3], ShopMode.Bus);
+        t.Life.ChangedToCar(t.People.Token(staff[3]));
+        foreach (var r in staff.Take(5)) t.Arrive(r, 20);
+        t.Fail(staff[5]);
+        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameBy);
+        Assert.Equal([0, 0, 0], t.StaffOf(home).CameBy);
+
+        t.Life.Close(firm);
+        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameByYesterday);
+        t.Life.Close(firm);
+        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameByYesterday);
+    }
+
+    [Fact]
     public void ABadDrive_IsRemembered_AndFadesWithEveryRide()
     {
         var (t, home, _) = WithStaff(1);

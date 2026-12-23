@@ -11,4 +11,6 @@ public sealed class StaffState
     public int DueToday;
     public float CommuteSumToday;
     public int CommuteCountToday;
+    /// <summary>Workplaces: how the staff came in today and yesterday, by <see cref="ShopMode"/>.</summary>
+    public int[] CameBy = new int[3], CameByYesterday = new int[3];
 }

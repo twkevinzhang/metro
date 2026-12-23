@@ -10,14 +10,10 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class ShopRow : VBoxContainer
 {
-    private static readonly string[] Icon = ["car", "bus", "metro"];
-    /// <summary>The order on the card: the metro first.</summary>
-    private static readonly ShopMode[] Order = [ShopMode.Metro, ShopMode.Bus, ShopMode.Car];
-
-    private HBoxContainer _customers = null!, _modes = null!, _tax = null!, _stock = null!, _sources = null!, _empty = null!;
+    private HBoxContainer _customers = null!, _tax = null!, _stock = null!, _sources = null!, _empty = null!;
     private ProgressBar _bar = null!, _stockBar = null!;
     private Label _count = null!, _taxText = null!, _stockText = null!, _outside = null!, _city = null!, _emptyText = null!;
-    private readonly Label[] _share = new Label[3];
+    private ModeRow _modes = null!;
 
     public override void _Ready()
     {
@@ -39,13 +35,7 @@ public partial class ShopRow : VBoxContainer
         _bar = Hud.NewBar(_customers, 96);
         _bar.MaxValue = CommerceSpecs.TopTrade;
 
-        _modes = Row(5);
-        foreach (var mode in Order)
-        {
-            Hud.NewIcon(_modes, Icon[(int)mode], 18, mode switch { ShopMode.Metro => Domains.Look(Domain.Metro).tint, ShopMode.Bus => Palette.Bus, _ => Colors.White });
-            _share[(int)mode] = Hud.NewLabel(_modes, 15);
-            _share[(int)mode].CustomMinimumSize = new Vector2(42, 0);
-        }
+        AddChild(_modes = new ModeRow());
 
         // what is on the shelves, where the goods came from, and who went home with nothing
         _stock = Row();
@@ -69,19 +59,11 @@ public partial class ShopRow : VBoxContainer
         _taxText = Hud.NewLabel(_tax, 16, Palette.Good.Lightened(0.25f));
     }
 
-    /// <summary>The share of yesterday's customers per way of travelling, in per cent, by <see cref="ShopMode"/>.</summary>
-    public static int[] Shares(int[] arrived)
-    {
-        var all = Math.Max(1, arrived[0] + arrived[1] + arrived[2]);
-        return Array.ConvertAll(arrived, n => Mathf.RoundToInt(n * 100f / all));
-    }
-
     public void Show(HudData.BuildingInfo s)
     {
         Visible = s.Kind == BuildingKind.Zoned && s.Zone == ZoneType.Commercial && !s.Vacant && !s.Abandoned;
         if (!Visible) return;
         _customers.TooltipText = L10n.T("card.customers");
-        _modes.TooltipText = L10n.T("card.modes");
         _tax.TooltipText = L10n.T("card.tax");
         _stock.TooltipText = L10n.T(s.Stock == 0 ? "bubble.Unstocked" : "supply.stock");
         _sources.TooltipText = $"{L10n.T("supply.outside")} / {L10n.T("supply.park")}";
@@ -95,12 +77,7 @@ public partial class ShopRow : VBoxContainer
             _bar.Value = Mathf.Min(rate, CommerceSpecs.TopTrade);
             ((StyleBoxFlat)_bar.GetThemeStylebox("fill")).BgColor = Domains.CustomerTone(rate);
         }
-        _modes.Visible = s.Mall && s.ArrivedBy[0] + s.ArrivedBy[1] + s.ArrivedBy[2] > 0;
-        if (_modes.Visible)
-        {
-            var shares = Shares(s.ArrivedBy);
-            for (var i = 0; i < shares.Length; i++) _share[i].Text = $"{shares[i]}%";
-        }
+        _modes.Show(s.Mall ? s.ArrivedBy : null, "card.modes");
         _stock.Visible = s.Mall;
         if (_stock.Visible)
         {
