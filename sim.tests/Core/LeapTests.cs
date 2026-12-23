@@ -41,25 +41,6 @@ public class LeapTests
         Assert.Contains(w.Buildings, b => b is { ArrivalsToday: > 0 });
     }
 
-    /// <summary>The demo city lives through its first day this way: it comes out as if somebody had watched.</summary>
-    [Fact]
-    public void ADrivenSkip_IsTheSameAsWaiting()
-    {
-        const long to = 3 * 60 * SimClock.TicksPerGameMinute;
-        SimWorld skipped = Town(), waited = Town();
-        var h = new SimHost(skipped);
-        h.SkipTo(to, driven: true);
-        while (h.SkipProgress is not null)
-        {
-            h.Pump(0.01);
-            Assert.False(skipped.Leaping);
-        }
-        Assert.Null(h.LastError);
-        Live(waited, to);
-        Assert.Equal((waited.Clock.Tick, waited.Population, waited.Budget.Money, waited.Traffic.Count), (skipped.Clock.Tick, skipped.Population, skipped.Budget.Money, skipped.Traffic.Count));
-        Assert.Equal(waited.Buildings.Sum(b => b?.ArrivalsToday ?? 0), skipped.Buildings.Sum(b => b?.ArrivalsToday ?? 0));
-    }
-
     /// <summary>Seconds each of these trips takes, sent off one after the other; a failed one counts as endless.</summary>
     private static List<float> Drive(bool leap, int cars, double every)
     {

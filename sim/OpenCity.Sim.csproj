@@ -26,4 +26,7 @@
     <ProjectReference Include="..\modules\OpenCity.Garbage\OpenCity.Garbage.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Demo/*.city.gz" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

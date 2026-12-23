@@ -1,0 +1,341 @@
+using System.IO.Compression;
+using OpenCity.Sim;
+
+/// <summary>Plays the two cities of the start screen from an empty map and packs them: `play small sim/Demo/small.city.gz`, `play large sim/Demo/large.city.gz`.</summary>
+internal static class Play
+{
+    public static int Run(string[] args)
+    {
+        const int seed = 42;
+        var w = args[0] == "small" ? SmallTown.Play(seed) : LargeCity.Play(seed);
+        using var file = File.Create(args[1]);
+        using var packed = new GZipStream(file, CompressionLevel.SmallestSize);
+        SaveGame.Save(w, packed);
+        return 0;
+    }
+}
+
+/// <summary>Plays a city by the commands a player has, out of the money it earns. Never touches a figure of the game.</summary>
+internal sealed class Player(SimWorld w)
+{
+    public readonly SimWorld W = w;
+    private readonly List<(string Name, Func<bool> When, Func<bool> Do)> _plan = new();
+    private readonly List<(Int2 At, bool Used)> _sites = [];
+    public long Reserve = 3_000;
+    /// <summary>Supplies to have in hand for what is about to be built.</summary>
+    public int Ahead;
+    public int Day => W.Clock.Day;
+    public void Say(string s) { Console.WriteLine($"  [{Day} {W.Clock.HourOfDay:00.0}] {s} (${W.Budget.Money})"); }
+    public void Plan(string name, Func<bool> act, Func<bool>? when = null) => _plan.Add((name, when ?? (() => true), act));
+    public int Left => _plan.Count;
+    public string Next => _plan.Count > 0 ? _plan[0].Name : "-";
+
+    /// <summary>True when done; false when there is no money yet. Anything else that is refused is a mistake in the plan.</summary>
+    public bool Pay(long cost, Func<bool> act, string what)
+    {
+        if (W.Budget.Money < cost + Reserve) return false;
+        W.Events.Clear();
+        if (act()) return true;
+        if (W.Events.Contains(SimEvent.NotEnoughMoney)) return false;
+        throw new Exception($"refused: {what} on day {Day}");
+    }
+    public bool Road(int x0, int y0, int x1, int y1, byte lanes) { Int2 a = new(x0, y0), b = new(x1, y1); return Pay(W.QuoteRoad(a, b, lanes), () => W.PlaceRoad(a, b, lanes), $"road {a} {b} {W.WhyNoRoad(a, b, lanes)}"); }
+    public bool Put(int x, int y, BuildingKind k) => W.BuildingOn(new(x, y)) is { } b && b.Kind == k || Pay(Specs.UtilityCost(k), () => W.PlaceUtility(new(x, y), k), $"{k} at {x},{y}");
+    public bool Zone(int x0, int y0, int x1, int y1, ZoneType z, bool low = false) { W.PaintZone(new(x0, y0), new(x1, y1), z, low); return true; }
+    public bool Works(int x0, int y0, int x1, int y1, IndustryKind k) { Int2 a = new(x0, y0), b = new(x1, y1); return Pay(W.QuoteIndustry(a, b, k), () => W.PaintIndustry(a, b, k), $"{k} land"); }
+    public void Site(int x, int y) => _sites.Add((new(x, y), false));
+
+    bool Supply(BuildingKind k)
+    {
+        for (var i = 0; i < _sites.Count; i++)
+        {
+            if (_sites[i].Used || !W.CanPlace(_sites[i].At, k)) continue;
+            if (W.Budget.Money < Specs.UtilityCost(k) + 500) return false;
+            if (!W.PlaceUtility(_sites[i].At, k)) return false;
+            _sites[i] = (_sites[i].At, true);
+            Say($"built {k}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether the player still does anything.</summary>
+    public bool Hands = true;
+    public int Dumps => W.Buildings.Count(b => b is { Kind: BuildingKind.GarbageDump });
+    /// <summary>One look at supplies and plans; false while money is being put aside for one of them.</summary>
+    public bool Act()
+    {
+        var margin = Math.Max(40, W.Buildings.Count(b => b is { Kind: BuildingKind.Zoned }) / 5) + Ahead;
+        var ok = true;
+        if (W.PowerSpare < margin) ok &= Supply(BuildingKind.PowerPlant);
+        if (W.WaterSpare < margin) ok &= Supply(BuildingKind.WaterPump);
+        if (W.SewerSpare < margin) ok &= Supply(BuildingKind.SewagePlant);
+        if (Dumps == 0 || (W.Population + W.Jobs) / 9_000 >= Dumps) ok &= Supply(BuildingKind.GarbageDump);
+        if (!ok) return false; // supplies come first
+        for (var i = 0; i < _plan.Count; i++)
+        {
+            var step = _plan[i];
+            if (!step.When()) continue;
+            if (!step.Do()) return false; // saving up for it
+            _plan.RemoveAt(i--);
+            Say(step.Name);
+        }
+        return true;
+    }
+
+    public string Report()
+    {
+        var b = W.Buildings.Where(x => x is { Kind: BuildingKind.Zoned }).Select(x => x!).ToList();
+        var work = b.Where(x => x.Zone != ZoneType.Residential && x.DueToday > 0).ToList();
+        int due = work.Sum(x => x.DueToday), here = work.Sum(x => x.ArrivalsToday);
+        var n = work.Sum(x => x.CommuteCountToday);
+        string Kind(IndustryKind k) => string.Join('/', Enumerable.Range(1, 3).Select(l => b.Count(x => x.Industry == k && x.Level == l && !x.Abandoned)));
+        return $"d{Day} {"一二三四五六日"[W.Clock.Weekday]} {W.Clock.HourOfDay:00.0} pop {W.Population} jobs {W.Jobs} ext {W.ExternalWorkers} unemp {W.Unemployed} $ {W.Budget.Money} net {W.Budget.LastIncome - W.Budget.LastExpense} | came {(due > 0 ? here * 100 / due : 100)}% of {due} commute {(n > 0 ? work.Sum(x => x.CommuteSumToday) / n : 0):F0} | cars {W.Traffic.Count} outside {W.QueuedOutside} | homes {string.Join('/', Enumerable.Range(1, 3).Select(l => b.Count(x => x.Zone == ZoneType.Residential && x.Level == l)))} malls {string.Join('/', Enumerable.Range(1, 3).Select(l => b.Count(x => x.IsMall && x.Level == l)))} M {Kind(IndustryKind.Manufacturing)} L {Kind(IndustryKind.Logistics)} E {Kind(IndustryKind.Electronics)} HQ {Kind(IndustryKind.Headquarters)} derelict {b.Count(x => x.Abandoned)} edu {W.Education:F2} R {W.DemandR:F2} plan {Left}:{Next}";
+    }
+
+    /// <summary>Runs to six in the morning of a day, looking in every half hour as a player would.</summary>
+    /// <param name="look">What the player does besides seeing to supplies and plans, when there is money to spare.</param>
+    public void RunTo(int day, Action? look = null)
+    {
+        while (W.Clock.Tick < day * (long)SimClock.TicksPerDay)
+        {
+            if (Hands && W.Clock.Tick % (SimClock.TicksPerDay / 48) == 0 && Act()) look?.Invoke();
+            W.Step();
+            if (W.Clock.Tick % SimClock.TicksPerDay is 15_000 or 45_000) Console.WriteLine(Report());
+            if (W.Budget.Bankrupt) throw new InvalidOperationException("bankrupt");
+        }
+    }
+}
+
+/// <summary>The small town: a grid east of the entry, homes and works side by side.</summary>
+internal static class SmallTown
+{
+    private const int X0 = 28, Y0 = 60;
+    private static void Block(Player p, int bi, int bj, char what, Func<bool>? when = null)
+    {
+        int x = X0 + bi * 5, y = Y0 + bj * 5;
+        p.Plan($"block {bi},{bj} {what}", () =>
+            p.Road(x, y, x + 5, y, L(bj)) && p.Road(x, y + 5, x + 5, y + 5, L(bj + 1)) && p.Road(x, y, x, y + 5, L(bi)) && p.Road(x + 5, y, x + 5, y + 5, L(bi + 1)) && (what switch
+            {
+                'R' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Residential) && p.Zone(x + 4, y + 4, x + 4, y + 4, ZoneType.Commercial, true),
+                'r' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Residential, true) && p.Zone(x + 4, y + 4, x + 4, y + 4, ZoneType.Commercial, true),
+                'C' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Commercial),
+                'M' => p.Works(x + 1, y + 1, x + 4, y + 4, IndustryKind.Manufacturing),
+                _ => p.Works(x + 1, y + 1, x + 4, y + 4, IndustryKind.Logistics),
+            }), when);
+    }
+    private static byte L(int k) => k == 4 ? (byte)6 : k % 2 == 0 ? (byte)4 : (byte)2;
+
+    /// <summary>Eleven days of steady growth; on the last night, Thursday, ten blocks of factory land and no homes to go with them.</summary>
+    public static SimWorld Play(int seed)
+    {
+        var p = Start(seed);
+        foreach (var s in "0,3,R 0,4,M 1,3,R 1,4,R 1,2,C 2,3,R 2,4,M 0,2,R 0,5,L 2,2,R 1,5,R 3,3,R 3,4,R 3,2,M 2,5,R 3,5,C 0,1,R 1,1,R 2,1,R 3,1,R 4,3,R 4,4,M 4,2,R 4,5,R".Split(' ')) Add(s);
+        string[] works = "5,3,M 5,4,M 5,2,M 5,5,M 6,3,M 6,4,M 6,2,M 6,5,M 5,1,M 5,6,M".Split(' ');
+        p.Plan("supplies for the new works", () => { p.Ahead = works.Length * 90; return true; }, () => p.Day >= 9);
+        foreach (var s in works) Add(s, () => p.Day == 10 && p.W.Clock.HourOfDay >= 20 || p.Day > 10);
+        p.RunTo(11);
+        return p.W;
+
+        void Add(string s, Func<bool>? when = null)
+        {
+            var a = s.Split(',');
+            Block(p, int.Parse(a[0]), int.Parse(a[1]), a[2][0], when);
+        }
+    }
+
+    private static Player Start(int seed)
+    {
+        var p = new Player(SimWorld.CreateNew(seed));
+        // plants in their own street south of the way in, out of the way of the traffic
+        if (!p.Road(14, 80, 28, 80, 4) || !p.Road(20, 80, 20, 92, 2)) throw new InvalidOperationException("street");
+        for (var y = 82; y <= 90; y += 2) { p.Site(21, y); p.Site(18, y); }
+        p.Plan("service street", () => p.Road(20, 92, 20, 116, 2), () => p.W.Population > 2500);
+        for (var y = 92; y <= 114; y += 2) { p.Site(21, y); p.Site(18, y); }
+        return p;
+    }
+}
+
+/// <summary>The large city: homes ahead of jobs, schools and parks as it grows, and a way out on every side before anybody needs it.</summary>
+internal sealed class LargeCity
+{
+    private const int X0 = 28, Y0 = 50;
+    // R homes, C malls, M works, L logistics, E electronics, H headquarters, S schools and services, P parks, U university, A amusement park
+    private static readonly string[] Map =
+    [
+        "RRSRRRSRR",
+        "RCRRPRRCR",
+        "RRREERRRR",
+        "SRPRRRPRS",
+        "RRHPRRHRR",
+        "LMCRSRCRR",
+        "LMCRURCRR",
+        "RREEPRHRR",
+        "SRPRRRPRS",
+        "RRRMMRRRR",
+        "RCRRARRCR",
+        "RRSRRRSRR",
+    ];
+    private readonly Player p;
+    private readonly Dictionary<char, List<(int I, int J)>> _todo = [];
+    private readonly int _people;
+    private int _civic;
+    /// <summary>The middles of blocks, where no street reaches: room for a park.</summary>
+    private readonly List<(int X, int Y)> _yards = [];
+    private SimWorld W => p.W;
+
+    private LargeCity(int seed, int people)
+    {
+        _people = people;
+        p = new Player(SimWorld.CreateNew(seed));
+        Must(p.Road(14, 80, 53, 80, 4) && p.Road(20, 80, 20, 92, 2));
+        for (var y = 82; y <= 90; y += 2) { p.Site(21, y); p.Site(18, y); }
+        for (var j = 0; j < Map.Length; j++)
+            for (var i = 0; i < Map[j].Length; i++)
+            {
+                if (!_todo.TryGetValue(Map[j][i], out var l)) _todo[Map[j][i]] = l = [];
+                l.Add((i, j));
+            }
+        // from the main street outwards
+        foreach (var l in _todo.Values) l.Sort((a, b) => Far(a).CompareTo(Far(b)));
+        // plants stay together, in streets of their own between the highway and the town
+        p.Plan("plant street S", () => p.Road(20, 92, 20, 98, 2) && p.Road(25, 80, 25, 98, 2), () => W.Population > 3_000);
+        p.Plan("plant street N", () => p.Road(20, 80, 20, 62, 2) && p.Road(25, 80, 25, 62, 2), () => W.Population > 9_000);
+        foreach (var x in new[] { 20, 25 })
+        {
+            for (var y = x == 20 ? 92 : 82; y <= 96; y += 2) { p.Site(x + 1, y); p.Site(x - 2, y); }
+            for (var y = 62; y <= 76; y += 2) { p.Site(x + 1, y); p.Site(x - 2, y); }
+        }
+        // ways out before the rush needs them
+        p.Plan("gate south", () => p.Road(48, 80, 48, 159, 4), () => W.Population > 6_000);
+        p.Plan("trumpet at the entry", () => Trumpet(80), () => W.Population > 8_000);
+        p.Plan("gate north", () => p.Road(48, 80, 48, 0, 4), () => W.Population > 12_000);
+        p.Plan("gate east", () => p.Road(28, 80, 159, 80, 6), () => W.Population > 18_000);
+        p.Plan("second street to the highway", () => p.Road(11, 100, 28, 100, 4) && Trumpet(100), () => W.Population > 24_000);
+        p.Plan("third street to the highway", () => p.Road(11, 60, 28, 60, 4) && Trumpet(60), () => W.Population > 30_000);
+    }
+
+    private bool Trumpet(int y) => p.Pay(W.QuoteInterchange(new(10, y), InterchangeKind.Trumpet), () => W.PlaceInterchange(new(10, y), InterchangeKind.Trumpet), $"trumpet {y} {W.WhyNoInterchange(new(10, y), InterchangeKind.Trumpet)}");
+    private static void Must(bool ok) { if (!ok) throw new InvalidOperationException("start"); }
+    private static int Far((int I, int J) b) => b.I * 2 + Math.Abs(2 * b.J - 11);
+    private static byte Lanes(int k, bool row) => row && k == 6 ? (byte)6 : k % 2 == 0 ? (byte)4 : (byte)2;
+
+    private bool Streets(int i, int j)
+    {
+        int x = X0 + i * 5, y = Y0 + j * 5;
+        return Lay(x, y, x + 5, y, Lanes(j, true)) && Lay(x, y + 5, x + 5, y + 5, Lanes(j + 1, true)) && Lay(x, y, x, y + 5, Lanes(i, false)) && Lay(x + 5, y, x + 5, y + 5, Lanes(i + 1, false));
+    }
+    /// <summary>Widens a street, never narrows one.</summary>
+    private bool Lay(int x0, int y0, int x1, int y1, byte lanes)
+    {
+        for (var x = x0; x <= x1; x++)
+            for (var y = y0; y <= y1; y++)
+                if (W.Roads.Lanes[Grid.Index(x, y)] < lanes && !p.Road(x, y, x, y, lanes)) return false;
+        return true;
+    }
+
+    private bool Build(char what)
+    {
+        if (!_todo.TryGetValue(what, out var l) || l.Count == 0) return false;
+        // next to what is there already
+        (int i, int j) = l.Exists(b => Near(b.I, b.J)) ? l.Find(b => Near(b.I, b.J)) : (-1, -1);
+        if (i < 0) return false;
+        if (!Streets(i, j)) return false;
+        int x = X0 + i * 5 + 1, y = Y0 + j * 5 + 1;
+        var ok = what switch
+        {
+            'R' => p.Zone(x, y, x + 3, y + 3, ZoneType.Residential) && p.Zone(x + 3, y + 3, x + 3, y + 3, ZoneType.Commercial, true),
+            'C' => p.Zone(x, y, x + 3, y + 3, ZoneType.Commercial),
+            'M' => p.Works(x, y, x + 3, y + 3, IndustryKind.Manufacturing),
+            'L' => p.Works(x, y, x + 3, y + 3, IndustryKind.Logistics),
+            'E' => p.Works(x, y, x + 3, y + 3, IndustryKind.Electronics),
+            'H' => p.Works(x, y, x + 3, y + 3, IndustryKind.Headquarters),
+            'S' => p.Put(x, y, BuildingKind.ElementarySchool) && p.Put(x + 2, y, BuildingKind.Clinic) && p.Put(x, y + 2, BuildingKind.PoliceStation) && p.Put(x + 2, y + 2, BuildingKind.FireStation),
+            'P' => p.Put(x, y, BuildingKind.LargePark) && p.Put(x + 2, y, BuildingKind.HighSchool) && p.Put(x, y + 2, BuildingKind.ElementarySchool) && p.Put(x + 2, y + 2, BuildingKind.LargePark),
+            'U' => p.Put(x, y, BuildingKind.University) && p.Put(x + 3, y, BuildingKind.Playground) && p.Put(x, y + 3, BuildingKind.SmallPark) && p.Put(x + 3, y + 3, BuildingKind.SmallPark),
+            _ => p.Put(x, y, BuildingKind.AmusementPark) && p.Put(x + 3, y, BuildingKind.SmallPark),
+        };
+        if (!ok) return false;
+        l.Remove((i, j));
+        if (what is 'R' or 'H' or 'C') _yards.Add((x + 1, y + 1));
+        p.Say($"block {i},{j} {what}");
+        return true;
+    }
+    private bool Near(int i, int j)
+    {
+        int x = X0 + i * 5, y = Y0 + j * 5;
+        return new[] { (x, y), (x + 5, y), (x, y + 5), (x + 5, y + 5) }.Any(c => W.Roads.Lanes[Grid.Index(c.Item1, c.Item2)] > 0);
+    }
+
+    private int Empty(Func<int, bool> which) { var n = 0; for (var c = 0; c < Grid.CellCount; c++) if (W.Zones[c] != ZoneType.None && W.BuildingAt[c] < 0 && which(c) && W.LandBlockAt(c) == IndustryBlock.None) n++; return n; }
+    private bool Reachable(char k) => _todo.TryGetValue(k, out var l) && l.Exists(b => Near(b.I, b.J));
+    private int Built(char k) => Map.Sum(r => r.Count(c => c == k)) - (_todo.TryGetValue(k, out var l) ? l.Count : 0);
+
+    /// <summary>One look at the city: what it lacks most is built next, if there is the money.</summary>
+    void Look()
+    {
+        if (W.PowerSpare < 60 || W.WaterSpare < 60 || W.SewerSpare < 60) return;
+        if (_yards.Count > 0 && W.Budget.Money > 40_000 && W.Budget.LastIncome - W.Budget.LastExpense > 20_000 && p.Put(_yards[0].X, _yards[0].Y, BuildingKind.LargePark)) _yards.RemoveAt(0);
+        var pop = W.Population;
+        // schools and services go with the people, and come before more of them
+        int civic = Built('S') + Built('P') + Built('U') + Built('A');
+        if (pop > 2_500 + civic * 2_800 && civic < 21)
+        {
+            // the university once there is a school or two; then schools and parks in turn
+            foreach (var k in civic == 3 ? "UPSA" : _civic % 2 == 0 ? "SPA" : "PSA")
+            {
+                if (!Reachable(k)) continue;
+                if (Build(k)) _civic++;
+                return;
+            }
+        }
+        // homes for everybody who will work here once every firm has grown up, and only then the firm
+        var works = Empty(c => W.Zones[c] == ZoneType.Industrial);
+        var next = Next().FirstOrDefault(Reachable);
+        double workers = Built('R') * 11 * 160 * Shared.WorkerShare * 0.9, jobs = "MLEHC".Sum(k => Built(k) * Jobs(k));
+        if (next != default && works < 8 && jobs + Jobs(next) <= workers) { Build(next); return; }
+        if (Built('R') * 11 * 160 < _people && Empty(c => W.Zones[c] == ZoneType.Residential) < 90) Build('R');
+    }
+    /// <summary>In a block of twelve lots on a street, all grown up.</summary>
+    private static int Jobs(char k) => 12 * (k switch { 'M' => 120, 'L' => 60, 'E' => 200, 'H' => 400, _ => 80 });
+    private string Next()
+    {
+        if (Built('M') == 0) return "MLC";
+        if (Built('C') < 1 + W.Population / 9_000) return "CMLEH";
+        if (W.Education >= 0.78f && Built('H') < 3) return "HEMLC";
+        if (W.Education >= 0.45f && Built('E') < 4) return "EMLC";
+        if (Built('L') < 1) return "LMC";
+        return "MLEH";
+    }
+
+    /// <summary>Thirteen days until every kind of industry is there, then a metro to the doors of the headquarters, whose staff all come within half an hour.</summary>
+    public static SimWorld Play(int seed)
+    {
+        var city = new LargeCity(seed, 50_000);
+        Must(city.Build('R'));
+        city.p.RunTo(13, city.Look);
+        city.Metro("west to east", new(37, 64), new(37, 74), new(47, 79), new(57, 74));
+        city.Metro("south", new(32, 99), new(37, 89), new(47, 84), new(57, 89), new(57, 74));
+        city.Metro("north", new(47, 64), new(37, 74), new(37, 89));
+        city.p.RunTo(16);
+        return city.W;
+    }
+
+    private void Metro(string name, params Int2[] stops)
+    {
+        foreach (var s in stops)
+            p.Plan($"station {s.X},{s.Y}", () => W.BuildingOn(s) is { Kind: BuildingKind.MetroStation } || p.Pay(MetroNetwork.StationCost, () => W.PlaceStation(s), $"station {s}"));
+        var line = -1;
+        p.Plan($"line {name}", () =>
+        {
+            if (!p.Pay(W.QuoteMetroLine(stops, false), () => W.CreateMetroLine(stops, false), $"line {name}")) return false;
+            line = W.Metro.Lines[^1].Id;
+            return true;
+        });
+        for (var n = MetroNetwork.DefaultTrains + 2; n <= MetroNetwork.MaxTrains; n += 2)
+        {
+            var trains = n;
+            p.Plan($"{name}: {trains} trains", () => p.Pay(2 * MetroNetwork.TrainCost, () => { W.SetMetroTrains(line, trains); return true; }, "trains"));
+        }
+    }
+}

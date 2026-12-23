@@ -179,10 +179,18 @@ public partial class Main : Node3D
             w.Prebuild(40);
         }
         else w = SimWorld.CreateNew(Seed());
+        Enter(w, demo);
+    }
+
+    public void PlayDemo(DemoSize size) => Enter(DemoSave.Load(size), built: true);
+
+    /// <param name="built">Whether there is a town to look at, not just the way in from the highway.</param>
+    private void Enter(SimWorld w, bool built)
+    {
         Host.Replace(w);
         LeaveCity();
-        Rig.Target = demo ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
-        Rig.Distance = demo ? 900 : 520;
+        Rig.Target = built ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+        Rig.Distance = built ? 900 : 520;
         SetSpeed(GameSpeed.Normal);
     }
 

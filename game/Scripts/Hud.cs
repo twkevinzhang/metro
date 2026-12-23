@@ -1170,15 +1170,12 @@ public partial class Hud : CanvasLayer
         var fresh = NewButton(row, "plus", px: 72);
         fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
         Tip(fresh, "new");
-        var demo = NewButton(row, "star", new Color(1f, 0.85f, 0.4f), px: 72);
-        demo.Pressed += () =>
+        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Large, "star", "demo.large") })
         {
-            _start.Visible = false;
-            _main.NewCity(true);
-            // its first day is really lived through: the player takes over on the second, before the morning rush
-            _curtain.Jump(0, SimClock.TicksPerDay, driven: true);
-        };
-        Tip(demo, "demo");
+            var demo = NewButton(row, icon, new Color(1f, 0.85f, 0.4f), px: 72);
+            demo.Pressed += () => { _start.Visible = false; _main.PlayDemo(size); };
+            Tip(demo, key);
+        }
         var load = _startLoad = NewButton(row, "load", px: 72);
         load.Pressed += () => OpenSaves(fromStart: true);
         load.Disabled = _main.Saves.List().Count == 0;

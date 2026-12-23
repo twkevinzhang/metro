@@ -94,6 +94,7 @@ public static class Icons
         ["faceGood"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8 14.500c2 2.600 6 2.600 8 0'/>",
         ["faceMid"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8.500 15.500h7'/>",
         ["faceBad"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8 16.500c2-2.600 6-2.600 8 0'/>",
+        ["starSmall"] = $"<path {S} d='M12 7.6l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
     };
 
