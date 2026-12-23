@@ -711,7 +711,7 @@ public partial class Domains : Node3D
         switch (Current)
         {
             case Domain.Roads:
-                Add("car", "stat.cars", w.Traffic.Count.ToString("#,0"));
+                Add("car", "stat.cars", w.Traffic.UnderWay.ToString("#,0"));
                 Add("oneway", "stat.through", w.ThroughToday.ToString("#,0"));
                 break;
             case Domain.Homes or Domain.Shops:

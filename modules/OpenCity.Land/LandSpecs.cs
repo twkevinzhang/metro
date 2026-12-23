@@ -21,14 +21,19 @@ public static class LandSpecs
     /// <summary>Taken off what a building earns itself by a missing sewer, and by bags on the curb.</summary>
     public const float NoSewerPenalty = 0.15f, TrashPenalty = 0.2f;
 
-    /// <summary>Chance per city step that somebody builds on a free cell the city wants in full, and that a building with all it needs grows where land and commute are at their best; both times the city's pace.</summary>
-    public const double BuildChance = 0.12, UpgradeChance = 0.03;
+    /// <summary>Chance per city step that somebody builds on a free cell the city wants in full: whoever zones land sees the first houses within minutes.</summary>
+    public const double BuildChance = 0.36;
+    /// <summary>
+    /// Good days in a row before a building of this level may grow: as many as its level. Growth goes by the same daily books as decline,
+    /// and asks for fewer days than <see cref="ExitDays"/>: a good day or two is worth building on, a bad one or two is no reason to leave.
+    /// </summary>
+    public static int GoodDaysToGrow(int level) => level;
     /// <summary>A building grows once it is this full, and while the city wants at least this much more of its kind.</summary>
     public const float FullEnough = 0.9f, DemandNeeded = 0.25f;
     /// <summary>Land value the next level asks for: a base, and as much again for each level there is.</summary>
     public const float UpgradeValueBase = 0.45f, UpgradeValuePerLevel = 0.15f;
 
-    /// <summary>Land worth this much more than the next level asks for is as good as it gets, and a building where land or commute are only just good enough grows at this share of the pace, for each of the two.</summary>
+    /// <summary>Land worth this much more than the next level asks for is as good as it gets, and a building where land or commute are only just good enough is this likely to grow on a night it may, for each of the two.</summary>
     public const float UpgradeValueSpare = 0.2f, SlowestUpgrade = 0.2f;
 
     /// <summary>A workplace has had a bad day when fewer of its staff than this got there.</summary>

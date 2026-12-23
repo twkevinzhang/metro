@@ -19,9 +19,8 @@ public sealed partial class ResidentLife
 
     /// <summary>Homes with room left take people in, some of them commuters from outside who would rather live here.</summary>
     /// <param name="demand">How much people want to live here; nobody comes unless it is above 0.</param>
-    /// <param name="pace">How many times as fast as pace 1 the city grows.</param>
     /// <param name="linked">Road networks that lead outside.</param>
-    public void MoveIn(float demand, int pace, IReadOnlySet<int> linked)
+    public void MoveIn(float demand, IReadOnlySet<int> linked)
     {
         if (demand <= 0) return;
         // how far the search for commuters has come, for each road network
@@ -32,7 +31,7 @@ public sealed partial class ResidentLife
             var capacity = buildings.Capacity(id);
             var room = capacity - staff[id]!.Occupants;
             if (room <= 0) continue;
-            var n = Math.Min(room, Math.Max(1, capacity * pace / ResidentSpecs.StepsToFillAHome));
+            var n = Math.Min(room, Math.Max(1, capacity / ResidentSpecs.StepsToFillAHome));
             var network = components.Of(home.AccessCell);
             var leadsOut = linked.Contains(network);
             for (var k = 0; k < n; k++)
@@ -124,13 +123,12 @@ public sealed partial class ResidentLife
 
     /// <summary>Commuters from outside fill what <see cref="FindWork"/> has just left open: by road first, then along each metro line that leads out.</summary>
     /// <param name="left">How many more may come.</param>
-    /// <param name="pace">How many times as fast as pace 1 the city grows.</param>
     /// <param name="linked">Road networks that lead outside.</param>
     /// <param name="lines">For each metro line from outside, where the stations stand that it brings people to, changes included.</param>
     /// <param name="walkCells">How far people walk from a station.</param>
-    public void HireOutsiders(int left, int pace, IReadOnlySet<int> linked, IReadOnlyList<Int2[]> lines, int walkCells)
+    public void HireOutsiders(int left, IReadOnlySet<int> linked, IReadOnlyList<Int2[]> lines, int walkCells)
     {
-        var budget = Math.Min(ResidentSpecs.HiresPerStep * pace, left);
+        var budget = Math.Min(ResidentSpecs.HiresPerStep, left);
         foreach (var id in _vacant)
         {
             if (!linked.Contains(NetworkOf(id))) continue;
@@ -139,7 +137,7 @@ public sealed partial class ResidentLife
         }
         foreach (var reached in lines)
         {
-            budget = Math.Min(ResidentSpecs.HiresPerOutsideLine * pace, left);
+            budget = Math.Min(ResidentSpecs.HiresPerOutsideLine, left);
             foreach (var id in _vacant)
             {
                 if (budget <= 0) break;

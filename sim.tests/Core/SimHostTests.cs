@@ -23,13 +23,39 @@ public class SimHostTests
     }
 
     [Fact]
-    public void Pump_Fastest_Advances150PerSecond()
+    public void FastAndFastest_ADayInFourMinutes_AndInHalfAMinute()
     {
+        Assert.Equal(SimClock.TicksPerDay / 240, SimHost.TicksPerSecond(GameSpeed.Fast));
+        Assert.Equal(SimClock.TicksPerDay / 30, SimHost.TicksPerSecond(GameSpeed.Fastest));
         var h = NewHost();
-        h.Speed = GameSpeed.Fastest;
+        h.Speed = GameSpeed.Fast;
         var total = 0;
         for (var i = 0; i < 10; i++) total += h.Pump(0.1);
-        Assert.Equal(150, total);
+        // what the computer cannot keep up with is dropped, never made up for
+        Assert.InRange(total, 1, SimHost.TicksPerSecond(GameSpeed.Fast));
+    }
+
+    /// <summary>At the fast speeds nobody is driven: journeys are reckoned, and the cars are back the moment the player slows down or stops to look.</summary>
+    [Theory]
+    [InlineData(GameSpeed.Normal)]
+    [InlineData(GameSpeed.Paused)]
+    public void FastSpeeds_ReckonTheTraffic_AndSlowingDownPutsItBackOnTheRoad(GameSpeed slower)
+    {
+        var w = City.MallTown.Create(homes: 8, factories: 8);
+        while (w.Clock.HourOfDay < 7.5) w.Step();
+        Assert.True(w.Traffic.Count > 0);
+        var h = new SimHost(w) { Speed = GameSpeed.Fastest };
+        h.Pump(0.01);
+        Assert.Equal((true, 0), (w.Leaping, w.Traffic.Count));
+        Assert.True(w.Traffic.UnderWay > 0);
+        h.Speed = slower;
+        // a paused city gets a game minute for that, and then stands still
+        for (var i = 0; i < (slower == GameSpeed.Paused ? 1 : 4); i++) h.Pump(0.25);
+        Assert.False(w.Leaping);
+        Assert.True(w.Traffic.Count > 0);
+        var tick = w.Clock.Tick;
+        if (slower == GameSpeed.Paused) Assert.Equal((0, tick), (h.Pump(1), w.Clock.Tick));
+        Assert.Null(h.LastError);
     }
 
     [Fact]

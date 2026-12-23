@@ -14,6 +14,17 @@ public sealed class SimHost
     private volatile bool _running;
     /// <summary>Longest the world is held at a stretch while time is being skipped.</summary>
     private const double SkipSliceMs = 12;
+    /// <summary>The same at the two fast speeds, where the city is on show meanwhile. What does not fit is dropped: the clock runs slower, and never ahead of the city.</summary>
+    private const double FastSliceMs = 8;
+
+    /// <summary>
+    /// Ticks a real second at each speed: at normal speed a game minute. The two fast ones estimate every journey instead of driving it
+    /// (see <see cref="Estimates"/>), which is what lets a day go by in four minutes, and in half a minute.
+    /// </summary>
+    public static int TicksPerSecond(GameSpeed speed) => SimClock.TicksPerRealSecond * speed switch { GameSpeed.Normal => 1, GameSpeed.Fast => 6, GameSpeed.Fastest => 48, _ => 0 };
+
+    /// <summary>Whether no vehicle is driven or shown at this speed: journeys take what the roads, junctions and queues make of them, so rush hours still jam.</summary>
+    public static bool Estimates(GameSpeed speed) => speed >= GameSpeed.Fast;
     /// <summary>The end of a skip is driven for real, so that the city is found with its streets full: ten minutes.</summary>
     public const int ArrivalTicks = 10 * SimClock.TicksPerGameMinute;
     private long _skipFrom, _skipTo = -1;
@@ -122,24 +133,45 @@ public sealed class SimHost
 
             if (SkipProgress is not null) return Skip();
 
+            // whoever stops to look finds the cars back on the road, where they have got to
+            var estimates = Estimates(Speed) && !World.Budget.Bankrupt;
+            var reckoned = World.Leaping;
+            if (estimates) World.BeginLeap();
+            else World.EndLeap();
             if (Speed == GameSpeed.Paused || World.Budget.Bankrupt)
             {
                 _tickDebt = 0;
-                return 0;
+                // a game minute more, in which the cars pull out on to the road again: a paused city is there to be looked at
+                if (!reckoned || World.Budget.Bankrupt) return 0;
+                try
+                {
+                    for (var i = 0; i < SimClock.TicksPerGameMinute; i++) World.Step();
+                }
+                catch (Exception e)
+                {
+                    Report(e);
+                }
+                return SimClock.TicksPerGameMinute;
             }
 
-            _tickDebt += Math.Min(realSeconds, MaxCatchUpSeconds) * SimClock.TicksPerRealSecond * (int)Speed;
+            _tickDebt += Math.Min(realSeconds, MaxCatchUpSeconds) * TicksPerSecond(Speed);
             var n = (int)Math.Floor(_tickDebt + 1e-9);
             _tickDebt -= n;
+            var done = 0;
             try
             {
-                for (var i = 0; i < n; i++) World.Step();
+                var sw = estimates ? Stopwatch.StartNew() : null;
+                while (done < n && !World.Budget.Bankrupt && !(sw?.Elapsed.TotalMilliseconds > FastSliceMs))
+                {
+                    World.Step();
+                    done++;
+                }
             }
             catch (Exception e)
             {
                 Report(e);
             }
-            return n;
+            return done;
         }
     }
 

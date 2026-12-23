@@ -54,6 +54,8 @@ public sealed class HudData
         public IndustryKind Industry;
         /// <summary>What it still lacks for its next level.</summary>
         public UpgradeNeed Needs;
+        /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
+        public int GoodDaysToGo = -1;
         public ExitReason Exit;
         /// <summary>How much longer than on empty streets its lorries took yesterday.</summary>
         public float FreightRatio;
@@ -195,7 +197,7 @@ public sealed class HudData
         {
             Selected = new BuildingInfo
             {
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), Occupants = b.Occupants, Capacity = b.Capacity,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? w.ElementaryCover : 0, HighSchool = w.HighSchoolNear(b.Cell) ? w.HighSchoolCover : 0, University = w.UniversityCover,

@@ -61,6 +61,8 @@ public sealed partial class Traffic
     internal readonly bool[] Exits = new bool[RoadNetwork.NodeCount];
     /// <summary>Vehicles on the road, and those that cannot get on to it yet.</summary>
     public int Count => _streets.Cars.Count;
+    /// <summary>Journeys under way, whether they are driven or, while time leaps, only reckoned.</summary>
+    public int UnderWay => Leaping ? _trips.Count : _streets.Cars.Count;
     public int PendingCount => _streets.Waiting;
     /// <summary>For tests: the vehicles themselves.</summary>
     internal IReadOnlyList<Car> Cars => _streets.Cars;

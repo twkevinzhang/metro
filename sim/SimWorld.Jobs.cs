@@ -6,7 +6,7 @@ public sealed partial class SimWorld
     /// <summary>The road networks that lead outside.</summary>
     private HashSet<int> LinkedNetworks() => [.. Gates.Select(ComponentOf).Where(LeadsOutside)];
 
-    private void MoveIn() => Life.MoveIn(DemandR, GrowthPace, LinkedNetworks());
+    private void MoveIn() => Life.MoveIn(DemandR, LinkedNetworks());
 
     /// <summary>Goes by the heads counted at the start of the city step, not by those who have moved in or found work since.</summary>
     private void MatchJobs()
@@ -14,7 +14,7 @@ public sealed partial class SimWorld
         var linked = LinkedNetworks();
         Life.FindWork(OutsideJobs, linked);
         if (ResidentLife.HiresOutside(Unemployed, Population))
-            Life.HireOutsiders(OutsiderLimit - ExternalWorkers, GrowthPace, linked, StationsFromOutside(), MetroNetwork.WalkRadiusCells);
+            Life.HireOutsiders(OutsiderLimit - ExternalWorkers, linked, StationsFromOutside(), MetroNetwork.WalkRadiusCells);
     }
 
     /// <summary>For each line from outside, where the stations stand that can be reached from its portal.</summary>

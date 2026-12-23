@@ -55,15 +55,15 @@ public class UpgradeRulesTests
     public void Homes_AreToldWhenAShopWouldDo(ZoneType zone, float own, float lift, bool shopNear, UpgradeNeed need) =>
         Assert.Equal(need, UpgradeRules.Lacks(new LandState { Level = 2, OwnValue = own, LandValue = 0.70f }, zone, 40, 40, lift, shopNear));
 
-    /// <summary>At its best 3 in 100 a step, before the city's pace; a fifth of that for land, and for a commute, that is only just good enough.</summary>
+    /// <summary>At its best on the first night it may; one night in five where the land, or the commute, is only just good enough.</summary>
     [Theory]
-    [InlineData(1, 0.80f, 1f, 0.03)]
-    [InlineData(1, 1f, 1f, 0.03)]
-    [InlineData(1, 0.60f, 1f, 0.006)]
-    [InlineData(2, 0.75f, 1f, 0.006)]
-    [InlineData(1, 0.70f, 1f, 0.018)]
-    [InlineData(1, 0.80f, 0f, 0.006)]
-    [InlineData(1, 0.60f, 0f, 0.0012)]
+    [InlineData(1, 0.80f, 1f, 1.0)]
+    [InlineData(1, 1f, 1f, 1.0)]
+    [InlineData(1, 0.60f, 1f, 0.2)]
+    [InlineData(2, 0.75f, 1f, 0.2)]
+    [InlineData(1, 0.70f, 1f, 0.6)]
+    [InlineData(1, 0.80f, 0f, 0.2)]
+    [InlineData(1, 0.60f, 0f, 0.04)]
     public void BetterLandAndCommute_GrowSooner(byte level, float value, float commute, double chance) =>
         Assert.Equal(chance, UpgradeRules.Chance(new LandState { Level = level, LandValue = value }, commute), 5);
 
@@ -71,4 +71,25 @@ public class UpgradeRulesTests
     [InlineData(0.24f, UpgradeNeed.Demand)]
     [InlineData(0.25f, UpgradeNeed.None)]
     public void TheCity_HasToWantMoreOfItsKind(float demand, UpgradeNeed need) => Assert.Equal(need, UpgradeRules.Lacks(demand));
+
+    [Fact]
+    public void GoodDaysInARow_AsManyAsTheLevel_AndNoneOnTheDayItWasBuilt()
+    {
+        var b = new LandState { LandValue = 1 };
+        var sure = new Random(1);
+        GrowthClock.CloseDay(b, good: true);    // the day it went up was not a whole one
+        Assert.Equal((0, 1, false), (b.GoodDays, GrowthClock.DaysToGo(b), GrowthClock.Grows(b, 1, sure)));
+        GrowthClock.CloseDay(b, good: true);
+        Assert.True(GrowthClock.Grows(b, 1, sure));
+        GrowthClock.Grew(b);
+        Assert.Equal((2, 0, 2), (b.Level, b.GoodDays, GrowthClock.DaysToGo(b)));
+        GrowthClock.CloseDay(b, good: true);
+        Assert.False(GrowthClock.Grows(b, 1, sure));
+        GrowthClock.CloseDay(b, good: false);   // a bad day, and it starts over
+        GrowthClock.CloseDay(b, good: true);
+        Assert.False(GrowthClock.Grows(b, 1, sure));
+        GrowthClock.CloseDay(b, good: true);
+        Assert.True(GrowthClock.Grows(b, 1, sure));
+        Assert.Equal(2, GrowthClock.DaysToGo(new LandState()));
+    }
 }

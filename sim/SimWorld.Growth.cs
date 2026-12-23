@@ -19,23 +19,13 @@ public sealed partial class SimWorld
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
             if (!_grid.CanServe(road, load)) continue;
-            if (Rng.NextDouble() > demand * LandSpecs.BuildChance * GrowthPace) continue;
+            if (Rng.NextDouble() > demand * LandSpecs.BuildChance) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i) < CommerceSpecs.CustomersNeeded(1)) continue;
             if (corner && _cornerShops.BlockAt(i) != IndustryBlock.None) continue;
             var b = Build(Grid.FromIndex(i));
             if (mall) _malls.Grew(b.Id);
             if (corner) _cornerShops.Plan(b.Lot);
-        }
-
-        foreach (var b in Buildings)
-        {
-            if (b is null || !CanGrow(b) || UpgradeNeeds(b) != UpgradeNeed.None || Rng.NextDouble() > UpgradeRules.Chance(b.LandState, CommuteScoreOf(b.CommuteYesterday)) * GrowthPace) continue;
-            _grid.Reserve(b.LoadPerLevel);
-            b.Level++;
-            if (b.IsMall) _malls.Grew(b.Id);
-            (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
-            CityVersion++;
         }
     }
 
@@ -76,8 +66,22 @@ public sealed partial class SimWorld
         return need;
     }
 
-    /// <summary>One day on the sky clock reads as a month (§21), so the city grows this many times faster than it once did each day.</summary>
-    public const int GrowthPace = 3;
+    /// <summary>
+    /// Midnight: a day on which a building had all it needs to grow, and no trouble of its own, counts towards its next level;
+    /// with enough of them in a row it may go up tonight.
+    /// </summary>
+    /// <param name="levelBefore">Its level before tonight's books: one that has just shrunk starts over.</param>
+    private void CloseGoodDay(Building b, bool bad, int levelBefore)
+    {
+        var good = !bad && b.Level == levelBefore && CanGrow(b) && UpgradeNeeds(b) == UpgradeNeed.None && !(b.IsMall && b.WeakDays > 0);
+        GrowthClock.CloseDay(b.LandState, good);
+        if (!good || !GrowthClock.Grows(b.LandState, CommuteScoreOf(b.CommuteYesterday), Rng)) return;
+        _grid.Reserve(b.LoadPerLevel);
+        GrowthClock.Grew(b.LandState);
+        if (b.IsMall) _malls.Grew(b.Id);
+        (b.Grace, b.WeakDays) = (CommerceSpecs.GraceDays, 0);
+        CityVersion++;
+    }
 
     private void Abandon(Building b)
     {

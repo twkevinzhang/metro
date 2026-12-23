@@ -61,6 +61,7 @@ public sealed partial class SimWorld
             if (!b.HasUtilities) bad = true;
             DailyGarbage(b);
             DerelictClock.CloseDay(b.LandState, bad);
+            var level = b.Level;
             if (DerelictClock.GivesUp(b.LandState, b.HasUtilities, Rng)) Abandon(b);
             else if (fullDay) ReviewMall(b);
             else if (b.Zone == ZoneType.Residential && HomeTax.Shrinks(b.Level, Budget.TaxR, Rng))
@@ -68,6 +69,7 @@ public sealed partial class SimWorld
                 b.Level--;
                 Life.MoveOut(b.Id, keep: b.Capacity);
             }
+            if (!b.Abandoned) CloseGoodDay(b, bad, level);
             Life.Close(b.Id);
             b.DeliveriesToday = 0;
             b.ServedMalls.Clear();

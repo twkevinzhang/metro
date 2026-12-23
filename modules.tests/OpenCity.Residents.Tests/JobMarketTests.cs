@@ -69,7 +69,7 @@ public class JobMarketTests
     {
         var t = new Town();
         t.AddHome(30, capacity: 200);
-        for (var i = 0; i < 6; i++) t.Life.MoveIn(1, 1, t.Linked());
+        for (var i = 0; i < 6; i++) t.Life.MoveIn(1, t.Linked());
         Assert.InRange(t.Everybody.Count(r => t.People.Worker[r]) / (double)t.People.AliveCount, 0.54, 0.56);
     }
 
@@ -96,11 +96,11 @@ public class JobMarketTests
         var t = new Town();
         int home = t.AddHome(30, capacity: 40), dark = t.AddHome(31, capacity: 40), tiny = t.AddHome(32, capacity: 1);
         t.Darken(dark);
-        t.Life.MoveIn(0, 3, t.Linked());
+        t.Life.MoveIn(0, t.Linked());
         Assert.Equal(0, t.StaffOf(home).Occupants);
-        t.Life.MoveIn(0.1f, 3, t.Linked());
-        Assert.Equal((20, 0, 1), (t.StaffOf(home).Occupants, t.StaffOf(dark).Occupants, t.StaffOf(tiny).Occupants));
-        for (var i = 0; i < 3; i++) t.Life.MoveIn(0.1f, 3, t.Linked());
+        t.Life.MoveIn(0.1f, t.Linked());
+        Assert.Equal((6, 0, 1), (t.StaffOf(home).Occupants, t.StaffOf(dark).Occupants, t.StaffOf(tiny).Occupants));
+        for (var i = 0; i < 6; i++) t.Life.MoveIn(0.1f, t.Linked());
         Assert.Equal(40, t.StaffOf(home).Occupants);
     }
 
@@ -113,7 +113,7 @@ public class JobMarketTests
         int home = t.AddHome(30, street: street), firm = t.AddFirm(60);
         var r = t.Life.Add(Residents.Outside, firm);
         t.People.LastDrive[r] = 50;
-        t.Life.MoveIn(1, 3, t.Linked(Town.Main, Town.Island));
+        t.Life.MoveIn(1, t.Linked(Town.Main, Town.Island));
         Assert.Equal(moves ? (home, 0f) : (Residents.Outside, 50f), (t.People.Home[r], t.People.LastDrive[r]));
         Assert.Equal(1, t.StaffOf(firm).Occupants);
     }
@@ -127,7 +127,7 @@ public class JobMarketTests
         var t = new Town();
         int firm = t.AddFirm(60, capacity: 100), island = t.AddFirm(60, capacity: 100, street: Town.Island);
         t.Life.FindWork(0, t.Linked(Town.Main));
-        t.Life.HireOutsiders(left, 3, t.Linked(Town.Main), [], 8);
+        t.Life.HireOutsiders(left, t.Linked(Town.Main), [], 8);
         Assert.Equal((expected, 0), (t.StaffOf(firm).Occupants, t.StaffOf(island).Occupants));
     }
 
@@ -137,10 +137,10 @@ public class JobMarketTests
         var t = new Town();
         int near = t.AddFirm(60, capacity: 100), far = t.AddFirm(80, capacity: 100);
         t.Life.FindWork(0, t.Linked());
-        t.Life.HireOutsiders(1000, 1, t.Linked(), [[new(66, Town.Main - 2)]], walkCells: 8);
+        t.Life.HireOutsiders(1000, t.Linked(), [[new(66, Town.Main - 2)]], walkCells: 8);
         Assert.Equal((25, 0), (t.StaffOf(near).Occupants, t.StaffOf(far).Occupants));
-        // each line brings forty at most at this pace
-        t.Life.HireOutsiders(1000, 1, t.Linked(), [[new(60, Town.Main), new(80, Town.Main)], [new(80, Town.Main)]], walkCells: 8);
+        // each line brings forty at most
+        t.Life.HireOutsiders(1000, t.Linked(), [[new(60, Town.Main), new(80, Town.Main)], [new(80, Town.Main)]], walkCells: 8);
         Assert.Equal((25 + 18, 22 + 19), (t.StaffOf(near).Occupants, t.StaffOf(far).Occupants));
     }
 

@@ -25,6 +25,20 @@ public class DemoSaveTests
         Assert.True(w.Budget.Money > 0);
     }
 
+    /// <summary>What is left for the player are the big questions, traffic first: police, fire brigade, doctors and schools reach nearly everybody, so none of them calls for attention.</summary>
+    [Theory]
+    [InlineData(DemoSize.Small)]
+    [InlineData(DemoSize.Large)]
+    public void ServicesReachNearlyEverybody(DemoSize size)
+    {
+        var w = DemoSave.Load(size);
+        Assert.All(new[] { BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool },
+            service => Assert.InRange(w.LeftOut(service), 0, CivicSpecs.LeftOutTolerated));
+        Assert.DoesNotContain(w.Buildings, b => b is { Abandoned: true } or { TrashPile: true });
+        // the small town has schools for its children, but not the graduates that electronics and headquarters ask for
+        if (size == DemoSize.Small) Assert.True(w.Education < FirmSpecs.ElectronicsEducation);
+    }
+
     /// <summary>The next morning, by noon: the share of those due who are at work, and how long they took.</summary>
     private static (float Came, float Minutes) Morning(SimWorld w)
     {
@@ -34,16 +48,17 @@ public class DemoSaveTests
         return (work.Sum(b => b!.ArrivalsToday) / (float)work.Sum(b => b!.DueToday), work.Sum(b => b!.CommuteSumToday) / work.Sum(b => b!.CommuteCountToday));
     }
 
-    /// <summary>In a jam many never get there, and only those who do count towards the average trip: so it goes by how many came.</summary>
     [Fact]
-    public void TheSmallOne_RunsWellOnFriday_AndJamsOnSaturday()
+    public void TheSmallOne_RunsWellOnFriday_AndStartsToJamOnSaturday()
     {
         var w = DemoSave.Load(DemoSize.Small);
         var friday = Morning(w);
-        // some may be at home ill: there is no clinic
-        Assert.InRange(friday.Came, 0.9f, 1);
-        Assert.InRange(friday.Minutes, 1, 12);
-        Assert.InRange(Morning(w).Came, 0, friday.Came - 0.1f);
+        Assert.InRange(friday.Came, 0.95f, 1);
+        Assert.InRange(friday.Minutes, 1, 10);
+        // the works that went up on Thursday night grew overnight, and their new staff come from out of town through the one way in
+        var saturday = Morning(w);
+        Assert.InRange(saturday.Minutes, friday.Minutes * 2, 90);
+        Assert.InRange(saturday.Came, 0, friday.Came - 0.03f);
     }
 
     [Fact]

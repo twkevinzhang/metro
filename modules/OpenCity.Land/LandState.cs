@@ -8,6 +8,8 @@ public sealed class LandState
     /// <summary>The part of <see cref="LandValue"/> the building earns itself by its commute and services; the rest comes from its surroundings.</summary>
     public float OwnValue = 0.7f;
     public int BadDays;
+    /// <summary>Days in a row on which it had all it needs to grow; -1 for a building that has not stood for a whole day yet.</summary>
+    public int GoodDays = -1;
     public int AbandonedDays;
     public bool Abandoned;
     /// <summary>Industry: what made the last full day a bad one, or None.</summary>

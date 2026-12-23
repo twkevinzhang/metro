@@ -234,7 +234,7 @@ public partial class StatusCard : PanelContainer
         if (home && s.Overtaxed) return Say("taxed", Soon, HomeTax.Tolerated.ToString());
         if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
         if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
-        if (s.Needs == UpgradeNeed.None) return Say("fine", Calm);
+        if (s.Needs == UpgradeNeed.None) return s.GoodDaysToGo < 0 ? Say("fine", Calm) : s.GoodDaysToGo == 0 ? Say("grow.soon", Calm) : Say("grow.days", Calm, s.GoodDaysToGo.ToString());
         var missing = new System.Collections.Generic.List<string>();
         foreach (var (need, _) in Missing)
             if ((s.Needs & need) != 0) missing.Add(L10n.T("grow." + need));

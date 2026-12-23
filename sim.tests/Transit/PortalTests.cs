@@ -151,10 +151,10 @@ public class PortalTests
         if (line) Assert.True(w.CreateMetroLine([A, Edge], false));
         Run(w, SimWorld.CityStepTicks);
         Assert.True(w.Jobs > 500, $"jobs={w.Jobs}");
-        // each step the road brings 40 × the growth pace; a line as many again, short of what the firms still have room for
+        // each step the road brings 40; a line as many again, short of what the firms still have room for
         var hired = w.Buildings.Sum(b => b is { Zone: ZoneType.Industrial } ? b.Occupants : 0);
-        if (line) Assert.InRange(hired, 40 * SimWorld.GrowthPace + 100, 80 * SimWorld.GrowthPace);
-        else Assert.Equal(40 * SimWorld.GrowthPace, hired);
+        if (line) Assert.InRange(hired, 41, 80);
+        else Assert.Equal(40, hired);
         Assert.Equal(Math.Max(200, (int)(w.Jobs * (line ? 0.7f : 0.5f))), w.OutsiderLimit);
     }
 

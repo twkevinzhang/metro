@@ -11,10 +11,10 @@ public static class UpgradeRules
     /// <summary>Land value a building of this level needs to go up one.</summary>
     public static float ValueNeeded(int level) => LandSpecs.UpgradeValueBase + LandSpecs.UpgradeValuePerLevel * level;
 
-    /// <summary>Chance per city step that a building with all it needs grows: the better its land and its commute, the sooner.</summary>
+    /// <summary>Chance that a building with enough good days behind it grows tonight: the better its land and its commute, the sooner.</summary>
     /// <param name="commute">How good the commute of its people is, 0..1.</param>
     public static double Chance(LandState building, float commute) =>
-        LandSpecs.UpgradeChance * Pace((building.LandValue - ValueNeeded(building.Level)) / LandSpecs.UpgradeValueSpare) * Pace(commute);
+        Pace((building.LandValue - ValueNeeded(building.Level)) / LandSpecs.UpgradeValueSpare) * Pace(commute);
 
     private static double Pace(float score) => LandSpecs.SlowestUpgrade + (1 - LandSpecs.SlowestUpgrade) * Math.Clamp(score, 0f, 1f);
 
