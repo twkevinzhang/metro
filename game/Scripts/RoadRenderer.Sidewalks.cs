@@ -80,7 +80,8 @@ public partial class RoadRenderer
             if (conn[d]) n++;
         }
         float cx = (x + 0.5f) * Grid.CellMeters, cz = (y + 0.5f) * Grid.CellMeters;
-        var straight = n == 2 && conn[0] == conn[2] && !r.IsIntersection(i);
+        // where a lane more takes the place of the pavement there is no room to plant
+        var straight = n == 2 && conn[0] == conn[2] && !r.IsIntersection(i) && !r.IsWidened(i);
         if (!straight)
         {
             // junctions, bends and ends keep their own pavement

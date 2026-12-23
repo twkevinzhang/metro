@@ -25,9 +25,9 @@ public sealed record PlaceRamp(Int2 Start, Dir4 Way, bool Down) : ISimCommand
 }
 
 /// <summary>In place of the junction of the highway and a street.</summary>
-public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind) : ISimCommand
+public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind, bool Across = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind);
+    public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind, Across);
 }
 
 public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand

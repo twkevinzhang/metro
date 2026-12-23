@@ -428,7 +428,7 @@ public partial class Hud : CanvasLayer
         Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
         Tray("road4", road, "Streets", Lanes(false));
         var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
-        Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Trumpet), R(Tool.Cloverleaf));
+        Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Roundabout), R(Tool.Trumpet), R(Tool.Cloverleaf));
         var turn = _turn = NewButton(decks, "turn", road, 34);
         turn.CustomMinimumSize = new Vector2(84, 128);
         turn.VerticalIconAlignment = VerticalAlignment.Top;
@@ -1369,7 +1369,9 @@ public partial class Hud : CanvasLayer
         if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
-            _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp" : "why." + tools.PreviewWhy);
+            _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
+                : ToolController.Shape(tools.Tool) is not null && tools.PreviewWhy is (Obstacle.OneWay or Obstacle.BusStop or Obstacle.Highway) ? $"why.{tools.PreviewWhy}.interchange"
+                : "why." + tools.PreviewWhy);
             _cost.AddThemeColorOverride("font_color", Colors.White);
             // a sentence needs a ground of its own to be read over the city
             _cost.AddThemeStyleboxOverride("normal", _whyBack);

@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -257,6 +257,9 @@ public partial class ToolController : Node3D
             case InputEventKey { Pressed: true, Keycode: Key.R, Echo: false } when Tool == Tool.Ramp:
                 TurnRamp();
                 break;
+            case InputEventKey { Pressed: true, Keycode: Key.R, Echo: false } when Shape(Tool) is not null:
+                TurnInterchange();
+                break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
                 if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) ClearLine();
@@ -431,13 +434,17 @@ public partial class ToolController : Node3D
         Tool.Diamond => InterchangeKind.Diamond,
         Tool.Trumpet => InterchangeKind.Trumpet,
         Tool.Cloverleaf => InterchangeKind.Cloverleaf,
+        Tool.Roundabout => InterchangeKind.Roundabout,
         _ => null,
     };
 
-    /// <summary>The junction on the highway that a click at a cell is about.</summary>
+    /// <summary>Whether an interchange lifts the road that runs east–west over the other, not the one that runs north–south.</summary>
+    public bool Across { get; private set; }
+
+    /// <summary>The junction that a click at a cell is about.</summary>
     private Int2 JunctionNear(Int2 h, InterchangeKind kind)
     {
-        _main.Host.ReadLocked(w => h = w.HighwayJunctionNear(h, kind) ?? h);
+        _main.Host.ReadLocked(w => h = w.JunctionNear(h, kind, Across) ?? h);
         return h;
     }
 
@@ -485,7 +492,7 @@ public partial class ToolController : Node3D
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
-            _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape),
+            _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape, Across),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
@@ -566,6 +573,13 @@ public partial class ToolController : Node3D
     public void TurnRamp()
     {
         Turned = !Turned;
+        _lastPreviewEnd = null;
+    }
+
+    /// <summary>The other of the two roads is lifted over the crossing.</summary>
+    public void TurnInterchange()
+    {
+        Across = !Across;
         _lastPreviewEnd = null;
     }
 
@@ -763,7 +777,7 @@ public partial class ToolController : Node3D
                 Point(first, last, ramp.Way, over ? Interchange.DeckHeight + 1 : Interchange.DeckHeight / 2 + 1);
                 break;
             }
-            case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf:
+            case Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout:
             {
                 // every junction that could become one lights up; the one under the pointer shows the ground it takes and its ramps
                 var shape = Shape(Tool)!.Value;
@@ -771,26 +785,27 @@ public partial class ToolController : Node3D
                 tints = [];
                 _main.Host.ReadLocked(w =>
                 {
-                    var here = w.HighwayJunctionNear(h, shape);
+                    var here = w.JunctionNear(h, shape, Across);
                     if (here is { } centre)
                     {
-                        PreviewWhy = w.WhyNoInterchange(centre, shape);
+                        PreviewWhy = w.WhyNoInterchange(centre, shape, Across);
                         var fits = PreviewWhy == Obstacle.None;
-                        var it = w.InterchangeFor(centre, shape);
+                        var it = w.InterchangeFor(centre, shape, Across);
                         var ramps = it.Ramps().Select(r => r.Cell).ToHashSet();
                         col = fits ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.2f, 0.2f);
                         Rect(it.Low, it.High, cells);
-                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : 0.3f));
-                        if (fits) cost = w.QuoteInterchange(centre, shape);
+                        // the ramps stand out, and the road that is lifted, as far as it is off the ground
+                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : it.IsAbove(c) && Math.Abs(it.Up(c)) < it.Raised ? 0.6f : 0.3f));
+                        if (fits) cost = w.QuoteInterchange(centre, shape, Across);
                     }
                     else
                     {
                         // anywhere else it says why: they only take the place of lights on the highway
-                        PreviewWhy = w.WhyNoInterchange(h, shape);
+                        PreviewWhy = w.WhyNoInterchange(h, shape, Across);
                         cells.Add(h);
                         tints.Add(new Color(1f, 0.2f, 0.2f, 0.55f));
                     }
-                    foreach (var site in w.InterchangeSites(shape))
+                    foreach (var site in w.InterchangeSites(shape, Across))
                     {
                         if (site == here) continue;
                         cells.Add(site);

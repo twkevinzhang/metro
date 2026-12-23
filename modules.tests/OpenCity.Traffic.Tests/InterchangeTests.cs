@@ -24,7 +24,7 @@ public class InterchangeTests
     }
 
     /// <summary>Where the street ends west of the highway if it leads to the east only.</summary>
-    private static int Reach(InterchangeKind kind) => new Interchange(new(X, Y), kind).Street.West - X;
+    private static int Reach(InterchangeKind kind) => new Interchange(new(X, Y), kind).Street.West;
 
     private static int[] Ends(bool through) => through ? [North, South, Left, Right] : [North, South, Right];
 
@@ -301,4 +301,44 @@ public class InterchangeTests
         Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
         Assert.Equal(0, s.Traffic.Count);
     }
+
+    /// <summary>Two streets of a town cross at an interchange, whichever of them is lifted: cars really drive every way through it, many at a time.</summary>
+    [Theory]
+    [InlineData(InterchangeKind.Diamond, false, false)]
+    [InlineData(InterchangeKind.Diamond, true, false)]
+    [InlineData(InterchangeKind.Cloverleaf, false, false)]
+    [InlineData(InterchangeKind.Cloverleaf, true, false)]
+    [InlineData(InterchangeKind.Cloverleaf, true, true)]
+    [InlineData(InterchangeKind.Trumpet, true, false)]
+    [InlineData(InterchangeKind.Roundabout, false, false)]
+    [InlineData(InterchangeKind.Roundabout, true, false)]
+    [InlineData(InterchangeKind.Roundabout, true, true)]
+    public void BetweenTwoStreets_EveryWayIsDriven(InterchangeKind kind, bool across, bool leap)
+    {
+        var s = new Streets();
+        var it = new Interchange(new(40, 40), kind, Across: across);
+        for (var k = -25; k <= 25; k++)
+        {
+            s.Roads.Set(Grid.Index(it.OnAbove(k)), 4);
+            if (Math.Abs(k) > (it.Hollow > 0 ? 3 : 0) && (kind != InterchangeKind.Trumpet || k > 0)) s.Roads.Set(Grid.Index(it.OnBelow(k)), 2);
+        }
+        // a street right beside the outer ramps, as in a town
+        for (var k = -12; k <= 12; k++) s.Roads.Set(Grid.Index(it.At((it.High.X - it.Centre.X + it.High.Y - it.Centre.Y > 12 ? 6 : 4, k))), 2);
+        s.Roads.AddInterchange(it);
+        s.Changed();
+        if (leap) s.Traffic.BeginLeap(s.Now);
+        List<int> ends = [Grid.Index(it.OnAbove(-25)), Grid.Index(it.OnAbove(25)), Grid.Index(it.OnBelow(25))];
+        if (kind != InterchangeKind.Trumpet) ends.Add(Grid.Index(it.OnBelow(-25)));
+        var id = 0;
+        for (var round = 0; round < 4; round++)
+        {
+            foreach (var from in ends)
+            foreach (var to in ends)
+                if (from != to) s.Go(from, to, id++);
+            s.Run(100);
+        }
+        s.RunUntil(() => s.Results.Count == id);
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+    }
+
 }

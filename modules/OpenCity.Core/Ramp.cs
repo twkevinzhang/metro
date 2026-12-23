@@ -127,7 +127,7 @@ public sealed partial class RoadNetwork
         if (RampOn(link) is { } beside) return beside.Height(x, z);
         if (IsRamp(from)) return _ramps[_rampAt[from] - 1].Height(x, z);
         if (IsRamp(to)) return _ramps[_rampAt[to] - 1].Height(x, z);
-        return IsDeck(from) ? Interchange.DeckHeight : Height(link, z);
+        return IsDeck(from) ? Interchange.DeckHeight : Lifted(link, x, z);
     }
 
     /// <summary>Height above the ground of the middle of a road.</summary>
@@ -181,6 +181,7 @@ public sealed partial class RoadNetwork
         Array.Clear(_beside);
         for (var c = 2 * Grid.CellCount; c < NodeCount; c++)
             if (Lanes[c] > 0) Lay(c, 0);
+        WallRamps();
         for (var i = 0; i < _ramps.Count; i++)
         {
             if (_ramps[i].Side) continue;
@@ -222,19 +223,20 @@ public sealed partial class RoadNetwork
         }
         foreach (var r in _ramps)
             if (r.Side) Track(r);
+        Widen();
         Version++;
-
-        void Close(int node, int d)
-        {
-            _wired[LinkId(node, d)] = -1;
-            if (Grid.Neighbor(CellOf(node), d) is >= 0 and var beside) _wired[LinkId(IsDeck(node) ? Deck(beside) : beside, (d + 2) & 3)] = -1;
-        }
 
         void Join(int from, int dir, int to)
         {
             _wired[LinkId(from, dir)] = to + 1;
             _wired[LinkId(to, (dir + 2) & 3)] = from + 1;
         }
+    }
+
+    private void Close(int node, int d)
+    {
+        _wired[LinkId(node, d)] = -1;
+        if (Grid.Neighbor(CellOf(node), d) is >= 0 and var beside) _wired[LinkId(IsDeck(node) ? Deck(beside) : beside, (d + 2) & 3)] = -1;
     }
 
     /// <summary>Metres right of the middle of a road at which the lanes of a street run, the innermost first.</summary>

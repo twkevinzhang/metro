@@ -99,10 +99,25 @@ public sealed partial class SimWorld
         for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
         {
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
-            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3]);
-            // a save from before the cloverleaf was shortened has its ramps where they were
-            if (kind.Length <= SaveGame.Shortened)
-                foreach (var c in it.FormerRamps()) w.Roads.Set(Grid.Index(c), 0);
+            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1);
+            // a save from when the cloverleaf was longer or wider has its ramps where they were
+            var shape = kind.Length > SaveGame.Shortened ? kind[SaveGame.Shortened] : 0;
+            foreach (var c in it.FormerRamps(shape)) w.Roads.Set(Grid.Index(c), 0);
+            if (it.Kind == InterchangeKind.Cloverleaf && shape < Interchange.Shapes - 1)
+            {
+                // and a cell more of the street at either end, if the street was laid with it
+                var (west, east) = it.Street;
+                if (it.LaidWest > 0)
+                {
+                    it = it with { LaidWest = it.LaidWest - 1 };
+                    if (!w.Roads.IsRoad(it.OnBelow(west - 2))) w.Roads.Set(Grid.Index(it.OnBelow(west - 1)), 0);
+                }
+                if (it.LaidEast > 0)
+                {
+                    it = it with { LaidEast = it.LaidEast - 1 };
+                    if (!w.Roads.IsRoad(it.OnBelow(east + 2))) w.Roads.Set(Grid.Index(it.OnBelow(east + 1)), 0);
+                }
+            }
             w.Roads.AddInterchange(it);
         }
         foreach (var deck in d.Decks ?? [])

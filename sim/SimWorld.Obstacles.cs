@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
-    Highway, Interchange, Ramp, Deck, Road, Building, Water, NotOnHighway,
+    Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -33,6 +33,9 @@ public sealed partial class SimWorld
         return HasStreet(cell, kind) ? Obstacle.None : Obstacle.NoStreet;
     }
 
+    /// <summary>Whether the highway itself runs here, not one of the ramps that lead to it.</summary>
+    private bool Through(Int2 c) => HighwayAt(c) && Roads.OneWay[Grid.Index(c)] < 0;
+
     /// <summary>What keeps a street from being laid from cell to cell.</summary>
     public Obstacle WhyNoRoad(Int2 a, Int2 b, byte lanes)
     {
@@ -43,9 +46,9 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (BuildingOn(c) is { Kind: not BuildingKind.Zoned }) return Obstacle.Building;
             // a street may cross the highway but not run alongside it: every cell would become a junction
-            if (a.X == b.X && a.Y != b.Y && !Roads.Highway[i] && (HighwayAt(c + Dirs.Offsets[0]) || HighwayAt(c + Dirs.Offsets[2]))) return Obstacle.AlongHighway;
+            if (a.X == b.X && a.Y != b.Y && !Roads.Highway[i] && (Through(c + Dirs.Offsets[0]) || Through(c + Dirs.Offsets[2]))) return Obstacle.AlongHighway;
             if (Roads.RampAt(c) is not null) return Obstacle.Ramp;
-            if (!Roads.Highway[i] && KeptByInterchange(c)) return Obstacle.Interchange;
+            if (KeptByInterchange(c)) return Obstacle.Interchange;
         }
         return Obstacle.None;
     }
@@ -125,26 +128,49 @@ public sealed partial class SimWorld
             : Obstacle.None;
     }
 
-    /// <summary>What keeps an interchange away from a crossing: other roads, water, public buildings, the edge of the map. A trumpet is for a street that ends at the highway.</summary>
-    public Obstacle WhyNoInterchange(Int2 centre, InterchangeKind kind)
+    /// <summary>
+    /// What keeps an interchange away from a crossing. The road that is lifted has to run straight on beyond the ramps, both ways;
+    /// homes, shops, firms and other streets in its way go, public buildings, the river and elevated roads do not.
+    /// </summary>
+    public Obstacle WhyNoInterchange(Int2 centre, InterchangeKind kind, bool across = false)
     {
-        if (!HighwayAt(centre) || !Roads.HasLights(Grid.Index(centre))) return Grid.InBounds(centre) && InterchangeAt(centre) is not null ? Obstacle.Interchange : Obstacle.NotOnHighway;
-        if (kind == InterchangeKind.Trumpet && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.E]) && Roads.IsRoad(centre + Dirs.Offsets[(int)Dir4.W])) return Obstacle.ThroughHighway;
-        var it = InterchangeFor(centre, kind);
-        // the highway has to go on beyond the ramps
-        if (!HighwayAt(new(centre.X, it.Low.Y - 1)) || !HighwayAt(new(centre.X, it.High.Y + 1))) return Obstacle.Edge;
+        if (!Grid.InBounds(centre)) return Obstacle.Edge;
+        if (InterchangeAt(centre) is not null) return Obstacle.Interchange;
+        if (!Roads.HasLights(Grid.Index(centre))) return Obstacle.NoLights;
+        var it = InterchangeFor(centre, kind, across);
+        var (low, high) = it.Span;
+        if (!Grid.InBounds(it.OnAbove(low - 1)) || !Grid.InBounds(it.OnAbove(high + 1))) return Obstacle.Edge;
+        if (!Roads.IsRoad(it.OnBelow(1)) && !Roads.IsRoad(it.OnBelow(-1))) return Obstacle.NoThrough;
+        if (kind == InterchangeKind.Trumpet && Roads.IsRoad(it.OnBelow(1)) && Roads.IsRoad(it.OnBelow(-1))) return Obstacle.ThroughHighway;
+        // the road above goes on beyond the ramps, and is driven both ways
+        for (var k = low - 1; k <= high + 1; k++)
+        {
+            var on = Grid.Index(it.OnAbove(k));
+            if (InterchangeAt(it.OnAbove(k)) is not null) return Obstacle.Interchange;
+            if (Roads.Lanes[on] == 0) return Obstacle.NoThrough;
+            if (Roads.OneWay[on] >= 0) return Obstacle.OneWay;
+        }
         foreach (var c in Box(it))
         {
             if (!Grid.InBounds(c)) return Obstacle.Edge;
-            if (Roads.IsCovered(Grid.Index(c))) return Obstacle.Deck;
-            if (c.X == centre.X || c.Y == centre.Y && Roads.IsRoad(c)) continue;
+            var i = Grid.Index(c);
+            if (Roads.IsCovered(i) || Roads.IsBeside(i)) return Obstacle.Deck;
+            if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+            if (Roads.IsRoad(c))
+            {
+                if (Buses.Stops.ContainsKey(i) && (it.IsAbove(c) || it.IsBelow(c))) return Obstacle.BusStop;
+                // streets in its way go with the buildings, the highway and the way out of the city do not
+                if (!it.IsAbove(c) && !it.IsBelow(c) && (Roads.Highway[i] || IsFixedGate(i))) return Obstacle.Highway;
+                continue;
+            }
             if (WhyNotOn(c) is var why and not Obstacle.None) return why;
         }
-        // no ramp from a deck comes down on the street inside it
+        // no ramp from a deck comes down on a road inside it
         if (Roads.Ramps.Any(r => it.Covers(r.Start) || it.Covers(r.End))) return Obstacle.Ramp;
+        // the ramps of another are not to be told from its own where they lie side by side
         foreach (var (c, _) in it.Ramps())
             for (var d = 0; d < 4; d++)
-                if (c + Dirs.Offsets[d] is var beside && !it.Covers(beside) && Roads.IsRoad(beside)) return Obstacle.Road;
+                if (c + Dirs.Offsets[d] is var beside && !it.Covers(beside) && HighwayAt(beside) && Roads.OneWay[Grid.Index(beside)] >= 0) return Obstacle.Interchange;
         return Obstacle.None;
     }
 

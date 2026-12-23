@@ -238,7 +238,7 @@ public sealed partial class RoadNetwork
     {
         Lay(cell, lanes);
         // the lanes beside a ramp depend on how many there are
-        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any()) Wire();
+        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any() || cell < Grid.CellCount && NearSlip(cell)) Wire();
     }
 
     private void Lay(int cell, byte lanes)
