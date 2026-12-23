@@ -82,6 +82,7 @@ public sealed partial class SimWorld
 
         Life.JoblessLeave();
         PlanShopping();
+        EventsDaily();
 
         _garbage.EmptyDumps();
         Traffic.StartDay();

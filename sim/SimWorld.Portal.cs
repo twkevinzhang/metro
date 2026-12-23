@@ -43,12 +43,14 @@ public sealed partial class SimWorld
     /// </summary>
     private void DriveOn(int token, int from, int to, double start)
     {
-        Life.ChangedToCar(token);
+        // a guest of an event (below zero) is nobody the residents know of, and comes in a car of the guests' kind
+        var guest = token < 0;
+        if (!guest) Life.ChangedToCar(token);
         if (from == OffMap)
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)
             {
-                _carpool.Join(gate, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), KindCommuter, comesIn: true);
+                _carpool.Join(gate, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCommuter, comesIn: true);
                 return;
             }
         }
@@ -57,10 +59,10 @@ public sealed partial class SimWorld
             if (to == OffMap) to = GateFor(from, token, inbound: false);
             if (from >= 0 && to >= 0)
             {
-                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), KindCar, comesIn: false);
+                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCar, comesIn: false);
                 return;
             }
         }
-        Life.TripEnded(token, true, 0);
+        PersonTripEnded(token, true, 0);
     }
 }

@@ -313,7 +313,7 @@ public class CrowdTests
         Assert.True(fromHome > 0);
 
         var l = new Hall();
-        l.At(1040);
+        l.At(1039); // the last minute the city had lived through when it was saved
         l.Crowd.Restore(saved, Concert(), homes);
         Assert.Equal((Concert(), 2_000, admitted, income, fromHome), (l.Crowd.Running, l.Crowd.Planned, l.Crowd.Admitted, l.Crowd.Income, l.Crowd.WentOutFrom(1)));
         Assert.Empty(l.Events); // nobody pays or sets out a second time

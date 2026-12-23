@@ -21,6 +21,6 @@ public sealed partial class SimWorld
 
     private void OnPartyArrive(int id, bool failed, float travel)
     {
-        foreach (var (token, lost) in _carpool.Arrived(id)) Life.TripEnded(token, failed, travel + lost);
+        foreach (var (token, lost) in _carpool.Arrived(id)) PersonTripEnded(token, failed, travel + lost);
     }
 }

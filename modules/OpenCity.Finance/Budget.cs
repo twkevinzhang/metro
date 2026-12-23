@@ -4,8 +4,9 @@ namespace OpenCity.Sim;
 /// <param name="Taxes">Rates of homes, shops and industry, from when they could be set: no longer taken up.</param>
 /// <param name="IndustryTaxes">Likewise the rate of each kind of industry.</param>
 /// <param name="Bonds">Daily payment and days left of each.</param>
+/// <param name="EventsToday">What events have brought in since midnight, and over the last full day; 0 in saves from before there were events.</param>
 public readonly record struct SavedBudget(long Money, int[] Taxes, int[]? IndustryTaxes, int Loans, int NegativeDays, bool Bankrupt,
-    long LastIncome, long LastExpense, IEnumerable<long[]>? Bonds, IEnumerable<long> History);
+    long LastIncome, long LastExpense, IEnumerable<long[]>? Bonds, IEnumerable<long> History, long EventsToday = 0, long LastEvents = 0);
 
 /// <summary>The city's purse: what buildings pay, bonds, and the books closed every midnight.</summary>
 public sealed class Budget
@@ -25,6 +26,11 @@ public sealed class Budget
     public long LastTickets;
     /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
     public long PaidToday;
+    /// <summary>
+    /// What events have brought in since midnight, and over the last full day. It is in the purse the moment it is paid and no part of
+    /// <see cref="LastIncome"/>: a single good night neither comes in again by the hour nor raises what the city may borrow.
+    /// </summary>
+    public long EventsToday, LastEvents;
 
     /// <summary>A debt that paid for one construction: the same sum every day until it is gone.</summary>
     public sealed class Bond
@@ -70,6 +76,13 @@ public sealed class Budget
         return (long)(present * TaxRules.PerStaff * rate * land * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade);
     }
 
+    /// <summary>Somebody has paid at the gate of an event.</summary>
+    public void TakeEvent(long amount)
+    {
+        Money += amount;
+        EventsToday += amount;
+    }
+
     public bool TrySpend(long amount)
     {
         if (amount > Money) return false;
@@ -94,6 +107,7 @@ public sealed class Budget
         Bonds.RemoveAll(b => b.DaysLeft <= 0);
         Money += LastIncome - LastExpense - PaidToday;
         PaidToday = 0;
+        (LastEvents, EventsToday) = (EventsToday, 0);
         DailyHistory.Add(Money);
         if (DailyHistory.Count > FinanceSpecs.HistoryDays) DailyHistory.RemoveAt(0);
         NegativeDays = Money < 0 ? NegativeDays + 1 : 0;
@@ -122,6 +136,7 @@ public sealed class Budget
         NegativeDays = d.NegativeDays;
         Bankrupt = d.Bankrupt;
         (LastIncome, LastExpense) = (d.LastIncome, d.LastExpense);
+        (EventsToday, LastEvents) = (d.EventsToday, d.LastEvents);
         foreach (var bond in d.Bonds ?? [])
             if (bond is [> 0, > 0]) Bonds.Add(new Bond { Daily = bond[0], DaysLeft = (int)bond[1] });
         DailyHistory.AddRange(d.History);

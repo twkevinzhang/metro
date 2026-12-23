@@ -105,6 +105,34 @@ public class BudgetTests
         Assert.Equal(100, b.LastExpense); // 0.1% of 100,000
     }
 
+    [Fact]
+    public void EventTakings_AreTheCitysAtOnce_AndNoPartOfTheDaysIncome()
+    {
+        var b = new Budget { Money = 1_000, LastIncome = 2_400 };
+        b.TakeEvent(500);
+        b.TakeEvent(300);
+        Assert.Equal((1_800, 800, 0), (b.Money, b.EventsToday, b.LastEvents));
+        b.PayHour(); // the hours go by what the taxes brought yesterday, not by a show
+        Assert.Equal(1_900, b.Money);
+        b.Settle(2_400, 0);
+        Assert.Equal((4_200, 0, 800), (b.Money, b.EventsToday, b.LastEvents));
+        // what may be borrowed goes by taxes alone: one good night must not open the vaults
+        Assert.Equal(2_400, b.LastIncome);
+        b.Settle(2_400, 0);
+        Assert.Equal(0, b.LastEvents);
+    }
+
+    [Fact]
+    public void EventTakings_ComeBackFromASave()
+    {
+        var b = new Budget();
+        b.Restore(Saved() with { EventsToday = 70, LastEvents = 900 });
+        Assert.Equal((70, 900), (b.EventsToday, b.LastEvents));
+        b = new Budget();
+        b.Restore(Saved());
+        Assert.Equal((0, 0), (b.EventsToday, b.LastEvents));
+    }
+
     private static SavedBudget Saved(int[]? industryTaxes = null, long[][]? bonds = null) =>
         new(Money: 1_234, Taxes: [7, 8, 13], industryTaxes, Loans: 2, NegativeDays: 3, Bankrupt: false, LastIncome: 500, LastExpense: 200, bonds, History: [10, 20]);
 

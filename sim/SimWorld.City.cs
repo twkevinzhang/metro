@@ -52,6 +52,7 @@ public sealed partial class SimWorld
         BusMinute(minute);
         MetroMinute();
         Life.ShoppingMinute(minute);
+        Crowd.Minute(minute);
         _carpool.Minute();
     }
 }

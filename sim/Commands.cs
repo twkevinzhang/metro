@@ -5,7 +5,7 @@ public interface ISimCommand
     void Apply(SimWorld w);
 }
 
-public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt }
+public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt, EventBooked, EventOver }
 
 public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
 {
@@ -62,6 +62,13 @@ public sealed record PaintIndustry(Int2 A, Int2 B, IndustryKind Kind) : ISimComm
 public sealed record PlaceUtility(Int2 Cell, BuildingKind Kind) : ISimCommand
 {
     public void Apply(SimWorld w) => w.PlaceUtility(Cell, Kind);
+}
+
+/// <param name="Venue">The building it is held at; of no matter for an election, like <paramref name="Size"/>.</param>
+/// <param name="Day">Of the calendar, as <see cref="SimClock.Day"/> counts them.</param>
+public sealed record BookEvent(EventKind Kind, EventSize Size, int Venue, int Day) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.BookEvent(Kind, Size, Venue, Day);
 }
 
 public sealed record RepayLoan : ISimCommand

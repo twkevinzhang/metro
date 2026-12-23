@@ -63,6 +63,15 @@ public static class SaveGame
         public long TheftLoss { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
+        /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
+        public long EventsToday { get; set; }
+        public long LastEvents { get; set; }
+        /// <summary>The events booked and held; null in saves made before there were any.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SavedEvents? Events { get; set; }
+        /// <summary>The takings of the event under way. Its guests on the road or inside are not saved: they are taken not to have come.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SavedCrowd? Crowd { get; set; }
     }
 
     public sealed class IndustryData
@@ -229,6 +238,10 @@ public static class SaveGame
             LastExpense = w.Budget.LastExpense,
             TheftLoss = w.TheftLossYesterday,
             PaidToday = w.Budget.PaidToday,
+            EventsToday = w.Budget.EventsToday,
+            LastEvents = w.Budget.LastEvents,
+            Events = w.Bookings.Capture(),
+            Crowd = w.Crowd.Capture(),
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)

@@ -56,6 +56,7 @@ public sealed partial class SimWorld
         _civic = NewCivicServices();
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
+        Crowd = NewCrowd();
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _shopTimes = new ShopTimes(Roads);
         _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
@@ -164,7 +165,7 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
         w.TheftLossYesterday = d.TheftLoss;
-        w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History));
+        w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
         foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive));
@@ -176,6 +177,7 @@ public sealed partial class SimWorld
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
+        w.RestoreEvents(d);
         return w;
     }
 
