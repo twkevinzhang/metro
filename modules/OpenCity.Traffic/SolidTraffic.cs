@@ -109,11 +109,10 @@ public sealed class SolidTraffic
     private const float StandOff = 0.8f;
     /// <summary>Share of the brakes a driver counts on behind somebody else, and share of the other's speed he keeps to when he is too close already.</summary>
     private const float BrakeShare = 0.8f, TooCloseShare = 0.8f;
-    /// <summary>Seconds of standing after which one noses past somebody who stands across his way, and the metres a second he does that at.</summary>
+    /// <summary>Seconds of standing after which one drives on through somebody who stands across his way, and the metres a second he does that at. Nobody is pushed: vehicles go through one another.</summary>
     private const float NoseAfter = 4f, NoseSpeed = 2f;
-    /// <summary>Seconds of standing stuck after which one backs off, steps between two tries, the seconds it lasts, what is added for some so that they do not all do the same, and its speed in metres a second.</summary>
-    private const float BackAfter = 8f, BackSeconds = 1.5f, BackSpread = 0.5f, BackSpeed = 2f;
-    private const int BackSteps = 150;
+    /// <summary>Metres a second at which one backs.</summary>
+    private const float BackSpeed = 2f;
     /// <summary>Seconds one backs to get round to what lies beside or behind him.</summary>
     private const float BackToTurn = 1.5f;
 
@@ -1185,9 +1184,7 @@ public sealed class SolidTraffic
         want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
         if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
         want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
-        // stuck against somebody who stands across: back off a little and try again, not all at the same time
         if (c.Back > 0) c.Back -= StepSeconds;
-        else if (c.Still > BackAfter && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % BackSteps == 0) c.Back = BackSeconds + c.Seed % 3 * BackSpread;
         if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);
         // stands, is held where it stands, and nothing about it changes until something moves near it
         if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
@@ -1303,7 +1300,7 @@ public sealed class SolidTraffic
             // each sees the other ahead: who is further on goes first
             var its = -(dx * o.C + dy * o.S);
             if (its > 0 && (its > along + 0.05f || its > along - 0.05f && c.Seed < o.Seed)) continue;
-            // two that block each other's way: whoever has waited a while noses through
+            // two that block each other's way: whoever has waited a while drives on through the other
             if (cos < 0.9f && along < c.HalfL + o.HalfL + 2) wedged = true;
             if (c.Still > NoseAfter && cos < 0.85f)
             {

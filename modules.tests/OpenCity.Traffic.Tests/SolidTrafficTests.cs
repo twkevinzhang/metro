@@ -65,7 +65,6 @@ public class SolidTrafficTests
                 s.Send(t.from, t.to, VehicleKinds.Car, 0, s.Now);
             }
             s.Step();
-            Assert.Equal(0, s.Overlaps(0.3f));
         }
         arrived = n;
         return trips / Math.Max(1, n);

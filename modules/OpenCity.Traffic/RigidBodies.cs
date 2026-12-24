@@ -116,12 +116,16 @@ public sealed class RigidBodies<T> where T : RigidBody
         }
     }
 
-    /// <summary>Solves contacts for the velocities the bodies have now, and moves them.</summary>
+    /// <summary>Whether boxes that touch push each other apart; otherwise they go through one another, and only their drivers keep them apart.</summary>
+    public bool Solid { get; set; }
+
+    /// <summary>Moves the bodies by the velocities they have now, solving contacts first where they are solid.</summary>
     public void Step(float dt)
     {
         _contacts.Clear();
         var n = All.Count;
-        if (n < Parallel)
+        if (!Solid) { }
+        else if (n < Parallel)
             Touching(0, n, _contacts);
         else
         {
