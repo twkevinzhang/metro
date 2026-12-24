@@ -109,10 +109,11 @@ public sealed class SolidTraffic
     private const float StandOff = 0.8f;
     /// <summary>Share of the brakes a driver counts on behind somebody else, and share of the other's speed he keeps to when he is too close already.</summary>
     private const float BrakeShare = 0.8f, TooCloseShare = 0.8f;
-    /// <summary>Seconds a vehicle takes from its lot to the lane it turns into.</summary>
-    private const float OutSeconds = 4f;
-    /// <summary>Metres a second at which one backs.</summary>
-    private const float BackSpeed = 2f;
+    /// <summary>Seconds of standing after which one noses past somebody who stands across his way, and the metres a second he does that at.</summary>
+    private const float NoseAfter = 4f, NoseSpeed = 2f;
+    /// <summary>Seconds of standing stuck after which one backs off, steps between two tries, the seconds it lasts, what is added for some so that they do not all do the same, and its speed in metres a second.</summary>
+    private const float BackAfter = 8f, BackSeconds = 1.5f, BackSpread = 0.5f, BackSpeed = 2f;
+    private const int BackSteps = 150;
     /// <summary>Seconds one backs to get round to what lies beside or behind him.</summary>
     private const float BackToTurn = 1.5f;
 
@@ -684,8 +685,7 @@ public sealed class SolidTraffic
             if ((o.Planes & c.Planes) == 0) continue;
             // nobody is about to run into it from behind, neither in its lane nor in those it crosses on the way there
             float dx = x - o.X, dy = y - o.Y, ahead = dx * o.C + dy * o.S, right = -dx * o.S + dy * o.C;
-            // and out of a lot it is a while on its way to the lane, where those who come along only see it once it is there
-            if (ahead > (side == 0 ? 0 : -o.HalfL - c.HalfL) && ahead < o.HalfL + c.HalfL + 1 + o.Forward * o.Forward / (2 * Brake) + (side == 0 ? 0 : Math.Max(0, o.Forward) * OutSeconds)
+            if (ahead > (side == 0 ? 0 : -o.HalfL - c.HalfL) && ahead < o.HalfL + c.HalfL + 1 + o.Forward * o.Forward / (2 * Brake)
                 && right > (side > 0 ? -wide : -2) && right < (side < 0 ? wide : 2) && !o.Off && o.C * c.C + o.S * c.S > 0.5f) return false;
             // and it does not run into anybody
             var before = -(dx * c.C + dy * c.S);
@@ -1184,12 +1184,13 @@ public sealed class SolidTraffic
         // and for the turn itself
         want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
         if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
-        // whoever is in the way is waited for: nobody pushes past, and nobody backs off to try again
-        want = Math.Min(want, Ahead(c, forward, bend));
+        want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
+        // stuck against somebody who stands across: back off a little and try again, not all at the same time
         if (c.Back > 0) c.Back -= StepSeconds;
+        else if (c.Still > BackAfter && (wedged || c.Crossing || c.Pull != Pull.None) && !c.Standing && (_steps + c.Seed * 37) % BackSteps == 0) c.Back = BackSeconds + c.Seed % 3 * BackSpread;
         if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);
         // stands, is held where it stands, and nothing about it changes until something moves near it
-        if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && c.Back <= 0
+        if (want < Settled && Math.Abs(forward) < Settled && Math.Abs(side) < Settled && Math.Abs(c.W) < Settled && !wedged && c.Back <= 0
             && c is { Pull: Pull.None, Crossing: false, Granted: false, Standing: false, Around: < 0 })
         {
             (c.Asleep, c.Stirred, c.SleepBend, c.NextVx, c.NextVy, c.NextW) = (true, false, bend, 0, 0, 0);
@@ -1276,13 +1277,16 @@ public sealed class SolidTraffic
     private static bool Joining(Car c, Car o)
     {
         var (leg, lane) = c.Crossing ? (c.Then!, c.ThenLane) : (c.Leg, c.Lane);
+        // seen only once it is in the lane, it is run into and pushed askew, and whoever comes next drives round it on the wrong side;
+        // legs that begin at different places along a road end at the same link
         if (o.Pull == Pull.Out && !c.Crossing && c.Pull == Pull.None && o.Leg.End == leg.End && o.Lane == lane && o.Left < c.Left) return true;
         return leg.Drifts && !o.Crossing && o.Leg == leg && o.Lane == lane && (c.Crossing || o.Along > c.Along);
     }
 
     /// <summary>The speed at which the vehicle can still stop behind whatever is in its way.</summary>
-    private float Ahead(Car c, float forward, float bend)
+    private float Ahead(Car c, float forward, float bend, out bool wedged)
     {
+        wedged = false;
         var limit = float.PositiveInfinity;
         var reach = forward * forward / (2 * Brake) + c.HalfL + 9;
         // only what lies before it: at speed that is a long way, and most roads are straight
@@ -1299,6 +1303,13 @@ public sealed class SolidTraffic
             // each sees the other ahead: who is further on goes first
             var its = -(dx * o.C + dy * o.S);
             if (its > 0 && (its > along + 0.05f || its > along - 0.05f && c.Seed < o.Seed)) continue;
+            // two that block each other's way: whoever has waited a while noses through
+            if (cos < 0.9f && along < c.HalfL + o.HalfL + 2) wedged = true;
+            if (c.Still > NoseAfter && cos < 0.85f)
+            {
+                limit = Math.Min(limit, NoseSpeed);
+                continue;
+            }
             var gap = along - c.HalfL - ac * o.HalfL - sin * o.HalfW - StandOff;
             var away = Math.Max(0, o.Vx * c.C + o.Vy * c.S);
             limit = Math.Min(limit, gap <= 0 ? away * TooCloseShare : MathF.Sqrt(away * away + 2 * Brake * BrakeShare * gap));
