@@ -60,9 +60,10 @@ internal sealed class Leg
 }
 
 /// <summary>
-/// Traffic made of solid vehicles and nothing else. Each is driven by somebody who keeps to a lane, brakes for what is ahead
-/// and does not enter a junction that cannot be left again. Nobody is ever moved or taken off the road: a jam stays until it
-/// dissolves or the streets are changed.
+/// Traffic made of single vehicles and nothing else. Each is driven by somebody who keeps to a lane, brakes for what is ahead
+/// and does not enter a junction that cannot be left again. Nothing but their drivers keeps them apart: where two do end up in
+/// each other's way they go through one another, and nobody is pushed. Nobody is ever moved or taken off the road: a jam stays
+/// until it dissolves or the streets are changed.
 /// </summary>
 public sealed class SolidTraffic
 {
@@ -79,8 +80,6 @@ public sealed class SolidTraffic
     /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
     internal const float Recovery = 0.5f;
 
-    /// <summary>What vehicles weigh, in tonnes: it decides who gives way when they bump into each other.</summary>
-    private const float CarTonnes = 1.4f, AmbulanceTonnes = 3f, LorryTonnes = 8f, BusTonnes = 13f;
     /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round.</summary>
     private const int DepartSteps = 5, TurnSteps = 5;
 
@@ -206,7 +205,7 @@ public sealed class SolidTraffic
             return;
         }
         var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell };
-        c.Shape(LengthOf(kind), WidthOf(kind), kind switch { VehicleKinds.Bus => BusTonnes, VehicleKinds.Truck or VehicleKinds.Garbage or VehicleKinds.FireEngine => LorryTonnes, VehicleKinds.Ambulance => AmbulanceTonnes, _ => CarTonnes });
+        c.Shape(LengthOf(kind), WidthOf(kind));
         if (_paths(kind).NextLink(origin, dest) < 0)
         {
             Lose(c, TripOutcome.NoRoute);
@@ -1274,7 +1273,7 @@ public sealed class SolidTraffic
     private static bool Joining(Car c, Car o)
     {
         var (leg, lane) = c.Crossing ? (c.Then!, c.ThenLane) : (c.Leg, c.Lane);
-        // seen only once it is in the lane, it is run into and pushed askew, and whoever comes next drives round it on the wrong side;
+        // seen only once it is in the lane, it leaves whoever follows no room to brake for it;
         // legs that begin at different places along a road end at the same link
         if (o.Pull == Pull.Out && !c.Crossing && c.Pull == Pull.None && o.Leg.End == leg.End && o.Lane == lane && o.Left < c.Left) return true;
         return leg.Drifts && !o.Crossing && o.Leg == leg && o.Lane == lane && (c.Crossing || o.Along > c.Along);

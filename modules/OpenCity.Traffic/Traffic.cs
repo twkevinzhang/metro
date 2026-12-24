@@ -16,7 +16,7 @@ public struct VehicleView
 }
 
 /// <summary>
-/// The city's traffic. Every vehicle is a solid body driven by somebody (<see cref="SolidTraffic"/>), and its trip lasts until
+/// The city's traffic. Every vehicle is driven on its own by somebody (<see cref="SolidTraffic"/>), and its trip lasts until
 /// it gets there: nobody is taken off the road for standing in a jam. Only while time leaps are trips estimated instead.
 /// </summary>
 public sealed partial class Traffic
