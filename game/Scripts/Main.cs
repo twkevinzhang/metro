@@ -140,6 +140,8 @@ public partial class Main : Node3D
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));
         if (evening is not null) _ = EveningShots(evening["--evening=".Length..]);
+        var wants = Array.Find(args, a => a.StartsWith("--wants="));
+        if (wants is not null) _ = WantsShots(wants["--wants=".Length..]);
         var saves = Array.Find(args, a => a.StartsWith("--saves="));
         if (saves is not null) _ = SaveShots(saves["--saves=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
@@ -1256,6 +1258,10 @@ public partial class Main : Node3D
             var people = State();
             await Button(_hud.DoorPoint("open.people"), MouseButton.Left);
             var shut = State();
+            await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+            var wants = $"{_hud.WantsOpen}/{Domains.Current}";
+            await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+            wants += $" {_hud.WantsOpen}";
             await Button(_hud.DoorPoint("open.jump"), MouseButton.Left);
             var locked = !_hud.JumpOpen;
             _hud.ShowSettings();
@@ -1278,7 +1284,7 @@ public partial class Main : Node3D
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump-run.png"));
             while (_hud.Jumping && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
             await Wait(0.3);
-            GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
+            GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} wants={wants} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
             Settings.SetTimeJump(could);
             LeaveCity();
         }

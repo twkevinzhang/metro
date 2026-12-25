@@ -277,6 +277,30 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
+    /// <summary>The demand panel opened and closed from its bars, and the industry map beside it (--wants=DIR).</summary>
+    private async Task WantsShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Transit);
+        await Wait(2);
+        SetSpeed(GameSpeed.Paused);
+        async Task Shoot(string name)
+        {
+            await Wait(0.8);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"wants {name} open={_hud.WantsOpen} map={Domains.Current}");
+        }
+        await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+        await Shoot("1-open");
+        Domains.Set(Domain.Industry);
+        await Shoot("2-industry");
+        await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+        await Shoot("3-closed");
+        GetTree().Quit();
+    }
+
     /// <summary>One view of the big sample city through the evening (--evening=DIR): the lights go out by midnight.</summary>
     private async Task EveningShots(string dir)
     {

@@ -48,6 +48,12 @@ public partial class Hud
         Tip(_jumpGo, "jump.go");
     }
 
+    private void ToggleJump()
+    {
+        _jump.Visible = !_jump.Visible;
+        if (_jump.Visible) _wants.Visible = false;
+    }
+
     private void BuildCurtain(Control root)
     {
         _curtain = new JumpCurtain(_main);

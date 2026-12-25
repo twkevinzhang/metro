@@ -77,6 +77,7 @@ public partial class Hud : CanvasLayer
         BuildTopLeft(root);
         BuildTopRight(root);
         BuildJump(root);
+        BuildWants(root);
         BuildToolbar(root);
         BuildDomain(root);
         BuildAsk(root);
@@ -243,8 +244,9 @@ public partial class Hud : CanvasLayer
         for (var k = 1; k <= 4; k++) _demandNow[k + 1] = d.DemandKind[k];
         if (!_demand.Set(_demandNow, DemandRows)) return;
         var lines = new string[DemandRows.Length];
-        for (var i = 0; i < lines.Length; i++) lines[i] = $"{L10n.T(DemandRows[i].key)}  {_demandNow[i] * 100:+0;-0;0}%";
+        for (var i = 0; i < lines.Length; i++) lines[i] = $"{L10n.T(DemandRows[i].key)}  {Percent(_demandNow[i])}";
         _demand.TooltipText = string.Join("\n", lines);
+        ShowWants();
     }
 
     // ---------- layout ----------
@@ -269,7 +271,7 @@ public partial class Hud : CanvasLayer
         Both(NewIcon(town, "people", 22), _pop = NewLabel(town, 20), "pop");
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
         row.AddChild(new VSeparator());
-        var wants = Door(row, "open.demand", () => Toggle(Domain.Industry));
+        var wants = Door(row, "open.demand", ToggleWants);
         _demand = new DemandBars { CustomMinimumSize = new Vector2(84, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         wants.AddChild(_demand);
 
@@ -277,7 +279,7 @@ public partial class Hud : CanvasLayer
         var trow = new HBoxContainer();
         trow.AddThemeConstantOverride("separation", 6);
         t.AddChild(trow);
-        var watch = Door(trow, "open.jump", () => _jump.Visible = !_jump.Visible, () => Settings.TimeJump);
+        var watch = Door(trow, "open.jump", ToggleJump, () => Settings.TimeJump);
         _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
         _clock = NewLabel(watch, 18);
         Both(_dayIcon, _clock, "clock");
@@ -1460,12 +1462,13 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _wants, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
+        _wants.Position = new Vector2(Mathf.Max(_doors["open.demand"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
         _domain.Position = new Vector2(m, m + _stats.Size.Y + 8 + _time.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both

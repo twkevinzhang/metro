@@ -183,7 +183,7 @@ public static class L10n
         ["play2.d"] = ("一天約 4 分鐘\n不顯示車輛，路況照道路與路口的容量推算", "A day in about 4 minutes\nNo vehicles are shown; traffic is worked out from what roads and junctions can carry"),
         ["play3"] = ("最快", "Fastest"),
         ["play3.d"] = ("一天約 30 秒\n不顯示車輛，路況照道路與路口的容量推算", "A day in about 30 seconds\nNo vehicles are shown; traffic is worked out from what roads and junctions can carry"),
-        ["demand"] = ("需求：住宅、商業、工業", "Demand: residential, commercial, industrial"),
+        ["demand.title"] = ("需求", "Demand"),
         ["card.openMap"] = ("{0}領域圖", "{0} map"),
         ["card.openMap.d"] = ("切到這個領域的地圖，看它在全城的效果", "Open this field's map to see its effect across the city"),
         ["card.move"] = ("搬移", "Move"),
