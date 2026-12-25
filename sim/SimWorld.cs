@@ -126,6 +126,11 @@ public sealed partial class SimWorld
             }
             w.Roads.AddInterchange(it);
         }
+        foreach (var r in d.Roundabouts ?? [])
+            if (r is [>= 0 and < Grid.CellCount, 0 or 1, .. { Length: 0 or 4 } under] && new Roundabout(Grid.FromIndex(r[0]), (RoundaboutSize)r[1]) is var round
+                && round.Cells.All(c => Grid.InBounds(c) && w.Roads.RoundaboutAt(c) is null && w.InterchangeAt(c) is null)
+                && (round.Size == RoundaboutSize.Small ? w.Roads.IsIntersection(r[0]) : round.Ring().All(k => w.Roads.OneWay[Grid.Index(k.Cell)] == (sbyte)k.Way)))
+                w.Roads.AddRoundabout(round, under.Length == 4 ? under : new int[4]);
         foreach (var deck in d.Decks ?? [])
         {
             w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
@@ -162,6 +167,7 @@ public sealed partial class SimWorld
                 b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
+            (b.LandState.EmptyDays, b.LandState.MendedDays) = (bd.EmptyDays, bd.MendedDays);
             b.CivicState.Thefts = bd.Thefts;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;

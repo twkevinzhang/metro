@@ -38,7 +38,8 @@ public class WalkToWorkTests
         var went = Mornings(w, staff);
         Assert.Equal(walks, went.Values.All(m => m == ShopMode.Walk));
         Assert.Equal(walks, went.Values.Any(m => m == ShopMode.Walk));
-        Assert.Equal(walks ? staff.Length : 0, firm.CameBy[(int)ShopMode.Walk] + firm.CameByYesterday[(int)ShopMode.Walk]);
+        // others from round the corner may have found work here as well
+        Assert.InRange(firm.CameBy[(int)ShopMode.Walk] + firm.CameByYesterday[(int)ShopMode.Walk], walks ? staff.Length : 0, walks ? firm.Occupants : 0);
         if (!walks) return;
         // one cell, 24 metres at 1.4 a second, on the clock of the city
         var minutes = Grid.CellMeters / 1.4f * (float)SimClock.CalendarPerPhysics / 60;
@@ -118,6 +119,9 @@ public class WalkToWorkTests
         var loaded = SaveGame.Load(s);
         Assert.DoesNotContain(Enumerable.Range(0, loaded.People.Capacity), r => loaded.People.Alive[r] && loaded.People.State[r] == ResidentState.ToWork);
         Assert.Equal(w.People.AliveCount, loaded.People.AliveCount);
+        // whoever is hired later has a first day of their own
+        var staffed = Enumerable.Range(0, loaded.People.Capacity).Where(k => loaded.People.Alive[k] && loaded.People.Job[k] == firm.Id && loaded.People.Home[k] == home.Id).Select(k => (Slot: k, Token: loaded.People.Token(k))).ToList();
+        Assert.True(staffed.Count >= staff.Length);
         // by the hour they set out at the next day at the latest
         var there = new HashSet<int>();
         for (var i = 0; i < MallTown.Day * 25 / 24; i++)
@@ -126,7 +130,7 @@ public class WalkToWorkTests
             for (var k = 0; k < loaded.People.Capacity; k++)
                 if (loaded.People.Alive[k] && loaded.People.Job[k] == firm.Id && loaded.People.State[k] == ResidentState.Work && loaded.People.Ride[k] == ShopMode.Walk) there.Add(k);
         }
-        Assert.All(Enumerable.Range(0, loaded.People.Capacity), k => Assert.True(!loaded.People.Alive[k] || loaded.People.Job[k] != firm.Id || loaded.People.Home[k] != home.Id || there.Contains(k)));
+        Assert.All(staffed, p => Assert.True(!loaded.People.TryResolve(p.Token, out _) || loaded.People.Job[p.Slot] != firm.Id || there.Contains(p.Slot)));
     }
 
     [Theory]

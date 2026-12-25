@@ -72,6 +72,8 @@ public sealed class HudData
         public bool Vacant;
         public IndustryBlock Block;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
+        /// <summary>Derelict: good days in a row so far, on which what drove everybody out was mended.</summary>
+        public int MendedDays;
         public IndustryKind Industry;
         /// <summary>What it still lacks for its next level.</summary>
         public UpgradeNeed Needs;
@@ -286,7 +288,7 @@ public sealed class HudData
             Selected = new BuildingInfo
             {
                 Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
-                LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
+                LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),

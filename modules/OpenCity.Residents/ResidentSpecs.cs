@@ -25,6 +25,10 @@ public static class ResidentSpecs
 
     /// <summary>Jobs beyond the map that residents can commute to, once the city has none left.</summary>
     public const int OutsideJobs = 200;
+    /// <summary>Whoever has a job looks for a nearer one on one day in this many, and takes it if it is at least this many times nearer.</summary>
+    public const int DaysBetweenLooks = 7, TimesNearerToMove = 2;
+    /// <summary>Whoever took longer than this to get to work (game minutes) looks for a nearer job without waiting for that day.</summary>
+    public const float LongCommute = 20;
     /// <summary>Nobody is hired from outside while more than one in this many residents is out of work.</summary>
     public const int ResidentsPerJobless = 20;
     /// <summary>People from outside hired per city step at pace 1.</summary>

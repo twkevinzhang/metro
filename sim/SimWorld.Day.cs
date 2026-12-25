@@ -28,6 +28,7 @@ public sealed partial class SimWorld
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;
         long outPeople = 0, allPeople = 0;
+        var derelicts = new List<Building>();
 
         for (var bi = 0; bi < Buildings.Count; bi++)
         {
@@ -43,6 +44,7 @@ public sealed partial class SimWorld
             {
                 b.TaxPaid = 0;
                 b.Happiness.Value = -1;
+                derelicts.Add(b);
                 continue;
             }
             var fullDay = false;
@@ -102,11 +104,12 @@ public sealed partial class SimWorld
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c])
+            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
         foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
+        foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)
             if (Industry[c] != IndustryKind.None) upkeep += IndustrySpecs.CellUpkeep(Industry[c]);
@@ -115,6 +118,7 @@ public sealed partial class SimWorld
         HappinessDaily();
         if (outingsKnown) OutShare = allPeople > 0 ? outPeople / (float)allPeople : 1;
         Life.JoblessLeave();
+        DerelictsDaily(derelicts);
         PlanShopping();
         PlanOutings();
         EventsDaily(trade);

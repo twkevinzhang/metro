@@ -223,15 +223,15 @@ internal sealed partial class ZonedLot
                     D(sx * 7.5f, f * 3.1f, 7.9f, 3.6f, 1.05f, 1.2f, trim, StPlain, MPaint);
                 return Chance(4, 0.5f) ? Lawn : Plaza;
             }
-            case 2:   // street block with shops under the flats
+            case 2:   // street block over an entrance hall
             {
                 const float gf = 4.3f;
-                B(0, 0, 1.2f, 21, gf, 19, trim, StShop, MConcrete);
+                B(0, 0, 1.2f, 21, gf, 19, trim, StPunched, MConcrete);
                 B(0, gf, 1f, 20.4f, h, 18.2f, wall, StFlats, mat);
                 Cornice(0, gf + h, 1f, 20.4f, 18.2f, trim);
                 B(0, gf + h, 0, 14, 3.1f, 12, White, StRibbon, MPlaster);      // penthouse
                 D(0, gf + h + 3.1f, 0, 15, 0.3f, 13, Dark, StPlain, MPaint);
-                Awning(0, 3f, 10.7f, 20, accent, Chance(1, 0.5f) ? White : Palette.Accent(H(2)));
+                Lobby(10.7f, accent);
                 Hedge(-8.5f, 0, 2.4f, 0.6f, 0.7f, gf + h);
                 Hedge(8.5f, 0, 2.4f, 0.6f, 0.7f, gf + h);
                 RoofKit(0, gf + h + 3.1f, 0, 14, 12, 2, 200, false);
@@ -286,6 +286,13 @@ internal sealed partial class ZonedLot
 
     // ---------- level 3: residential towers ----------
 
+    /// <summary>The way in, in a wall whose face is at z: flats have a hall at street level, shops belong to the commercial zone.</summary>
+    private void Lobby(float z, Color c)
+    {
+        D(0, 0, z + 0.05f, 3.6f, 2.7f, 0.14f, GlassDark, StPlain, MPaint);
+        Canopy(0, 3f, z + 1.1f, 5, 2.2f, c, false);
+    }
+
     private Color ResTower()
     {
         var h = 40 + R(3) * 46;
@@ -301,7 +308,7 @@ internal sealed partial class ZonedLot
             case 0:   // slim point tower on a podium
             {
                 var tx = Chance(1, 0.5f) ? 3f : -3f;
-                B(0, 0, 0.5f, 20.5f, 4.4f, 18.5f, trim, StShop, MConcrete);
+                B(0, 0, 0.5f, 20.5f, 4.4f, 18.5f, trim, StPunched, MConcrete);
                 B(0, 4.4f, 0.5f, 19.8f, 3.3f, 17.8f, wall2, StRibbon, MConcrete);
                 var py = 7.7f;
                 B(tx, py, -2, 12, h, 12, wall, StFlats, mat, glow);
@@ -314,14 +321,14 @@ internal sealed partial class ZonedLot
                 Tree(-tx * 2.2f, 2f, 0.6f, 240, py);
                 Tree(-tx * 1.9f, 6f, 0.55f, 246, py);
                 Hedge(-tx * 2.1f, 8.8f, 6, 0.7f, 0.8f, py);
-                Awning(0, 3.1f, 9.75f, 12, accent, White, 1.5f);
+                Lobby(9.75f, accent);
                 return Plaza;
             }
             case 1:   // stepped tower with planted terraces
             {
                 float h1 = h * 0.45f, h2 = h * 0.3f, h3 = h * 0.25f;
                 var up = wall.Lerp(White, 0.35f);
-                B(0, 0, 0, 18.5f, 3.9f, 17.5f, trim, StShop, MConcrete);
+                B(0, 0, 0, 18.5f, 3.9f, 17.5f, trim, StPunched, MConcrete);
                 B(0, 3.9f, 0, 18, h1 - 3.9f, 17, wall, StFlats, mat);
                 B(-1.6f, h1, -1.4f, 14, h2, 13, up, StFlats, mat);
                 B(-3.2f, h1 + h2, -2.6f, 10, h3, 9.6f, wall, StFlats, mat, glow);
@@ -335,7 +342,7 @@ internal sealed partial class ZonedLot
                 Tree(4f, 4.6f, 0.45f, 246, h1 + h2);
                 RoofKit(-3.2f, h1 + h2 + h3, -2.6f, 10, 9.6f, 2, 200);
                 if (h > 68) Beacon(-3.2f, h1 + h2 + h3 + 3, -2.6f);
-                Canopy(0, 3f, 9.9f, 5, 2.6f, accent);
+                Lobby(8.75f, accent);
                 Tree(-10f, 10f, 0.8f, 252);
                 Tree(10f, 10f, 0.8f, 258);
                 return Plaza;
@@ -344,7 +351,7 @@ internal sealed partial class ZonedLot
             {
                 var hb = h * Mix(1, 0.7f, 0.88f);
                 var crown = Palette.Roof(H(2));
-                B(0, 0, 0.5f, 20, 3.8f, 16, trim, StShop, MConcrete);
+                B(0, 0, 0.5f, 20, 3.8f, 16, trim, StPunched, MConcrete);
                 B(-5.4f, 3.8f, -1, 8.6f, h - 3.8f, 13, wall, StFlats, mat, glow);
                 B(5.4f, 3.8f, 1, 8.6f, hb - 3.8f, 13, wall2, StFlats, mat);
                 B(0, 3.8f, 0, 2.4f, hb - 6, 6, trim.Darkened(0.3f), StStair, MConcrete);
@@ -357,7 +364,7 @@ internal sealed partial class ZonedLot
                     D(-5.4f, y, 5.9f, 6, 1.05f, 1.3f, trim, StPlain, MPaint);
                     D(5.4f, y, 7.9f, 6, 1.05f, 1.3f, trim, StPlain, MPaint);
                 }
-                Canopy(0, 3f, 9.4f, 5, 2.2f, accent);
+                Lobby(8.5f, accent);
                 Tree(-9.5f, 10.2f, 0.8f, 252);
                 Tree(9.5f, 10.4f, 0.8f, 258);
                 Parking(0, -10f, 6, 3.6f, 220, 0.3f);
@@ -367,7 +374,8 @@ internal sealed partial class ZonedLot
             {
                 var body = Chance(1, 0.5f) ? White : wall;
                 var fin = Chance(2, 0.6f) ? trim : accent.Lerp(Dark, 0.5f);
-                B(0, 0, -1, 17, 3.8f, 8.6f, Dark, StShop, MConcrete);
+                B(0, 0, -1, 17, 3.8f, 8.6f, trim, StPunched, MConcrete);
+                Lobby(3.3f, accent);
                 B(0, 3.8f, -1, 19, h, 10.5f, body, StRibbon, MPlaster, glow);
                 foreach (var x in new[] { -9.75f, -3.25f, 3.25f, 9.75f })
                     B(x, 0, -1, 0.55f, 3.8f + h + 2.6f, 12, fin, StPlain, MConcrete);

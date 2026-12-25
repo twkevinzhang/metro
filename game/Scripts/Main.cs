@@ -151,8 +151,14 @@ public partial class Main : Node3D
         if (booking is not null) _ = BookingShots(booking["--booking=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var bright = Array.Find(args, a => a.StartsWith("--bright="));
+        if (bright is not null) _ = BrightShots(bright["--bright=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));
         if (evening is not null) _ = EveningShots(evening["--evening=".Length..]);
+        var malls = Array.Find(args, a => a.StartsWith("--malls="));
+        if (malls is not null) _ = CommerceShots(malls["--malls=".Length..], false);
+        var fronts = Array.Find(args, a => a.StartsWith("--storefronts="));
+        if (fronts is not null) _ = CommerceShots(fronts["--storefronts=".Length..], true);
         var wants = Array.Find(args, a => a.StartsWith("--wants="));
         if (wants is not null) _ = WantsShots(wants["--wants=".Length..]);
         var saves = Array.Find(args, a => a.StartsWith("--saves="));
@@ -163,6 +169,10 @@ public partial class Main : Node3D
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
+        var lines = Array.Find(args, a => a.StartsWith("--busline="));
+        if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
+        var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
+        if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
@@ -171,8 +181,12 @@ public partial class Main : Node3D
         if (making is not null) _ = MakingShots(making["--making=".Length..]);
         var linking = Array.Find(args, a => a.StartsWith("--linking="));
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
+        var pulling = Array.Find(args, a => a.StartsWith("--pulling="));
+        if (pulling is not null) _ = PullingShots(pulling["--pulling=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
+        var derelict = Array.Find(args, a => a.StartsWith("--derelict="));
+        if (derelict is not null) _ = DerelictShots(derelict["--derelict=".Length..]);
         var advice = Array.Find(args, a => a.StartsWith("--advisers="));
         if (advice is not null) _ = AdviserShots(advice["--advisers=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
@@ -330,6 +344,10 @@ public partial class Main : Node3D
         ClearSelection();
     }
 
+    /// <summary>The hop of a metro line drawn over a cell: of the selected line, if it runs there.</summary>
+    public (int Line, int Hop)? MetroHopAt(Int2 cell) =>
+        _metro.Visible ? _metro.HopAt(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters), _selectedMetro) : null;
+
     private void OnInspect(Int2 cell)
     {
         if (_bubbles.ProtestUnder(GetViewport().GetMousePosition(), Rig.Camera) is { } crowd)
@@ -416,6 +434,7 @@ public partial class Main : Node3D
                 Domains.Invalidate();
             }
             w.Traffic.FixedSignals = Settings.Signals;
+            w.ClearDerelicts = Settings.ClearDerelicts;
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _signals.Sync(w);
@@ -429,14 +448,14 @@ public partial class Main : Node3D
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
             _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
             Tools.SyncLines(w);
-            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine, Tools.Tool == Tool.Station ? Tools.Link : null, Tools.LinkTo);
+            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine, Tools.Tool == Tool.Station || Tools.Pulling is not null ? Tools.Link : null, Tools.Pulling?.Line ?? Tools.LinkTo, Tools.Link is null ? null : Tools.Pulling);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
-            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
+            _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } workplace ? w.BuildingOn(workplace)?.Id ?? -1 : -1);

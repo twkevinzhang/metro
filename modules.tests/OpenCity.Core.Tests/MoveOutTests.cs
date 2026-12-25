@@ -54,4 +54,23 @@ public class MoveOutTests
         Assert.Equal(ExitReason.Utilities, MoveOut.ReasonOf(Home with { HasUtilities = false, Commute = 45f }));
         Assert.Equal(ExitReason.Utilities, MoveOut.ReasonOf(Shop with { HasUtilities = false, Attendance = 0f }));
     }
+
+    [Theory]
+    [InlineData(ExitReason.Commute, 30f, 0f, 9f, true)]
+    [InlineData(ExitReason.Commute, 31f, 1f, 1f, false)]
+    [InlineData(ExitReason.Attendance, 99f, 0.7f, 9f, true)]
+    [InlineData(ExitReason.Attendance, 0f, 0.69f, 1f, false)]
+    [InlineData(ExitReason.Freight, 99f, 0f, 2.9f, true)]
+    [InlineData(ExitReason.Freight, 0f, 1f, 3f, false)]
+    [InlineData(ExitReason.Utilities, 99f, 0f, 9f, true)]
+    public void WhatDroveThemOut_IsMended_WhateverElseIsWrong(ExitReason why, float commute, float attendance, float freight, bool mended)
+    {
+        var day = Firm with { Commute = commute, Attendance = attendance, FreightRatio = freight };
+        Assert.Equal(mended, MoveOut.Mended(why, day));
+        Assert.False(MoveOut.Mended(why, day with { HasUtilities = false }));
+    }
+
+    [Fact]
+    public void AShopComesBack_WhenHalfTheStaffNearbyGetToWork() =>
+        Assert.Equal((true, false), (MoveOut.Mended(ExitReason.Attendance, Shop with { Attendance = 0.5f }), MoveOut.Mended(ExitReason.Attendance, Shop with { Attendance = 0.49f })));
 }

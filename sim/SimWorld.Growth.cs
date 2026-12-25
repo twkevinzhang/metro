@@ -9,6 +9,8 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
+            // zoned before land beside the highway had to stay empty
+            if (IsBesideHighway(Grid.FromIndex(i))) continue;
             // shops ask who would come to this very spot, not for demand in the city at large
             var mall = z == ZoneType.Commercial && !LowDensity[i];
             var corner = z == ZoneType.Commercial && LowDensity[i];

@@ -49,6 +49,8 @@ public sealed partial class RoadNetwork
     /// </summary>
     public int LinkLanes(int from, int to)
     {
+        if (IsRingJoint(from) && !IsRing(to)) return ArmLanes(from, to);
+        if (IsRingJoint(to) && !IsRing(from)) return ArmLanes(to, from);
         bool fi = IsIntersection(from), ti = IsIntersection(to);
         if (fi == ti) return Math.Min(Lanes[from], Lanes[to]);
         return fi ? Lanes[to] : Lanes[from];
@@ -241,6 +243,7 @@ public sealed partial class RoadNetwork
     /// <summary>Half the width of the widest road crossing a given direction at a junction.</summary>
     public float HalfAcross(int cell, int dir)
     {
+        if (IsSmallRoundabout(cell)) return Roundabout.OuterRadius;
         var half = LaneWidth;
         if (Parts(cell)) return half;
         for (var d = 0; d < 4; d++)
@@ -260,6 +263,7 @@ public sealed partial class RoadNetwork
     public float? PaintedStopLine(int cell, int arm)
     {
         if (!IsIntersection(cell) || Parts(cell)) return null;
+        if (IsSmallRoundabout(cell)) return Roundabout.OuterRadius + 1;
         var line = (IsMerge(cell) ? Lanes[cell] * LaneWidth / 2 : HalfAcross(cell, arm)) + LineBeyond;
         return line + LanesBeyondLine <= LinkLength / 2 || !IsMerge(cell) && IsPlain(Neighbor(cell, arm)) ? line : null;
     }

@@ -308,8 +308,8 @@ public class IndustryTests
             gone.Add(firms.Count(b => b.Abandoned));
         }
         Assert.Equal((0, firms.Count), (gone[2], gone[3]));
-        // nothing pulls them down
-        Assert.Equal(firms.Count, gone[^1]);
+        // nothing pulls them down; with no firm left to go by they try again after four nights
+        Assert.Equal((firms.Count, 0), (gone[6], gone[7]));
         Assert.All(firms, b => Assert.Same(b, w.Buildings[b.Id]));
     }
 

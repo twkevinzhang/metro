@@ -21,12 +21,12 @@ public class SafetyTests
         t.Houses[ruin]!.Abandoned = true;
         t.Add(BuildingKind.PoliceStation, 98, size: 2);
         t.LookOver();
-        Assert.Equal(0.675f + 0.15f / 3, t.States[home]!.Crime, 5);
+        Assert.Equal(0.675f + 0.3f / 3, t.States[home]!.Crime, 5);
         Assert.Equal(0.05f, t.States[rich]!.Crime, 5);
 
         t.People = t.People with { Employed = 50, Unemployed = 50 };
         t.LookOver();
-        Assert.Equal(0.675f + 0.15f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
+        Assert.Equal(0.675f + 0.3f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
     }
 
     [Fact]

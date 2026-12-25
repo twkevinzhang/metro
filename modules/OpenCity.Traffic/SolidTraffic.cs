@@ -24,6 +24,8 @@ public sealed class Car : RigidBody
     internal int Want;
     /// <summary>Set once the junction ahead has let it in: the way across, and what follows.</summary>
     internal bool Granted, Crossing;
+    /// <summary>That way leads round a small roundabout.</summary>
+    internal bool Rounds;
     internal (float x, float y)[] Way = [];
     /// <summary>Length of each piece of <see cref="Way"/>, ending at the point of the same index.</summary>
     internal float[] Pieces = [];
@@ -326,7 +328,7 @@ public sealed class SolidTraffic
     private int Going(int cell) => _junctions.TryGetValue(cell, out var j) && j.Approach >= 0 ? _roads.Way(j.Approach) : 0;
 
     /// <summary>Whether whoever comes into a junction in this direction has green: the street whose turn it is, once the other has cleared it.</summary>
-    public bool Light(int cell, int dir) => _roads.IsMerge(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
+    public bool Light(int cell, int dir) => _roads.IsMerge(cell) || _roads.IsSmallRoundabout(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((_roads.Way(c.Leg.End) ^ dir) & 1) == 1)));
 
     /// <summary>How far down a link its traffic light stands where no stop line is painted.</summary>
@@ -399,6 +401,7 @@ public sealed class SolidTraffic
             var link = c.Crossing ? c.Then!.Links[0] : c.Leg.Links[LinkAt(c.Leg, c.Along)];
             c.Lost = TripOutcome.RoadGone;
             if (!_roads.LinkExists(link)) { lost.Add(c); continue; }
+            if (KeepsRound(c)) continue;
             c.Lost = TripOutcome.NoRoute;
             var along = c.Crossing ? c.Enter : c.Along - LinkAt(c.Leg, c.Along) * RoadNetwork.LinkLength;
             if (c.Crossing) c.Lane = c.ThenLane;
@@ -425,6 +428,20 @@ public sealed class SolidTraffic
         foreach (var c in lost)
             // a bus at its stop has no trip to lose
             if (!c.Standing || !_standing.Remove(c.Owner)) OnLost?.Invoke(c);
+    }
+
+    /// <summary>Whoever is driving round a small roundabout goes on round it, instead of making straight for his street across the island.</summary>
+    private bool KeepsRound(Car c)
+    {
+        if (!c.Crossing || !c.Rounds || !_roads.IsSmallRoundabout(c.Leg.Cell) || !_roads.LinkExists(c.Leg.End)) return false;
+        var on = LegFrom(c.Then!.Links[0]);
+        if (!on.Links.Any(l => _roads.LinkTo(l) == c.Dest) && _paths(c.Kind).NextAfter(on.End, c.Dest) < 0) return false;
+        (c.Leg, c.Then) = (LegFrom(c.Leg.End), on);
+        if (!_onLeg.TryGetValue(c.Leg.End, out var list)) _onLeg[c.Leg.End] = list = [];
+        list.Add(c);
+        if (!_junctions.TryGetValue(c.Leg.Cell, out var j)) _junctions[c.Leg.Cell] = j = new Junction { Cell = c.Leg.Cell };
+        j.Inside.Add(c);
+        return true;
     }
 
     private bool Leads(Car c) => c.Arrive < float.PositiveInfinity || _paths(c.Kind).NextAfter(c.Leg.End, c.Dest) >= 0;
@@ -534,7 +551,7 @@ public sealed class SolidTraffic
     private int RouteFrom(Car c)
     {
         var next = _paths(c.Kind).NextAfter(c.Leg.End, c.Dest);
-        return next >= 0 && Turn(c.Leg.End, next) == 2 ? Other(c, -1) : next;
+        return next >= 0 && Turn(c.Leg.End, next) == 2 && !_roads.IsSmallRoundabout(c.Leg.Cell) ? Other(c, -1) : next;
     }
 
     /// <summary>The best way on that is neither back nor the one ruled out; back only from a dead end.</summary>
@@ -548,7 +565,7 @@ public sealed class SolidTraffic
         for (var d = 0; d < 4; d++)
         {
             var on = RoadNetwork.LinkId(cell, d);
-            if (on == not || Turn(link, on) == 2 || !_roads.LinkExists(on) || !_roads.MayTurn(link, on)) continue;
+            if (on == not || Turn(link, on) == 2 && !_roads.IsSmallRoundabout(cell) || !_roads.LinkExists(on) || !_roads.MayTurn(link, on)) continue;
             var t = paths.LinkCost(on) + paths.SecondsAfter(on, c.Dest);
             if (t < least) (least, best) = (t, on);
         }
@@ -812,6 +829,21 @@ public sealed class SolidTraffic
             j.Heads.Sort((a, b) => a.Left.CompareTo(b.Left));
             for (var i = j.Heads.Count - 1; i >= 0; i--)
                 if (!Choose(j, j.Heads[i])) j.Heads.RemoveAt(i);
+            if (_roads.IsSmallRoundabout(j.Cell))
+            {
+                foreach (var h in j.Heads)
+                    if (RingClear(j, h) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                continue;
+            }
+            if (_roads.IsRingJoint(j.Cell))
+            {
+                // those on the ring first, then whoever finds a gap between them
+                foreach (var h in j.Heads)
+                    if (!_roads.ComesToRoundabout(h.Leg.End) && !j.Inside.Exists(o => SameWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                foreach (var h in j.Heads)
+                    if (_roads.ComesToRoundabout(h.Leg.End) && !j.Inside.Exists(o => SameWay(o, h)) && GapInRing(h) && RoomFor(h, h.Then!, h.ThenLane, spare: RingSpare)) Grant(j, h);
+                continue;
+            }
             // whoever has been pushed over the line stands in everybody's way until he is gone
             for (var i = j.Heads.Count - 1; i >= 0; i--)
                 if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + PushedOver && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
@@ -922,7 +954,7 @@ public sealed class SolidTraffic
         var kerb = Kerb(c.Leg.End, c.Kind);
         // in the wrong lane at the line: go where the lane goes and find the way from there
         var turn = Turn(c.Leg.End, next);
-        if (c.Kind != VehicleKinds.Bus && !_roads.Parts(j.Cell) && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb - (_roads.HasSlipLane(c.Leg.End) ? 1 : 0) || turn == 3 && c.Lane > 0))
+        if (c.Kind != VehicleKinds.Bus && !_roads.Parts(j.Cell) && !_roads.IsSmallRoundabout(j.Cell) && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb - (_roads.HasSlipLane(c.Leg.End) ? 1 : 0) || turn == 3 && c.Lane > 0))
         {
             var straight = RoadNetwork.LinkId(j.Cell, _roads.Way(c.Leg.End));
             if (_roads.LinkExists(straight) && _roads.MayTurn(c.Leg.End, straight) && _paths(c.Kind).LinkCost(straight) + _paths(c.Kind).SecondsAfter(straight, c.Dest) < float.PositiveInfinity) next = straight;
@@ -947,8 +979,8 @@ public sealed class SolidTraffic
         return RoomFor(c, c.Then, c.ThenLane);
     }
 
-    /// <summary>Whether a lane has room for one more even if everybody on it, and whoever is on the way to it, has to stop.</summary>
-    private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false)
+    /// <summary>Whether a lane has room for one more, and some to spare, even if everybody on it, and whoever is on the way to it, has to stop.</summary>
+    private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false, float spare = 0)
     {
         var link = leg.Links[0];
         var enter = _roads.HalfAcross(RoadNetwork.LinkFrom(link), _roads.Way(link)) + 0.5f;
@@ -972,11 +1004,16 @@ public sealed class SolidTraffic
                 if (!fromLot && rear + o.Forward < behind) return false;
             }
         // a lorry longer than the street may still use it when it is empty
-        return taken == 0 || taken + 2 * c.HalfL <= room;
+        return taken == 0 || taken + 2 * c.HalfL + spare <= room;
     }
 
     private void Grant(Junction j, Car c)
     {
+        if (_roads.IsSmallRoundabout(j.Cell))
+        {
+            GoRound(j, c);
+            return;
+        }
         var link = c.Then!.Links[0];
         int from = c.Leg.End, d0 = _roads.Way(from), d1 = _roads.Way(link);
         c.Enter = _roads.HalfAcross(j.Cell, d1) + 0.5f + c.HalfL;
@@ -1007,9 +1044,105 @@ public sealed class SolidTraffic
         Curve(way, (ax, ay), (mx, my), (bx, by));
         way.Add((bx + v.X * c.HalfL, by + v.Y * c.HalfL));
         Follow(c, way);
-        (c.Granted, c.Asleep) = (true, false);
+        (c.Granted, c.Rounds, c.Asleep) = (true, false, false);
         c.Walked = Math.Max(0, c.Along - c.WayFrom);
         j.Inside.Add(c);
+    }
+
+    // ---- roundabouts ----
+
+    /// <summary>Metres of each lane of the ring that whoever comes in leaves free: a ring that is full from end to end would never move again.</summary>
+    private static readonly float RingSpare = LengthOf(VehicleKinds.Bus) + Gap;
+
+    /// <summary>Whether nobody on the ring of a large roundabout is about to come past in the lane a driver wants to turn into, or in one he has to cross.</summary>
+    private bool GapInRing(Car c)
+    {
+        for (var d = 0; d < 4; d++)
+            if (_roads.Neighbor(c.Leg.Cell, d) is >= 0 and var before && _roads.IsRing(before) && _onLeg.TryGetValue(RoadNetwork.LinkId(before, (d + 2) & 3), out var list))
+                foreach (var o in list)
+                    if (!o.Crossing && Math.Max(o.Lane, o.Want) >= c.ThenLane && o.Left < o.HalfL + OncomingMetres + Math.Max(o.Forward, LotSpeed) * OncomingSeconds) return false;
+        return true;
+    }
+
+    /// <summary>How far to the side of its street somebody comes into the circle or leaves it, as an angle; and from where to where he drives on the circle itself.</summary>
+    private static readonly float RingGate = MathF.Asin(RoadNetwork.LaneWidth / 2 / Roundabout.PathRadius);
+    private const float RingJoin = MathF.PI / 4;
+    /// <summary>Metres from the middle of a cell to its edge, where a street may begin to bend.</summary>
+    private const float CellEdge = RoadNetwork.LinkLength / 2;
+
+    /// <summary>Angles are measured the way the circle is driven, from the east against the clock.</summary>
+    private static float Sweep(float at, float to) => (to - at) is var a && a < 0 ? a + MathF.Tau : a % MathF.Tau;
+    private float EntryAngle(Car c) => ((6 - _roads.Way(c.Leg.End)) & 3) * MathF.PI / 2 + RingGate;
+    private float ExitAngle(Car c) => ((4 - _roads.Way(c.Then!.Links[0])) & 3) * MathF.PI / 2 - RingGate;
+
+    /// <summary>Where on the circle somebody let in is: where he comes in until he is in it, and where he leaves it from then on.</summary>
+    private float AngleOf(Car c)
+    {
+        float from = EntryAngle(c), to = ExitAngle(c);
+        if (!c.Crossing) return from;
+        var middle = From(c.Leg.Cell, 0, 0, 0);
+        var at = MathF.Atan2(middle.y - c.Y, c.X - middle.x);
+        return Sweep(from, at) <= Sweep(from, to) ? at : c.Walked < c.WayLength / 2 ? from : to;
+    }
+
+    /// <summary>Whether nobody in a small roundabout is about to come past a driver who wants in, or has only just done so.</summary>
+    private bool RingClear(Junction j, Car c)
+    {
+        var mine = EntryAngle(c);
+        foreach (var o in j.Inside)
+        {
+            float at = AngleOf(o), ahead = Sweep(at, mine);
+            if (ahead <= Sweep(at, ExitAngle(o)) && ahead * Roundabout.PathRadius < o.HalfL + OncomingMetres + Math.Max(o.Forward, LotSpeed) * OncomingSeconds) return false;
+            if (Sweep(mine, at) * Roundabout.PathRadius < o.HalfL + c.HalfL + Gap) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Lets a vehicle into a small roundabout: from where it stands at the line on to the circle, round it, and off into its street.</summary>
+    private void GoRound(Junction j, Car c)
+    {
+        int from = c.Leg.End, link = c.Then!.Links[0];
+        c.WayFrom = StopAt(c.Leg, c.HalfL) - 0.5f;
+        c.Tail = 0;
+        c.Enter = _roads.HalfAcross(j.Cell, _roads.Way(link)) + 0.5f + c.HalfL;
+        var middle = From(j.Cell, 0, 0, 0);
+        List<(float x, float y)> way = [];
+        // where the street bends right before it they drive round that bend first
+        var start = c.Leg.Length - c.WayFrom;
+        if (_roads.IsBend(RoadNetwork.LinkFrom(from), out _, out _))
+            for (; start > CellEdge; start = Math.Max(CellEdge, start - 1)) way.Add(On(from, RoadNetwork.LinkLength - start, c.Lat));
+        float on = EntryAngle(c) - RingGate + RingJoin, round = Sweep(on, ExitAngle(c) + RingGate - RingJoin);
+        // to the right the two are one place, and what is left of a full turn there is an error in the last digit
+        if (round > MathF.Tau - 0.01f) round = 0;
+        Curve(way, On(from, RoadNetwork.LinkLength - start, c.Lat), Corner(_roads.Way(from), c.Lat, on), At(on));
+        var steps = (int)(round / (MathF.PI / 18));
+        for (var i = 1; i < steps; i++) way.Add(At(on + round * i / steps));
+        var lat = _roads.Lateral(link, c.ThenLane, c.Enter);
+        var bends = _roads.IsBend(_roads.LinkTo(link), out _, out _);
+        var end = bends ? Math.Min(c.Enter, CellEdge) : c.Enter;
+        Curve(way, At(on + round), Corner(_roads.Way(link), lat, on + round), On(link, end, lat));
+        while (end < c.Enter) way.Add(On(link, end = Math.Min(c.Enter, end + 1), lat));
+        Follow(c, way);
+        (c.Granted, c.Rounds, c.Asleep) = (true, true, false);
+        c.Walked = Math.Max(0, c.Along - c.WayFrom);
+        j.Inside.Add(c);
+
+        (float x, float y) At(float angle) => (middle.x + MathF.Cos(angle) * Roundabout.PathRadius, middle.y - MathF.Sin(angle) * Roundabout.PathRadius);
+
+        (float x, float y) On(int l, float pos, float lateral)
+        {
+            _roads.Place(l, pos, lateral, out var x, out var y, out _);
+            return (x, y);
+        }
+
+        // where a lane of a street meets the line that touches the circle at an angle
+        (float x, float y) Corner(int dir, float lateral, float angle)
+        {
+            Int2 u = Dirs.Offsets[dir];
+            float nx = MathF.Cos(angle), ny = -MathF.Sin(angle);
+            var along = (Roundabout.PathRadius - lateral * (-u.Y * nx + u.X * ny)) / (u.X * nx + u.Y * ny);
+            return (middle.x + u.X * along - u.Y * lateral, middle.y + u.Y * along + u.X * lateral);
+        }
     }
 
     /// <summary>The tightest circle a vehicle can drive round.</summary>
@@ -1251,7 +1384,7 @@ public sealed class SolidTraffic
         if (c.Pull == Pull.None && Math.Abs(MathF.IEEERemainder(later - c.H, MathF.Tau)) > BendTurn) want = Math.Min(want, CornerSpeed);
         // and for the turn itself
         want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
-        if (c.Granted && Turn(c.Leg.End, c.Then!.Links[0]) != 0) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
+        if (c.Granted && (Turn(c.Leg.End, c.Then!.Links[0]) != 0 || _roads.IsSmallRoundabout(c.Leg.Cell))) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
         want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
         if (c.Back > 0) c.Back -= StepSeconds;
         if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);

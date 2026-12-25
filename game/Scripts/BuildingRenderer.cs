@@ -365,11 +365,14 @@ public partial class BuildingRenderer : Node3D
         }
     }
 
-    /// <summary>One building of this kind on its lot, standing at the origin (for the build menus).</summary>
-    internal Node3D Portrait(IndustryKind kind, byte level, int seed)
+    /// <summary>One building of this kind on its lot, standing at the origin (for the build menus and the photo modes).</summary>
+    internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, false, kind, level, seed, out _);
+
+    /// <param name="triangles">What it takes to draw: the silhouette, and the details that are only there from near by.</param>
+    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles)
     {
         PartSet far = new(), near = new();
-        var b = new Building { Zone = ZoneType.Industrial, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
+        var b = new Building { Zone = zone, Low = low, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
         var pad = new ZonedLot().Build(b, far, near);
         var node = new Node3D();
         void Put(Mesh mesh, List<Inst> list, bool custom)
@@ -381,6 +384,13 @@ public partial class BuildingRenderer : Node3D
         }
         foreach (var set in new[] { far, near })
             for (var i = 0; i < PartSet.Kinds; i++) Put(_meshes[i], set.L[i], true);
+        int Count(PartSet set)
+        {
+            var n = 0;
+            for (var i = 0; i < PartSet.Kinds; i++) n += set.L[i].Count * _meshes[i].GetFaces().Length / 3;
+            return n;
+        }
+        triangles = (Count(far), Count(near));
         Put(_mPads.Mesh, [new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad }], false);
         return node;
     }

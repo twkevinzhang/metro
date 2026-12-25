@@ -72,9 +72,8 @@ internal sealed partial class ZonedLot
             (ZoneType.Residential, 2) => Flats(),
             (ZoneType.Residential, _) => ResTower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
-            (ZoneType.Commercial, 1) => Shops(0),
-            (ZoneType.Commercial, 2) => Offices(),
-            (ZoneType.Commercial, _) => OfficeTower(),
+            (ZoneType.Commercial, 1) => Shops(1),
+            (ZoneType.Commercial, _) => Mall(b.Level > 2),
             _ => IndustryLot(b.Industry, b.Level),
         };
     }
@@ -146,13 +145,13 @@ internal sealed partial class ZonedLot
 
     private void Fence(float x, float z, float w, float d, Color c) => D(x, 0, z, w, 0.95f, d, c, StPlain, MPaint);
 
-    private void Car(float x, float z, float yaw, int k)
+    private void Car(float x, float z, float yaw, int k, float y = 0)
     {
         if (_dead) return;
         var c = Palette.Pick(CarCols, H(k));
         if (R(k + 1) > 0.5f) yaw += Mathf.Pi;
-        D(x, 0.28f, z, 4.3f, 0.75f, 1.8f, c, StPlain, MPaint, yaw);
-        D(x - 0.3f * Mathf.Cos(yaw), 1.03f, z + 0.3f * Mathf.Sin(yaw), 2.3f, 0.55f, 1.62f, GlassDark, StPlain, MPaint, yaw);
+        D(x, y + 0.28f, z, 4.3f, 0.75f, 1.8f, c, StPlain, MPaint, yaw);
+        D(x - 0.3f * Mathf.Cos(yaw), y + 1.03f, z + 0.3f * Mathf.Sin(yaw), 2.3f, 0.55f, 1.62f, GlassDark, StPlain, MPaint, yaw);
     }
 
     private void Van(float x, float z, float yaw, Color c)
@@ -174,11 +173,11 @@ internal sealed partial class ZonedLot
         D(x, y, z, 6.1f, 2.5f, 2.44f, Palette.Accent(H(k)).Darkened(0.15f), StPlain, MCorr, yaw);
 
     /// <summary>Asphalt slab with painted bays along X (an even number), cars nose-in.</summary>
-    private void Parking(float x, float z, int bays, float d, int k, float fill = 0.55f)
+    private void Parking(float x, float z, int bays, float d, int k, float fill = 0.55f, float y = 0)
     {
-        D(x, 0.03f, z, bays * 2.7f, 0.05f, d, Asphalt, StBays, MFlat);
+        D(x, y + 0.03f, z, bays * 2.7f, 0.05f, d, Asphalt, StBays, MFlat);
         for (var i = 0; i < bays; i++)
-            if (R(k + i * 3) < fill) Car(x + (i - (bays - 1) / 2f) * 2.7f, z, Mathf.Pi / 2, k + i * 3 + 1);
+            if (R(k + i * 3) < fill) Car(x + (i - (bays - 1) / 2f) * 2.7f, z, Mathf.Pi / 2, k + i * 3 + 1, y);
     }
 
     private void Slab(float x, float z, float w, float d, Color c, float y = 0.03f) => D(x, y, z, w, 0.06f, d, c, StPlain, MFlat);

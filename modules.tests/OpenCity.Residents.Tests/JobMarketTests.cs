@@ -211,12 +211,12 @@ public class JobMarketTests
         t.Life.Grant(b, Schooling.HighSchool);
         t.People.State[b] = ResidentState.Work;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs();
+        t.Life.SwitchJobs(day: 0);
         Assert.Equal((chips, factory, factory), (t.People.Job[a], t.People.Job[b], t.People.Job[c]));
         Assert.Equal((2, 0, 1), (t.StaffOf(factory).Occupants, t.StaffOf(other).Occupants, t.StaffOf(chips).Occupants));
         t.People.State[b] = ResidentState.Home;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs();
+        t.Life.SwitchJobs(day: 0);
         Assert.Equal(chips, t.People.Job[b]);
         Assert.Equal(1, t.StaffOf(factory).Occupants);
     }
@@ -230,7 +230,7 @@ public class JobMarketTests
         var r = t.Life.Add(home, factory);
         t.Life.Grant(r, Schooling.University);
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs();
+        t.Life.SwitchJobs(day: 0);
         Assert.Equal(office, t.People.Job[r]);
         Assert.InRange(t.People.WorkMinute[r], ResidentSpecs.HeadquartersWorkFrom, ResidentSpecs.HeadquartersWorkTo);
     }
@@ -244,5 +244,109 @@ public class JobMarketTests
         var r = t.Life.Add(home, Residents.None);
         t.Life.FindWork(0, t.Linked(Town.Main));
         Assert.Equal(Residents.Outside, t.People.Job[r]);
+    }
+
+    /// <summary>Has everybody look around once on each day of a week.</summary>
+    private static void AWeek(Town t)
+    {
+        for (var day = 0; day < ResidentSpecs.DaysBetweenLooks; day++)
+        {
+            t.Life.FindWork(0, t.Linked());
+            t.Life.SwitchJobs(day);
+        }
+    }
+
+    [Theory]
+    [InlineData(80, true)]   // 50 cells instead of 100
+    [InlineData(81, false)]
+    public void WhoWorksFarAway_MovesToAnOpenPostHalfAsFar(int cell, bool moves)
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130), near = t.AddFirm(cell);
+        var r = t.Life.Add(home, far);
+        AWeek(t);
+        Assert.Equal(moves ? near : far, t.People.Job[r]);
+        Assert.Equal(moves ? (0, 1) : (1, 0), (t.StaffOf(far).Occupants, t.StaffOf(near).Occupants));
+    }
+
+    [Fact]
+    public void EachLooksForANearerPost_OnOneDayInSeven()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130);
+        t.AddFirm(31);
+        for (var i = 0; i < 70; i++) t.Life.Add(home, far);
+        for (var day = 1; day <= 7; day++)
+        {
+            t.Life.FindWork(0, t.Linked());
+            t.Life.SwitchJobs(day);
+            Assert.Equal(70 - 10 * day, t.StaffOf(far).Occupants);
+        }
+    }
+
+    [Fact]
+    public void NobodyTakesAPostThatAsksForLess_BecauseItIsNearer()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), office = t.AddFirm(130, industry: IndustryKind.Headquarters);
+        t.AddFirm(31);
+        var r = t.Life.Add(home, office);
+        t.Life.Grant(r, Schooling.University);
+        AWeek(t);
+        Assert.Equal(office, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void WhoIsNotAtHome_KeepsTheFarPost()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130);
+        t.AddFirm(31);
+        var r = t.Life.Add(home, far);
+        t.People.State[r] = ResidentState.Work;
+        AWeek(t);
+        Assert.Equal(far, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void WhoWorksOutOfTown_ComesBackToAnyPostTheyAreSchooledFor()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), office = t.AddFirm(31, industry: IndustryKind.Headquarters);
+        var r = t.Life.Add(home, Residents.Outside);
+        AWeek(t);
+        Assert.Equal((Residents.Outside, 0), (t.People.Job[r], t.StaffOf(office).Occupants));
+        var factory = t.AddFirm(130);
+        AWeek(t);
+        Assert.Equal((factory, 1), (t.People.Job[r], t.StaffOf(factory).Occupants));
+    }
+
+    [Theory]
+    [InlineData(20, false)]
+    [InlineData(21, true)]
+    public void WhoseLastCommuteTookOver20Minutes_LooksWithoutWaitingForTheirDay(float minutes, bool moves)
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130), near = t.AddFirm(31);
+        var r = t.Life.Add(home, far);
+        t.People.LastCommute[r] = minutes;
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs(day: r + 1); // not the day this one looks around anyway
+        Assert.Equal(moves ? near : far, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void AfterMoving_TheOldCommuteIsForgotten()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130), near = t.AddFirm(60);
+        var r = t.Life.Add(home, far);
+        t.People.LastCommute[r] = 40;
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs(day: r + 1);
+        t.AddFirm(31);
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs(day: r + 1);
+        Assert.Equal(near, t.People.Job[r]);
     }
 }

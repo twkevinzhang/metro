@@ -25,6 +25,8 @@ public sealed partial class SimWorld
 
     public HashSet<int> DisplacedByInterchange(Int2 centre, InterchangeKind kind, bool across = false) => ZonedOn(Box(InterchangeFor(centre, kind, across)));
 
+    public HashSet<int> DisplacedByRoundabout(Int2 centre, RoundaboutSize size) => ZonedOn(new Roundabout(centre, size).Cells);
+
     public HashSet<int> DisplacedByZone(Int2 a, Int2 b, ZoneType zone, bool low = false) =>
         Rect(a, b).Where(c => CanZone(c)).Select(BuildingOn).Where(on => on is not null && GivesWayTo(on, zone, low)).Select(on => on!.Id).ToHashSet();
 

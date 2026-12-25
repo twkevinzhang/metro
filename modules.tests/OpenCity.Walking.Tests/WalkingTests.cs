@@ -47,6 +47,7 @@ public class WalkingTests
                 Assert.False(Math.Abs(r - 12) < bent - 0.1f, $"on the bend at {c} after {s} m");
                 continue;
             }
+            if (_roads.IsSmallRoundabout(i)) Assert.False(dx * dx + dz * dz < Roundabout.OuterRadius * Roundabout.OuterRadius, $"on the roundabout after {s} m");
             for (var d = 0; d < 4; d++)
             {
                 if (!_roads.IsRoad(_roads.Neighbor(i, d))) continue;
@@ -147,6 +148,34 @@ public class WalkingTests
                 Go(new(At(26), from), new(At(30, Y + 4), to));
                 Go(new(At(30, Y - 4), to), new(At(34), from));
             }
+    }
+
+    [Theory]
+    [InlineData(RoundaboutSize.Small, 4, 2, 2)]
+    [InlineData(RoundaboutSize.Small, 3, 2, 2)]
+    [InlineData(RoundaboutSize.Large, 4, 2, 2)]
+    [InlineData(RoundaboutSize.Large, 3, 2, 4)]
+    [InlineData(RoundaboutSize.Large, 4, 6, 2)]
+    public void ARoundabout_IsWalkedRound_AndItsArmsAreCrossed(RoundaboutSize size, int arms, byte main, byte side)
+    {
+        East(20, 40, lanes: main);
+        South(30, arms == 4 ? Y - 10 : Y, Y + 10, side);
+        _roads.AddRoundabout(new(new(30, Y), size));
+        _crossings.Lay([]);
+        (int Cell, int A, int B)[] streets = [(At(26), N, S), (At(34), N, S), (At(30, Y + 4), E, W), .. arms == 4 ? [(At(30, Y - 4), E, W)] : Array.Empty<(int, int, int)>()];
+        foreach (var from in streets)
+            foreach (var to in streets)
+                foreach (var a in new[] { from.A, from.B })
+                    foreach (var b in new[] { to.A, to.B })
+                        Go(new(from.Cell, a), new(to.Cell, b));
+        // right before the ring, painted across the last cell of the street
+        var before = At(size == RoundaboutSize.Small ? 29 : 28);
+        Assert.NotNull(_crossings.OnArm(before, E));
+        Assert.Null(_crossings.OnArm(before, W));
+        Assert.False(_crossings.Midway(before));
+        Assert.All(Enumerable.Range(0, 4), d => Assert.Null(_crossings.OnArm(At(30), d)));
+        Assert.Contains(Go(new(At(26), N), new(At(26), S)).Crossings.ToArray(), c => c.Cell == before || c.Midway);
+        if (size == RoundaboutSize.Small && arms == 3) Go(new(At(30), N), new(At(30, Y + 4), E));
     }
 
     [Fact]

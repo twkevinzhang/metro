@@ -98,7 +98,9 @@ public static class CivicSpecs
     /// <summary>Engines each open fire station keeps, ambulances each open clinic keeps; they wait there until sent out.</summary>
     public const int FireEngines = 2, Ambulances = 2;
     /// <summary>What <see cref="CivicState.FireRisk"/> is made of: a floor, then what each level above the first, the zone and derelict neighbours add.</summary>
-    public const float FireRiskBase = 0.35f, FireRiskPerLevel = 0.05f, FireRiskIndustry = 0.2f, FireRiskCommerce = 0.05f, FireRiskFromBlight = 0.15f;
+    public const float FireRiskBase = 0.35f, FireRiskPerLevel = 0.05f, FireRiskIndustry = 0.2f, FireRiskCommerce = 0.05f, FireRiskFromBlight = 0.3f;
+    /// <summary>What it is more in a building that stands derelict itself: nobody is there to notice.</summary>
+    public const float FireRiskDerelict = 0.4f;
     /// <summary>What a fire station in reach with full cover takes off it.</summary>
     public const float FireStationRelief = 0.4f;
     /// <summary>Fires a building with fire risk 1 suffers per game minute.</summary>
@@ -129,7 +131,7 @@ public static class CivicSpecs
     public const int PatrolCars = 3;
     /// <summary>What <see cref="CivicState.Crime"/> is made of: a floor, then what poor land, joblessness, missing schools and derelict neighbours add.</summary>
     public const float CrimeBase = 0.25f, CrimeFromLowValue = 0.35f, CrimeFromUnemployment = 2f, CrimeFromUnemploymentMax = 0.2f,
-        CrimeFromNoSchool = 0.15f, CrimeFromBlight = 0.15f;
+        CrimeFromNoSchool = 0.15f, CrimeFromBlight = 0.3f;
     /// <summary>A derelict building is felt this many cells away, and each adds this much of the worst there is.</summary>
     public const int BlightRadius = 3;
     public const float BlightPerBuilding = 1 / 3f;
