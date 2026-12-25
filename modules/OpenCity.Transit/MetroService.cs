@@ -450,7 +450,7 @@ public sealed partial class MetroService
     /// <summary>A rider sets off on foot from <see cref="MetroRider.From"/>.</summary>
     internal void SetOut(MetroRider r, int station, double now) =>
         // while walking, Line holds the station being walked to
-        _walkToStation.Enqueue(r with { Line = station }, now + Walk.Seconds(r.From, _stations.Cell(station)));
+        _walkToStation.Enqueue(r with { Line = station, FootLeft = now }, now + Walk.Seconds(r.From, _stations.Cell(station)));
 
     /// <summary>On foot at a station: walk out if this is the last one, otherwise join the platform for the next train.</summary>
     private void ArriveAtStation(MetroRider r, int station, double now)
@@ -468,7 +468,7 @@ public sealed partial class MetroService
                 return;
             }
             var walk = Walk.Seconds(r.DestCell, s.Cell);
-            Network.InTransit.Enqueue((r.Token, (float)(now + walk - r.Start)), now + walk);
+            Network.InTransit.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Station, station), r.DestCell, now), now + walk);
             return;
         }
         if (!float.IsFinite(Network.Plan(station, r.DestStation, out var leg)))
@@ -505,7 +505,7 @@ public sealed partial class MetroService
         while (Network.InTransit.TryPeek(out var done, out var at) && at <= now)
         {
             Network.InTransit.Dequeue();
-            _report(new RideArrived(done.owner, done.travel));
+            _report(new RideArrived(done.Token, done.Travel));
         }
         while (_trainEvents.TryPeek(out var id, out var at) && at <= now)
         {

@@ -89,6 +89,9 @@ internal struct MetroRider
     public double Start;
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
+    /// <summary>When the walk to the station began, and whether that was at a bus stop.</summary>
+    public double FootLeft;
+    public bool FromStop;
     /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
     public bool Paid;
     /// <summary>Set when a bus ride follows after <see cref="DestStation"/>.</summary>
@@ -155,7 +158,7 @@ public sealed class MetroNetwork
     public int WaitingTotal => Platforms.Values.Sum(q => q.Count);
 
     /// <summary>Riders walking away from their last station: (owner, door-to-door travel) by arrival time.</summary>
-    internal readonly PriorityQueue<(int owner, float travel), double> InTransit = new();
+    internal readonly PriorityQueue<WalkHome, double> InTransit = new();
     /// <summary>Waiting riders by station id, in order of arrival.</summary>
     internal readonly Dictionary<int, List<MetroRider>> Platforms = [];
     /// <summary>Every station that is on a line.</summary>
