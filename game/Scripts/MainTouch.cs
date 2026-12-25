@@ -85,6 +85,9 @@ public partial class Main
         AskPay(new MetroQuote("pay.station", MetroNetwork.StationCost, MetroNetwork.StationUpkeep, 900), _ => { });
         await Shot("42-pay");
         _hud.AnswerPay(false);
+        // the player's own saves stay out of this
+        var folder = Directory.CreateTempSubdirectory("opencity-panels");
+        Saves = new SaveSlots(folder.FullName);
         for (var i = 0; i < 4; i++) Host.ReadLocked(w => Saves.Add(w, new DateTime(2026, 1, 1 + i)));
         _hud.OpenSaves();
         await Shot("43-saves");
@@ -103,6 +106,7 @@ public partial class Main
                 await Shot("50-draft-" + tool);
             }
         }
+        folder.Delete(true);
         GD.Print("PANELS done");
         GetTree().Quit();
     }
@@ -453,7 +457,69 @@ public partial class Main
         await tapCell(home);
         await Wait(0.2);
         check("background", stopped && kept == 1 && _hud.CardShown, $"{stopped} {kept} {_hud.CardShown}");
+        // a call takes the finger away: that is no tap
+        _hud.OpenSaves();
+        await Wait(0.2);
+        Finger(0, _hud.SaveRowPoint(0), true);
+        await Frames(2);
+        Input.ParseInputEvent(new InputEventScreenTouch { Index = 0, Position = ToWindow(_hud.SaveRowPoint(0)), Pressed = false, Canceled = true });
+        await Wait(0.2);
+        check("canceled-tap", _hud.SavesOpen, null);
+        // a finger never lies quite still
+        var saves = Saves.List().Count;
+        _hud.OpenSaves();
+        await Wait(0.2);
+        for (var i = 0; i < 2; i++)
+        {
+            var bin = _hud.SaveBinPoint(0);
+            Finger(0, bin, true);
+            await Frames(2);
+            await Pull(0, bin, bin + new Vector2(0, 5));
+            Finger(0, bin + new Vector2(0, 5), false);
+            await Wait(0.2);
+        }
+        check("shaky-bin", Saves.List().Count == saves - 1, $"{saves} {Saves.List().Count}");
+        Back();
+
+        // a jump ahead stops where it is
+        long Now() { long t = 0; Host.ReadLocked(w => t = w.Clock.Tick); return t; }
+        var began = Now();
+        Host.SkipTo(began + 7 * SimClock.TicksPerDay);
+        await Frames(2);
+        Notification((int)NotificationApplicationPaused);
+        await Wait(0.5);
+        check("background-jump", Host.SkipProgress is null && Now() < began + 7 * SimClock.TicksPerDay, $"{Host.SkipProgress} {Now() - began}");
+        await Wait(1.5);
+
+        // neither a bare new map nor a lost city takes the place of the last autosave
+        Saves.Delete(SaveSlots.AutoId);
+        Host.ReadLocked(w => w.Budget.Bankrupt = true);
+        Notification((int)NotificationApplicationPaused);
+        var lost = Saves.List().Any(s => s.Auto);
+        Enter(SimWorld.CreateNew(3), built: false);
+        await Frames(2);
+        Notification((int)NotificationApplicationPaused);
+        var bare = Saves.List().Any(s => s.Auto);
+        Host.ReadLocked(w => w.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4));
+        Notification((int)NotificationApplicationPaused);
+        check("autosave-worth", !lost && !bare && Saves.List().Any(s => s.Auto), $"{lost} {bare} {Saves.List().Count(s => s.Auto)}");
+
+        // on the start screen: the second finger went up, then the game was put aside with the first still down
         _playing = false;
+        Vector2 one = new(500, 280), two = new(700, 280);
+        Finger(0, one, true);
+        Finger(1, two, true);
+        await Frames(2);
+        Finger(1, two, false);
+        await Frames(2);
+        Notification((int)NotificationApplicationPaused);
+        var stood = Rig.Target;
+        Finger(3, one, true);
+        await Frames(1);
+        await Pull(3, one, one + new Vector2(80, 0));
+        Finger(3, one + new Vector2(80, 0), false);
+        await Wait(0.2);
+        check("background-fingers", Rig.Target.DistanceTo(stood) > 5, $"{stood} {Rig.Target}");
         Saves.Delete(SaveSlots.AutoId);
         Notification((int)NotificationApplicationPaused);
         check("background-start", Saves.List().All(s => !s.Auto), null);

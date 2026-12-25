@@ -198,15 +198,26 @@ public partial class Main : Node3D
     /// <summary>The game went to the background, from where the phone may end it without a word: it stops, and is saved.</summary>
     private void PutAside()
     {
-        if (!_playing) return;
-        SetSpeed(GameSpeed.Paused);
         _touch?.Reset();
-        try { Host.ReadLocked(w => Saves.AddAuto(w, DateTime.Now)); }
+        if (!_playing) return;
+        Host.StopSkip();
+        SetSpeed(GameSpeed.Paused);
+        try
+        {
+            Host.ReadLocked(w =>
+            {
+                // there is only one autosave: a lost city or a bare map must not take the place of a good one
+                if (!w.Budget.Bankrupt && !(_bareRoads == w.Roads.RoadCellCount && w.Population == 0 && w.Buildings.All(b => b is null) && w.Zones.All(z => z == ZoneType.None)))
+                    Saves.AddAuto(w, DateTime.Now);
+            });
+        }
         catch (Exception e) { GD.PushError($"autosave failed: {e.Message}"); }
     }
 
     /// <summary>A city is being played, not only looked at behind the start screen.</summary>
     private bool _playing;
+    /// <summary>The roads a new map came with; -1 for a city that was built already.</summary>
+    private int _bareRoads = -1;
 
     public void SetSpeed(GameSpeed s)
     {
@@ -234,6 +245,7 @@ public partial class Main : Node3D
     {
         Host.Replace(w);
         _playing = true;
+        _bareRoads = built ? -1 : w.Roads.RoadCellCount;
         LeaveCity();
         Rig.Target = built ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = built ? 900 : 520;
@@ -280,6 +292,7 @@ public partial class Main : Node3D
         {
             Host.Replace(Saves.Load(id));
             _playing = true;
+            _bareRoads = -1;
             _hud.HideStart();
             LeaveCity();
             SetSpeed(GameSpeed.Normal);

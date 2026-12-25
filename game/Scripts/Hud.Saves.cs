@@ -78,6 +78,8 @@ public partial class Hud
         };
 
         var scroll = _saveScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(470, 0) };
+        // else a finger that trembles on the bin has begun to scroll
+        if (TouchMode.On) scroll.ScrollDeadzone = (int)TouchMode.Slop;
         col.AddChild(scroll);
         _saveRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _saveRows.AddThemeConstantOverride("separation", 8);

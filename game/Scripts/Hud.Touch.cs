@@ -114,6 +114,12 @@ public partial class Hud
             var at = m.GlobalPosition;
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
             {
+                // the phone took the finger away, for a call or a gesture of its own
+                if (b.IsCanceled())
+                {
+                    down = null;
+                    return;
+                }
                 var tapped = down is not null && !b.Pressed && !_told;
                 // the buttons on it are pressed for themselves
                 down = b.Pressed && !c.FindChildren("*", nameof(BaseButton), true, false).Any(n => ((Control)n).IsVisibleInTree() && ((Control)n).GetGlobalRect().HasPoint(at)) ? at : null;
