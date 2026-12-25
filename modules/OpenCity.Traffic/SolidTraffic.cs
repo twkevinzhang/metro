@@ -835,6 +835,15 @@ public sealed class SolidTraffic
                     if (RingClear(j, h) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
                 continue;
             }
+            if (_roads.IsRingJoint(j.Cell))
+            {
+                // those on the ring first, then whoever finds a gap between them
+                foreach (var h in j.Heads)
+                    if (!_roads.ComesToRoundabout(h.Leg.End) && !j.Inside.Exists(o => SameWay(o, h)) && RoomFor(h, h.Then!, h.ThenLane)) Grant(j, h);
+                foreach (var h in j.Heads)
+                    if (_roads.ComesToRoundabout(h.Leg.End) && !j.Inside.Exists(o => SameWay(o, h)) && GapInRing(h) && RoomFor(h, h.Then!, h.ThenLane, spare: RingSpare)) Grant(j, h);
+                continue;
+            }
             // whoever has been pushed over the line stands in everybody's way until he is gone
             for (var i = j.Heads.Count - 1; i >= 0; i--)
                 if (j.Heads[i] is var over && over.Along > StopAt(over.Leg, over.HalfL) + PushedOver && !j.Inside.Exists(o => InWay(o, over)) && RoomFor(over, over.Then!, over.ThenLane))
@@ -970,8 +979,8 @@ public sealed class SolidTraffic
         return RoomFor(c, c.Then, c.ThenLane);
     }
 
-    /// <summary>Whether a lane has room for one more even if everybody on it, and whoever is on the way to it, has to stop.</summary>
-    private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false)
+    /// <summary>Whether a lane has room for one more, and some to spare, even if everybody on it, and whoever is on the way to it, has to stop.</summary>
+    private bool RoomFor(Car c, Leg leg, int lane, bool fromLot = false, float spare = 0)
     {
         var link = leg.Links[0];
         var enter = _roads.HalfAcross(RoadNetwork.LinkFrom(link), _roads.Way(link)) + 0.5f;
@@ -995,7 +1004,7 @@ public sealed class SolidTraffic
                 if (!fromLot && rear + o.Forward < behind) return false;
             }
         // a lorry longer than the street may still use it when it is empty
-        return taken == 0 || taken + 2 * c.HalfL <= room;
+        return taken == 0 || taken + 2 * c.HalfL + spare <= room;
     }
 
     private void Grant(Junction j, Car c)
@@ -1040,7 +1049,20 @@ public sealed class SolidTraffic
         j.Inside.Add(c);
     }
 
-    // ---- small roundabouts ----
+    // ---- roundabouts ----
+
+    /// <summary>Metres of each lane of the ring that whoever comes in leaves free: a ring that is full from end to end would never move again.</summary>
+    private static readonly float RingSpare = LengthOf(VehicleKinds.Bus) + Gap;
+
+    /// <summary>Whether nobody on the ring of a large roundabout is about to come past in the lane a driver wants to turn into, or in one he has to cross.</summary>
+    private bool GapInRing(Car c)
+    {
+        for (var d = 0; d < 4; d++)
+            if (_roads.Neighbor(c.Leg.Cell, d) is >= 0 and var before && _roads.IsRing(before) && _onLeg.TryGetValue(RoadNetwork.LinkId(before, (d + 2) & 3), out var list))
+                foreach (var o in list)
+                    if (!o.Crossing && Math.Max(o.Lane, o.Want) >= c.ThenLane && o.Left < o.HalfL + OncomingMetres + Math.Max(o.Forward, LotSpeed) * OncomingSeconds) return false;
+        return true;
+    }
 
     /// <summary>How far to the side of its street somebody comes into the circle or leaves it, as an angle; and from where to where he drives on the circle itself.</summary>
     private static readonly float RingGate = MathF.Asin(RoadNetwork.LaneWidth / 2 / Roundabout.PathRadius);

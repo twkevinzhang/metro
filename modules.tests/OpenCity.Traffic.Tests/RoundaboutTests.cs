@@ -27,11 +27,20 @@ public class RoundaboutTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EveryWayThroughIsOpen(bool signals)
+    [InlineData(RoundaboutSize.Small, 2, false, false)]
+    [InlineData(RoundaboutSize.Small, 2, true, false)]
+    [InlineData(RoundaboutSize.Small, 2, false, true)]
+    [InlineData(RoundaboutSize.Small, 2, true, true)]
+    [InlineData(RoundaboutSize.Large, 2, false, false)]
+    [InlineData(RoundaboutSize.Large, 4, true, false)]
+    [InlineData(RoundaboutSize.Large, 6, false, false)]
+    [InlineData(RoundaboutSize.Large, 2, false, true)]
+    [InlineData(RoundaboutSize.Large, 4, true, true)]
+    [InlineData(RoundaboutSize.Large, 6, false, true)]
+    public void EveryWayThroughIsOpen(RoundaboutSize size, byte lanes, bool signals, bool leap)
     {
-        var s = Round(signals: signals);
+        var s = Round(size, signals, lanes);
+        if (leap) s.Traffic.BeginLeap(s.Now);
         var id = 0;
         foreach (var from in Ends)
         foreach (var to in Ends)
@@ -140,5 +149,154 @@ public class RoundaboutTests
         s.Lay(5, 5, 9, 5, 2);
         Assert.True(s.Traffic.Cars[0].Crossing);
         AllArrive(s, 1, 1_000);
+    }
+
+    /// <summary>As many as the ring takes, from everywhere to everywhere, and out of the map at the ends of the streets.</summary>
+    private static Streets Fed(RoundaboutSize size, byte lanes, int every, int ticks, Action<Streets, int>? look = null, bool leap = false)
+    {
+        var s = Round(size, lanes: lanes);
+        foreach (var e in Ends) s.Traffic.Exits[e] = true;
+        if (leap) s.Traffic.BeginLeap(0);
+        var sent = 0;
+        for (var i = 0; i < ticks; i++)
+        {
+            if (i % every == 0)
+                for (var side = 0; side < 4; side++, sent++) s.Go(Ends[side], Ends[(side + 1 + sent / 4 % 3) % 4], sent);
+            s.Run(1);
+            look?.Invoke(s, i);
+        }
+        AllArrive(s, sent, 60_000);
+        return s;
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void TheRingDoesNotStopForThoseWhoComeIn(byte lanes)
+    {
+        float inside = 0, outside = 0;
+        Fed(RoundaboutSize.Large, lanes, 8, 1_500, (s, _) =>
+        {
+            foreach (var c in s.Traffic.Cars)
+            {
+                var link = SolidTraffic.LinkOf(c);
+                if (s.Roads.IsRing(RoadNetwork.LinkFrom(link))) inside = Math.Max(inside, c.Stuck);
+                else if (s.Roads.IsRingJoint(s.Roads.LinkTo(link))) outside = Math.Max(outside, c.Stuck);
+            }
+        });
+        // no longer than it takes somebody who was let in before it came to get going
+        Assert.True(inside <= 4, $"{inside:0.0} s in the ring, {outside:0.0} s before it");
+        Assert.True(outside > 1, $"{outside:0.0} s before the ring");
+    }
+
+    [Theory]
+    [InlineData(RoundaboutSize.Small, 2, false)]
+    [InlineData(RoundaboutSize.Large, 2, false)]
+    [InlineData(RoundaboutSize.Large, 6, false)]
+    [InlineData(RoundaboutSize.Large, 4, true)]
+    public void FedFromAllSides_ItKeepsMoving(RoundaboutSize size, byte lanes, bool leap)
+    {
+        var before = 0;
+        Fed(size, lanes, 10, 3_000, (s, i) =>
+        {
+            // the first of them are still on their way for a minute
+            if (i % 300 != 299 || i < 600) return;
+            Assert.True(s.Results.Count > before, $"nobody arrived in the minute before {s.Now:0} s");
+            before = s.Results.Count;
+        }, leap);
+    }
+
+    [Theory]
+    [InlineData(RoundaboutSize.Small)]
+    [InlineData(RoundaboutSize.Large)]
+    public void ABlockedExitClearsAgain(RoundaboutSize size)
+    {
+        var s = Round(size);
+        var stop = At(X + 3, Y);
+        s.Bus(End(Dir4.W), stop, 1000);
+        s.RunUntil(() => s.Results.Count == 1, 1_000);
+        for (var i = 0; i < 60; i++) s.Go(Ends[1 + i % 3], i % 2 == 0 ? End(Dir4.E) : Ends[1 + (i + 1) % 3], i);
+        s.Run(300);
+        // the bus is gone
+        s.Traffic.Recall(new HashSet<TripOwner> { new(TripPurpose.Bus, 1000) });
+        AllArrive(s, 61);
+    }
+
+    [Theory]
+    [InlineData(RoundaboutSize.Small)]
+    [InlineData(RoundaboutSize.Large)]
+    public void BuiltAndTakenAwayUnderTraffic(RoundaboutSize size)
+    {
+        for (var when = 0; when < 8; when++)
+        {
+            var s = new Streets().Lay(X - Reach, Y, X + Reach, Y, 2).Lay(X, Y - Reach, X, Y + Reach, 2);
+            foreach (var e in Ends) s.Traffic.Exits[e] = true;
+            for (var i = 0; i < 48; i++) s.Go(Ends[i % 4], Ends[(i + 1 + i / 4 % 3) % 4], i);
+            var gone = new HashSet<int>();
+            s.Run(200 + when * 7);
+            Change(() => s.Roads.AddRoundabout(new(Centre, size)));
+            s.Run(150 + when * 3);
+            Change(() => s.Roads.RemoveRoundabout(At(X, Y)));
+            s.RunUntil(() => s.Results.Count == 48, 10_000);
+            Assert.All(s.Results, r => Assert.Equal(gone.Contains(r.Owner.Number) ? TripOutcome.RoadGone : TripOutcome.Arrived, r.Outcome));
+            if (size == RoundaboutSize.Small) Assert.Empty(gone);
+
+            // only what is on a stretch of road that is gone goes with it
+            void Change(Action act)
+            {
+                var on = s.Traffic.Cars.Select(c => (c.Owner, Link: SolidTraffic.LinkOf(c))).ToArray();
+                act();
+                gone.UnionWith(on.Where(c => !s.Roads.LinkExists(c.Link)).Select(c => c.Owner));
+                s.Changed();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(RoundaboutSize.Small, 2, 20)]
+    [InlineData(RoundaboutSize.Small, 2, 8)]
+    [InlineData(RoundaboutSize.Large, 2, 8)]
+    [InlineData(RoundaboutSize.Large, 4, 8)]
+    [InlineData(RoundaboutSize.Large, 4, 4)]
+    [InlineData(RoundaboutSize.Large, 6, 4)]
+    [InlineData(RoundaboutSize.Large, 2, 6)]
+    [InlineData(RoundaboutSize.Large, 4, 6)]
+    [InlineData(RoundaboutSize.Small, 2, 6)]
+    public void ALeapReckonsAboutAsLongAsDriving(RoundaboutSize size, byte lanes, int every)
+    {
+        double Mean(bool leap)
+        {
+            var s = Round(size, lanes: lanes);
+            foreach (var e in Ends) s.Traffic.Exits[e] = true;
+            if (leap) s.Traffic.BeginLeap(0);
+            var rng = new Random(7);
+            for (var i = 0; i < 200; i++)
+            {
+                var from = rng.Next(4);
+                s.Go(Ends[from], Ends[(from + 1 + rng.Next(3)) % 4], i);
+                s.Run(every);
+            }
+            AllArrive(s, 200);
+            return s.Results.Average(r => r.Seconds);
+        }
+
+        double real = Mean(false), estimated = Mean(true);
+        Assert.True(estimated / real is > 0.7 and < 1.3, $"estimated {estimated:0.0} s, driven {real:0.0} s");
+    }
+
+    /// <summary>What it costs to wait for a gap is reckoned with where one comes in, and nowhere on the ring.</summary>
+    [Fact]
+    public void ComingInCostsAWait()
+    {
+        var small = Round().Traffic.Paths;
+        var large = Round(RoundaboutSize.Large).Traffic.Paths;
+        static int L(int x, int y, Dir4 d) => RoadNetwork.LinkId(At(x, y), (int)d);
+        const float link = RoadNetwork.LinkLength / 11;
+        Assert.Equal(link + Pathfinder.RoundaboutWaitSeconds, small.LinkCost(L(X - 1, Y, Dir4.E)), 0.01f);
+        Assert.Equal(link, small.LinkCost(L(X, Y, Dir4.E)), 0.01f);
+        Assert.Equal(link + Pathfinder.RoundaboutWaitSeconds, large.LinkCost(L(X - 2, Y, Dir4.E)), 0.01f);
+        Assert.Equal(link, large.LinkCost(L(X - 1, Y - 1, Dir4.S)), 0.01f);
+        Assert.Equal(link, large.LinkCost(L(X + 1, Y, Dir4.E)), 0.01f);
     }
 }

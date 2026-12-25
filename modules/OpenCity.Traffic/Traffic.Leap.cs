@@ -8,6 +8,8 @@ public sealed partial class Traffic
 {
     /// <summary>Seconds of green each car takes to get over the stop line, per lane; and round a corner. Measured on the solid vehicles at one crossing.</summary>
     private const double Headway = 1.15, TurnHeadway = 2.25;
+    /// <summary>Seconds each car takes on to the ring of a large roundabout, by however many lanes its street has: the ring has no more room for that.</summary>
+    private const double RingHeadway = 1.6;
     /// <summary>Seconds over which it is counted how many come across a street.</summary>
     private const double CountSeconds = 30;
     /// <summary>Share of the green a street loses to those who come across, however many they are, and how many a second take half of that. Fitted, like <see cref="GreenShared"/>, to the driven cars at crossings of two to six lanes.</summary>
@@ -240,6 +242,7 @@ public sealed partial class Traffic
         } while (t.Cell != t.Dest && t.Links < t.Road.Length);
         // under fixed lights the wait is reckoned at the junction itself
         if (t.Cell != t.Dest && _roads.HasLights(t.Cell) && !FixedSignals) takes += RedLight;
+        if (t.Cell != t.Dest && _roads.ComesToRoundabout(t.Road[t.Links - 1])) takes += Pathfinder.RoundaboutWaitSeconds;
         t.Drives = Math.Max(0.1, takes);
         Plan(t, at + Math.Max(0, takes));
     }
@@ -297,7 +300,9 @@ public sealed partial class Traffic
     /// <summary>Share of the time a street has green: the light gives it to whoever comes, so a few who cross now and then cost it little. Fixed lights are reckoned with where the queue moves.</summary>
     private double Green(int cell, int axis, double at)
     {
-        if (FixedSignals || !_roads.HasLights(cell)) return 1;
+        // whatever the lights do elsewhere, a small roundabout is shared like a junction, and who comes to a large one waits for those on its ring
+        var gives = _roads.IsSmallRoundabout(cell) || _roads.IsRingJoint(cell) && axis != (_roads.OneWay[cell] & 1);
+        if (!gives && (FixedSignals || !_roads.HasLights(cell))) return 1;
         var across = Crossing(cell * 2 + 1 - axis, at);
         return Math.Max(GreenShared, 1 - LostToCrossing * across / (across + HalfLostAt));
     }
@@ -306,7 +311,7 @@ public sealed partial class Traffic
     private double Crossing(int street, double at) => _crossing[street] == 0 ? 0 : _crossing[street] * Math.Exp((_crossed[street] - at) / CountSeconds);
 
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
-    private double Clears(int link, int next) => ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
+    private double Clears(int link, int next) => _roads.IsRingJoint(_roads.LinkTo(link)) && _roads.ComesToRoundabout(link) ? RingHeadway : ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
 
     /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
     private int Oncoming(int link, int next)

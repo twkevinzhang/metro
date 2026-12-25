@@ -64,6 +64,9 @@ public sealed partial class RoadNetwork
     /// <summary>Whether a road meets the ring of a large roundabout there, or could.</summary>
     public bool IsRingJoint(int cell) => _round[cell] == Round.Joint;
 
+    /// <summary>Whether whoever drives this link comes to a roundabout from outside, and waits there for those in it.</summary>
+    public bool ComesToRoundabout(int link) => LinkTo(link) is >= 0 and var to && (IsSmallRoundabout(to) || IsRingJoint(to) && !IsRing(LinkFrom(link)));
+
     internal void AddRoundabout(Roundabout r)
     {
         _roundabouts.Add(r);
