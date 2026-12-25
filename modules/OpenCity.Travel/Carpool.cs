@@ -15,6 +15,9 @@ public readonly record struct CarLeaves(int PartyId, int From, int To, bool Come
 /// <summary>Somebody in a shared car, by the token of their trip, and the physics seconds they had already lost before getting in.</summary>
 public readonly record struct Rider(int Token, float Lost);
 
+/// <summary>Somebody who goes by car: in which party, once it has set off, else -1; and the road cell they set out from.</summary>
+public readonly record struct CarRider(int Token, int Party, int From);
+
 /// <summary>
 /// People who set off about the same time from about the same place to about the same place share a car. Every car on the road
 /// is a real one, so there have to be fewer of them; and whoever is in one that is stuck is late.
@@ -66,6 +69,16 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
         SetOff(party);
 
         static bool Near(int cell, Int2 c) => Grid.FromIndex(cell).ManhattanTo(c) <= ShareCells;
+    }
+
+    /// <summary>Finds everybody who is in a car or waits for company.</summary>
+    public void Riders(List<CarRider> into)
+    {
+        into.Clear();
+        foreach (var p in _gathering)
+            foreach (var r in p.People) into.Add(new(r.Token, -1, p.From));
+        foreach (var p in _parties.Values)
+            foreach (var r in p.People) into.Add(new(r.Token, p.Id, p.From));
     }
 
     /// <summary>Those who have waited long enough set off, however few they are.</summary>

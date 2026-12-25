@@ -689,6 +689,7 @@ public partial class Hud : CanvasLayer
     internal Vector2 ToolPoint(Tool t, bool variant = false) => _toolButtons[(t, variant)].GetGlobalRect().GetCenter();
 
     internal Vector2 MovePoint => _card.MovePoint;
+    internal Vector2 CommutesPoint => _card.CommutesPoint;
     internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
     internal Vector2 CloseCardPoint => _card.ClosePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
@@ -831,9 +832,12 @@ public partial class Hud : CanvasLayer
             NewLabel(row, 13, new Color(0.8f, 0.85f, 0.92f)).Text = L10n.T(key);
         }
         if (keys.GetParent() is null) keys.Free();
+        _commutes = null;
+        _ramp = null;
+        if (maps.ShowsCommutes) _domainBody.AddChild(_commutes = new CommutePanel { Visible = false });
         if (view.Ramp != 0)
         {
-            var legend = new VBoxContainer();
+            var legend = _ramp = new VBoxContainer();
             legend.AddThemeConstantOverride("separation", 2);
             _domainBody.AddChild(legend);
             var graded = view.Ramp != 2;
@@ -869,12 +873,22 @@ public partial class Hud : CanvasLayer
         _lightNow.Modulate = new Color(1, 1, 1, own ? 0.35f : 1);
     }
 
+    private CommutePanel? _commutes;
+    private Control? _ramp;
+
     private void RefreshDomain()
     {
         var maps = _main.Domains;
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
         _zoneTable?.Refresh();
+        if (_commutes is not null && maps.Commute is { } watch)
+        {
+            // the colours mean the ways as long as there is a workplace to show them for
+            _commutes.Visible = watch.Firm >= 0;
+            if (_ramp is not null) _ramp.Visible = !_commutes.Visible;
+            if (_commutes.Visible) _commutes.Show(watch);
+        }
         if (maps.Industry[1].Market is not null) _industry?.Show(maps.Industry);
         var stats = _domainFigures;
         if (stats is null || !IsInstanceValid(stats)) return;
@@ -1193,6 +1207,7 @@ public partial class Hud : CanvasLayer
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
         _card.OpenMap += d => _main.Domains.Set(d);
+        _card.OpenCommutes += _main.ShowCommutes;
         _card.Close += _main.ClearSelection;
         _card.Move += id => _main.Tools.StartMove(id);
     }

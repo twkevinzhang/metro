@@ -7,7 +7,7 @@ public readonly record struct TransitQuote(float Metro, RidePlan ByMetro, float 
 /// Buses, the metro, and the passengers who change between them. The city's clock drives <see cref="Metro"/> and <see cref="Buses"/>
 /// one after the other; whatever they need done elsewhere goes to the one receiver given here.
 /// </summary>
-public sealed class TransitSystem
+public sealed partial class TransitSystem
 {
     /// <summary>A bus stop this close to a station (Manhattan cells) is its interchange.</summary>
     public const int TransferCells = 2;

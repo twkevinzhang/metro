@@ -85,10 +85,12 @@ public sealed partial class StreetLife
     /// <summary>Moves everybody to where they are now and lists those near a place. To be called under the lock of the city.</summary>
     /// <param name="cars">Everything on the roads, as the city last told.</param>
     /// <param name="most">At most this many, the nearest first.</param>
+    /// <param name="only">The trips of those to list, by their tokens: all of them, however far off and however many, and nobody else.</param>
     /// <param name="unhurried">For tests: takes the time to find everybody's way.</param>
-    public void Update(SimWorld w, IReadOnlyList<VehicleView> cars, List<WalkerView> into, float x, float z, float reach, int most, bool unhurried = false)
+    public void Update(SimWorld w, IReadOnlyList<VehicleView> cars, List<WalkerView> into, float x, float z, float reach, int most, bool unhurried = false, IReadOnlySet<int>? only = null)
     {
         into.Clear();
+        if (only is not null) (reach, most) = (float.PositiveInfinity, int.MaxValue);
         Reach = reach;
         // nobody drives then either
         if (w.Leaping)
@@ -115,11 +117,14 @@ public sealed partial class StreetLife
 
         _near.Clear();
         _asking.Clear();
-        foreach (var p in _riders.Values) Show(p);
+        foreach (var p in _riders.Values)
+            if (only is null || only.Contains(p.Token)) Show(p);
+            else Keep(p);
         for (var i = _strollers.Count - 1; i >= 0; i--)
         {
             if (Gone(w, _strollers[i])) _strollers.RemoveAt(i);
-            else Show(_strollers[i]);
+            else if (only is null) Show(_strollers[i]);
+            else Keep(_strollers[i]);
         }
         if (_asking.Count > 0)
         {
@@ -161,6 +166,12 @@ public sealed partial class StreetLife
             Place(p);
         }
 
+        // those not to be listed walk on, or they would have to catch up once they are
+        void Keep(Walker p)
+        {
+            if (!p.Lost && p.Path is not null && !p.Astray) Move(w, p, now);
+        }
+
         void Place(Walker p)
         {
             if (Move(w, p, now)) Draw(p);
@@ -174,6 +185,14 @@ public sealed partial class StreetLife
             var cell = Grid.Index((int)(px / Grid.CellMeters), (int)(pz / Grid.CellMeters));
             _near.Add((far, new(px, pz, heading, p.Resident >= 0 ? p.Resident : p.Token, p.Gone, p.Moving, w.Water[cell])));
         }
+    }
+
+    /// <summary>Where on the pavement somebody is who is on the way, or null when they are not to be seen.</summary>
+    internal (float X, float Z)? Where(int token)
+    {
+        if (_world is null || !_riders.TryGetValue(token, out var p) || p.Lost || p.Path is not { } path || _now < p.Left || _now >= p.Due) return null;
+        var (x, z, _) = path.At(p.Gone, Aside(p));
+        return (x, z);
     }
 
     private static float Distance(float x, float z) => MathF.Sqrt(x * x + z * z);
@@ -192,7 +211,7 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Metres from the kerb to where people walk: clear of what is planted there, and on what is paved (see RoadRenderer.Sidewalks).</summary>
-    private static float OutFrom(SimWorld w, int cell, int side)
+    internal static float OutFrom(SimWorld w, int cell, int side)
     {
         // between the lamp posts, 1.2 out, and the edge of what is paved; and short of the wooden poles, 3.2 out
         const float narrow = 1.8f, paved = 2.6f, beyondTrees = 4.3f;
@@ -256,7 +275,7 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Where one steps out of a building, or null when it has no street.</summary>
-    private static Footing? DoorOf(SimWorld w, int id)
+    internal static Footing? DoorOf(SimWorld w, int id)
     {
         if (id < 0 || id >= w.Buildings.Count || w.Buildings[id] is not { AccessCell: >= 0 and var cell }) return null;
         for (var d = 0; d < 4; d++)
@@ -277,7 +296,9 @@ public sealed partial class StreetLife
     private static int Cells(Walker p) => Grid.FromIndex(p.From.Cell).ManhattanTo(Grid.FromIndex(p.To.Cell));
 
     /// <summary>Metres of way that a stroll is worth.</summary>
-    private static float Farthest(Walker p) => (Cells(p) + FewSteps) * Grid.CellMeters * 4;
+    private static float Farthest(Walker p) => Farthest(Cells(p));
+
+    internal static float Farthest(int cells) => (cells + FewSteps) * Grid.CellMeters * 4;
 
     private WalkPath? Way(Walker p, Footing from, Footing to)
     {

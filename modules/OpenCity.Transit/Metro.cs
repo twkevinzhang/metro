@@ -102,7 +102,7 @@ internal struct MetroRider
 public struct MetroTrainView
 {
     public float X, Z, Heading;
-    public int Line, Color, Riders;
+    public int Id, Line, Color, Riders;
     public bool AtStation;
 }
 

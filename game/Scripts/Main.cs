@@ -39,6 +39,7 @@ public partial class Main : Node3D
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
     private PedestrianRenderer _walkers = null!;
+    private CommuteRenderer _commute = null!;
     private Scenery _scenery = null!;
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
@@ -86,6 +87,7 @@ public partial class Main : Node3D
         });
         _vehicles = Add(new VehicleRenderer());
         _walkers = Add(new PedestrianRenderer());
+        _commute = Add(new CommuteRenderer());
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
         _bus = Add(new BusRenderer());
@@ -95,6 +97,7 @@ public partial class Main : Node3D
         Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
+        Domains.Commute = _commute.Watch;
         _hud = Add(new Hud());
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
         Tools.ToolChanged += _ =>
@@ -142,6 +145,8 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var walkers = Array.Find(args, a => a.StartsWith("--walkers="));
         if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
+        var commutes = Array.Find(args, a => a.StartsWith("--commutes="));
+        if (commutes is not null) _ = CommuteShots(commutes["--commutes=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));
@@ -290,6 +295,14 @@ public partial class Main : Node3D
         _selected = cell;
     }
 
+    /// <summary>How the staff of the selected building come in, on the map of its field; the building stays selected and the camera where it is.</summary>
+    internal void ShowCommutes()
+    {
+        if (_data.Selected is not { } s) return;
+        var field = s.Zone == ZoneType.Commercial ? Domain.Shops : Domain.Industry;
+        Domains.Set(field, Domains.CommuteView(field));
+    }
+
     internal void ClearSelection()
     {
         _selected = null;
@@ -424,9 +437,12 @@ public partial class Main : Node3D
             _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
+            _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } workplace ? w.BuildingOn(workplace)?.Id ?? -1 : -1);
+            var followed = _commute.Watch.Firm >= 0 ? _commute.Watch.OnTheWay : null;
             // a map is read by its colours alone
-            _walkers.Visible = !Domains.ClayOn;
-            _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused);
+            _walkers.Visible = !Domains.ClayOn || followed is not null;
+            _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused, followed);
+            _commute.Sync(w, _views, _walkers.Life);
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
@@ -445,7 +461,8 @@ public partial class Main : Node3D
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
         var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
-        if (spot is null && _data.Selected is { } lit)
+        // but for one whose staff are being shown: the map gives it a colour
+        if (spot is null && _commute.Watch.Firm < 0 && _data.Selected is { } lit)
         {
             spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
             spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);

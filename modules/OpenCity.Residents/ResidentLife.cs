@@ -80,7 +80,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
     {
         if (people.Job[r] >= 0 && staff[people.Job[r]] is { } job) job.Occupants--;
         people.FailDays[r] = 0;
-        people.LastDrive[r] = 0;
+        people.ForgetWay(r);
         people.Job[r] = Residents.None;
         // off-map commuters simply stop coming; one on the way home gets there first
         if (people.Home[r] == Residents.Outside && people.State[r] != ResidentState.ToHome) Remove(r);
@@ -100,7 +100,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 else
                 {
                     people.Job[r] = Residents.None;
-                    people.LastDrive[r] = 0;
+                    people.ForgetWay(r);
                 }
             }
         }

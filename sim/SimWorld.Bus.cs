@@ -4,6 +4,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     private readonly List<StandingBus> _standing = [];
+    private readonly Dictionary<int, System.Numerics.Vector3> _busAt = [];
 
     public int BusesOut => Transit.Buses.BusesOut;
     public int BusRidersWaiting => Transit.Buses.RidersWaiting;
@@ -101,19 +102,30 @@ public sealed partial class SimWorld
     public void SnapshotVehicles(List<VehicleView> output)
     {
         Traffic.Snapshot(output);
+        _busAt.Clear();
         for (var i = 0; i < output.Count; i++)
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
-            v.Tag = TripOwner.Of(v.Tag) is { Purpose: TripPurpose.Bus } bus ? Transit.Buses.ColorOf(bus.Id) : 0;
+            var bus = TripOwner.Of(v.Tag);
+            if (bus.Purpose == TripPurpose.Bus) _busAt[bus.Id] = new(v.X, v.Y, v.Z);
+            v.Tag = bus.Purpose == TripPurpose.Bus ? Transit.Buses.ColorOf(bus.Id) : 0;
             output[i] = v;
         }
         Transit.Buses.Standing(_standing);
         foreach (var bus in _standing)
+        {
             // seen on the road already, unless time has just leapt
-            if (!Traffic.Stands(new TripOwner(TripPurpose.Bus, bus.Id).Number)) output.Add(Traffic.ViewAt(bus.Link, 0, KindBus, bus.Color, bus.Id));
+            if (Traffic.Stands(new TripOwner(TripPurpose.Bus, bus.Id).Number)) continue;
+            var v = Traffic.ViewAt(bus.Link, 0, KindBus, bus.Color, bus.Id);
+            _busAt[bus.Id] = new(v.X, v.Y, v.Z);
+            output.Add(v);
+        }
         Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
     }
+
+    /// <summary>Where a bus was when <see cref="SnapshotVehicles"/> last looked, or null when it was not on the road.</summary>
+    internal System.Numerics.Vector3? WhereIsBus(int id) => _busAt.TryGetValue(id, out var at) ? at : null;
 
     private void OnBusArrive(int id, bool failed) => Transit.Buses.Arrived(id, failed, Clock.PhysicsSeconds);
 

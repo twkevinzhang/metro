@@ -35,9 +35,14 @@ public sealed partial class ResidentLife
     private void SetOut(int r, ResidentState on, int from, int to, byte kind)
     {
         people.State[r] = on;
-        var commute = on is ResidentState.ToWork or ResidentState.ToHome;
-        report(new SetsOut(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0));
+        report(Trip(r, from, to, kind, commute: on is ResidentState.ToWork or ResidentState.ToHome));
     }
+
+    private SetsOut Trip(int r, int from, int to, byte kind, bool commute) =>
+        new(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0);
+
+    /// <summary>The trip that somebody who has a job would set out on in the morning.</summary>
+    public SetsOut TripToWork(int r) => Trip(r, people.Home[r], people.Job[r], CarOf(r), commute: true);
 
     // ---- how they travel ----
 
@@ -82,7 +87,11 @@ public sealed partial class ResidentLife
                 people.State[r] = ResidentState.Work;
                 people.LastCommute[r] = minutes;
                 // however late: whoever got there came by something
-                if (!failed && people.Job[r] >= 0) staff[people.Job[r]]!.CameBy[(int)people.Ride[r]]++;
+                if (!failed && people.Job[r] >= 0)
+                {
+                    staff[people.Job[r]]!.CameBy[(int)people.Ride[r]]++;
+                    people.WorkRide[r] = people.Ride[r];
+                }
                 CountCommute(r, minutes, failed || minutes > Shared.CommuteFailMinutes);
                 break;
             case ResidentState.ToHome:

@@ -147,11 +147,12 @@ public class WorkTests
         var t = new Town();
         int home = t.AddHome(30), other = t.AddHome(40), firm = t.AddFirm(60);
         int leaves = t.Life.Add(home, firm), stays = t.Life.Add(other, firm), outsider = t.Life.Add(Residents.Outside, firm);
-        t.People.LastDrive[stays] = 30;
+        (t.People.LastDrive[stays], t.People.WorkRide[stays]) = (30, ShopMode.Car);
         t.Life.Evict(home);
         Assert.Equal((false, 0, 2), (t.People.Alive[leaves], t.StaffOf(home).Occupants, t.StaffOf(firm).Occupants));
         t.Life.Evict(firm);
         Assert.Equal((true, false, 0), (t.People.Alive[stays], t.People.Alive[outsider], t.StaffOf(firm).Occupants));
+        Assert.Null(t.People.WorkRide[stays]);
         Assert.Equal((Residents.None, 0f, 1), (t.People.Job[stays], t.People.LastDrive[stays], t.StaffOf(other).Occupants));
     }
 

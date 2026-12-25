@@ -202,6 +202,12 @@ public partial class StatusCard : PanelContainer
         Hud.NewIcon(up, "coin", 18, Gold);
         _upkeep = Hud.NewLabel(up, 16, Palette.Bad.Lightened(0.25f));
 
+        _commutes = new Button { FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 32), Icon = Icons.Texture("walk", 40, Colors.White) };
+        _commutes.AddThemeFontSizeOverride("font_size", 15);
+        _commutes.AddThemeConstantOverride("icon_max_width", 20);
+        _commutes.Pressed += () => OpenCommutes?.Invoke();
+        col.AddChild(_commutes);
+
         // a service building can be moved, and leads to the map of its domain
         var deeds = Row(6);
         _deeds = deeds;
@@ -217,7 +223,11 @@ public partial class StatusCard : PanelContainer
         _map.AddThemeStyleboxOverride("normal", box);
         _map.AddThemeStyleboxOverride("hover", over);
         _map.AddThemeStyleboxOverride("pressed", over);
-        foreach (var (state, style) in new[] { ("normal", box), ("hover", over), ("pressed", over) }) _move.AddThemeStyleboxOverride(state, style);
+        foreach (var (state, style) in new[] { ("normal", box), ("hover", over), ("pressed", over) })
+        {
+            _move.AddThemeStyleboxOverride(state, style);
+            _commutes.AddThemeStyleboxOverride(state, style);
+        }
         _map.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _map.Pressed += () => OpenMap?.Invoke(_domain);
         deeds.AddChild(_map);
@@ -226,11 +236,14 @@ public partial class StatusCard : PanelContainer
 
     /// <summary>The player asked for the domain map of the building shown.</summary>
     public event Action<Domain>? OpenMap;
+    /// <summary>The player asked how the staff of the building shown come in.</summary>
+    public event Action? OpenCommutes;
+    internal Vector2 CommutesPoint => _commutes.GetGlobalRect().GetCenter();
     /// <summary>The player wants to carry the building shown somewhere else.</summary>
     public event Action<int>? Move;
     internal bool ShopBadgeIsRed => _chips[(int)Need.Shop] is { Visible: true, IsBad: true };
     internal Vector2 MovePoint => _move.GetGlobalRect().GetCenter();
-    private Button _map = null!, _move = null!;
+    private Button _map = null!, _move = null!, _commutes = null!;
     private Control _deeds = null!;
     private int _id = -1;
     private Domain _domain;
@@ -306,6 +319,8 @@ public partial class StatusCard : PanelContainer
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
         _id = s.Id;
+        _commutes.Visible = s.Kind == BuildingKind.Zoned && s is { Abandoned: false, Vacant: false, Occupants: > 0, Zone: ZoneType.Commercial or ZoneType.Industrial };
+        _commutes.Text = " " + L10n.T("card.commutes");
         _move.Visible = s.Kind is not (BuildingKind.Zoned or BuildingKind.MetroPortal);
         _move.TooltipText = L10n.T("card.move.d");
         _deeds.Visible = _map.Visible || _move.Visible;

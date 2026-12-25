@@ -389,7 +389,7 @@ public sealed partial class MetroService
                 into.Add(new MetroTrainView
                 {
                     X = line.X[t.Pos] + Dirs.Offsets[(int)side].X * out1, Z = line.Z[t.Pos] + Dirs.Offsets[(int)side].Y * out1,
-                    Heading = (int)(along < 1 ? side : side.Opposite()) * MathF.PI / 2, Line = line.Id, Color = line.Color, Riders = t.Riders.Count,
+                    Heading = (int)(along < 1 ? side : side.Opposite()) * MathF.PI / 2, Id = t.Id, Line = line.Id, Color = line.Color, Riders = t.Riders.Count,
                 });
                 continue;
             }
@@ -401,7 +401,7 @@ public sealed partial class MetroService
             {
                 X = at.X, Z = at.Y,
                 Heading = MathF.Atan2(way.Y, way.X),
-                Line = line.Id, Color = line.Color, Riders = t.Riders.Count, AtStation = t.Dwelling,
+                Id = t.Id, Line = line.Id, Color = line.Color, Riders = t.Riders.Count, AtStation = t.Dwelling,
             });
         }
     }

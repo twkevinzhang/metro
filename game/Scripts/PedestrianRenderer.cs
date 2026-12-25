@@ -29,6 +29,7 @@ public partial class PedestrianRenderer : Node3D
     ];
 
     private readonly StreetLife _life = new();
+    private bool _kept;
     private readonly List<WalkerView> _views = new();
     private readonly MultiMesh[] _people = new MultiMesh[2];
     private readonly float[][] _buf = [[], []];
@@ -36,6 +37,7 @@ public partial class PedestrianRenderer : Node3D
     private Vector3 _middle;
     private bool _paused;
 
+    public StreetLife Life => _life;
     public int Shown => _views.Count;
 
     public override void _Ready()
@@ -75,15 +77,21 @@ public partial class PedestrianRenderer : Node3D
     }
 
     /// <summary>Call under the sim lock.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, Vector3 middle, float distance, bool paused)
+    /// <param name="only">The trips of those to show, in their own colours on a pale map: all of them wherever they are, and nobody else.</param>
+    public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, Vector3 middle, float distance, bool paused, IReadOnlySet<int>? only = null)
     {
+        if (_kept != only is not null)
+        {
+            _kept = !_kept;
+            foreach (var mm in _people) (mm.Mesh.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("clay_keep", _kept ? 1f : 0f);
+        }
         _paused = paused;
         _middle = middle;
-        if (!Visible || distance > TooFar) _views.Clear();
+        if (!Visible || only is null && distance > TooFar) _views.Clear();
         else
         {
             var (reach, most) = Limits[Settings.Quality];
-            _life.Update(w, cars, _views, middle.X, middle.Z, reach, most);
+            _life.Update(w, cars, _views, middle.X, middle.Z, reach, most, only: only);
         }
     }
 

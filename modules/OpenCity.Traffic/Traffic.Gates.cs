@@ -92,14 +92,16 @@ public sealed partial class Traffic
             : q.Count / (float)(GateCarsPerLaneMinute * LanesIn(gate)) * 60 / (float)SimClock.CalendarPerPhysics;
 
     /// <summary>The gate with the quickest drive to (inbound) or from a cell, the wait outside included; near ties are shared out by who asks. -1 when no gate can be reached.</summary>
-    public int GateFor(int cell, int who, bool inbound)
+    /// <param name="by">Ways to go by instead of the city's own, for those who only look on.</param>
+    public int GateFor(int cell, int who, bool inbound, Pathfinder? by = null)
     {
+        by ??= Paths;
         if (cell < 0) return -1;
         Span<float> time = stackalloc float[_gates.Count];
         var best = float.PositiveInfinity;
         for (var i = 0; i < time.Length; i++)
         {
-            time[i] = inbound ? Paths.TravelSeconds(_gates[i], cell) + GateWait(_gates[i]) : Paths.TravelSeconds(cell, _gates[i]);
+            time[i] = inbound ? by.TravelSeconds(_gates[i], cell) + GateWait(_gates[i]) : by.TravelSeconds(cell, _gates[i]);
             best = Math.Min(best, time[i]);
         }
         if (!float.IsFinite(best)) return -1;

@@ -22,6 +22,13 @@ public sealed record MapView(string Key, bool Clay = true, bool Traffic = false,
 /// </summary>
 public partial class Domains : Node3D
 {
+    /// <summary>The view that shows how the staff come in, by the domain of their workplace.</summary>
+    public static string CommuteView(Domain d) => d == Domain.Shops ? "shops.commute" : "industry.commute";
+    public bool ShowsCommutes => Active?.Key is "shops.commute" or "industry.commute";
+    /// <summary>The workplace whose staff are being watched, if any.</summary>
+    public CommuteWatch? Commute;
+    private int _commutes = -1;
+
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
@@ -409,6 +416,7 @@ public partial class Domains : Node3D
             _dirty = false;
             return;
         }
+        if (Commute is not null && _commutes != Commute.Version) (_commutes, _dirty) = (Commute.Version, true);
         if (!_dirty && _version == w.CityVersion && !live && _sinceRepaint < 2) return;
         _dirty = false;
         _version = w.CityVersion;
@@ -532,6 +540,11 @@ public partial class Domains : Node3D
                 }
                 case "homes.level" or "shops.level":
                     if (zoned && b!.Zone == (key == "homes.level" ? ZoneType.Residential : ZoneType.Commercial) && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
+                    break;
+                // one workplace and where its people live; the rest of the city steps back
+                case "shops.commute" or "industry.commute" when Commute is { Firm: >= 0 } one:
+                    if (b is not null && b.Id == one.Firm) Put(i, CommuteRenderer.FirmTint, 1);
+                    else if (b is not null && one.Homes.Contains(b.Id)) Put(i, CommuteRenderer.HomeTint, 1);
                     break;
                 case "shops.commute":
                     if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);

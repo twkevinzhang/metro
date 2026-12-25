@@ -81,7 +81,7 @@ internal struct BusRider
 
 public sealed class BusNetwork
 {
-    private readonly ITravelTimes _drives;
+    private ITravelTimes _drives;
 
     /// <param name="drives">How long a bus takes between two stops that it has not driven yet.</param>
     internal BusNetwork(ITravelTimes drives) => _drives = drives;
@@ -116,7 +116,7 @@ public sealed class BusNetwork
     internal int Epoch;
     private readonly Dictionary<int, int> _stopIndex = [];
     private int[] _stopCells = [];
-    private readonly Dictionary<int, Tree> _trees = [];
+    private Dictionary<int, Tree> _trees = [];
     private int _indexVersion = -1;
 
     private sealed class Tree
@@ -189,16 +189,35 @@ public sealed class BusNetwork
         return t.Dist[s];
     }
 
+    /// <summary>Has everything asked meanwhile worked out by other driving times and forgotten afterwards.</summary>
+    internal void Aside(ITravelTimes drives, Action look)
+    {
+        Number();
+        var (usual, trees) = (_drives, _trees);
+        (_drives, _trees) = (drives, []);
+        try
+        {
+            look();
+        }
+        finally
+        {
+            (_drives, _trees) = (usual, trees);
+        }
+    }
+
+    private void Number()
+    {
+        if (_indexVersion == Version) return;
+        _indexVersion = Version;
+        _stopIndex.Clear();
+        _stopCells = Stops.Keys.ToArray();
+        for (var i = 0; i < _stopCells.Length; i++) _stopIndex[_stopCells[i]] = i;
+        _trees.Clear();
+    }
+
     private Tree? TreeFor(int destStop)
     {
-        if (_indexVersion != Version)
-        {
-            _indexVersion = Version;
-            _stopIndex.Clear();
-            _stopCells = Stops.Keys.ToArray();
-            for (var i = 0; i < _stopCells.Length; i++) _stopIndex[_stopCells[i]] = i;
-            _trees.Clear();
-        }
+        Number();
         if (!_stopIndex.TryGetValue(destStop, out var target)) return null;
         if (!_trees.TryGetValue(destStop, out var t)) _trees[destStop] = t = new Tree { Epoch = int.MinValue };
         if (t.Epoch == Epoch) return t;

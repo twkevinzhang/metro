@@ -11,6 +11,8 @@ public sealed partial class SimWorld
     public int PeopleInCars => _carpool.PeopleInCars;
     public int CarsWithPeople => _carpool.CarsWithPeople;
 
+    internal void InCars(List<CarRider> into) => _carpool.Riders(into);
+
     private void OnCarLeaves(CarLeaves car)
     {
         // the gate may have gone while they were waiting for each other

@@ -45,7 +45,7 @@ public sealed partial class ResidentLife
                 if (worker && leadsOut && NextCommuter(from, network) is var r and >= 0)
                 {
                     people.Home[r] = id;
-                    people.LastDrive[r] = 0;
+                    people.ForgetWay(r);
                     staff[id]!.Occupants++;
                 }
                 else Add(id, Residents.None, worker);
@@ -157,7 +157,7 @@ public sealed partial class ResidentLife
             staff[best]!.Occupants++;
             KeepOfficeHours(r, best);
             people.FailDays[r] = 0;
-            people.LastDrive[r] = 0;
+            people.ForgetWay(r);
         }
     }
 

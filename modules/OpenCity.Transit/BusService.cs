@@ -42,7 +42,7 @@ public sealed partial class BusService
     private readonly PriorityQueue<BusRider, double> _walkToStop = new();
     private readonly PriorityQueue<WalkHome, double> _walkFromStop = new();
     private readonly PriorityQueue<int, double> _busReady = new();
-    private readonly List<int> _nearFrom = [], _nearTo = [];
+    private readonly List<int> _nearFrom = [], _nearTo = [], _leg = [];
     private int _nextBusId, _nextLineId;
 
     internal BusService(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report)
@@ -95,16 +95,8 @@ public sealed partial class BusService
         cells.Clear();
         for (var i = 0; i < route.Length; i++)
         {
-            int c = route[i], dest = route[(i + 1) % route.Length];
-            cells.Add(c);
-            var link = -1;
-            for (var guard = 0; c != dest && guard < RoadNetwork.NodeCount; guard++)
-            {
-                link = link < 0 ? paths.NextLink(c, dest) : paths.NextAfter(link, dest);
-                if (link < 0) break;
-                c = _roads.LinkTo(link);
-                cells.Add(c);
-            }
+            paths.Way(route[i], route[(i + 1) % route.Length], _leg);
+            cells.AddRange(_leg);
             cells.Add(-1);
         }
     }

@@ -76,6 +76,20 @@ public sealed class Pathfinder : ITravelTimes
         return n < 0 ? float.PositiveInfinity : t.Dist[n];
     }
 
+    /// <summary>The cells on the way from one to another, both included; as far as it goes where there is none.</summary>
+    public void Way(int fromCell, int destCell, List<int> cells)
+    {
+        cells.Clear();
+        cells.Add(fromCell);
+        var (at, link) = (fromCell, -1);
+        for (var guard = 0; at != destCell && guard < RoadNetwork.NodeCount; guard++)
+        {
+            link = link < 0 ? NextLink(at, destCell) : NextAfter(link, destCell);
+            if (link < 0) return;
+            cells.Add(at = _roads.LinkTo(link));
+        }
+    }
+
     private int NodeAfter(int link)
     {
         var cell = _roads.LinkTo(link);
