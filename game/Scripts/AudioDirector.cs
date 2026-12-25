@@ -378,7 +378,8 @@ public partial class AudioDirector : Node
             Data = data,
             LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
             LoopBegin = 0,
-            LoopEnd = loop ? n : 0,
+            // the engine plays this sample too: n would be one past the end, which crashes on Android
+            LoopEnd = loop ? n - 1 : 0,
         };
     }
 }
