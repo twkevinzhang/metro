@@ -1,14 +1,19 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Everything placed by hand (plants, stations, schools, parks): one MultiMesh per kind, plus chimney smoke.</summary>
+/// <summary>
+/// Everything placed by hand (plants, stations, schools, parks), plus chimney smoke. Each stands as its own node, so the ones out of
+/// sight and out of a shadow's reach are not drawn, and from further away a model without its small parts takes its place.
+/// </summary>
 public partial class CivicRenderer : Node3D
 {
     private const int PuffsPerChimney = 7;
-    private readonly Dictionary<BuildingKind, (MultiMesh mm, List<Transform3D> list)> _kinds = new();
+    private readonly Dictionary<(BuildingKind kind, int cell, int access), MeshInstance3D[]> _placed = new();
+    private readonly HashSet<(BuildingKind kind, int cell, int access)> _gone = new();
     private readonly List<Transform3D> _puffs = new();
     private MultiMesh _mSmoke = null!;
     private int _version = -1;
@@ -24,6 +29,32 @@ public partial class CivicRenderer : Node3D
             // puffs rise far above their anchor points
             CustomAabb = new Aabb(0, 0, 0, Grid.Size * Grid.CellMeters, 200, Grid.Size * Grid.CellMeters),
         });
+        Settings.Changed += ApplyRanges;
+    }
+
+    public override void _ExitTree() => Settings.Changed -= ApplyRanges;
+
+    /// <summary>How far off the full model gives way to the one for the middle distance, and that one to the one for far away.</summary>
+    private static (float mid, float far) Ranges() => Settings.Quality switch { 0 => (300, 750), 1 => (360, 900), 2 => (430, 1050), _ => (500, 1200) };
+
+    /// <summary>Full model, middle distance, far away: one of the three is drawn, by how far the camera is.</summary>
+    private static void SetRanges(MeshInstance3D[] steps)
+    {
+        var (mid, far) = Ranges();
+        // a margin on both sides of each threshold, so a model at the edge does not flip back and forth
+        steps[0].VisibilityRangeEnd = mid;
+        steps[0].VisibilityRangeEndMargin = mid * 0.08f;
+        steps[1].VisibilityRangeBegin = mid;
+        steps[1].VisibilityRangeBeginMargin = mid * 0.08f;
+        steps[1].VisibilityRangeEnd = far;
+        steps[1].VisibilityRangeEndMargin = far * 0.08f;
+        steps[2].VisibilityRangeBegin = far;
+        steps[2].VisibilityRangeBeginMargin = far * 0.08f;
+    }
+
+    private void ApplyRanges()
+    {
+        foreach (var steps in _placed.Values) SetRanges(steps);
     }
 
     public void Invalidate() => _version = -1;
@@ -49,28 +80,31 @@ public partial class CivicRenderer : Node3D
     {
         if (_version == w.CityVersion) return;
         _version = w.CityVersion;
-        foreach (var (_, list) in _kinds.Values) list.Clear();
+        _gone.Clear();
+        _gone.UnionWith(_placed.Keys);
         _puffs.Clear();
         foreach (var b in w.Buildings)
         {
             if (b is null || b.Kind == BuildingKind.Zoned) continue;
-            if (!_kinds.TryGetValue(b.Kind, out var k))
-            {
-                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Models.Build(b.Kind) };
-                AddChild(new MultiMeshInstance3D { Multimesh = mm });
-                _kinds[b.Kind] = k = (mm, new List<Transform3D>());
-            }
             var at = Center(b.Cell, b.Size);
             var turn = new Basis(Vector3.Up, b.Kind == BuildingKind.MetroPortal ? FacingOut(b.Cell) : Facing(b.Cell, b.Size, b.AccessCell));
-            k.list.Add(new Transform3D(turn, at));
+            var key = (b.Kind, Grid.Index(b.Cell), b.AccessCell);
+            if (!_gone.Remove(key))
+            {
+                var steps = new[] { Models.Build(b.Kind), Models.BuildLean(b.Kind, 0), Models.BuildLean(b.Kind, 1) }
+                    .Select(mesh => new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(turn, at) }).ToArray();
+                SetRanges(steps);
+                foreach (var step in steps) AddChild(step);
+                _placed[key] = steps;
+            }
             foreach (var mouth in Models.Smoke(b.Kind))
                 for (var i = 0; i < PuffsPerChimney; i++)
                     _puffs.Add(new Transform3D(Basis.Identity, at + turn * mouth));
         }
-        foreach (var (mm, list) in _kinds.Values)
+        foreach (var key in _gone)
         {
-            mm.InstanceCount = list.Count;
-            for (var i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i]);
+            foreach (var step in _placed[key]) step.QueueFree();
+            _placed.Remove(key);
         }
         _mSmoke.InstanceCount = _puffs.Count;
         for (var i = 0; i < _puffs.Count; i++)

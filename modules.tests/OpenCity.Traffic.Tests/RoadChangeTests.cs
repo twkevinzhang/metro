@@ -351,7 +351,7 @@ public class RoadChangeTests
     [Theory]
     [InlineData(1, false), InlineData(2, false), InlineData(3, false), InlineData(4, false), InlineData(5, false), InlineData(6, false)]
     [InlineData(5, true), InlineData(1, true), InlineData(3, true), InlineData(7, true)]
-    [InlineData(1, false, true), InlineData(2, false, true), InlineData(3, false, true), InlineData(4, true, true)]
+    [InlineData(1, false, true), InlineData(2, false, true), InlineData(3, false, true), InlineData(5, true, true)]
     public void InATownAlwaysUnderRepair_EveryTripEndsExactlyOnce(int seed, bool leaps, bool buildings = false)
     {
         const int O = 20, Block = 6, Blocks = 4, Size = Block * Blocks, Cars = 500, Buses = 6;

@@ -9,9 +9,11 @@ public partial class Scenery : Node3D
     private const int Ring = 14;
     private const int ChunkCells = 16;
     private const int ChunksPerSide = (Grid.Size + 2 * Ring + ChunkCells - 1) / ChunkCells;
-    // one MultiMesh per chunk and species, so off-screen and far chunks are culled (and skipped in shadow passes)
-    private readonly MultiMesh[] _pines = new MultiMesh[ChunksPerSide * ChunksPerSide];
-    private readonly MultiMesh[] _broad = new MultiMesh[ChunksPerSide * ChunksPerSide];
+    // per chunk and species, so off-screen and far chunks are culled (and skipped in shadow passes): the tree as modelled up close,
+    // and from far off the same trees as a few flat sides each (their shadows stay: at dawn they run long across the fields)
+    private readonly (MultiMesh near, MultiMesh far)[] _pines = new (MultiMesh, MultiMesh)[ChunksPerSide * ChunksPerSide];
+    private readonly (MultiMesh near, MultiMesh far)[] _broad = new (MultiMesh, MultiMesh)[ChunksPerSide * ChunksPerSide];
+    private readonly System.Collections.Generic.List<(MultiMeshInstance3D near, MultiMeshInstance3D far)> _steps = new();
     private ulong _sig;
 
     public override void _Ready()
@@ -37,18 +39,59 @@ public partial class Scenery : Node3D
         broad.Prism(new Vector3(0, 2.6f, 0), 2.2f, 3.6f, 2.2f, 7, Colors.White, cap: false);
         broad.Prism(new Vector3(0, 4.8f, 0), 3.6f, 1.2f, 3.2f, 7, Colors.White);
         var broadMesh = broad.ToMesh(Shaders.VertexColor(0.9f));
+
+        // the same outlines with four sides and no trunk: from where these are shown a tree is a dozen pixels tall
+        var pineFar = new MeshKit();
+        pineFar.Prism(new Vector3(0, 2, 0), 3.2f, 0, 6, 4, Colors.White);
+        pineFar.Prism(new Vector3(0, 5, 0), 2.4f, 0, 5, 4, Colors.White);
+        var pineFarMesh = pineFar.ToMesh(Shaders.VertexColor(0.9f));
+        var broadFar = new MeshKit();
+        broadFar.Prism(new Vector3(0, 2.6f, 0), 2.2f, 3.6f, 2.2f, 4, Colors.White, cap: false);
+        broadFar.Prism(new Vector3(0, 4.8f, 0), 3.6f, 1.2f, 3.2f, 4, Colors.White);
+        var broadFarMesh = broadFar.ToMesh(Shaders.VertexColor(0.9f));
         for (var i = 0; i < _pines.Length; i++)
         {
-            _pines[i] = NewMulti(pineMesh);
-            _broad[i] = NewMulti(broadMesh);
+            _pines[i] = NewMulti(pineMesh, pineFarMesh);
+            _broad[i] = NewMulti(broadMesh, broadFarMesh);
         }
+        Settings.Changed += ApplyRanges;
     }
 
-    private MultiMesh NewMulti(Mesh mesh)
+    public override void _ExitTree() => Settings.Changed -= ApplyRanges;
+
+    /// <summary>How far off (to the middle of a chunk) the modelled trees give way to the flat-sided ones.</summary>
+    private static float FarFrom() => Settings.Quality switch { 0 => 800, 1 => 900, 2 => 1000, _ => 1100 };
+
+    private static void SetRanges(MultiMeshInstance3D near, MultiMeshInstance3D far)
+    {
+        var at = FarFrom();
+        near.VisibilityRangeEnd = at;
+        near.VisibilityRangeEndMargin = 60;
+        far.VisibilityRangeBegin = at;
+        far.VisibilityRangeBeginMargin = 60;
+    }
+
+    private void ApplyRanges()
+    {
+        foreach (var (near, far) in _steps) SetRanges(near, far);
+    }
+
+    private (MultiMesh, MultiMesh) NewMulti(Mesh mesh, Mesh farMesh)
     {
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh };
-        AddChild(new MultiMeshInstance3D { Multimesh = mm, VisibilityRangeEnd = 3200, VisibilityRangeEndMargin = 200 });
-        return mm;
+        var mmFar = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = farMesh };
+        var near = new MultiMeshInstance3D { Multimesh = mm };
+        var far = new MultiMeshInstance3D
+        {
+            Multimesh = mmFar,
+            VisibilityRangeEnd = 3200,
+            VisibilityRangeEndMargin = 200,
+        };
+        SetRanges(near, far);
+        AddChild(near);
+        AddChild(far);
+        _steps.Add((near, far));
+        return (mm, mmFar);
     }
 
     private static int ChunkOf(int x, int y) => (y + Ring) / ChunkCells * ChunksPerSide + (x + Ring) / ChunkCells;
@@ -129,8 +172,10 @@ public partial class Scenery : Node3D
         }
         for (var i = 0; i < _pines.Length; i++)
         {
-            Fill(_pines[i], pines[i]);
-            Fill(_broad[i], broads[i]);
+            Fill(_pines[i].near, pines[i]);
+            Fill(_pines[i].far, pines[i]);
+            Fill(_broad[i].near, broads[i]);
+            Fill(_broad[i].far, broads[i]);
         }
     }
 
