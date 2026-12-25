@@ -5,9 +5,9 @@ public sealed partial class SimWorld
 {
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0;
+        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, withheld = 0;
         // the event of the day that ends now
-        var boost = Crowd.Running is { } held ? EventSpecs.ShopBoost(held.Kind, held.Size, Crowd.Admitted, Crowd.Planned) : 1;
+        var boost = Crowd.Running is { } show ? EventSpecs.ShopBoost(show.Kind, show.Size, Crowd.Admitted, Crowd.Planned) : 1;
         SafetyDaily();
         EmergencyDaily();
         // those who finish a stage tonight count as schooled from tonight
@@ -37,6 +37,7 @@ public sealed partial class SimWorld
                 continue;
             }
             var fullDay = false;
+            var held = InProtest(b);
             var day = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday);
             if (b.Zone == ZoneType.Residential)
             {
@@ -51,7 +52,7 @@ public sealed partial class SimWorld
                 CloseHappiness(b);
                 outPeople += (long)MathF.Round(b.OutShareYesterday * b.Occupants);
                 allPeople += b.Occupants;
-                income += b.TaxPaid = TaxOf(b);
+                Collect(TaxOf(b));
             }
             else
             {
@@ -63,24 +64,32 @@ public sealed partial class SimWorld
                 Revalue(b);
                 var usual = TaxOf(b);
                 var due = b.Zone == ZoneType.Commercial ? (long)(usual * boost) : usual;
-                trade += due - usual;
+                if (!held) trade += due - usual;
                 var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
                 b.CivicState.Thefts = 0;
                 stolen += lost;
-                income += b.TaxPaid = due - lost;
+                Collect(due - lost);
             }
             // whoever would rather move has had a bad day, and nobody else has
             b.Exit = ExitReasonOf(b, Tuning.ExitAttendance);
             var bad = b.Exit != ExitReason.None;
             DailyGarbage(b);
-            DerelictClock.CloseDay(b.LandState, bad);
+            // the street in front of it was closed by others: that is not held against it
+            if (!held) DerelictClock.CloseDay(b.LandState, bad);
             var level = b.Level;
             if (DerelictClock.GivesUp(b.LandState)) Abandon(b);
-            else if (fullDay) ReviewMall(b);
+            else if (fullDay && !held) ReviewMall(b);
             if (!b.Abandoned) CloseGoodDay(b, bad, level);
             Life.Close(b.Id);
             b.DeliveriesToday = 0;
             b.ServedMalls.Clear();
+
+            void Collect(long tax)
+            {
+                b.TaxPaid = held ? 0 : tax;
+                income += b.TaxPaid;
+                withheld += tax - b.TaxPaid;
+            }
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
@@ -107,6 +116,7 @@ public sealed partial class SimWorld
         income += tickets;
         Budget.LastTickets = tickets;
         TheftLossYesterday = stolen;
+        ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;
     }

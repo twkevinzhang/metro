@@ -10,6 +10,8 @@ public sealed class HappinessState
 {
     /// <summary>0..1, as of the last midnight; below 0 when it has not been reckoned yet.</summary>
     public float Value = -1;
+    /// <summary>How the people lived over the last full day.</summary>
+    public Wellbeing Day;
     /// <summary>How the people lived on the last day before a protest; null while there is none, and in a home that is newer.</summary>
     public Wellbeing? Before;
 }

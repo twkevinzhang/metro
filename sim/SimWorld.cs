@@ -30,7 +30,7 @@ public sealed partial class SimWorld
     public float DemandCorner { get; private set; }
     /// <summary>The keenest kind of industry's <see cref="IndustryDemand"/>.</summary>
     public float DemandI { get; private set; }
-    public int Population { get; private set; }
+    public int Population { get; internal set; }
     public int Jobs { get; private set; }
     public int Employed { get; private set; }
     public int Unemployed { get; private set; }
