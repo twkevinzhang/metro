@@ -154,6 +154,8 @@ public partial class Main : Node3D
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
         if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
+        var making = Array.Find(args, a => a.StartsWith("--making="));
+        if (making is not null) _ = MakingShots(making["--making=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));

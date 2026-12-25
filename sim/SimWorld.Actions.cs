@@ -75,8 +75,7 @@ public sealed partial class SimWorld
         {
             var bld = Buildings[id]!;
             if (bld.Kind != BuildingKind.Zoned) return;
-            // another zone or another density: what stands there makes way for what was asked for
-            if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
+            if (GivesWayTo(bld, zone, low)) Demolish(id);
         }
         _land.Paint(i, zone, low);
     }

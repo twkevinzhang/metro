@@ -145,6 +145,15 @@ public partial class Hud : CanvasLayer
     // ---------- helpers ----------
     private readonly StyleBoxFlat _whyBack = Panel(0.9f);
 
+    /// <summary>What makes way for the thing in hand: three names at most, and how many buildings are left over.</summary>
+    private static string Replaces(IReadOnlyList<(string Name, int Count)> gone)
+    {
+        const int most = 3;
+        var names = gone.Take(most).Select(g => L10n.T(g.Name) + (g.Count > 1 ? $" ×{g.Count}" : ""));
+        var text = string.Format(L10n.T("replaces"), string.Join(L10n.T("list.and"), names));
+        return gone.Count > most ? $"{text} +{gone.Skip(most).Sum(g => g.Count)}" : text;
+    }
+
     internal static StyleBoxFlat Panel(float alpha = 0.82f) => new()
     {
         BgColor = new Color(0.07f, 0.09f, 0.12f, alpha),
@@ -1435,6 +1444,7 @@ public partial class Hud : CanvasLayer
             _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
                 : ToolController.Shape(tools.Tool) is not null && tools.PreviewWhy is (Obstacle.OneWay or Obstacle.BusStop or Obstacle.Highway) ? $"why.{tools.PreviewWhy}.interchange"
                 : "why." + tools.PreviewWhy);
+            if (tools.PreviewInWay is { } inWay) _cost.Text = string.Format(L10n.T("why.Building.named"), L10n.T(inWay));
             _cost.AddThemeColorOverride("font_color", Colors.White);
             // a sentence needs a ground of its own to be read over the city
             _cost.AddThemeStyleboxOverride("normal", _whyBack);
@@ -1442,12 +1452,18 @@ public partial class Hud : CanvasLayer
             _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
-        else if (tools.PreviewCost > 0 && tools.Hover is not null && !Asking)
+        else if ((tools.PreviewCost > 0 || tools.PreviewGone.Count > 0) && tools.Hover is not null && !Asking && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
-            _cost.Text = "-" + Fmt(tools.PreviewCost);
+            _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
-            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+            if (tools.PreviewGone.Count > 0)
+            {
+                _cost.Text += (_cost.Text == "" ? "" : "\n") + Replaces(tools.PreviewGone);
+                _cost.AddThemeStyleboxOverride("normal", _whyBack);
+            }
+            _cost.ResetSize();
+            _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         else if (_main.Domains.PointedBlock is var block and not IndustryBlock.None && GetViewport().GuiGetHoveredControl() is null)
         {
