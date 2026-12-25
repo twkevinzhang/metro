@@ -235,20 +235,27 @@ public partial class ToolController : Node3D
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:
-                if (Hover is { } stopAt) ClickLineStop(stopAt);
+                if (Hover is not { } stopAt) break;
+                ClickLineStop(stopAt);
+                if (Tool == Tool.MetroLine && _lineStops.Count == 0) Hold(stopAt);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } when Tool is Tool.BusLine or Tool.MetroLine:
+                CommitPull();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
                 if (Placed(Tool) is not null || Shape(Tool) is not null || Circle(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
+                // the click has picked the line that is taken hold of
+                if (Tool == Tool.Inspect && Hover is { } taken) Hold(taken);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
+                if (CommitPull()) break;
                 if (_dragStart is not null) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: false }:
                 if (_main.Rig.RotatedThisDrag) break;
-                if (_dragStart is not null) _dragStart = null;
+                if (_held is not null) LetGo();
+                else if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) FinishLine(false);
                 else PutDown();
                 break;
@@ -265,7 +272,8 @@ public partial class ToolController : Node3D
                 TurnInterchange();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
-                if (_dragStart is not null) _dragStart = null;
+                if (_held is not null) LetGo();
+                else if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) ClearLine();
                 else PutDown();
                 break;
@@ -274,8 +282,9 @@ public partial class ToolController : Node3D
 
     private void ClearLine()
     {
+        LetGo();
         Extending = -1;
-        _linkFrom = _putDown = null;
+        _linkFrom = _putDown = _joined = null;
         SetLink(null);
         if (_lineStops.Count == 0) return;
         _lineStops.Clear();
@@ -715,6 +724,7 @@ public partial class ToolController : Node3D
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
+        if (PreviewPull()) return;
         if ((Tool is not (Tool.MetroLine or Tool.BusLine) || Hover is null) && NextStop is not null)
         {
             NextStop = null;

@@ -166,6 +166,124 @@ public class LinkTests
         Assert.Equal(Obstacle.None, w.QuoteLinkStation(At(40), w.Metro.Lines[0].Id, null).Why);
     }
 
+    // ---- lines near a new station ----
+
+    private static int[] StopsOf(params Int2[] cells) => [.. cells.Select(Cell)];
+
+    [Fact]
+    public void Near_EveryLineWithinTwoCells_CallsThere_ForThePriceOfTheStation()
+    {
+        var (w, line) = Three(At(35, Y + 2), At(60), At(70));
+        Assert.True(w.CreateMetroLine([At(40), At(30)], false));
+        Station(w, At(60), -1);
+        Station(w, At(70), -1, At(60));
+        var (back, far) = (w.Metro.Lines[1], w.Metro.Lines[2]);
+        // the far line is the one picked: it stays as it is
+        var quote = Station(w, At(35, Y + 2), far.Id);
+        Assert.Equal(MetroNetwork.StationCost, quote.Cost);
+        Assert.Equal([line.Id, back.Id], quote.Joins.Select(j => j.Line));
+        Assert.Equal(StopsOf(At(20), At(30), At(35, Y + 2), At(40)), Cells(w, line));
+        Assert.Equal(StopsOf(At(40), At(35, Y + 2), At(30)), Cells(w, back));
+        Assert.Equal(StopsOf(At(60), At(70)), Cells(w, far));
+        Assert.All(quote.Joins, j => Assert.Equal(j.Plan.Stops, Cells(w, w.Metro.Line(j.Line)!)));
+    }
+
+    [Fact]
+    public void Near_ThreeCellsOff_ThePickedLineGoesOnToIt()
+    {
+        var (w, line) = Three(At(35, Y + 3));
+        var quote = Station(w, At(35, Y + 3), line.Id);
+        Assert.Empty(quote.Joins);
+        Assert.Equal(MetroNetwork.StationCost + 8 * MetroNetwork.LineCostPerCell, quote.Cost);
+    }
+
+    [Fact]
+    public void Near_BeyondTheEnd_BecomesTheEnd()
+    {
+        var (w, line) = Three(At(42));
+        Station(w, At(42), line.Id);
+        Assert.Equal(StopsOf(At(20), At(30), At(40), At(42)), Cells(w, line));
+    }
+
+    [Fact]
+    public void Near_BesideAStop_GoesWhereItIsLeastOutOfTheWay()
+    {
+        var (w, line) = Three(At(31, Y - 1));
+        Station(w, At(31, Y - 1), line.Id);
+        Assert.Equal(StopsOf(At(20), At(30), At(31, Y - 1), At(40)), Cells(w, line));
+    }
+
+    [Fact]
+    public void Near_ANewLine_IsStillBegun()
+    {
+        var (w, line) = Three(At(35, Y + 1), At(35, 50));
+        Station(w, At(35, 50), -1);
+        var quote = Station(w, At(35, Y + 1), -1, At(35, 50));
+        Assert.Equal(MetroNetwork.StationCost + 9 * MetroNetwork.LineCostPerCell + NewTrains, quote.Cost);
+        Assert.Equal(2, w.Metro.Lines.Count);
+        Assert.Contains(Cell(At(35, Y + 1)), Cells(w, line));
+    }
+
+    [Fact]
+    public void Near_ShortOfMoney_NothingChanges()
+    {
+        var (w, line) = Three(At(35, Y + 1));
+        w.Budget.Money = MetroNetwork.StationCost - 1;
+        Assert.False(w.LinkStation(At(35, Y + 1), line.Id));
+        Assert.Null(w.BuildingOn(At(35, Y + 1)));
+        Assert.Equal(3, line.Stations.Count);
+    }
+
+    [Fact]
+    public void Near_BuiltPlain_StaysOnItsOwn()
+    {
+        var (w, line) = Three(At(35, Y + 1));
+        Assert.True(w.PlaceStation(At(35, Y + 1)));
+        Assert.Equal(3, line.Stations.Count);
+    }
+
+    // ---- pulling a line over ----
+
+    [Fact]
+    public void Pull_PutsTheStationBetweenTheTwoStops_AndPaysForTheNewTunnels()
+    {
+        var (w, line) = Three(At(25, 46));
+        Assert.True(w.PlaceStation(At(25, 46)));
+        w.SetMetroTrains(line.Id, 4);
+        var color = line.Color;
+        var quote = w.QuotePullMetroLine(line.Id, 0, At(25, 46));
+        Assert.Equal((Obstacle.None, 22L * MetroNetwork.LineCostPerCell, 12L * MetroNetwork.TunnelUpkeepPerCell), (quote.Why, quote.Cost, quote.Daily));
+        var money = w.Budget.Money;
+        new PullMetroLine(line.Id, 0, At(25, 46)).Apply(w);
+        Assert.Equal(quote.Cost, money - w.Budget.Money);
+        Assert.Equal(StopsOf(At(20), At(25, 46), At(30), At(40)), Cells(w, line));
+        Assert.Equal((color, 4, 4), (line.Color, line.Trains, w.TrainsOut));
+    }
+
+    [Fact]
+    public void Pull_TheLastHopOfALoop_KeepsItALoop()
+    {
+        var (w, line) = Three(At(30, 50));
+        Station(w, At(20), line.Id);
+        Assert.True(w.PlaceStation(At(30, 50)));
+        Assert.True(w.PullMetroLine(line.Id, 2, At(30, 50)));
+        Assert.True(line.Loop);
+        Assert.Equal(StopsOf(At(20), At(30), At(40), At(30, 50)), Cells(w, line));
+    }
+
+    [Fact]
+    public void Pull_IsRefused_WhereItCannotBe()
+    {
+        var (w, line) = Three(At(25, 46));
+        Assert.Equal(Obstacle.OnThisLine, w.QuotePullMetroLine(line.Id, 0, At(40)).Why);
+        Assert.False(w.PullMetroLine(line.Id, 0, At(25, 46)));
+        Assert.True(w.PlaceStation(At(25, 46)));
+        Assert.False(w.PullMetroLine(line.Id, 2, At(25, 46)));
+        w.Budget.Money = 100;
+        Assert.False(w.PullMetroLine(line.Id, 0, At(25, 46)));
+        Assert.Equal((3, 100L), (line.Stations.Count, w.Budget.Money));
+    }
+
     // ---- buses ----
 
     private static SimWorld Streets()

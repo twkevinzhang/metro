@@ -45,10 +45,14 @@ public partial class Hud : CanvasLayer
     private readonly List<Label> _domainValues = new();
     private int _domainStats = -1;
 
-    // bus line panel
+    // bus or metro line panel
     private PanelContainer _line = null!;
     private TextureRect _lineKind = null!;
     private bool _lineMetro;
+    /// <summary>The kind of line and the language its labels are written for.</summary>
+    private (bool Metro, int Language)? _lineSaid;
+    private Label _lineTitle = null!, _lineFleet = null!;
+    private Control _lineFleetRow = null!, _lineLoadRow = null!, _lineUpkeepRow = null!;
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
     private HSlider _lineBuses = null!;
@@ -58,7 +62,6 @@ public partial class Hud : CanvasLayer
     private StopBars _lineStops = null!;
     private int _lineId = -1;
     private VBoxContainer _lineBooks = null!;
-    private TextureRect _lineCoin = null!;
     private Label _lineIncome = null!, _lineCost = null!, _lineNet = null!, _lineEvenText = null!;
     private ProgressBar _lineEven = null!;
     /// <summary>The train slider is being dragged; the question comes when it is let go.</summary>
@@ -1229,38 +1232,52 @@ public partial class Hud : CanvasLayer
         _line = NewPanel(root, 0.9f);
         _line.Visible = false;
         var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 10);
+        col.AddThemeConstantOverride("separation", 6);
         _line.AddChild(col);
 
-        HBoxContainer Row()
+        HBoxContainer Row(Control? parent = null)
         {
-            var r = new HBoxContainer();
+            var r = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
             r.AddThemeConstantOverride("separation", 10);
-            col.AddChild(r);
+            (parent ?? col).AddChild(r);
             return r;
         }
-        static void Spacer(Control r) => r.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        static void Spacer(Control r) => r.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        // the name on the left, what is measured at the right edge, and an explanation over the whole row
+        HBoxContainer Named(string key, Control? parent = null)
+        {
+            var r = Row(parent);
+            var name = NewLabel(r, 16, new Color(0.72f, 0.76f, 0.82f));
+            Localized(() => name.Text = L10n.T(key));
+            Tip(r, key);
+            return r;
+        }
 
         var head = Row();
-        _lineSwatch = new ColorRect { CustomMinimumSize = new Vector2(44, 22), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        _lineSwatch = new ColorRect { CustomMinimumSize = new Vector2(22, 22), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
         head.AddChild(_lineSwatch);
+        _lineKind = NewIcon(head, "bus", 22, Palette.Bus);
+        _lineTitle = NewLabel(head, 18);
         _lineBroken = NewIcon(head, "broken", 22, Palette.Bad);
+        Tip(_lineBroken, "line.broken");
         Spacer(head);
-        NewIcon(head, "busStop", 20);
-        _lineWaiting = NewLabel(head, 18);
         _lineDelete = NewButton(head, "garbage", new Color(1f, 0.55f, 0.45f), px: 18);
+        Tip(_lineDelete, "line.delete");
         _lineDelete.Pressed += () => _main.DeleteLine(_lineId, _lineMetro);
 
-        _lineStops = new StopBars { CustomMinimumSize = new Vector2(0, 72) };
+        var waiting = Named("stopBars");
+        Spacer(waiting);
+        _lineWaiting = NewLabel(waiting, 18);
+        _lineStops = new StopBars { CustomMinimumSize = new Vector2(0, 44) };
         col.AddChild(_lineStops);
         Tip(_lineStops, "stopBars");
 
-        var buses = Row();
-        _lineKind = NewIcon(buses, "bus", 22, Palette.Bus);
-        _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        buses.AddChild(_lineBuses);
-        _lineBusCount = NewLabel(buses, 18);
-        _lineBusCount.CustomMinimumSize = new Vector2(30, 0);
+        var fleet = Row();
+        _lineFleetRow = fleet;
+        _lineFleet = NewLabel(fleet, 16, new Color(0.72f, 0.76f, 0.82f));
+        _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(190, 24), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        fleet.AddChild(_lineBuses);
+        _lineBusCount = NewLabel(fleet, 18);
         _lineBuses.ValueChanged += val =>
         {
             if (_syncingSliders || _lineId < 0) return;
@@ -1275,47 +1292,54 @@ public partial class Hud : CanvasLayer
             if (_lineId >= 0) SetTrains((int)_lineBuses.Value);
         };
 
-        var riders = Row();
-        NewIcon(riders, "people", 20);
-        _lineRiders = NewLabel(riders, 18);
+        var riders = Named("line.riders");
         Spacer(riders);
-        _lineLoad = NewBar(riders, 110);
-        _lineLoadPct = NewLabel(riders, 16);
-        _lineLoadPct.CustomMinimumSize = new Vector2(46, 0);
+        _lineRiders = NewLabel(riders, 18);
 
-        var cost = Row();
-        NewIcon(cost, "clock", 20);
-        _lineHeadway = NewLabel(cost, 18);
-        Spacer(cost);
-        _lineCoin = NewIcon(cost, "coin", 20, new Color(1f, 0.82f, 0.3f));
-        _lineUpkeep = NewLabel(cost, 18, Palette.Bad);
+        var load = Named("line.load");
+        _lineLoadRow = load;
+        Spacer(load);
+        _lineLoad = NewBar(load, 110);
+        _lineLoadPct = NewLabel(load, 18);
+
+        var headway = Named("line.headway");
+        Spacer(headway);
+        _lineHeadway = NewLabel(headway, 18);
+
+        var upkeep = Named("line.upkeep");
+        _lineUpkeepRow = upkeep;
+        Spacer(upkeep);
+        _lineUpkeep = NewLabel(upkeep, 18, Palette.Bad);
 
         _lineBooks = new VBoxContainer();
-        _lineBooks.AddThemeConstantOverride("separation", 8);
+        _lineBooks.AddThemeConstantOverride("separation", 6);
         col.AddChild(_lineBooks);
-        HBoxContainer Book()
-        {
-            var r = new HBoxContainer();
-            r.AddThemeConstantOverride("separation", 8);
-            _lineBooks.AddChild(r);
-            return r;
-        }
-        var books = Book();
-        NewIcon(books, "arrowUp", 14, Palette.Good);
-        _lineIncome = NewLabel(books, 18, Palette.Good);
-        Tip(_lineIncome, "line.income");
-        NewIcon(books, "arrowDown", 14, Palette.Bad);
-        _lineCost = NewLabel(books, 18, Palette.Bad);
-        Tip(_lineCost, "line.cost");
-        Spacer(books);
-        _lineNet = NewLabel(books, 20);
-        Tip(_lineNet, "line.net");
-        var even = Book();
-        NewIcon(even, "people", 20);
-        _lineEven = NewBar(even, 150);
+        var income = Named("line.income", _lineBooks);
+        Spacer(income);
+        _lineIncome = NewLabel(income, 18, Palette.Good);
+        var cost = Named("line.cost", _lineBooks);
+        Spacer(cost);
+        _lineCost = NewLabel(cost, 18, Palette.Bad);
+        var net = Named("line.net", _lineBooks);
+        Spacer(net);
+        _lineNet = NewLabel(net, 18);
+        var even = Named("line.even", _lineBooks);
         Spacer(even);
-        _lineEvenText = NewLabel(even, 16);
-        Tip(even, "line.even");
+        _lineEven = NewBar(even, 80);
+        _lineEvenText = NewLabel(even, 18);
+    }
+
+    /// <summary>Writes what a line of buses calls otherwise than one of trains.</summary>
+    private void NameLine(bool metro)
+    {
+        if (_lineSaid == (metro, Settings.Language)) return;
+        _lineSaid = (metro, Settings.Language);
+        var kind = metro ? "metro" : "bus";
+        _lineTitle.Text = L10n.T($"line.title.{kind}");
+        _lineFleet.Text = L10n.T($"line.fleet.{kind}");
+        _lineFleetRow.TooltipText = L10n.Tip($"line.fleet.{kind}");
+        _lineLoadRow.TooltipText = $"{L10n.T("line.load")}\n{string.Format(L10n.T("line.load.d"), metro ? MetroNetwork.TrainCapacity : BusNetwork.Capacity)}";
+        _lineUpkeepRow.TooltipText = L10n.Tip($"line.upkeep.{kind}");
     }
 
     private void SetTrains(int count)
@@ -1462,6 +1486,7 @@ public partial class Hud : CanvasLayer
                 _lineMetro = line.Metro;
                 _lineKind.Texture = Icons.Texture(line.Metro ? "metro" : "bus", 44, line.Metro ? new Color(0.45f, 0.75f, 1f) : Palette.Bus);
             }
+            NameLine(line.Metro);
             _syncingSliders = true;
             _lineBuses.MaxValue = line.Metro ? MetroNetwork.MaxTrains : BusNetwork.MaxBuses;
             // trains cost money and none comes back: no stray wheel ticks, and no moving the number that is being asked about
@@ -1470,23 +1495,23 @@ public partial class Hud : CanvasLayer
             _syncingSliders = false;
             _lineSwatch.Color = line.Metro ? Palette.MetroLine(line.Color) : Palette.BusLine(line.Color);
             _lineBroken.Visible = line.Broken;
-            _lineWaiting.Text = Fmt(line.Waiting);
+            _lineWaiting.Text = string.Format(L10n.T("line.people"), Fmt(line.Waiting));
             _lineStops.Set(line.Stops, line.Metro ? MetroNetwork.TrainCapacity : BusNetwork.Capacity, _lineSwatch.Color);
             _syncingSliders = true;
             // a number the player is still choosing, or being asked about, stays put
             if (!_draggingTrains && !_pay.Visible && (int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
             _syncingSliders = false;
             _lineTrains = line.Buses;
-            _lineBusCount.Text = ((int)_lineBuses.Value).ToString();
-            _lineRiders.Text = Fmt(line.Riders);
+            _lineBusCount.Text = string.Format(L10n.T(line.Metro ? "line.count.metro" : "line.count.bus"), (int)_lineBuses.Value);
+            _lineRiders.Text = string.Format(L10n.T("line.people"), Fmt(line.Riders));
             _lineLoad.Value = line.AvgLoad;
             ((StyleBoxFlat)_lineLoad.GetThemeStylebox("fill")).BgColor = line.PeakLoad > 0.95f ? Palette.Bad : line.PeakLoad > 0.75f ? Palette.Power : Palette.Good;
             _lineLoadPct.Text = $"{line.AvgLoad * 100:0}%";
-            _lineHeadway.Text = line.HeadwayMinutes < 10 ? $"{line.HeadwayMinutes:0.0}" : $"{line.HeadwayMinutes:0}";
-            _lineUpkeep.Text = "-" + Fmt(line.Upkeep);
+            _lineHeadway.Text = string.Format(L10n.T("line.minutes"), line.HeadwayMinutes.ToString(line.HeadwayMinutes < 10 ? "0.0" : "0"));
+            _lineUpkeep.Text = "−" + Fmt(line.Upkeep) + L10n.T("perDay");
             _lineBooks.Visible = line.Metro && line.Cost > 0;
             // the books below tell the whole cost, so the trains' share alone would only confuse
-            _lineCoin.Visible = _lineUpkeep.Visible = !_lineBooks.Visible;
+            _lineUpkeepRow.Visible = !_lineBooks.Visible;
             var earned = line.Income - line.Cost;
             _lineIncome.Text = Fmt(line.Income);
             _lineCost.Text = Fmt(line.Cost);
@@ -1584,7 +1609,10 @@ public partial class Hud : CanvasLayer
             _card.Position = pos;
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }
-        _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
+        // beside the domain panel when there is no room left under it
+        var under = Bottom(_line) - _line.Size.Y;
+        var beside = _domain.Visible && under < _domain.Position.Y + _domain.Size.Y + 8;
+        _line.Position = new Vector2(beside ? _domain.Position.X + _domain.Size.X + 8 : m, beside ? _toolbar.Position.Y - 8 - _line.Size.Y : under);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;

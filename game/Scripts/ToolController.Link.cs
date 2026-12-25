@@ -20,6 +20,8 @@ public partial class ToolController
     private Int2? _linkFrom;
     /// <summary>The stop put down last: clicking it once more is no wish for a loop, that takes the other end.</summary>
     private Int2? _putDown;
+    /// <summary>A station just built on the lines near it: until the pointer leaves, nothing more is offered there.</summary>
+    private Int2? _joined;
 
     private static int Kind01(Tool t) => t is Tool.BusStop or Tool.BusLine ? 1 : 0;
 
@@ -40,7 +42,7 @@ public partial class ToolController
     public void PickLink(int line)
     {
         _linkTo[Kind01(Tool)] = line;
-        _linkFrom = _putDown = null;
+        _linkFrom = _putDown = _joined = null;
         SetLink(null);
     }
 
@@ -51,7 +53,7 @@ public partial class ToolController
         {
             _linesOf = w;
             _newest[0] = _newest[1] = _linkTo[0] = _linkTo[1] = -1;
-            _linkFrom = _putDown = null;
+            _linkFrom = _putDown = _joined = null;
         }
         Follow(0, w.Metro.Lines.Select(l => l.Id));
         Follow(1, w.Buses.Lines.Select(l => l.Id));
@@ -116,7 +118,8 @@ public partial class ToolController
     private void SetLink(LinkQuote? quote)
     {
         if (quote is null && Link is null) return;
-        if (quote is not null && Link is not null && quote.Loop == Link.Loop && quote.Stops.SequenceEqual(Link.Stops)) return;
+        if (quote is not null && Link is not null && quote.Loop == Link.Loop && quote.Stops.SequenceEqual(Link.Stops)
+            && quote.Joins.Select(j => j.Line).SequenceEqual(Link.Joins.Select(j => j.Line)) && quote.Joins.Zip(Link.Joins).All(j => j.First.Plan.Stops.SequenceEqual(j.Second.Plan.Stops))) return;
         Link = quote;
         PendingVersion++;
     }
@@ -130,16 +133,25 @@ public partial class ToolController
     /// <summary>Shows what a click would do; returns the colour of the line, which the thing in hand wears.</summary>
     private int Preview(SimWorld w, Int2 h, ref long cost, int color)
     {
+        if (h != _joined) _joined = null;
+        else
+        {
+            (PreviewWhy, cost) = (Obstacle.None, 0);
+            SetLink(null);
+            return color;
+        }
         var quote = QuoteLink(w, h);
         PreviewWhy = quote.Why;
         cost = quote.Cost;
         PreviewDaily = Tool == Tool.BusStop ? quote.Daily : 0;
         SetLink(quote.Why == Obstacle.None ? quote : null);
-        return color;
+        // on lines that pass near, and on no other, it wears the colour of the first of them
+        return quote is { Joins: [var near, ..], Stops.Count: 1 } && w.Metro.Line(near.Line) is { } on ? on.Color : color;
     }
 
     private void CommitLink(Int2 h)
     {
+        if (h == _joined) return;
         LinkQuote? quote = null;
         _main.Host.ReadLocked(w => quote = QuoteLink(w, h));
         var (tool, line, from) = (Tool, LinkTo, _linkFrom);
@@ -161,11 +173,12 @@ public partial class ToolController
         {
             _main.Host.Enqueue(tool == Tool.Station ? new LinkStation(h, line, from, bond, q.Loop) : new LinkStop(h, line, from, q.Loop));
             if (Tool == tool) _putDown = h;
-            if (first && Tool == tool) _linkFrom = h;
+            if (Tool == tool && line >= 0 && q.Joins.Count > 0) _joined = h;
+            if (first && line < 0 && Tool == tool) _linkFrom = h;
             SetLink(null);
             Committed?.Invoke(tool);
         }
         if (tool == Tool.BusStop || q.Cost == 0) Build(false);
-        else _main.AskPay(new MetroQuote(first ? "pay.station" : line < 0 ? "pay.line" : q.Builds ? "pay.link" : "pay.extend", q.Cost, q.Daily, q.BreakEven), Build);
+        else _main.AskPay(new MetroQuote(first ? q.Joins.Count > 0 ? "pay.link" : "pay.station" : line < 0 ? "pay.line" : q.Builds ? "pay.link" : "pay.extend", q.Cost, q.Daily, q.BreakEven), Build);
     }
 }
