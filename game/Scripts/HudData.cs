@@ -12,6 +12,13 @@ public sealed class HudData
     public double UpkeepFactor = 1;
     public int Population, Jobs, Day, Loans;
     public double Hour;
+    /// <summary>How happy the residents are, today and a day before; null until it has been reckoned. Then what commute, health, leisure and utilities came to, 0..1.</summary>
+    public float? Happiness, HappinessBefore;
+    public readonly float[] HappinessParts = new float[4];
+    public Protest? Protest;
+    /// <summary>Whom the player listens to, set by the tray that is open, and what they go by.</summary>
+    public Adviser? Asked;
+    public Advice Advice;
     public float DemandR, DemandC, DemandCorner;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
@@ -81,6 +88,10 @@ public sealed class HudData
         /// <summary>Homes: share of its people who got out yesterday, and how much they have been getting out lately (0..1). Parks: people sent away yesterday because it was full.</summary>
         public float OutShare = 1, Leisure = 1;
         public int TurnedAway;
+        /// <summary>Homes: how happy the people are, below 0 when it has not been reckoned.</summary>
+        public float Happiness = -1;
+        /// <summary>People block the road at the door, so no tax is paid.</summary>
+        public bool InProtest;
         /// <summary>Police, fire and health cover at the lot (0..1); NeedsServices = the city is big enough to miss them.</summary>
         public float Police, Fire, Clinic;
         public bool NeedsServices;
@@ -172,6 +183,8 @@ public sealed class HudData
         UpkeepFactor = w.UpkeepFactor;
         Population = w.Population;
         Jobs = w.Jobs;
+        (Happiness, HappinessBefore, Protest) = (w.CityHappiness, w.CityHappinessBefore, w.ProtestNow);
+        (HappinessParts[0], HappinessParts[1], HappinessParts[2], HappinessParts[3]) = w.HappinessParts;
         foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
         Day = w.Clock.Day + 1;
         Hour = w.Clock.HourOfDay;
@@ -180,6 +193,7 @@ public sealed class HudData
         DemandCorner = w.DemandCorner;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         Tick = w.Clock.Tick;
+        if (Asked is { } who) Advice = w.AdviceFrom(who);
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
         NegativeDays = w.Budget.NegativeDays;
@@ -266,7 +280,7 @@ public sealed class HudData
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),
                 Use = UseOf(w, b, _school), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
-                OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday,
+                OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
                 Schooled = _schooled,
                 Wanted = Shared.SchoolingNeeded(b.Industry),

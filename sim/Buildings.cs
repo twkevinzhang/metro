@@ -66,6 +66,9 @@ public sealed class Building
     public float FireRisk { get => CivicState.FireRisk; set => CivicState.FireRisk = value; }
     public float Health { get => CivicState.Health; set => CivicState.Health = value; }
 
+    /// <summary>Homes: see <see cref="HappinessState"/>.</summary>
+    public HappinessState Happiness { get; } = new();
+
     public FirmState FirmState { get; } = new();
     public float FreightMean { get => FirmState.FreightMean; set => FirmState.FreightMean = value; }
     public float FreightActualToday { get => FirmState.FreightActualToday; set => FirmState.FreightActualToday = value; }

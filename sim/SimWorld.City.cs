@@ -5,6 +5,7 @@ public sealed partial class SimWorld
 {
     internal void AfterRoadsChanged()
     {
+        var opened = LeaveLostRoads();
         _industryLand.RoadsChanged();
         _components.Recompute();
         Traffic.OnRoadsChanged();
@@ -13,6 +14,7 @@ public sealed partial class SimWorld
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();
+        if (opened) Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
         CityVersion++;
     }
 
@@ -42,6 +44,7 @@ public sealed partial class SimWorld
 
     private void OnMinute(int minute)
     {
+        ProtestMinute(minute);
         Life.CommuteMinute(minute);
         if (minute % GarbageSpecs.DispatchMinutes == 0) DispatchGarbageTrucks();
         if (minute % 60 == 0 && minute != 0) Budget.PayHour();

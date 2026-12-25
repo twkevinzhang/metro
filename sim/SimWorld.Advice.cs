@@ -1,0 +1,115 @@
+namespace OpenCity.Sim;
+
+/// <summary>Who has something to say about a field of the city.</summary>
+public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Events }
+
+public enum AdviceGrade : byte { Fine, Trouble, Awful }
+
+/// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot }
+
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires and broken lines.</param>
+public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value);
+
+/// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
+public sealed partial class SimWorld
+{
+    private static AdviceGrade Over(float value, float trouble, float awful) => value > awful ? AdviceGrade.Awful : value > trouble ? AdviceGrade.Trouble : AdviceGrade.Fine;
+
+    private const float LongCommute = 25, EndlessCommute = 35, FullLoad = 0.95f;
+
+    public Advice AdviceFrom(Adviser who)
+    {
+        switch (who)
+        {
+            case Adviser.Homes:
+                if (CityHappiness is not { } happy) return default;
+                if (ProtestNow is not null) return new(AdviceGrade.Awful, AdviceFact.Protest, happy);
+                return new(happy < Happiness.StartsBelow ? AdviceGrade.Awful : happy < 0.6f ? AdviceGrade.Trouble : AdviceGrade.Fine, AdviceFact.Happiness, happy);
+            case Adviser.Shops:
+                return Share(AdviceFact.Leaving, b => b.Zone == ZoneType.Commercial, b => b.Abandoned || b.BadDays > 0, 0.1f, 0.3f);
+            case Adviser.Industry:
+                return Share(AdviceFact.Leaving, b => b.Zone == ZoneType.Industrial, b => b.Abandoned || b.BadDays > 0, 0.1f, 0.3f);
+            case Adviser.Roads:
+                return AverageCommute is > 0 and var minutes ? new(Over(minutes, LongCommute, EndlessCommute), AdviceFact.Commute, minutes) : default;
+            case Adviser.Power:
+                return Share(AdviceFact.Cut, b => !b.Abandoned, b => !b.Powered, 0, 0.1f);
+            case Adviser.Water:
+                return Share(AdviceFact.Cut, b => !b.Abandoned, b => !b.Watered, 0, 0.1f);
+            case Adviser.Sewage:
+                return Share(AdviceFact.Cut, b => !b.Abandoned, b => !b.Sewered, 0, 0.1f);
+            case Adviser.Garbage:
+                return Share(AdviceFact.Piles, b => !b.Abandoned, b => b.TrashPile, 0.05f, 0.2f);
+            case Adviser.Education:
+                return Reach(BuildingKind.ElementarySchool, CivicSpecs.SchoolsFromPopulation);
+            case Adviser.Parks:
+                // a village does not mind yet
+                return NeedsServices ? new(Over(1 - OutShare, 0.2f, 0.5f), AdviceFact.StayedIn, 1 - OutShare) : default;
+            case Adviser.Police:
+                return Reach(BuildingKind.PoliceStation, CivicSpecs.ServicesFromPopulation);
+            case Adviser.Fire:
+                return Fires.Count > 0 ? new(AdviceGrade.Awful, AdviceFact.Burning, Fires.Count) : Reach(BuildingKind.FireStation, CivicSpecs.ServicesFromPopulation);
+            case Adviser.Health:
+                return Reach(BuildingKind.Clinic, CivicSpecs.ServicesFromPopulation);
+            case Adviser.Metro:
+            {
+                var full = 0f;
+                foreach (var l in Metro.Lines) full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
+                return Transit(Metro.Lines.Count, broken: 0, full);
+            }
+            case Adviser.Bus:
+            {
+                var full = 0f;
+                var broken = 0;
+                foreach (var l in Buses.Lines)
+                {
+                    full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
+                    if (l.Broken) broken++;
+                }
+                // without a depot no route runs at all, whatever the roads are like
+                if (broken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, broken);
+                return Transit(Buses.Lines.Count, broken, full);
+            }
+            case Adviser.Events:
+                return Bookings.Recent is [{ Planned: > 0 } last, ..] ? new(Over(last.Missed / (float)last.Planned, 0.2f, 0.5f), AdviceFact.Missed, last.Missed / (float)last.Planned) : default;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(who));
+        }
+
+        Advice Reach(BuildingKind service, int from) =>
+            Population >= from && LeftOut(service) is var share ? new(Over(share, 0.1f, 0.3f), AdviceFact.OutOfReach, share) : default;
+
+        // the worst of it first
+        Advice Transit(int lines, int broken, float full) =>
+            lines == 0 ? AverageCommute is > LongCommute and var minutes ? new(AdviceGrade.Trouble, AdviceFact.NoLine, minutes) : default
+            : full > FullLoad ? new(AdviceGrade.Awful, AdviceFact.Load, full)
+            : broken > 0 ? new(AdviceGrade.Trouble, AdviceFact.Broken, broken)
+            : new(AdviceGrade.Fine, AdviceFact.Load, full);
+    }
+
+    /// <summary>Minutes the residents' commutes took on average over the last full day; 0 when nobody commuted.</summary>
+    public float AverageCommute
+    {
+        get
+        {
+            float minutes = 0, commuters = 0;
+            foreach (var b in Buildings)
+                if (b is { Kind: BuildingKind.Zoned, Abandoned: false, Zone: ZoneType.Residential, CommuteYesterday: > 0 })
+                    (minutes, commuters) = (minutes + b.CommuteYesterday * b.Occupants, commuters + b.Occupants);
+            return commuters > 0 ? minutes / commuters : 0;
+        }
+    }
+
+    /// <summary>The share of some buildings in zones that something is the matter with.</summary>
+    private Advice Share(AdviceFact fact, Func<Building, bool> counts, Func<Building, bool> ails, float trouble, float awful)
+    {
+        int all = 0, some = 0;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.Zoned } || !counts(b)) continue;
+            all++;
+            if (ails(b)) some++;
+        }
+        return all == 0 ? default : new(Over(some / (float)all, trouble, awful), fact, some / (float)all);
+    }
+}

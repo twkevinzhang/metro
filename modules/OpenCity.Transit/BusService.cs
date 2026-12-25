@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public readonly record struct StandingBus(int Id, int Link, int Color);
 
 /// <summary>Bus lines and the buses that run them as real traffic; riders queue at stops and board in order.</summary>
-public sealed class BusService
+public sealed partial class BusService
 {
     /// <summary>Weight of the latest drive in a leg's average, and of what it was before.</summary>
     private const float NewDrive = 0.3f, OldDrives = 0.7f;
@@ -36,6 +36,8 @@ public sealed class BusService
     /// them by the same rule, so what is drawn and estimated here is the way they go.
     /// </summary>
     private readonly Pathfinder _paths;
+    /// <summary>The same as if no road were closed: a protest does not change what the player makes of a line.</summary>
+    private readonly Pathfinder _usualPaths;
     private readonly Dictionary<int, BusVehicle> _buses = [];
     private readonly PriorityQueue<BusRider, double> _walkToStop = new();
     private readonly PriorityQueue<(int token, float travel), double> _walkFromStop = new();
@@ -46,9 +48,12 @@ public sealed class BusService
     internal BusService(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report)
     {
         (_roads, _buildings, _report) = (roads, buildings, report);
-        _paths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f));
+        _paths = new Pathfinder(roads, Speed);
+        _usualPaths = new Pathfinder(roads, Speed, passesClosed: true);
         Network = new BusNetwork(_paths);
     }
+
+    private float Speed(int link) => _roads.SpeedLimit(link) * (_roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f);
 
     public BusNetwork Network { get; }
 
@@ -64,14 +69,14 @@ public sealed class BusService
 
     // ---- lines and stops ----
 
-    /// <summary>Lines whose buses drive over this cell.</summary>
+    /// <summary>Lines whose buses drive over this cell when no road is closed.</summary>
     public List<int> LinesThrough(int cell) => Network.Lines.Where(l => LegThrough(l, cell) >= 0).Select(l => l.Id).ToList();
 
     /// <summary>After which of the line's <see cref="BusLine.Stops"/> its buses drive over the cell, or -1.</summary>
     private int LegThrough(BusLine line, int cell)
     {
         var cells = new List<int>();
-        RoutePath(line, cells);
+        RoutePath(line.Way(null, out _), _usualPaths, cells);
         var leg = 0;
         foreach (var c in cells)
         {
@@ -83,17 +88,19 @@ public sealed class BusService
     }
 
     /// <summary>Roads a line's buses drive, stop to stop, with -1 after each leg; those on the deck have numbers of their own.</summary>
-    public void RoutePath(BusLine line, List<int> cells)
+    public void RoutePath(BusLine line, List<int> cells) => RoutePath(line.Route, _paths, cells);
+
+    private void RoutePath(int[] route, Pathfinder paths, List<int> cells)
     {
         cells.Clear();
-        for (var i = 0; i < line.Route.Length; i++)
+        for (var i = 0; i < route.Length; i++)
         {
-            int c = line.Route[i], dest = line.Route[(i + 1) % line.Route.Length];
+            int c = route[i], dest = route[(i + 1) % route.Length];
             cells.Add(c);
             var link = -1;
             for (var guard = 0; c != dest && guard < RoadNetwork.NodeCount; guard++)
             {
-                link = link < 0 ? _paths.NextLink(c, dest) : _paths.NextAfter(link, dest);
+                link = link < 0 ? paths.NextLink(c, dest) : paths.NextAfter(link, dest);
                 if (link < 0) break;
                 c = _roads.LinkTo(link);
                 cells.Add(c);
@@ -149,7 +156,7 @@ public sealed class BusService
         var color = Network.FreeColor();
         if (cells.Count < 2 || color < 0) return false;
         var line = new BusLine { Id = _nextLineId++, Color = color, Stops = cells, Loop = loop };
-        line.Rebuild();
+        line.Rebuild(_roads.Closed);
         Network.Lines.Add(line);
         Network.LinesChanged();
         SpawnBuses(line, 0, now);
@@ -199,6 +206,14 @@ public sealed class BusService
         foreach (var cell in gone) RemoveStop(cell, now);
     }
 
+    /// <summary>Roads were closed or opened: lines pass by the stops there, and call at them again afterwards.</summary>
+    public void RoadsClosed(double now)
+    {
+        _paths.Epoch++;
+        Network.Touch();
+        RestartLines(Network.Lines.FindAll(l => l.Way(_roads.Closed, out var idle) is var way && (idle != l.Idle || !way.SequenceEqual(l.Route))), now);
+    }
+
     /// <summary>The stops of these lines changed: new buses drive the new route, and a line left with a single stop goes.</summary>
     private void RestartLines(List<BusLine> changed, double now)
     {
@@ -206,7 +221,7 @@ public sealed class BusService
         {
             RetireBuses(line.Id);
             if (line.Stops.Count < 2) Network.Lines.Remove(line);
-            else line.Rebuild();
+            else line.Rebuild(_roads.Closed);
         }
         Network.LinesChanged();
         foreach (var line in changed)
@@ -229,7 +244,7 @@ public sealed class BusService
             if (at.Count < 2 || Network.Lines.Count >= BusNetwork.MaxLines) continue;
             var color = Network.Lines.Exists(l => l.Color == saved.Color) || saved.Color is < 0 or >= BusNetwork.MaxLines ? Network.FreeColor() : saved.Color;
             var line = new BusLine { Id = _nextLineId++, Color = color, Stops = at, Loop = saved.Loop, Buses = Math.Clamp(saved.Vehicles, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
-            line.Rebuild();
+            line.Rebuild(_roads.Closed);
             Network.Lines.Add(line);
             SpawnBuses(line, 0, now);
         }
@@ -277,10 +292,10 @@ public sealed class BusService
         }
     }
 
-    /// <summary>Sends the buses a line lacks out of the nearest depot, spread over its stops. Without a depot the line does not run.</summary>
+    /// <summary>Sends the buses a line lacks out of the nearest depot, spread over its stops. Without a depot, or with its stops closed, the line does not run.</summary>
     private void SpawnBuses(BusLine line, int from, double now)
     {
-        if (NearestDepot(line.Route[0], from: true) < 0)
+        if (line.Idle || NearestDepot(line.Route[0], from: true) < 0)
         {
             if (from > 0 || line.SegBroken.All(b => b)) return;
             Array.Fill(line.SegBroken, true);

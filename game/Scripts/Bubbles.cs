@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Protest, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -39,6 +39,7 @@ public partial class Bubbles : Node3D
         Problem.Unstocked => ("box", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Theft => ("crime", new Color(0.2f, 0.4f, 0.85f)),
         Problem.Fire => ("fire", new Color(0.95f, 0.25f, 0.05f)),
+        Problem.Protest => ("protest", new Color(0.86f, 0.16f, 0.16f)),
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
@@ -96,7 +97,7 @@ public partial class Bubbles : Node3D
             var (icon, tint) = Look((Problem)i);
             var mat = Shaders.Make(Fx.Bubble);
             mat.SetShaderParameter("tex", Icons.Bubble(icon, tint));
-            mat.RenderPriority = (Problem)i == Problem.Fire ? 21 : 20;
+            mat.RenderPriority = (Problem)i is Problem.Fire or Problem.Protest ? 21 : 20;
             _mm[i] = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -112,6 +113,15 @@ public partial class Bubbles : Node3D
                 CustomAabb = new Aabb(0, -10, 0, Grid.Size * Grid.CellMeters, 400, Grid.Size * Grid.CellMeters),
             });
         }
+    }
+
+    /// <summary>Whether a point of the screen is on the bubble of the protest, and where that stands.</summary>
+    public Vector3? ProtestUnder(Vector2 screen, Camera3D camera)
+    {
+        if (!_shown[(int)Problem.Protest].Visible || _lists[(int)Problem.Protest] is not [var (at, data)] || camera.IsPositionBehind(at)) return null;
+        // the shader draws in pixels of the window, which are not those the interface is laid out in
+        var px = 40 * data.R / camera.GetViewport().GetFinalTransform().Scale.Y;
+        return camera.UnprojectPosition(at).DistanceTo(screen + new Vector2(0, px / 2)) < px * 0.55f ? at : null;
     }
 
     public void Invalidate() => _version = -1;
@@ -211,6 +221,11 @@ public partial class Bubbles : Node3D
             var at = Vector3.Zero;
             foreach (var c in blaze) at += w.BuildingOn(c) is { } b ? top(b) + new Vector3(0, 1, 0) : Ground(c);
             _lists[(int)Problem.Fire].Add((at / blaze.Count, new Color(1.3f + 0.2f * (blaze.Count - 1), 0, 0, 0)));
+        }
+        if (w.ProtestNow is { Cells: { Length: > 0 } held })
+        {
+            var c = Grid.FromIndex(held[held.Length / 2]);
+            _lists[(int)Problem.Protest].Add((BuildingRenderer.Center(c) + new Vector3(0, 7, 0), new Color(1.5f, 0, 0, 0)));
         }
         for (var p = 0; p < _mm.Length; p++)
         {

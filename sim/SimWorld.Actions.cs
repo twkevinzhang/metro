@@ -76,8 +76,7 @@ public sealed partial class SimWorld
         {
             var bld = Buildings[id]!;
             if (bld.Kind != BuildingKind.Zoned) return;
-            // another zone, or the other kind of shop: what stands there makes way for what was asked for
-            if (bld.Zone != zone || zone == ZoneType.Commercial && bld.Low != low) Demolish(id);
+            if (GivesWayTo(bld, zone, low)) Demolish(id);
         }
         _land.Paint(i, zone, low);
     }

@@ -30,7 +30,7 @@ public sealed partial class SimWorld
     public float DemandCorner { get; private set; }
     /// <summary>The keenest kind of industry's <see cref="IndustryDemand"/>.</summary>
     public float DemandI { get; private set; }
-    public int Population { get; private set; }
+    public int Population { get; internal set; }
     public int Jobs { get; private set; }
     public int Employed { get; private set; }
     public int Unemployed { get; private set; }
@@ -161,6 +161,8 @@ public sealed partial class SimWorld
             }
             b.CivicState.Thefts = bd.Thefts;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
+            b.Happiness.Value = bd.Happiness ?? -1;
+            if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -179,6 +181,7 @@ public sealed partial class SimWorld
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
+        if (d.Mood is { } mood) w.RestoreMood(mood);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known

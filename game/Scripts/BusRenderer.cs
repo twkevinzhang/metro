@@ -120,7 +120,7 @@ public partial class BusRenderer : Node3D
     }
 
     /// <summary>Call under the sim lock.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion, LinkQuote? link, int linkTo)
     {
         var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version;
         if (changed)
@@ -206,8 +206,26 @@ public partial class BusRenderer : Node3D
                 if (i == 0) Ring(c, 6.4f, 7.6f, new Color(next, 0.95f));
                 if (i > 0) Strip(Center(Grid.Index(pending[i - 1]), 0.25f), c, 0.9f, new Color(next, 0.9f));
             }
+            if (link is { Stops.Count: > 1 }) Planned(w, link, w.Buses.Line(linkTo));
         }
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
+    }
+
+    /// <summary>The way buses would drive to a stop under the pointer and on from it, dashed.</summary>
+    private void Planned(SimWorld w, LinkQuote link, BusLine? line)
+    {
+        var col = new Color(Palette.BusLine3D(line?.Color ?? w.Buses.FreeColorOrDefault()), 0.95f);
+        var had = new HashSet<int>(line is null ? [] : _lineCells[line.Id]);
+        w.LinkPath(link, _path);
+        for (var i = 1; i < _path.Count; i++)
+        {
+            int a = _path[i - 1], b = _path[i];
+            if (a < 0 || b < 0 || had.Contains(a) && had.Contains(b)) continue;
+            Vector3 pa = Center(a, 0.16f + w.Roads.HeightOf(a)), pb = Center(b, 0.16f + w.Roads.HeightOf(b));
+            Strip(pa.Lerp(pb, 0.2f), pa.Lerp(pb, 0.8f), 2.6f, col);
+        }
+        foreach (var at in link.Stops)
+            if (!(line?.Stops.Contains(at) ?? false)) Ring(Center(at, 0.2f), 0, 5.2f, col);
     }
 
     /// <summary>A band along consecutive cells, shifted to the right of travel so both directions of a line show side by side.</summary>
