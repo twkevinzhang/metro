@@ -126,4 +126,71 @@ public partial class Main
         await Shot("19-settings");
         GetTree().Quit();
     }
+
+    /// <summary>Builds a station near two lines and pulls a line over to another, without the real pointer (<c>--pulling=folder</c>).</summary>
+    private async Task PullingShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        const int y = 90;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 5_000_000;
+            foreach (var row in new[] { y, y + 3, y + 10, y + 20 }) w.PlaceRoad(new(30, row), new(70, row), 4);
+            foreach (var at in new Int2[] { new(36, y - 1), new(50, y - 1), new(64, y - 1), new(36, y + 2), new(64, y + 2), new(43, y + 9), new(36, y + 19), new(64, y + 19) }) w.PlaceStation(at);
+            w.CreateMetroLine([new(36, y - 1), new(50, y - 1), new(64, y - 1)], false);
+            w.CreateMetroLine([new(36, y + 2), new(64, y + 2)], false);
+            w.CreateMetroLine([new(36, y + 19), new(64, y + 19)], false);
+        });
+        Rig.Target = new Vector3(50 * 24, 0, (y + 6) * 24);
+        (Rig.Distance, Rig.Pitch, Rig.Yaw) = (700, Mathf.DegToRad(65), 0);
+        await Wait(0.7);
+        async Task Point(Int2 at, bool? press = null)
+        {
+            var screen = Rig.Camera.UnprojectPosition(new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24));
+            Tools.Pointer = screen;
+            await Wait(0.15);
+            if (press is not { } p) return;
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = p, Position = ToWindow(screen), GlobalPosition = ToWindow(screen) });
+            await Wait(0.15);
+        }
+        async Task Shot(string name)
+        {
+            await Wait(0.4);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            Host.ReadLocked(w => GD.Print($"PULLING {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} held={Tools.Pulling} asking={Asking} money={w.Budget.Money} lines={string.Join(';', w.Metro.Lines.Select(l => string.Join(',', l.Stations.Select(id => w.Buildings[id]!.Cell))))}"));
+        }
+        Tools.Browse(Domain.Metro);
+        Domains.Set(Domain.Metro, 1);
+        await Point(new(43, y - 1), true);
+        await Shot("1-held");
+        await Point(new(45, y + 5));
+        await Shot("2-pulled");
+        await Point(new(43, y + 9));
+        await Shot("3-over-station");
+        await Point(new(43, y + 9), false);
+        await Shot("4-bill");
+        _hud.AnswerPay(true);
+        await Shot("5-joined");
+        // let go beside every station, and over one it calls at already
+        await Point(new(57, y - 1), true);
+        await Point(new(57, y + 6), false);
+        await Shot("6-sprung-back");
+        await Point(new(57, y - 1), true);
+        await Point(new(43, y + 9));
+        await Shot("7-refused");
+        await Point(new(43, y + 9), false);
+        _hud.PressTool(Tool.Station);
+        await Point(new(57, y + 1));
+        await Shot("8-near-two");
+        await Point(new(57, y + 1), true);
+        await Point(new(57, y + 1), false);
+        _hud.AnswerPay(true);
+        await Shot("9-on-both");
+        GetTree().Quit();
+    }
 }

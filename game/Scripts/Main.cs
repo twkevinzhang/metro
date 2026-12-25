@@ -160,6 +160,8 @@ public partial class Main : Node3D
         if (making is not null) _ = MakingShots(making["--making=".Length..]);
         var linking = Array.Find(args, a => a.StartsWith("--linking="));
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
+        var pulling = Array.Find(args, a => a.StartsWith("--pulling="));
+        if (pulling is not null) _ = PullingShots(pulling["--pulling=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
         var advice = Array.Find(args, a => a.StartsWith("--advisers="));
@@ -311,6 +313,10 @@ public partial class Main : Node3D
         ClearSelection();
     }
 
+    /// <summary>The hop of a metro line drawn over a cell: of the selected line, if it runs there.</summary>
+    public (int Line, int Hop)? MetroHopAt(Int2 cell) =>
+        _metro.Visible ? _metro.HopAt(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters), _selectedMetro) : null;
+
     private void OnInspect(Int2 cell)
     {
         if (_bubbles.ProtestUnder(GetViewport().GetMousePosition(), Rig.Camera) is { } crowd)
@@ -410,7 +416,7 @@ public partial class Main : Node3D
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
             _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
             Tools.SyncLines(w);
-            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine, Tools.Tool == Tool.Station ? Tools.Link : null, Tools.LinkTo);
+            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine, Tools.Tool == Tool.Station || Tools.Pulling is not null ? Tools.Link : null, Tools.Pulling?.Line ?? Tools.LinkTo, Tools.Link is null ? null : Tools.Pulling);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
