@@ -169,7 +169,7 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Everybody keeps to the right, some more than others.</summary>
-    private static float Aside(Walker p) => 0.15f + 0.5f * (float)Turns.Other(p.Token);
+    private static float Aside(Walker p) => 0.1f + 0.4f * (float)Turns.Other(p.Token);
 
     // ---- to and from rides ----
 

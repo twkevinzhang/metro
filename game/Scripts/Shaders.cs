@@ -442,6 +442,42 @@ public static class Shaders
         }
         """;
 
+    /// <summary>
+    /// People, see PedestrianRenderer: the parts of the body go by height and side. COLOR is the coat; INSTANCE_CUSTOM how far through two steps
+    /// they are, how much the limbs swing, how much of them is seen, and what the rest of the clothes, skin and hair follow from.
+    /// </summary>
+    public static readonly string Person = """
+        shader_type spatial;
+        varying vec3 body;
+        varying flat float seen;
+        varying flat float taste;
+        void vertex() {
+            body = VERTEX;
+            seen = INSTANCE_CUSTOM.b;
+            taste = INSTANCE_CUSTOM.a;
+            bool arm = abs(VERTEX.z) > 0.22;
+            if (arm || VERTEX.y < 0.81 || VERTEX.y > 0.83 && VERTEX.y < 0.85) {
+                float hip = arm ? 1.38 : 0.84;
+                float a = sin(INSTANCE_CUSTOM.r * 6.2831853) * sign(VERTEX.z) * INSTANCE_CUSTOM.g * (arm ? -0.5 : 0.55);
+                vec2 p = vec2(VERTEX.x, VERTEX.y - hip);
+                VERTEX.xy = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a) + hip);
+            }
+        }
+        void fragment() {
+            if (seen < 0.999 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) > seen) discard;
+            float other = fract(taste * 7.0);
+            vec3 skin = mix(vec3(0.62, 0.38, 0.25), vec3(0.34, 0.18, 0.1), other * other);
+            vec3 hair = mix(vec3(0.015, 0.012, 0.01), vec3(0.16, 0.09, 0.05), fract(taste * 13.0));
+            vec3 legs = mix(vec3(0.03, 0.045, 0.09), vec3(0.24, 0.2, 0.15), step(0.6, fract(taste * 29.0)) * other);
+            vec3 c = COLOR.rgb;
+            if (body.y > 1.425) c = body.y > 1.63 || body.x < -0.03 ? hair : skin;
+            else if (abs(body.z) > 0.22 && body.y < 0.88) c = skin;
+            else if (body.y < 0.82) c = body.y < 0.09 ? vec3(0.02) : legs;
+            ALBEDO = c;
+            ROUGHNESS = 0.9;
+        }
+        """;
+
     /// <summary>Running water. UV: across the stream (-1 and 1 at the banks) and metres down it, see TerrainRenderer.</summary>
     public static readonly string Water = """
         shader_type spatial;
