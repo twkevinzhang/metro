@@ -81,7 +81,8 @@ public partial class DayNight : Node3D
         RenderingServer.DirectionalShadowAtlasSetSize(q switch { 0 => 2048, 1 => 4096, _ => 8192 }, true);
         var vp = GetViewport();
         vp.Scaling3DScale = q == 0 ? 0.75f : 1f;
-        vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 or 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
+        // 4x costs a twelfth of the frame on the reference machine for edges that look the same in side-by-side pictures
+        vp.Msaa3D = q == 0 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
     }
 
     /// <param name="pale">How far the city is into its domain-map look: near-white surfaces need much less light to keep their shape.</param>
