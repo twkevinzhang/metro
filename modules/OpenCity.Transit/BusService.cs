@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public readonly record struct StandingBus(int Id, int Link, int Color);
 
 /// <summary>Bus lines and the buses that run them as real traffic; riders queue at stops and board in order.</summary>
-public sealed class BusService
+public sealed partial class BusService
 {
     /// <summary>Weight of the latest drive in a leg's average, and of what it was before.</summary>
     private const float NewDrive = 0.3f, OldDrives = 0.7f;
