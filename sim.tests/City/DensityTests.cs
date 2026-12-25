@@ -88,9 +88,12 @@ public class DensityTests
     public void Industry_IgnoresLeftoverLowDensityFlags()
     {
         var w = Town(low: false);
+        w.PaintIndustry(new(SimWorld.HighwayX + 2, Y + 1), new(SimWorld.HighwayX + 5, Y + 1), IndustryKind.Logistics); // factories without a warehouse to deliver to give up
         for (var x = 46; x < 55; x++) w.LowDensity[Grid.Index(x, Y - 1)] = true; // old saves could hold this
         Thrive(w, 72000 * 6, factories: true);
-        Assert.True(Of(w, ZoneType.Industrial).Max(b => b.Level) >= 2);
+        var factories = Of(w, ZoneType.Industrial).Where(b => b.Industry == IndustryKind.Manufacturing).ToList();
+        Assert.All(factories, b => Assert.True(w.LowDensity[Grid.Index(b.Cell)]));
+        Assert.Contains(factories, b => b.Level >= 2);
     }
 
     [Fact]
