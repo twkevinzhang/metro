@@ -19,17 +19,20 @@ public sealed partial class SimWorld
             var corner = (dx == -1 || dx == size) && (dy == -1 || dy == size);
             if (inside || corner) continue;
             var c = new Int2(cell.X + dx, cell.Y + dy);
-            if (Roads.IsRoad(c) && !Roads.Highway[Grid.Index(c)]) return Grid.Index(c);
+            if (Roads.IsRoad(c) && OpensOnto(Grid.Index(c))) return Grid.Index(c);
         }
         return -1;
     }
+
+    /// <summary>Nobody pulls out on to the highway or the ring of a roundabout.</summary>
+    private bool OpensOnto(int road) => !Roads.Highway[road] && !Roads.IsRing(road);
 
     private int AdjacentRoad(int cell)
     {
         for (var d = 0; d < 4; d++)
         {
             var n = Grid.Neighbor(cell, d);
-            if (n >= 0 && Roads.Lanes[n] > 0 && !Roads.Highway[n]) return n;
+            if (n >= 0 && Roads.Lanes[n] > 0 && OpensOnto(n)) return n;
         }
         return -1;
     }

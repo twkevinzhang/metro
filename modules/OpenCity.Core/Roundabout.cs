@@ -103,6 +103,7 @@ public sealed partial class RoadNetwork
         foreach (var c in gone.Cells) _round[Grid.Index(c)] = Round.No;
         if (gone.Size == RoundaboutSize.Large)
         {
+            var arms = Enumerable.Range(0, 4).Select(side => Neighbor(Grid.Index(gone.Joint(side)), side)).ToArray();
             foreach (var (c, _) in gone.Ring()) Set(Grid.Index(c), 0);
             byte widest = 0;
             var ways = new sbyte[4];
@@ -110,7 +111,7 @@ public sealed partial class RoadNetwork
             {
                 var joint = Grid.Index(gone.Joint(side));
                 (_meetings[joint], ways[side]) = (Meeting.Junction, -1);
-                if (Grid.Neighbor(joint, side) is not (>= 0 and var arm) || Lanes[arm] == 0) continue;
+                if (arms[side] is not (>= 0 and var arm) || Lanes[arm] == 0) continue;
                 Set(joint, Lanes[arm]);
                 SetOneWay(joint, ways[side] = OneWay[arm]);
                 BusLane[joint] = BusLane[arm];

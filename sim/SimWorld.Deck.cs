@@ -175,9 +175,11 @@ public sealed partial class SimWorld
         _land.Clear(i);
     }
 
-    /// <summary>Takes away the ramps that have lost the road at one of their ends.</summary>
-    private void DropLooseRamps()
+    /// <summary>Takes away the ramps that have lost the road at one of their ends, and the small roundabouts where streets no longer cross.</summary>
+    private void DropLoose()
     {
+        foreach (var r in Roads.Roundabouts.ToArray())
+            if (r.Size == RoundaboutSize.Small && !Roads.IsIntersection(Grid.Index(r.Centre))) Roads.RemoveRoundabout(Grid.Index(r.Centre));
         foreach (var r in Roads.Ramps.ToArray())
             if (Roads.Lanes[r.From] == 0 || Roads.Lanes[r.To] == 0) Roads.RemoveRamp(r);
     }

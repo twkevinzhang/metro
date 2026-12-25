@@ -91,11 +91,12 @@ public sealed partial class SimWorld
         }
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c])
+            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
         foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
+        foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)
             if (Industry[c] != IndustryKind.None) upkeep += IndustrySpecs.CellUpkeep(Industry[c]);

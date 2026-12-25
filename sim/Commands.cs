@@ -30,6 +30,12 @@ public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind, bool Ac
     public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind, Across);
 }
 
+/// <summary>In place of the lights where streets cross.</summary>
+public sealed record PlaceRoundabout(Int2 Centre, RoundaboutSize Size) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceRoundabout(Centre, Size);
+}
+
 public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
 {
     public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);

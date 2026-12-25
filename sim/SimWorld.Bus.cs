@@ -66,7 +66,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on && !Roads.Highway[i]) cost += BusNetwork.LaneCostPerCell;
+            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on && !Roads.Highway[i] && !Roads.IsRing(i)) cost += BusNetwork.LaneCostPerCell;
         }
         if (!Budget.TrySpend(cost))
         {
@@ -77,7 +77,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on || Roads.Highway[i]) continue;
+            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on || Roads.Highway[i] || Roads.IsRing(i)) continue;
             Roads.BusLane[i] = on;
             changed = true;
         }

@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
-    Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway,
+    Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -16,6 +16,7 @@ public sealed partial class SimWorld
         if (!Grid.InBounds(c)) return Obstacle.Edge;
         var i = Grid.Index(c);
         if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+        if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
         if (Roads.IsRoad(c)) return Obstacle.Road;
         if (Roads.RampAt(c) is not null) return Obstacle.Ramp;
         if (Roads.IsCovered(i)) return Obstacle.Deck;
@@ -58,6 +59,8 @@ public sealed partial class SimWorld
             if (a.X == b.X && a.Y != b.Y && !Roads.Highway[i] && (Through(c + Dirs.Offsets[0]) || Through(c + Dirs.Offsets[2]))) return Obstacle.AlongHighway;
             if (Roads.RampAt(c) is not null) return Obstacle.Ramp;
             if (KeptByInterchange(c)) return Obstacle.Interchange;
+            if (Roads.RoundaboutAt(c) is { Size: RoundaboutSize.Large }) return Obstacle.Roundabout;
+            if (lanes > 2 && (Roads.IsSmallRoundabout(i) || Dirs.Offsets.Any(d => Grid.InBounds(c + d) && Roads.IsSmallRoundabout(Grid.Index(c + d))))) return Obstacle.TooWide;
         }
         return Obstacle.None;
     }
@@ -66,6 +69,7 @@ public sealed partial class SimWorld
     private Obstacle WhyNoDeck(Int2 c) =>
         !Grid.InBounds(c) ? Obstacle.Edge
         : InterchangeAt(c) is not null ? Obstacle.Interchange
+        : Roads.RoundaboutAt(c) is not null ? Obstacle.Roundabout
         : Roads.RampAt(c) is not null ? Obstacle.Ramp
         : BuildingOn(c) is { Kind: not BuildingKind.Zoned } ? Obstacle.Building
         : Obstacle.None;
@@ -119,6 +123,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (Roads.Highway[i]) return Obstacle.Highway;
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+            if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
             foreach (var side in new[] { 1, 3 })
                 if (Grid.Neighbor(i, ((int)ramp.Way + side) & 3) is >= 0 and var beside && (Roads.Lanes[beside] > 0 || Roads.IsCovered(beside))) return Obstacle.Junction;
             if (IsGate(i)) return Obstacle.Edge;
@@ -133,6 +138,7 @@ public sealed partial class SimWorld
             : Roads.IsRamp(road) ? Obstacle.Ramp
             : Roads.Highway[road] ? Obstacle.Highway
             : InterchangeAt(Grid.FromIndex(road)) is not null ? Obstacle.Interchange
+            : Roads.RoundaboutAt(Grid.FromIndex(road)) is not null ? Obstacle.Roundabout
             : Roads.OneWay[road] >= 0 ? Obstacle.OneWay
             : Obstacle.None;
     }
@@ -145,6 +151,7 @@ public sealed partial class SimWorld
     {
         if (!Grid.InBounds(centre)) return Obstacle.Edge;
         if (InterchangeAt(centre) is not null) return Obstacle.Interchange;
+        if (Roads.RoundaboutAt(centre) is not null) return Obstacle.Roundabout;
         if (!Roads.HasLights(Grid.Index(centre))) return Obstacle.NoLights;
         var it = InterchangeFor(centre, kind, across);
         var (low, high) = it.Span;
@@ -156,6 +163,7 @@ public sealed partial class SimWorld
         {
             var on = Grid.Index(it.OnAbove(k));
             if (InterchangeAt(it.OnAbove(k)) is not null) return Obstacle.Interchange;
+            if (Roads.RoundaboutAt(it.OnAbove(k)) is not null) return Obstacle.Roundabout;
             if (Roads.Lanes[on] == 0) return Obstacle.NoThrough;
             if (Roads.OneWay[on] >= 0) return Obstacle.OneWay;
         }
@@ -165,6 +173,7 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (Roads.IsCovered(i) || Roads.IsBeside(i)) return Obstacle.Deck;
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+            if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
             if (Roads.IsRoad(c))
             {
                 if (Buses.Stops.ContainsKey(i) && (it.IsAbove(c) || it.IsBelow(c))) return Obstacle.BusStop;
@@ -189,6 +198,7 @@ public sealed partial class SimWorld
         if (!Roads.IsRoad(cell)) return Obstacle.NoRoad;
         var i = Grid.Index(cell);
         return Roads.Highway[i] ? Obstacle.Highway
+            : Roads.RoundaboutAt(cell) is not null ? Obstacle.Roundabout
             : Roads.IsIntersection(i) ? Obstacle.Junction
             : Roads.IsBeside(i) ? Obstacle.Ramp
             : IsGate(i) ? Obstacle.Edge
