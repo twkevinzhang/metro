@@ -1255,7 +1255,7 @@ public partial class Hud : CanvasLayer
         var fresh = NewButton(row, "plus", px: 72);
         fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
         Tip(fresh, "new");
-        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Large, "star", "demo.large") })
+        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Roads, "starCar", "demo.roads"), (DemoSize.Transit, "starMetro", "demo.transit") })
         {
             var demo = NewButton(row, icon, new Color(1f, 0.85f, 0.4f), px: 72);
             demo.Pressed += () => { _start.Visible = false; _main.PlayDemo(size); };
