@@ -34,9 +34,9 @@ public sealed partial class SimWorld
         DemandI = _industryDemand.Keenest;
     }
 
-    /// <summary>Why a firm would rather leave, the gravest reason first.</summary>
-    internal static ExitReason ExitReasonOf(Building b) =>
-        FirmRules.ExitReasonOf(new FirmDay(b.Industry, b.HasUtilities, b.Occupants, b.Attendance, b.FreightRatio));
+    /// <summary>Why whoever is in a building would rather move after today; see <see cref="MoveOut"/>.</summary>
+    internal static ExitReason ExitReasonOf(Building b, float firmAttendance = MoveOut.FirmAttendance) =>
+        MoveOut.ReasonOf(new DayAt(b.Zone, b.Industry, b.HasUtilities, b.Occupants, b.Attendance, b.FreightRatio, b.CommuteYesterday), firmAttendance);
 
     /// <summary>A worker's trip in: the workplace has counted it already, and each kind of industry keeps its total.</summary>
     private void CountJobCommute(Building job, float minutes)

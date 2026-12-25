@@ -5,9 +5,9 @@ namespace OpenCity.Sim.Tests.City;
 public class RobustnessTests
 {
     [Fact]
-    public void AbandonedBuildings_AreDemolished_WithoutCrashing()
+    public void AbandonedBuildings_StandUntilThePlayerPullsThemDown()
     {
-        // utilities removed: every building goes bad, gets abandoned, then demolished
+        // utilities removed: every building goes bad and is given up on the fourth night; nothing comes down by itself
         var w = SimWorld.CreateNew(11);
         w.Budget.Money = 1_000_000;
         var y = Grid.Size / 2;
@@ -18,8 +18,14 @@ public class RobustnessTests
         for (var i = 0; i < SimWorld.CityStepTicks * 40; i++) w.Step();
         Assert.True(w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned }) > 0);
         w.Bulldoze(new(56, y + 1), new(59, y + 2));
-        for (var i = 0; i < 72000 * 9; i++) w.Step();
+        for (var i = 0; i < 72000 * 3; i++) w.Step();
         Assert.Equal(0, w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }));
+        for (var i = 0; i < 72000 * 6; i++) w.Step();
+        var derelict = w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true });
+        Assert.True(derelict > 0);
+        Assert.Equal(derelict, w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned }));
+        w.Bulldoze(new(30, y - 1), new(50, y - 1));
+        Assert.Equal(0, w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned }));
     }
 
     private sealed class Boom : ISimCommand

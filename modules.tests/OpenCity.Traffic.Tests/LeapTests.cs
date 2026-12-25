@@ -71,7 +71,7 @@ public class LeapTests
     private static double OverACrossing(bool leap, bool fixedSignals)
     {
         var s = new Streets().Lay(10, 10, 30, 10, 2).Lay(20, 5, 20, 15, 2);
-        s.Traffic.FixedSignals = fixedSignals;
+        (s.Traffic.FixedSignals, s.Traffic.SignalCycle) = (fixedSignals, 40);
         if (leap) s.Traffic.BeginLeap(0);
         var sent = 0;
         s.RunUntil(() =>

@@ -81,7 +81,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         var state = firms[firm]!;
         // factories that opened together must not all ship at the same moment
         if (state.Packed < 0) state.Packed = (uint)buildings.Lot(firm).Seed * 2654435769u / (float)uint.MaxValue * 0.99f;
-        if (state.Packed < 1) state.Packed += FirmSpecs.LoadsPerStep(kind) * buildings.Level(firm);
+        if (state.Packed < 1) state.Packed += FirmSpecs.LoadsPerStep(kind) * buildings.Level(firm) * fleet.FactoryLoads;
     }
 
     /// <summary>Whether there is a load and a lorry to take it.</summary>

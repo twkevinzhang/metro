@@ -17,13 +17,15 @@ public enum Schooling : byte { None = 0, Elementary = 1, HighSchool = 2, Univers
 /// <summary>Why no firm will move onto a prepared cell.</summary>
 public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
 
-/// <summary>What drives a firm out; four such days in a row and it closes. Customers: what closed a mall.</summary>
+/// <summary>Why whoever is in a building would rather move, see <see cref="MoveOut"/>. Customers: what closed a mall.</summary>
 public enum ExitReason : byte
 {
     None, Attendance, Freight, Utilities,
     /// <summary>No longer given, now that taxes cannot be set; it stays so that saves keep their numbers.</summary>
     Tax,
     Customers,
+    /// <summary>Homes: those who live there travel too long to work.</summary>
+    Commute,
 }
 
 /// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>

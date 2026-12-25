@@ -387,6 +387,59 @@ public class SolidTrafficTests
         Assert.True(longestWait > 5, $"nobody waited: {longestWait:0.0}s");
     }
 
+    /// <summary>
+    /// Where giving up is allowed, whoever has not moved at all for that long is off the road and the trip is lost as given up;
+    /// otherwise it stands at its red for as long as that lasts.
+    /// </summary>
+    [Theory]
+    [InlineData(0f, 0)]
+    [InlineData(60f, 1)]
+    public void Whoever_stands_too_long_gives_the_trip_up(float after, int gaveUp)
+    {
+        var roads = new RoadNetwork();
+        Line(roads, O, O + 8, O + 16, O + 8, 2);
+        Line(roads, O + 8, O, O + 8, O + 16, 2);
+        var s = Streets(roads);
+        // a round so long that one of the two streets is red for the whole test
+        (s.FixedSignals, s.SignalCycle, s.GivesUpAfter) = (true, 100_000, after);
+        var lost = new List<TripOutcome>();
+        var arrived = 0;
+        s.OnLost = c => lost.Add(c.Lost);
+        s.OnArrive = _ => arrived++;
+        s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 15, O + 8), VehicleKinds.Car, 1, s.Now);
+        s.Send(Grid.Index(O + 8, O + 1), Grid.Index(O + 8, O + 15), VehicleKinds.Car, 2, s.Now);
+        while (s.Now < 200) s.Step();
+        Assert.Equal(1, arrived);
+        Assert.Equal(Enumerable.Repeat(TripOutcome.GaveUp, gaveUp), lost);
+        Assert.Equal(1 - gaveUp, s.Cars.Count);
+        Assert.Equal(gaveUp, s.GaveUp[VehicleKinds.Car]);
+    }
+
+    /// <summary>The further drivers keep behind one another, the fewer of a queue get over the line in the same greens.</summary>
+    [Fact]
+    public void Keeping_further_behind_lets_fewer_through_a_green()
+    {
+        int Through(float follow)
+        {
+            var roads = new RoadNetwork();
+            Line(roads, O, O + 8, O + 30, O + 8, 2);
+            Line(roads, O + 22, O, O + 22, O + 16, 2);
+            var s = Streets(roads);
+            (s.FixedSignals, s.SignalCycle, s.FollowSeconds) = (true, 20, follow);
+            var arrived = 0;
+            s.OnArrive = _ => arrived++;
+            for (var i = 0; s.Now < 400; i++)
+            {
+                if (i % 5 == 0) s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 29, O + 8), VehicleKinds.Car, i, s.Now);
+                s.Step();
+            }
+            return arrived;
+        }
+        int asItIs = Through(0), further = Through(1.5f);
+        Assert.True(asItIs > 40, $"only {asItIs} got through as it is");
+        Assert.True(further < asItIs * 0.75f, $"{further} got through keeping further behind, {asItIs} as it is");
+    }
+
     /// <summary>Fixed lights never show green both ways, and a rush hour still gets everybody to work.</summary>
     [Fact]
     public void Fixed_lights_never_lock_up()

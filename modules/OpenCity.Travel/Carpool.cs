@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public sealed class CarpoolSettings
 {
     /// <summary>People who fit in one shared car.</summary>
-    public int Seats { get; set; } = 6;
+    public int Seats { get; set; } = 4;
 }
 
 /// <summary>A shared car sets off. The answer, <see cref="Carpool.Arrived"/>, may come before this has been dealt with.</summary>

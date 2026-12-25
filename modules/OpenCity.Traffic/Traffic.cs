@@ -145,6 +145,12 @@ public sealed partial class Traffic
     public bool FixedSignals { get => _streets.FixedSignals; set => _streets.FixedSignals = value; }
     /// <inheritdoc cref="SolidTraffic.SignalCycle"/>
     public double SignalCycle { get => _streets.SignalCycle; set => _streets.SignalCycle = value; }
+    /// <inheritdoc cref="SolidTraffic.GivesUpAfter"/>
+    public float GivesUpAfter { get => _streets.GivesUpAfter; set => _streets.GivesUpAfter = value; }
+    /// <inheritdoc cref="SolidTraffic.FollowSeconds"/>
+    public float FollowSeconds { get => _streets.FollowSeconds; set => _streets.FollowSeconds = value; }
+    /// <inheritdoc cref="SolidTraffic.GaveUp"/>
+    public IReadOnlyList<int> GaveUp => _streets.GaveUp;
 
     /// <summary>Whether whoever comes here in this direction has green.</summary>
     public bool IsGreen(int cell, int dir) => _streets.Light(cell, dir);

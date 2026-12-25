@@ -93,7 +93,7 @@ internal static class Check
         {
             if (b is not { Kind: BuildingKind.Zoned }) continue;
             if (++n % 9 == 0) b.BadDays = 4;
-            else if (n % 40 == 1) (b.Abandoned, b.AbandonedDays) = (true, 2);
+            else if (n % 40 == 1) b.Abandoned = true;
         }
         using var f = File.Create(Path.Combine(dir, "city.json"));
         SaveGame.Save(w, f);

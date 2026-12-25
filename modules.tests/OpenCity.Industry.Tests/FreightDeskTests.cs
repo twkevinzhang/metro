@@ -96,9 +96,9 @@ public class FreightDeskTests
     }
 
     [Theory]
-    [InlineData(1, 1)]
-    [InlineData(2, 1)]
-    [InlineData(3, 2)]
+    [InlineData(1, 3)]
+    [InlineData(2, 6)]
+    [InlineData(3, 9)]
     public void Fleet_GrowsWithALogisticsPark(byte level, int lorries)
     {
         var f = new Firms();
@@ -149,6 +149,7 @@ public class FreightDeskTests
     public void ParksLorry_HasToDriveBackAndLoad_BeforeTheNextTrip()
     {
         var f = new Firms();
+        f.Fleet.LogisticsLorries = [1, 1, 1];
         var park = f.Add(IndustryKind.Logistics, 40);
         f.All[park]!.State.Waiting = 5;
         f.Desk.Send(park, Gate);
@@ -294,6 +295,7 @@ public class FreightDeskTests
     public void LorriesLentToMalls_AreTheSameOnes()
     {
         var f = new Firms();
+        f.Fleet.LogisticsLorries = [1, 1, 2];
         var park = f.Add(IndustryKind.Logistics, 40, level: 3);
         f.All[park]!.State.Waiting = 5;
         f.Desk.Lend(park, trip: 7);
@@ -371,12 +373,12 @@ public class FreightDeskTests
         // 22 cells of 24 m at 11 m/s, and 12 s to pull out and in
         Assert.Equal((60f, 90f, 1, 0), (state.FreightMean, state.FreightActualToday, state.FreightTripsToday, f.Desk.LorriesOut(firm)));
 
-        // the average follows slowly, and a lorry that never got through took four times as long as it should have
+        // the average follows slowly, and a lorry that never got through took three times as long as it should have
         f.Desk.Send(firm, Firms.Street(40));
         f.Desk.Arrived(1, failed: true, 5);
         var free = 1 * 24f / 11f + 12f; // at least one cell
         Assert.Equal(60f + (free - 60f) * 0.05f, state.FreightMean);
-        Assert.Equal(90f + free * 4f, state.FreightActualToday);
+        Assert.Equal(90f + free * 3f, state.FreightActualToday);
         Assert.Equal(2, state.FreightTripsToday);
         // nobody waits for it any more
         f.Desk.Arrived(1, failed: false, 5);
@@ -439,13 +441,13 @@ public class FreightDeskTests
         var firm = f.Add(IndustryKind.Manufacturing, 40);
         var state = f.All[firm]!.State;
         f.Desk.Send(firm, Firms.Street(62)); // 60 s on empty streets
-        f.Clock.Tick = 1200; // 240 s: not yet more than four times that
+        f.Clock.Tick = 900; // 180 s: not yet more than three times that
         f.Desk.CountStuck();
         Assert.Equal(0, state.FreightTripsToday);
-        f.Clock.Tick = 1201;
+        f.Clock.Tick = 901;
         f.Desk.CountStuck();
         f.Desk.CountStuck();
-        Assert.Equal((2, 480f, 1), (state.FreightTripsToday, state.FreightActualToday, f.Desk.LorriesOut(firm)));
+        Assert.Equal((2, 360f, 1), (state.FreightTripsToday, state.FreightActualToday, f.Desk.LorriesOut(firm)));
     }
 
     [Fact]
@@ -456,6 +458,6 @@ public class FreightDeskTests
         Assert.Equal((100f, 0), (park.FreightMean, park.FreightTripsToday));
         FreightDesk.NoteDone(park, failed: false, 150);
         FreightDesk.NoteDone(park, failed: true, 1);
-        Assert.Equal((100f, 550f, 2), (park.FreightMean, park.FreightActualToday, park.FreightTripsToday));
+        Assert.Equal((100f, 450f, 2), (park.FreightMean, park.FreightActualToday, park.FreightTripsToday));
     }
 }

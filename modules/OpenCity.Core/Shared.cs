@@ -4,11 +4,11 @@ namespace OpenCity.Sim;
 public static class Shared
 {
     /// <summary>A commute that took longer than this has failed (game minutes).</summary>
-    public const float CommuteFailMinutes = 90f;
+    public const float CommuteFailMinutes = 45f;
     /// <summary>Speed lorries would make on an empty two-lane street, in metres per second.</summary>
     public const float FreeFlowSpeed = 11f;
-    /// <summary>Lorry trips that keep every firm away, as a multiple of the time they take on empty streets.</summary>
-    public const float FreightAwful = 4f;
+    /// <summary>Lorry trips that keep every firm away and make those there want to move, as a multiple of the time they take on empty streets.</summary>
+    public const float FreightAwful = 3f;
     /// <summary>How much faster than its speed limit a road with a bus lane counts when a bus picks its route.</summary>
     public const float BusLaneBoost = 1.3f;
     /// <summary>People go out to shop between these minutes of the day.</summary>

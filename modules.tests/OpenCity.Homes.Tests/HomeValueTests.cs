@@ -10,18 +10,11 @@ public class HomeValueTests
     {
         var day = HomeValue.CloseDay(new WorkDay(0, 0, 0, 0), 0.35f, 0.2f, 1);
         Assert.Null(day.Earned);
-        Assert.Equal((0f, false), (day.Commute, day.Bad));
+        Assert.Equal(0f, day.Commute);
     }
 
-    [Theory]
-    [InlineData(75, false)]
-    [InlineData(76, true)]
-    [InlineData(80, true)]
-    public void ALongCommute_IsABadDay(float minutes, bool bad)
-    {
-        var day = Close(minutes, commutes: 4);
-        Assert.Equal((minutes, bad), (day.Commute, day.Bad));
-    }
+    [Fact]
+    public void TheCommute_IsTheAverageOfThoseWhoWent() => Assert.Equal(40f, Close(40, commutes: 4).Commute);
 
     [Fact]
     public void AHome_IsWorthAShortCommute()

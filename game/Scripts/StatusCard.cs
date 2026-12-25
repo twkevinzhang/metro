@@ -244,7 +244,7 @@ public partial class StatusCard : PanelContainer
         if (s.Vacant) return null;
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
-        if (home && s.Commute > 60) return Say("commute", Urgent);
+        if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
         if (!home && s.Occupants > 0 && s.Attendance < 0.5f) return Say("staff", Urgent);
         if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
         if (s.NeedsServices)
@@ -385,7 +385,7 @@ public partial class StatusCard : PanelContainer
             ShowFleet(s.LorriesBusy, s.Lorries);
             _served.Text = s.ServedMalls.ToString();
         }
-        _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : (firm || s.Exit == ExitReason.Customers) && s.Exit != ExitReason.None;
+        _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : s.Exit != ExitReason.None;
         if (_exitRow.Visible) _exit.Text = L10n.T(s.Vacant ? "block." + s.Block : "exit." + s.Exit);
         _upkeepRow.Visible = !zoned;
         _growRow.Visible = zoned && !s.Abandoned && s.Needs != UpgradeNeed.None;
@@ -449,9 +449,9 @@ public partial class StatusCard : PanelContainer
             if (_row.Visible)
             {
                 _rowText.Text = $"{s.Commute:0}′";
-                var c = s.Commute > 60 ? Palette.Bad : s.Commute > 35 ? Palette.Power : Palette.Good;
+                var c = s.Commute > MoveOut.HomeCommuteMinutes ? Palette.Bad : s.Commute > 20 ? Palette.Power : Palette.Good;
                 _rowText.AddThemeColorOverride("font_color", c);
-                _rowIcon.Texture = Icons.Texture(s.Commute > 60 ? "jam" : "car", 40, c);
+                _rowIcon.Texture = Icons.Texture(s.Commute > MoveOut.HomeCommuteMinutes ? "jam" : "car", 40, c);
             }
             if (!home && !s.Vacant && !s.Abandoned)
             {

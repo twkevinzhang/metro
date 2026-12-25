@@ -14,6 +14,8 @@ public sealed class Car : RigidBody
     internal TripOutcome Lost;
     /// <summary>Seconds since it last got on.</summary>
     public float Still;
+    /// <summary>Seconds it has not moved at all: any getting on, however short, starts them again.</summary>
+    internal float Stuck;
 
     internal Leg Leg = null!;
     internal float Along, Lat, Arrive;
@@ -62,8 +64,8 @@ internal sealed class Leg
 /// <summary>
 /// Traffic made of single vehicles and nothing else. Each is driven by somebody who keeps to a lane, brakes for what is ahead
 /// and does not enter a junction that cannot be left again. Nothing but their drivers keeps them apart: where two do end up in
-/// each other's way they go through one another, and nobody is pushed. Nobody is ever moved or taken off the road: a jam stays
-/// until it dissolves or the streets are changed.
+/// each other's way they go through one another, and nobody is pushed. Nobody is ever moved, and unless <see cref="GivesUpAfter"/>
+/// says so nobody is taken off the road either: a jam stays until it dissolves or the streets are changed.
 /// </summary>
 public sealed class SolidTraffic
 {
@@ -159,9 +161,21 @@ public sealed class SolidTraffic
     public double Now { get; set; }
 
     /// <summary>Seconds of a fixed light's round: each street has half of it green.</summary>
-    public double SignalCycle { get; set; } = 40;
+    public double SignalCycle { get; set; } = 20;
     /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
     public bool FixedSignals { get; set; }
+    /// <summary>
+    /// Seconds without moving at all after which a driver gives the trip up: the vehicle is gone from the road and the trip is
+    /// lost as <see cref="TripOutcome.GaveUp"/>. 0, and nobody ever does. A bus at its stop is not waiting for the road.
+    /// </summary>
+    public float GivesUpAfter { get; set; }
+    /// <summary>
+    /// Seconds of his own driving that a driver keeps behind whoever is ahead, on top of the room he needs to brake. 0 as the
+    /// game has it: the more, the fewer get over a stop line in one green.
+    /// </summary>
+    public float FollowSeconds { get; set; }
+    /// <summary>How many have given up so far, by kind of vehicle.</summary>
+    public int[] GaveUp { get; } = new int[VehicleKinds.Ambulance + 1];
 
     /// <inheritdoc cref="SignalTimetable.GreenAt"/>
     public bool GreenAt(int cell, int dir, double now) => SignalTimetable.GreenAt(cell, dir, now, SignalCycle);
@@ -200,7 +214,7 @@ public sealed class SolidTraffic
                 return;
             }
             Aim(there);
-            there.Still = 0;
+            (there.Still, there.Stuck) = (0, 0);
             // its way leads back: round the block if that is near, else it turns where it stands
             if (!_roads.IsIntersection(origin) && !_roads.IsBeside(origin) && Turn(LinkOf(there), on) == 2 && (there.Left > RoundTheBlock || Exits[there.Leg.Cell])) (there.Around, there.Arrive) = (on, there.Along);
             return;
@@ -243,6 +257,14 @@ public sealed class SolidTraffic
         {
             var c = _bodies.All[i];
             Progress(c);
+            if (GivesUpAfter > 0 && c.Stuck >= GivesUpAfter && !c.Standing)
+            {
+                Remove(c, i);
+                gone = true;
+                GaveUp[c.Kind]++;
+                Lose(c, TripOutcome.GaveUp);
+                continue;
+            }
             if (c.Pull == Pull.In ? c.Walked < c.WayLength : c.Pull == Pull.Out || c.Standing || c.Crossing || c.Along < c.Arrive - 1.5f) continue;
             // who has just left is not to be looked at any more
             if (gone) _bodies.Index();
@@ -1055,12 +1077,14 @@ public sealed class SolidTraffic
         if (c.Asleep)
         {
             c.Still += StepSeconds;
+            c.Stuck += StepSeconds;
             var at = c.Leg.Links[LinkAt(c.Leg, c.Along)];
             _speed[at] = LinkSpeed(at) + (SpeedLeast - LinkSpeed(at)) * SpeedWeight;
             return;
         }
         var on = c.Moved;
         c.Still = c.Forward > GetsOn ? Math.Max(0, c.Still - StandingForgotten * StepSeconds) : c.Still + StepSeconds;
+        c.Stuck = c.Forward > GetsOn ? 0 : c.Stuck + StepSeconds;
         if (c.Pull != Pull.None)
         {
             c.Walked = Math.Max(0, c.Walked + on);
@@ -1280,6 +1304,13 @@ public sealed class SolidTraffic
         return leg.Drifts && !o.Crossing && o.Leg == leg && o.Lane == lane && (c.Crossing || o.Along > c.Along);
     }
 
+    /// <summary>The speed from which one still stops in the gap after driving on for <see cref="FollowSeconds"/> first.</summary>
+    private float Keeping(float away, float gap)
+    {
+        var slow = Brake * BrakeShare * FollowSeconds;
+        return MathF.Sqrt(slow * slow + away * away + 2 * Brake * BrakeShare * gap) - slow;
+    }
+
     /// <summary>The speed at which the vehicle can still stop behind whatever is in its way.</summary>
     private float Ahead(Car c, float forward, float bend, out bool wedged)
     {
@@ -1309,7 +1340,7 @@ public sealed class SolidTraffic
             }
             var gap = along - c.HalfL - ac * o.HalfL - sin * o.HalfW - StandOff;
             var away = Math.Max(0, o.Vx * c.C + o.Vy * c.S);
-            limit = Math.Min(limit, gap <= 0 ? away * TooCloseShare : MathF.Sqrt(away * away + 2 * Brake * BrakeShare * gap));
+            limit = Math.Min(limit, gap <= 0 ? away * TooCloseShare : FollowSeconds <= 0 ? MathF.Sqrt(away * away + 2 * Brake * BrakeShare * gap) : Keeping(away, gap));
         }
         return limit;
     }

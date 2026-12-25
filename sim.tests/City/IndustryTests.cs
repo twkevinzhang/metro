@@ -235,6 +235,7 @@ public class IndustryTests
     public void Industry_PullsInResidents()
     {
         var w = IndustryTown(IndustryKind.Manufacturing);
+        WithPark(w); // factories whose goods have nowhere to go are given up on the fourth night
         Ticks(w, Day * 6);
         Assert.True(w.Jobs >= 50, $"jobs={w.Jobs}");
         Assert.True(w.Population > 100, $"pop={w.Population}");
@@ -261,9 +262,9 @@ public class IndustryTests
     {
         var b = new Building { Zone = ZoneType.Industrial, Industry = IndustryKind.Logistics, Powered = true, Watered = true, Occupants = 5, Attendance = 1f };
         Assert.Equal(ExitReason.None, SimWorld.ExitReasonOf(b));
-        b.FreightRatio = 4f;
+        b.FreightRatio = 3f;
         Assert.Equal(ExitReason.Freight, SimWorld.ExitReasonOf(b));
-        b.Attendance = 0.49f;
+        b.Attendance = 0.69f;
         Assert.Equal(ExitReason.Attendance, SimWorld.ExitReasonOf(b));
         b.Powered = false;
         Assert.Equal(ExitReason.Utilities, SimWorld.ExitReasonOf(b));
@@ -291,7 +292,7 @@ public class IndustryTests
     }
 
     [Fact]
-    public void JammedFirms_LeaveAFewAtATime_NotAllInOneNight()
+    public void FirmsNobodyGetsTo_AreGivenUpOnTheFourthNight_AndStandDerelict()
     {
         var w = IndustryTown(IndustryKind.Manufacturing);
         WithPark(w);
@@ -306,9 +307,10 @@ public class IndustryTests
             Ticks(w, Day);
             gone.Add(firms.Count(b => b.Abandoned));
         }
-        Assert.Equal(0, gone[2]);
-        Assert.InRange(gone[3], 0, firms.Count / 2);
-        Assert.True(gone[^1] > 0);
+        Assert.Equal((0, firms.Count), (gone[2], gone[3]));
+        // nothing pulls them down
+        Assert.Equal(firms.Count, gone[^1]);
+        Assert.All(firms, b => Assert.Same(b, w.Buildings[b.Id]));
     }
 
     [Fact]

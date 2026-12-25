@@ -25,7 +25,7 @@ public static class LandSpecs
     public const double BuildChance = 0.36;
     /// <summary>
     /// Good days in a row before a building of this level may grow: as many as its level. Growth goes by the same daily books as decline,
-    /// and asks for fewer days than <see cref="ExitDays"/>: a good day or two is worth building on, a bad one or two is no reason to leave.
+    /// and asks for fewer days than <see cref="MoveOut.Days"/>: a good day or two is worth building on, a bad one or two is no reason to leave.
     /// </summary>
     public static int GoodDaysToGrow(int level) => level;
     /// <summary>A building grows once it is this full, and while the city wants at least this much more of its kind.</summary>
@@ -35,13 +35,4 @@ public static class LandSpecs
 
     /// <summary>Land worth this much more than the next level asks for is as good as it gets, and a building where land or commute are only just good enough is this likely to grow on a night it may, for each of the two.</summary>
     public const float UpgradeValueSpare = 0.2f, SlowestUpgrade = 0.2f;
-
-    /// <summary>A workplace has had a bad day when fewer of its staff than this got there.</summary>
-    public const float BadAttendance = 0.3f;
-    /// <summary>So many bad days in a row and a building is given up.</summary>
-    public const int ExitDays = 4;
-    /// <summary>Chance per day that a building fed up with the traffic really moves out.</summary>
-    public const double JamExitChance = 0.1;
-    /// <summary>A derelict building is torn down on this day.</summary>
-    public const int DerelictDays = 3;
 }

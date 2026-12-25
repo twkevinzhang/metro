@@ -358,6 +358,7 @@ public static class L10n
         ["exit.Freight"] = ("貨物無法送達，想出走", "Leaving: goods cannot be delivered"),
         ["exit.Customers"] = ("客人太少", "Too few customers"),
         ["exit.Utilities"] = ("缺水或缺電，想出走", "Leaving: no power or water"),
+        ["exit.Commute"] = ("通勤太久，想搬走", "Leaving: the commute is too long"),
         ["view.power.reach"] = ("供電", "Supply"),
         ["view.power.reach.lo"] = ("沒電", "No power"), ["view.power.reach.hi"] = ("有電", "Powered"),
         ["view.water.reach"] = ("供水與管線", "Supply and mains"),
