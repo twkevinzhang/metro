@@ -159,6 +159,8 @@ public sealed partial class SimWorld
             }
             b.CivicState.Thefts = bd.Thefts;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
+            b.Happiness.Value = bd.Happiness ?? -1;
+            if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -177,6 +179,7 @@ public sealed partial class SimWorld
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
+        if (d.Mood is { } mood) w.RestoreMood(mood);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known

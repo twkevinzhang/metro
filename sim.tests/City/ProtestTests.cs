@@ -200,6 +200,73 @@ public class ProtestTests
         Assert.Contains(Grid.Index(45, Y), w.ProtestNow!.Cells);
     }
 
+    // ---- saving ----
+
+    private static SaveGame.Data Saved(SimWorld w)
+    {
+        using var s = new MemoryStream();
+        SaveGame.Save(w, s);
+        return System.Text.Json.JsonSerializer.Deserialize<SaveGame.Data>(s.ToArray())!;
+    }
+
+    [Fact]
+    public void AProtest_SurvivesSaving()
+    {
+        var w = Lived(out var there, out var elsewhere);
+        there.TaxPaid = 1_000;
+        HappinessTests.ToMidnight(w);
+        there.TaxPaid = 1_000;
+        Feel(w, 0.3f);
+        Morning(w);
+        HappinessTests.ToMidnight(w);
+        Feel(w, 0.9f);
+        var again = SimWorld.Restore(Saved(w));
+        Assert.Equal(w.ProtestNow!.Cells, again.ProtestNow!.Cells);
+        Assert.Equal(w.ProtestNow.SinceDay, again.ProtestNow.SinceDay);
+        Assert.Equal(w.Roads.Closed, again.Roads.Closed);
+        Assert.Equal((w.CityHappiness, w.CityHappinessBefore, w.HappinessParts, w.ProtestLossYesterday), (again.CityHappiness, again.CityHappinessBefore, again.HappinessParts, again.ProtestLossYesterday));
+        foreach (var b in new[] { there, elsewhere })
+        {
+            var home = again.Buildings[b.Id]!.Happiness;
+            Assert.NotNull(home.Before);
+            Assert.Equal((b.Happiness.Value, b.Happiness.Before), (home.Value, home.Before));
+        }
+        // what midnight decided still happens
+        Morning(again);
+        Assert.Null(again.ProtestNow);
+    }
+
+    [Fact]
+    public void ANewHome_GoesByTheSameAverage_AfterLoading()
+    {
+        var w = Lived(out var there, out _);
+        HappinessTests.ToMidnight(w);
+        there.TaxPaid = 1_000;
+        Feel(w, 0.3f);
+        Morning(w);
+        var again = SimWorld.Restore(Saved(w));
+        foreach (var it in new[] { w, again })
+        {
+            var late = MallTown.Grow(it, new(56, Y - 1), ZoneType.Residential, 2);
+            it.Prebuild(20);
+            HappinessTests.ToMidnight(it);
+            Assert.NotNull(late.Happiness.Before);
+        }
+        Assert.Equal(w.BuildingOn(new(56, Y - 1))!.Happiness.Before, again.BuildingOn(new(56, Y - 1))!.Happiness.Before);
+    }
+
+    [Fact]
+    public void AnOldSave_KnowsNoHappiness_AndHasNoProtest()
+    {
+        var w = Lived(out _, out _);
+        var d = Saved(w);
+        Assert.Null(d.Mood);
+        var again = SimWorld.Restore(d);
+        Assert.Null(again.CityHappiness);
+        Morning(again);
+        Assert.Null(again.ProtestNow);
+    }
+
     // ---- what comes of it ----
 
     private static SimWorld Lived(out Building there, out Building elsewhere)

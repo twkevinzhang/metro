@@ -119,6 +119,26 @@ public sealed partial class SimWorld
         return true;
     }
 
+    internal SaveGame.MoodData? CaptureMood() => CityHappiness is null && ProtestNow is null ? null : new()
+    {
+        Now = CityHappiness, Before = CityHappinessBefore,
+        Parts = [HappinessParts.Commute, HappinessParts.Health, HappinessParts.Leisure, HappinessParts.Utilities],
+        Cells = ProtestNow?.Cells, Since = ProtestNow?.SinceDay ?? 0, Turns = _protestTurns,
+        Usual = [_usual.Commute, _usual.Health, _usual.Leisure], Loss = ProtestLossYesterday,
+    };
+
+    /// <summary>Only once the roads and the bus lines are there.</summary>
+    private void RestoreMood(SaveGame.MoodData d)
+    {
+        (CityHappiness, CityHappinessBefore, _protestTurns, ProtestLossYesterday) = (d.Now, d.Before, d.Turns, d.Loss);
+        if (d.Parts is [var commute, var health, var leisure, var utilities]) HappinessParts = (commute, health, leisure, utilities);
+        if (d.Usual is [var usual, var healthy, var rested]) _usual = new(usual, healthy, rested, true);
+        if (d.Cells is null) return;
+        ProtestNow = new([.. d.Cells.Where(c => c is >= 0 and < Grid.CellCount && Roads.Lanes[c] > 0)], d.Since);
+        Traffic.SetClosed(ProtestNow.Cells);
+        Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
+    }
+
     /// <summary>
     /// The stretch of street whose buildings paid the most tax yesterday, of those that cut nobody else off from the world outside;
     /// if they all do, the one that cuts off the fewest. Null when nobody pays any.
