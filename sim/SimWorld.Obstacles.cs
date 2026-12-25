@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
-    Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough,
+    Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -30,11 +30,20 @@ public sealed partial class SimWorld
         for (var dy = 0; dy < size; dy++)
         for (var dx = 0; dx < size; dx++)
             if (WhyNotOn(cell + new Int2(dx, dy), moving) is var why and not Obstacle.None) return why;
+        if (Lot(cell, size).Any(IsBesideHighway)) return Obstacle.BesideHighway;
         return HasStreet(cell, kind) ? Obstacle.None : Obstacle.NoStreet;
     }
 
     /// <summary>Whether the highway itself runs here, not one of the ramps that lead to it.</summary>
     private bool Through(Int2 c) => HighwayAt(c) && Roads.OneWay[Grid.Index(c)] < 0;
+
+    /// <summary>Whether a cell touches the highway itself: nothing new is built or zoned there. Its ramps keep nobody away.</summary>
+    public bool IsBesideHighway(Int2 c)
+    {
+        foreach (var d in Dirs.Offsets)
+            if (Through(c + d)) return true;
+        return false;
+    }
 
     /// <summary>What keeps a street from being laid from cell to cell.</summary>
     public Obstacle WhyNoRoad(Int2 a, Int2 b, byte lanes)
