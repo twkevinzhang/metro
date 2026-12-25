@@ -1329,7 +1329,8 @@ public partial class Hud : CanvasLayer
         var (id, more) = (_lineId, count - _lineTrains);
         if (more > 0)
             AskPay(new MetroQuote("pay.trains", (long)more * MetroNetwork.TrainCost, (long)more * MetroNetwork.TrainUpkeep), bond => _main.Host.Enqueue(new SetMetroTrains(id, count, bond)));
-        else if (more < 0) _main.Host.Enqueue(new SetMetroTrains(id, count));
+        else if (more < 0)
+            AskPay(new MetroQuote("pay.sellTrains", (long)more * MetroNetwork.TrainResale, (long)more * MetroNetwork.TrainUpkeep, Detail: string.Format(L10n.T("pay.trainsTo"), _lineTrains, count)), _ => _main.Host.Enqueue(new SetMetroTrains(id, count)));
     }
 
     private void BuildBankrupt(Control root)
@@ -1471,7 +1472,7 @@ public partial class Hud : CanvasLayer
             NameLine(line.Metro);
             _syncingSliders = true;
             _lineBuses.MaxValue = line.Metro ? MetroNetwork.MaxTrains : BusNetwork.MaxBuses;
-            // trains cost money and none comes back: no stray wheel ticks, and no moving the number that is being asked about
+            // trains cost money and only half comes back: no stray wheel ticks, and no moving the number that is being asked about
             _lineBuses.Scrollable = !line.Metro;
             _lineBuses.Editable = !_pay.Visible;
             _syncingSliders = false;

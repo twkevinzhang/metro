@@ -122,6 +122,8 @@ public sealed class MetroNetwork
     public const int TunnelUpkeepPerCell = 40;
     /// <summary>Paid once for each train the player adds.</summary>
     public const int TrainCost = 10_000;
+    /// <summary>What a train that is no longer wanted brings in: half, or selling them for the night would save its upkeep.</summary>
+    public const int TrainResale = TrainCost / 2;
     /// <summary>Per train per day.</summary>
     public const int TrainUpkeep = 1_300;
     public const int TrainCapacity = 180;

@@ -267,7 +267,7 @@ public class MetroLineTests
     }
 
     [Fact]
-    public void AddingTrains_CostsEach_RemovingRefundsNothing()
+    public void AddingTrains_CostsEach_RemovingSellsThemForHalf_AndKeepsOne()
     {
         var w = World(A, B);
         w.CreateMetroLine([A, B], false);
@@ -275,8 +275,8 @@ public class MetroLineTests
         var before = w.Budget.Money;
         w.SetMetroTrains(id, 4);
         Assert.Equal(before - 2 * MetroNetwork.TrainCost, w.Budget.Money);
-        w.SetMetroTrains(id, 1);
-        Assert.Equal(before - 2 * MetroNetwork.TrainCost, w.Budget.Money);
+        w.SetMetroTrains(id, 0);
+        Assert.Equal(before - 2 * MetroNetwork.TrainCost + 3 * 5_000, w.Budget.Money);
         Assert.Equal(1, w.Metro.Lines[0].Trains);
     }
 
