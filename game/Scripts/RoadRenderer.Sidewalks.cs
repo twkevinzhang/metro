@@ -30,7 +30,9 @@ public partial class RoadRenderer
     // the side of the street being laid: the middle of its cell, the way the road runs, where its asphalt ends
     private float _sideX, _sideZ, _kerb;
     private int _axis, _side;
+    /// <summary>People get on a bus or over the road here, so nothing stands in the way.</summary>
     private bool _stop;
+    private static readonly int[] Sides = [0, 1, 2, 3];
 
     /// <summary>The style a street takes on the side that faces this cell.</summary>
     public static Pavement WalkOf(SimWorld w, int cell)
@@ -93,7 +95,7 @@ public partial class RoadRenderer
             }
             return;
         }
-        (_sideX, _sideZ, _axis, _kerb, _stop) = (cx, cz, conn[0] ? 0 : 1, r.Lanes[i] * 3.5f / 2, w.Buses.Stops.ContainsKey(i));
+        (_sideX, _sideZ, _axis, _kerb, _stop) = (cx, cz, conn[0] ? 0 : 1, r.Lanes[i] * 3.5f / 2, w.Buses.Stops.ContainsKey(i) || w.Crossings.Midway(i) || Array.Exists(Sides, d => w.Crossings.LeadsToRoundabout(i, d)));
         var room = H - _kerb;
         var odd = (x + y) % 2 != 0;
         foreach (var side in new[] { 1, -1 })

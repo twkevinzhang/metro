@@ -92,7 +92,7 @@ public sealed partial class SimWorld
             if (!meetings.Contains(c)) Roads.SetOneWay(i, way);
         }
         Roads.AddInterchange(it);
-        DropLooseRamps();
+        DropLoose();
         CityVersion++;
         AfterRoadsChanged();
         Emit(SimEvent.Built);

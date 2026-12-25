@@ -8,6 +8,7 @@ public sealed class Doomed
 {
     public readonly HashSet<int> Buildings = [];
     public readonly HashSet<Interchange> Interchanges = [];
+    public readonly HashSet<Roundabout> Roundabouts = [];
     public readonly HashSet<Ramp> Ramps = [];
     /// <summary>Cells that lose their elevated road, their street, their zoning, their bus stop, their bus lane.</summary>
     public readonly List<int> Decks = [], Streets = [], Zones = [], Stops = [], BusLanes = [];
@@ -23,7 +24,8 @@ public sealed partial class SimWorld
     public Doomed Doomed(Int2 a, Int2 b, Scope? only)
     {
         var d = new Doomed();
-        foreach (var c in Rect(a, b))
+        var area = Rect(a, b).ToHashSet();
+        foreach (var c in area)
         {
             var i = Grid.Index(c);
             if (only is null or { Roads: true })
@@ -41,6 +43,14 @@ public sealed partial class SimWorld
                     continue;
                 }
                 if (InterchangeAt(c) is { } it) d.Interchanges.Add(it);
+                if (Roads.RoundaboutAt(c) is { } round)
+                {
+                    d.Roundabouts.Add(round);
+                    // the streets cross again without it: they go too when it is not all that was meant
+                    var all = area.Count > round.Cells.Count() && round.Cells.All(area.Contains);
+                    if (all && (c == round.Centre || Roads.IsRingJoint(i) && Roads.IsIntersection(i))) d.Streets.Add(i);
+                    continue;
+                }
                 if (Roads.Lanes[i] > 0 && !Roads.Highway[i] && !IsFixedGate(i)) d.Streets.Add(i);
             }
             if (only is { Buses: true })
@@ -51,11 +61,12 @@ public sealed partial class SimWorld
             if (Zones[i] != ZoneType.None && (only is null || Zones[i] == only.Zone)) d.Zones.Add(i);
             if (BuildingOn(c) is { } on && (only is null || (on.Kind == BuildingKind.Zoned ? on.Zone == only.Zone : only.Kinds.Contains(on.Kind)))) d.Buildings.Add(on.Id);
         }
-        d.Cost = Specs.BulldozeCost * (long)(d.Buildings.Count + d.Interchanges.Count + d.Ramps.Count + d.Decks.Count + d.Streets.Count);
+        d.Cost = Specs.BulldozeCost * (long)(d.Buildings.Count + d.Interchanges.Count + d.Roundabouts.Count + d.Ramps.Count + d.Decks.Count + d.Streets.Count);
         foreach (var cells in new[] { d.Decks, d.Streets, d.Zones, d.Stops, d.BusLanes }) d.Cells.UnionWith(cells.Select(Grid.FromIndex));
         foreach (var id in d.Buildings) d.Cells.UnionWith(Lot(Buildings[id]!.Cell, Buildings[id]!.Size));
         foreach (var r in d.Ramps) d.Cells.UnionWith(r.Cells);
         foreach (var it in d.Interchanges) d.Cells.UnionWith(Box(it).Where(Grid.InBounds));
+        foreach (var r in d.Roundabouts) d.Cells.UnionWith(r.Cells);
         return d;
     }
 
@@ -72,8 +83,9 @@ public sealed partial class SimWorld
             Emit(SimEvent.NotEnoughMoney);
             return false;
         }
-        var roadsChanged = d.Interchanges.Count + d.Ramps.Count + d.Decks.Count > 0;
+        var roadsChanged = d.Interchanges.Count + d.Roundabouts.Count + d.Ramps.Count + d.Decks.Count > 0;
         foreach (var it in d.Interchanges) TakeAway(it);
+        foreach (var r in d.Roundabouts) Roads.RemoveRoundabout(Grid.Index(r.Centre));
         foreach (var id in d.Buildings) Demolish(id);
         foreach (var i in d.Zones) _land.Clear(i);
         foreach (var i in d.Decks) Roads.Set(RoadNetwork.Deck(i), 0);
@@ -84,7 +96,7 @@ public sealed partial class SimWorld
             roadsChanged = true;
         }
         foreach (var r in d.Ramps) Roads.RemoveRamp(r);
-        DropLooseRamps();
+        DropLoose();
         foreach (var i in d.Stops) Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
         FreeBusLanes(d.BusLanes);
         CityVersion++;

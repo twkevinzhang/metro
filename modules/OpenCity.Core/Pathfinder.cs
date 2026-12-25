@@ -9,6 +9,8 @@ public sealed class Pathfinder : ITravelTimes
     /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
     public const int CacheCapacity = 4096;
     public const float SignalPenaltySeconds = 4f;
+    /// <summary>Wait for a gap before a roundabout.</summary>
+    public const float RoundaboutWaitSeconds = 2f;
     /// <summary>However bad a jam is, a route through it is reckoned at no less than this, in metres per second.</summary>
     private const float SlowestSpeed = 2f;
 
@@ -109,7 +111,7 @@ public sealed class Pathfinder : ITravelTimes
         if (!_passesClosed && _roads.ShutsOut(link)) return float.PositiveInfinity;
         var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
-        return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;
+        return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : _roads.ComesToRoundabout(link) ? cost + RoundaboutWaitSeconds : cost;
     }
 
     private void EnsureGraph()

@@ -86,6 +86,7 @@ public sealed partial class SimWorld
         var (horizontal, vertical) = Along(cell, raised);
         return Roads.Highway[node] ? Obstacle.Highway
             : MeetsRamp(cell, raised) ? Obstacle.Ramp
+            : Roads.IsRing(node) ? Obstacle.Roundabout
             : Roads.IsIntersection(node) ? Obstacle.Junction
             : horizontal && vertical ? Obstacle.Corner
             : Obstacle.None;

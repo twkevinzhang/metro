@@ -382,6 +382,23 @@ public class ProtestTests
         Assert.DoesNotContain(Grid.Index(45, Y), w.ProtestNow!.Cells);
     }
 
+    /// <summary>A dead end one cell long becomes a side of the ring, and nobody may shut the ring.</summary>
+    [Fact]
+    public void ALargeRoundaboutBuiltOverIt_IsNotClosed()
+    {
+        var w = Town();
+        Int2 end = new(50, Y - 1);
+        Assert.True(w.PlaceRoad(end, end, 2));
+        Shop(w, 51, 100).AccessCell = Grid.Index(end);
+        Feel(w, 0.3f);
+        Morning(w);
+        Assert.Equal([Grid.Index(end)], w.ProtestNow!.Cells);
+        Assert.True(w.PlaceRoundabout(new(50, Y), RoundaboutSize.Large));
+        Assert.True(w.Roads.IsRing(Grid.Index(end)));
+        Assert.DoesNotContain(true, w.Roads.Closed);
+        Assert.Empty(w.ProtestNow!.Cells);
+    }
+
     [Fact]
     public void AllOfItTornUp_WithNothingElseThatPays_EndsIt()
     {

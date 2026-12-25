@@ -192,7 +192,7 @@ public sealed partial class RoadNetwork
     public bool IsMerge(int cell) => Parts(cell) || _meetings[cell] is Meeting.Merge or Meeting.StreetMerge;
 
     /// <summary>Whether traffic lights, or whoever's turn it is, decide who goes here.</summary>
-    public bool HasLights(int cell) => IsIntersection(cell) && !IsMerge(cell);
+    public bool HasLights(int cell) => IsIntersection(cell) && !IsMerge(cell) && !IsSmallRoundabout(cell);
 
     /// <summary>Whether traffic turns from every lane at the end of a link: off a ramp into a street, and where a street ends in a ramp.</summary>
     public bool AllTurn(int link)
@@ -224,6 +224,12 @@ public sealed partial class RoadNetwork
             Along(i.OnBelow(east), i.Below);
             Along(i.OnAbove(low), i.Above.Opposite());
             Along(i.OnAbove(high), i.Above);
+        }
+        foreach (var r in _roundabouts)
+        {
+            // one may turn back at a small one, but only round the ring of a large one
+            foreach (var (c, _) in r.Ring()) bound[Grid.Index(c)] = true;
+            for (var side = 0; side < 4 && r.Size == RoundaboutSize.Large; side++) Along(r.Joint(side), (Dir4)side);
         }
         foreach (var r in _ramps)
         {

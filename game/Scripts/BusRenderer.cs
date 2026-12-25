@@ -23,10 +23,8 @@ public partial class BusRenderer : Node3D
     public bool ShowRoutes;
     public int SelectedLine = -1;
 
-    private static readonly Color[] Coats =
-    {
-        new(0.2f, 0.3f, 0.5f), new(0.6f, 0.2f, 0.2f), new(0.25f, 0.45f, 0.3f), new(0.75f, 0.6f, 0.3f), new(0.35f, 0.35f, 0.38f), new(0.55f, 0.35f, 0.55f),
-    };
+    /// <summary>They look down the road's edge at the traffic: a quarter turn from the way a person's model faces.</summary>
+    private static readonly Basis ToTheRoad = new(Vector3.Up, Mathf.Pi / 2);
 
     private static readonly Color StopRing = Palette.Stop.SrgbToLinear();
 
@@ -56,10 +54,8 @@ public partial class BusRenderer : Node3D
     {
         _shelters = NewMulti(Shelter(), colors: false);
 
-        var p = new MeshKit();
-        p.Box(new Vector3(-0.22f, 0, -0.15f), new Vector3(0.22f, 1.25f, 0.15f), Colors.White);
-        p.Box(new Vector3(-0.15f, 1.3f, -0.15f), new Vector3(0.15f, 1.62f, 0.15f), new Color(1.6f, 1.3f, 1.1f));
-        _people = NewMulti(p.ToMesh(Shaders.VertexColor(0.9f)), colors: true);
+        _people = PedestrianRenderer.Multi(far: false);
+        AddChild(new MultiMeshInstance3D { Multimesh = _people });
 
         _routes = new MeshInstance3D
         {
@@ -120,7 +116,7 @@ public partial class BusRenderer : Node3D
     }
 
     /// <summary>Call under the sim lock.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion, LinkQuote? link, int linkTo)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int pendingVersion, LinkQuote? link, int linkTo)
     {
         var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version;
         if (changed)
@@ -170,8 +166,11 @@ public partial class BusRenderer : Node3D
                     var side = k % 2 == 0 ? 1 : -1;
                     var slot = k / 2;
                     var local = new Vector3(-1.9f + slot % 5 * 0.85f + (slot / 5) * 0.3f, 0, -0.35f - slot / 5 * 0.7f);
-                    _people.SetInstanceTransform(n, Kerb(center, horizontal, hw, side, local));
-                    _people.SetInstanceColor(n, Coats[(cell * 7 + k * 13) % Coats.Length]);
+                    var (coat, size, custom) = PedestrianRenderer.Dress(cell * 7 + k * 13, 0, 0, 1);
+                    var at = Kerb(center, horizontal, hw, side, local);
+                    _people.SetInstanceTransform(n, new Transform3D(at.Basis * ToTheRoad * Basis.FromScale(Vector3.One * size), at.Origin));
+                    _people.SetInstanceColor(n, coat);
+                    _people.SetInstanceCustomData(n, custom);
                     n++;
                 }
             }
@@ -204,11 +203,32 @@ public partial class BusRenderer : Node3D
                 var c = Center(Grid.Index(pending[i]), 0.2f);
                 Ring(c, 0, 5.2f, new Color(next, 0.85f));
                 if (i == 0) Ring(c, 6.4f, 7.6f, new Color(next, 0.95f));
-                if (i > 0) Strip(Center(Grid.Index(pending[i - 1]), 0.25f), c, 0.9f, new Color(next, 0.9f));
             }
+            if (pending.Count > 0) Pending(w, pending, nextStop, w.Buses.FreeColorOrDefault());
             if (link is { Stops.Count: > 1 }) Planned(w, link, w.Buses.Line(linkTo));
         }
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
+    }
+
+    /// <summary>The way the buses would drive if the line being drawn were finished at the stop under the pointer.</summary>
+    private void Pending(SimWorld w, IReadOnlyList<Int2> stops, Int2? next, int color)
+    {
+        var all = new List<Int2>(stops);
+        var loop = next is { } n && all.Count > 1 && n == all[0];
+        if (!loop && next is { } on && on != all[^1])
+        {
+            all.Add(on);
+            Ring(Center(Grid.Index(on), 0.2f), 0, 5.2f, new Color(Palette.BusLine3D(color), 0.45f));
+        }
+        if (all.Count < 2) return;
+        var cells = w.BusRouteThrough(all, loop);
+        foreach (var node in cells)
+            if (node >= 0 && RoadNetwork.IsDeck(node)) _heights[node] = (w.Roads.HeightOf(node), w.Roads.AsideBy(node));
+        Ribbon(cells, 0.5f + color % 3 * 1.9f, 1.7f, new Color(Palette.BusLine3D(color), 0.92f));
+        // no road leads on to the next stop: that is where the line breaks off
+        for (var i = 0; i < cells.Count; i++)
+            if (cells[i] < 0 && cells[(i + 1) % cells.Count] is var to && cells[i - 1] != to)
+                Strip(Center(cells[i - 1], 0.25f), Center(to, 0.25f), 0.9f, new Color(Palette.Bad, 0.9f));
     }
 
     /// <summary>The way buses would drive to a stop under the pointer and on from it, dashed.</summary>

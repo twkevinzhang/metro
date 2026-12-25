@@ -453,13 +453,15 @@ public partial class Hud : CanvasLayer
 
         Pick R(Tool t) => new(t, t.ToString(), t.ToString().ToLowerInvariant(), Specs.InterchangeCost(ToolController.Shape(t)!.Value));
 
+        Pick Round(Tool t) => new(t, t.ToString(), t.ToString().ToLowerInvariant(), Specs.RoundaboutCost(ToolController.Circle(t)!.Value));
+
         Add(Tool.Inspect, "inspect");
         row.AddChild(new VSeparator());
         Pick Lay(Tool t, int lanes, bool raised) =>
             new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
         Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
         Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
-        Tray("road4", road, "Streets", Lanes(false));
+        Tray("road4", road, "Streets", [.. Lanes(false), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
         var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
         Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Roundabout), R(Tool.Trumpet), R(Tool.Cloverleaf));
         var turn = _turn = NewButton(decks, "turn", road, 34);
@@ -621,7 +623,7 @@ public partial class Hud : CanvasLayer
         var industry = ToolController.Kind(tool);
         var cost = pick.Icon is not null || industry != IndustryKind.None ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
         long Upkeep() => kind is { } u ? Specs.UtilityUpkeep(u, _upkeepFactor)
-            : (long)Math.Round(_upkeepFactor * (industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : ToolController.Shape(tool) is { } shape ? Specs.InterchangeUpkeep(shape) : 0));
+            : (long)Math.Round(_upkeepFactor * (industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : ToolController.Shape(tool) is { } shape ? Specs.InterchangeUpkeep(shape) : ToolController.Circle(tool) is { } size ? Specs.RoundaboutUpkeep(size) : 0));
         var picture = pick.Icon is { } icon ? Icons.Texture(icon, 128, tint)
             : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
             : industry != IndustryKind.None ? Thumbs.Of(this, _main.Portrait(industry, (byte)(industry == IndustryKind.Headquarters ? 1 : 2), 22), 30, new Vector2I(296, 216))
@@ -668,6 +670,7 @@ public partial class Hud : CanvasLayer
         Localized(() =>
         {
             name.Text = L10n.T(key);
+            b.CustomMinimumSize = b.CustomMinimumSize with { X = Mathf.Max(small ? 124 : 164, name.GetCombinedMinimumSize().X + 20) };
             price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
             b.TooltipText = L10n.Tip(key) + (ToolController.Placed(tool) is { } kind && !Specs.IsPark(kind) ? "\n" + L10n.T("needs.street") : "");
         });
@@ -1008,6 +1011,21 @@ public partial class Hud : CanvasLayer
         {
             Settings.SetVolume((float)val);
             vv.Text = $"{Settings.Volume * 100:0}";
+        };
+
+        var dark = new HBoxContainer();
+        dark.AddThemeConstantOverride("separation", 10);
+        col.AddChild(dark);
+        Tip(NewIcon(dark, "moon", 22), "night.light");
+        var ds = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.NightLight, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        dark.AddChild(ds);
+        var dv = NewLabel(dark, 18);
+        dv.CustomMinimumSize = new Vector2(52, 0);
+        dv.Text = $"{Settings.NightLight * 100:0}";
+        ds.ValueChanged += val =>
+        {
+            Settings.SetNightLight((float)val);
+            dv.Text = $"{Settings.NightLight * 100:0}";
         };
 
         var jump = new CheckBox { ButtonPressed = Settings.TimeJump, FocusMode = Control.FocusModeEnum.None };
@@ -1530,13 +1548,14 @@ public partial class Hud : CanvasLayer
             _cost.Visible = true;
             _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
                 : ToolController.Shape(tools.Tool) is not null && tools.PreviewWhy is (Obstacle.OneWay or Obstacle.BusStop or Obstacle.Highway) ? $"why.{tools.PreviewWhy}.interchange"
+                : ToolController.Circle(tools.Tool) is not null && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.roundabout"
                 : "why." + tools.PreviewWhy);
             if (tools.PreviewInWay is { } inWay) _cost.Text = string.Format(L10n.T("why.Building.named"), L10n.T(inWay));
             _cost.AddThemeColorOverride("font_color", Colors.White);
             // a sentence needs a ground of its own to be read over the city
             _cost.AddThemeStyleboxOverride("normal", _whyBack);
             _cost.ResetSize();
-            _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
+            _cost.Position = (tools.Pointer + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
         else if ((tools.PreviewCost > 0 || tools.PreviewGone.Count > 0) && tools.Hover is not null && !Asking && GetViewport().GuiGetHoveredControl() is null)
@@ -1551,14 +1570,14 @@ public partial class Hud : CanvasLayer
                 _cost.AddThemeStyleboxOverride("normal", _whyBack);
             }
             _cost.ResetSize();
-            _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
+            _cost.Position = (tools.Pointer + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         else if (_main.Domains.PointedBlock is var block and not IndustryBlock.None && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
             _cost.Text = L10n.T("block." + block);
             _cost.AddThemeColorOverride("font_color", Palette.Bad.Lightened(0.3f));
-            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+            _cost.Position = tools.Pointer + new Vector2(18, 12);
         }
         else _cost.Visible = false;
     }

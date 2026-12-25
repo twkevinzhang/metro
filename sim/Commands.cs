@@ -30,6 +30,12 @@ public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind, bool Ac
     public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind, Across);
 }
 
+/// <summary>In place of the lights where streets cross.</summary>
+public sealed record PlaceRoundabout(Int2 Centre, RoundaboutSize Size) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceRoundabout(Centre, Size);
+}
+
 public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
 {
     public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);
@@ -85,6 +91,12 @@ public sealed record PlaceStation(Int2 Cell, bool Bond = false) : ISimCommand
 public sealed record LinkStation(Int2 Cell, int Line, Int2? From = null, bool Bond = false, bool Closes = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.LinkStation(Cell, Line, From, Bond, Closes);
+}
+
+/// <inheritdoc cref="SimWorld.PullMetroLine"/>
+public sealed record PullMetroLine(int Line, int Hop, Int2 Station, bool Bond = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PullMetroLine(Line, Hop, Station, Bond);
 }
 
 /// <inheritdoc cref="SimWorld.LinkStop"/>

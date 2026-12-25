@@ -25,6 +25,7 @@
     <ProjectReference Include="..\modules\OpenCity.Utilities\OpenCity.Utilities.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Garbage\OpenCity.Garbage.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Events\OpenCity.Events.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Walking\OpenCity.Walking.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -40,7 +40,7 @@ public sealed partial class BusService
     private readonly Pathfinder _usualPaths;
     private readonly Dictionary<int, BusVehicle> _buses = [];
     private readonly PriorityQueue<BusRider, double> _walkToStop = new();
-    private readonly PriorityQueue<(int token, float travel), double> _walkFromStop = new();
+    private readonly PriorityQueue<WalkHome, double> _walkFromStop = new();
     private readonly PriorityQueue<int, double> _busReady = new();
     private readonly List<int> _nearFrom = [], _nearTo = [];
     private int _nextBusId, _nextLineId;
@@ -107,6 +107,16 @@ public sealed partial class BusService
             }
             cells.Add(-1);
         }
+    }
+
+    /// <summary>The roads the buses of a line through these stops would drive, as <see cref="RoutePath"/> gives them for one that is there; a leg no road leads along ends where it began.</summary>
+    public List<int> RouteThrough(IReadOnlyList<int> stops, bool loop)
+    {
+        var cells = new List<int>();
+        var line = new BusLine { Id = -1, Stops = [.. stops], Loop = loop };
+        line.Rebuild();
+        RoutePath(line, cells);
+        return cells;
     }
 
     /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
@@ -496,7 +506,7 @@ public sealed partial class BusService
             return;
         }
         var walk = Walk.Seconds(cell, r.DestCell);
-        _walkFromStop.Enqueue((r.Token, (float)(now + walk - r.Start)), now + walk);
+        _walkFromStop.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Stop, cell), r.DestCell, now), now + walk);
     }
 
     /// <summary>Riders queued for a line that changed pick a new way from where they stand, or give up.</summary>
@@ -537,7 +547,7 @@ public sealed partial class BusService
         while (_walkFromStop.TryPeek(out var done, out var at) && at <= now)
         {
             _walkFromStop.Dequeue();
-            _report(new RideArrived(done.token, done.travel));
+            _report(new RideArrived(done.Token, done.Travel));
         }
         while (_busReady.TryPeek(out var id, out var at) && at <= now)
         {
