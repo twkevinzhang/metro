@@ -9,7 +9,7 @@ public sealed partial class SimWorld
     private void LeisureMinute(int minute) => _civic.VisitorsMinute(minute, Bookings.On(Clock.Day) is { } today ? today.Venue : -1);
 
     /// <summary>Whether a park is given over to an event today: nobody else gets in, and nobody is sent there.</summary>
-    private bool HoldsEvent(int park) => Bookings.On(Clock.Day) is { } today && today.Venue == park;
+    internal bool HoldsEvent(int park) => Bookings.On(Clock.Day) is { } today && today.Venue == park;
 
     private void OnVisitorArrive(int trip, bool failed) => _civic.Visitors.Arrived(trip, failed);
 

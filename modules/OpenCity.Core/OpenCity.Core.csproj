@@ -16,6 +16,7 @@
     <InternalsVisibleTo Include="OpenCity.Transit.Tests" />
     <InternalsVisibleTo Include="OpenCity.Residents.Tests" />
     <InternalsVisibleTo Include="OpenCity.Travel.Tests" />
+    <InternalsVisibleTo Include="OpenCity.Walking.Tests" />
     <InternalsVisibleTo Include="OpenCity.Land.Tests" />
     <InternalsVisibleTo Include="OpenCity.Homes.Tests" />
     <InternalsVisibleTo Include="OpenCity.Shops.Tests" />

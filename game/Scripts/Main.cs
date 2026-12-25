@@ -38,6 +38,7 @@ public partial class Main : Node3D
     private MeshInstance3D _frame = null!;
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
+    private PedestrianRenderer _walkers = null!;
     private Scenery _scenery = null!;
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
@@ -84,6 +85,7 @@ public partial class Main : Node3D
             Visible = false,
         });
         _vehicles = Add(new VehicleRenderer());
+        _walkers = Add(new PedestrianRenderer());
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
         _bus = Add(new BusRenderer());
@@ -138,6 +140,8 @@ public partial class Main : Node3D
         if (Array.IndexOf(args, "--fps") >= 0) _ = FpsProbe();
         var maps = Array.Find(args, a => a.StartsWith("--maps="));
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
+        var walkers = Array.Find(args, a => a.StartsWith("--walkers="));
+        if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var bright = Array.Find(args, a => a.StartsWith("--bright="));
@@ -432,6 +436,9 @@ public partial class Main : Node3D
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
+            // a map is read by its colours alone
+            _walkers.Visible = !Domains.ClayOn;
+            _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused);
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
@@ -441,6 +448,7 @@ public partial class Main : Node3D
 
         var tIn = sw.Elapsed.TotalMilliseconds;
         _vehicles.Draw(_views);
+        _walkers.Draw();
         _protest.Shout(Host.Speed == GameSpeed.Paused ? 0 : delta, Rig.Distance);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight

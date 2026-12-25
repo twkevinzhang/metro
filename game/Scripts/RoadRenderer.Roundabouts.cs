@@ -9,14 +9,10 @@ public partial class RoadRenderer
 {
     private const float LaneHalf = RoadNetwork.LaneWidth, Curb = 0.6f, Raised = 0.14f;
     /// <summary>Where the crosswalk before a roundabout begins and ends, metres from the middle of the last cell of the street.</summary>
-    private const float ZebraFrom = 8f, ZebraTo = 10.6f;
+    private const float ZebraFrom = Crossings.BeforeRoundabout - CrossingHalf, ZebraTo = Crossings.BeforeRoundabout + CrossingHalf;
 
     /// <summary>On the traffic map green says that a road is clear.</summary>
     private Color Green => Overlay ? Sidewalk : Bed;
-
-    /// <summary>Whether people cross the street here, before the roundabout it leads to that way.</summary>
-    private static bool WalksHere(RoadNetwork r, int i, int d) =>
-        !RoadNetwork.IsDeck(i) && !r.IsRing(i) && !r.IsIntersection(i) && r.Neighbor(i, d) is >= 0 and var next && (r.IsSmallRoundabout(next) || r.IsRingJoint(next));
 
     private void Zebra(float cx, float cz, int d, float half)
     {

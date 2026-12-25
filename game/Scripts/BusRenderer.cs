@@ -23,10 +23,8 @@ public partial class BusRenderer : Node3D
     public bool ShowRoutes;
     public int SelectedLine = -1;
 
-    private static readonly Color[] Coats =
-    {
-        new(0.2f, 0.3f, 0.5f), new(0.6f, 0.2f, 0.2f), new(0.25f, 0.45f, 0.3f), new(0.75f, 0.6f, 0.3f), new(0.35f, 0.35f, 0.38f), new(0.55f, 0.35f, 0.55f),
-    };
+    /// <summary>They look down the road's edge at the traffic: a quarter turn from the way a person's model faces.</summary>
+    private static readonly Basis ToTheRoad = new(Vector3.Up, Mathf.Pi / 2);
 
     private static readonly Color StopRing = Palette.Stop.SrgbToLinear();
 
@@ -56,10 +54,8 @@ public partial class BusRenderer : Node3D
     {
         _shelters = NewMulti(Shelter(), colors: false);
 
-        var p = new MeshKit();
-        p.Box(new Vector3(-0.22f, 0, -0.15f), new Vector3(0.22f, 1.25f, 0.15f), Colors.White);
-        p.Box(new Vector3(-0.15f, 1.3f, -0.15f), new Vector3(0.15f, 1.62f, 0.15f), new Color(1.6f, 1.3f, 1.1f));
-        _people = NewMulti(p.ToMesh(Shaders.VertexColor(0.9f)), colors: true);
+        _people = PedestrianRenderer.Multi(far: false);
+        AddChild(new MultiMeshInstance3D { Multimesh = _people });
 
         _routes = new MeshInstance3D
         {
@@ -170,8 +166,11 @@ public partial class BusRenderer : Node3D
                     var side = k % 2 == 0 ? 1 : -1;
                     var slot = k / 2;
                     var local = new Vector3(-1.9f + slot % 5 * 0.85f + (slot / 5) * 0.3f, 0, -0.35f - slot / 5 * 0.7f);
-                    _people.SetInstanceTransform(n, Kerb(center, horizontal, hw, side, local));
-                    _people.SetInstanceColor(n, Coats[(cell * 7 + k * 13) % Coats.Length]);
+                    var (coat, size, custom) = PedestrianRenderer.Dress(cell * 7 + k * 13, 0, 0, 1);
+                    var at = Kerb(center, horizontal, hw, side, local);
+                    _people.SetInstanceTransform(n, new Transform3D(at.Basis * ToTheRoad * Basis.FromScale(Vector3.One * size), at.Origin));
+                    _people.SetInstanceColor(n, coat);
+                    _people.SetInstanceCustomData(n, custom);
                     n++;
                 }
             }

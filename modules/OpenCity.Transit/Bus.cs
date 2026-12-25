@@ -72,6 +72,9 @@ internal struct BusRider
     public double Start;
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
+    /// <summary>Where and when the walk to the stop began.</summary>
+    public WalkEnd FootFrom;
+    public double FootLeft;
     /// <summary>Set while this bus ride only leads to the metro: what comes after <see cref="DestStop"/>.</summary>
     public RidePlan? Onward;
 }
