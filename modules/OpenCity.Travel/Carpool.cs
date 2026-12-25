@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public sealed class CarpoolSettings
 {
     /// <summary>People who fit in one shared car.</summary>
-    public int Seats { get; set; } = 6;
+    public int Seats { get; set; } = 4;
 }
 
 /// <summary>A shared car sets off. The answer, <see cref="Carpool.Arrived"/>, may come before this has been dealt with.</summary>
@@ -77,6 +77,24 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
             _gathering.RemoveAt(0);
             SetOff(party);
         }
+    }
+
+    /// <summary>
+    /// Some who are on their way are not to go after all. Those still waiting for company drop out. Of the cars that have set off,
+    /// those with nobody but them are named, for whoever has the road to turn round; they stay on the books until they arrive.
+    /// </summary>
+    public (List<int> Stayed, List<(int Party, List<int> Riders)> Cars) CallOff(Predicate<int> called)
+    {
+        var stayed = new List<int>();
+        foreach (var party in _gathering)
+        {
+            stayed.AddRange(party.People.Where(r => called(r.Token)).Select(r => r.Token));
+            party.People.RemoveAll(r => called(r.Token));
+        }
+        _gathering.RemoveAll(p => p.People.Count == 0);
+        var cars = _parties.Values.Where(p => p.People.TrueForAll(r => called(r.Token))).OrderBy(p => p.Id)
+            .Select(p => (p.Id, p.People.Select(r => r.Token).ToList())).ToList();
+        return (stayed, cars);
     }
 
     /// <summary>The car may be there before this returns, so it has to be on the books by now.</summary>

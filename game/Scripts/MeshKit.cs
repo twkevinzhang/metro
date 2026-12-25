@@ -369,6 +369,49 @@ public sealed class MeshKit
 
     public int Triangles => V.Count / 3;
 
+    /// <summary>
+    /// A copy without the loose parts too small to tell from afar. A part is the triangles that hang together by shared corners
+    /// (a box, a pole, a whole lathe); how big it looks is the second longest side of the box around it, so a long thin rail counts as thin.
+    /// </summary>
+    public MeshKit Without(float size)
+    {
+        var count = V.Count / 3;
+        var group = new int[count];
+        for (var t = 0; t < count; t++) group[t] = t;
+        int Root(int t)
+        {
+            while (group[t] != t) t = group[t] = group[group[t]];
+            return t;
+        }
+        var corners = new Dictionary<Vector3I, int>();
+        for (var i = 0; i < count * 3; i++)
+        {
+            var key = (Vector3I)(V[i] * 1000).Round();
+            if (corners.TryGetValue(key, out var other)) group[Root(i / 3)] = Root(other);
+            else corners[key] = i / 3;
+        }
+        var min = new Vector3[count];
+        var max = new Vector3[count];
+        for (var t = 0; t < count; t++) (min[t], max[t]) = (Vector3.Inf, -Vector3.Inf);
+        for (var i = 0; i < count * 3; i++)
+        {
+            var r = Root(i / 3);
+            (min[r], max[r]) = (min[r].Min(V[i]), max[r].Max(V[i]));
+        }
+        var kit = new MeshKit { Map = Map };
+        for (var i = 0; i < count * 3; i++)
+        {
+            var r = Root(i / 3);
+            var d = max[r] - min[r];
+            var second = d.X + d.Y + d.Z - Mathf.Max(d.X, Mathf.Max(d.Y, d.Z)) - Mathf.Min(d.X, Mathf.Min(d.Y, d.Z));
+            if (second < size) continue;
+            kit.V.Add(V[i]);
+            kit.N.Add(N[i]);
+            kit.C.Add(C[i]);
+        }
+        return kit;
+    }
+
     public ArrayMesh ToMesh(Material? material = null, ArrayMesh? into = null)
     {
         var mesh = into ?? new ArrayMesh();

@@ -46,4 +46,46 @@ public class TrafficTests
         r.W.Traffic.Spawn(Grid.Index(30, 10), Grid.Index(10, 10), 1, 0, r.Now);
         Assert.True(r.Arrivals.Single().failed);
     }
+
+    [Fact]
+    public void SendBack_ACarOnTheRoad_TurnsWhereItIsAndGoesHome()
+    {
+        var r = new Run();
+        r.W.PlaceRoad(new(10, 10), new(60, 10), 2);
+        r.W.Traffic.Spawn(Grid.Index(10, 10), Grid.Index(60, 10), 1, 0, r.Now);
+        var views = new List<VehicleView>();
+        float At()
+        {
+            r.W.Traffic.Snapshot(views);
+            return views.Count == 0 ? 0 : views[0].X;
+        }
+        while (At() < 25 * Grid.CellMeters) r.Steps(1);
+        var turned = At();
+
+        Assert.Empty(r.W.Traffic.SendBack([TripOwner.Of(1)]));
+
+        var furthest = turned;
+        for (var i = 0; i < 4_000 && r.Arrivals.Count == 0; i++)
+        {
+            r.Steps(1);
+            furthest = Math.Max(furthest, At());
+        }
+        Assert.False(Assert.Single(r.Arrivals).failed);
+        // it swung round in the street: it did not first drive on to the end of the road, 35 cells further
+        Assert.InRange(furthest, turned, turned + 6 * Grid.CellMeters);
+    }
+
+    [Fact]
+    public void SendBack_ACarNotYetOnTheRoad_NeverSetsOut()
+    {
+        var r = new Run();
+        r.W.PlaceRoad(new(10, 10), new(40, 10), 2);
+        r.W.Traffic.Spawn(Grid.Index(10, 10), Grid.Index(40, 10), 1, 0, r.Now);
+
+        Assert.Equal([TripOwner.Of(1)], r.W.Traffic.SendBack([TripOwner.Of(1)]));
+
+        r.Steps(500);
+        Assert.Equal((0, 0), (r.W.Traffic.Count, r.W.Traffic.PendingCount));
+        Assert.Empty(r.Arrivals);
+    }
 }

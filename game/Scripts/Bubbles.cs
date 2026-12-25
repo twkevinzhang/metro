@@ -56,11 +56,11 @@ public partial class Bubbles : Node3D
         if (b.IsMall && b.Stock == 0) m |= 1 << (int)Problem.Unstocked;
         if (b.Zone == ZoneType.Residential)
         {
-            if (b.CommuteYesterday > 60) m |= 1 << (int)Problem.Jam;
+            if (b.CommuteYesterday > MoveOut.HomeCommuteMinutes) m |= 1 << (int)Problem.Jam;
         }
-        else if (b.BadDays > 0 && b.Exit != ExitReason.None)
+        else if (b.Industry != IndustryKind.None && b.BadDays > 0 && b.Exit != ExitReason.None)
             m |= 1 << (int)(b.Exit switch { ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
-        else if (b.Occupants > 0 && b.Attendance < 0.3f && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
+        else if (b.Occupants > 0 && b.Attendance < MoveOut.ShopAttendance && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
         return m;
     }
 

@@ -12,6 +12,11 @@ public sealed class Tuning
     /// <inheritdoc cref="LorryFleet.LoadMinutes"/>
     public int LoadMinutes { get => Fleet.LoadMinutes; set => Fleet.LoadMinutes = value; }
 
+    /// <inheritdoc cref="LorryFleet.FactoryLoads"/>
+    public float FactoryLoads { get => Fleet.FactoryLoads; set => Fleet.FactoryLoads = value; }
+    /// <inheritdoc cref="MoveOut.FirmAttendance"/>
+    public float ExitAttendance { get; set; } = MoveOut.FirmAttendance;
+
     /// <inheritdoc cref="LorryFleet.Lorries"/>
     public int Lorries(IndustryKind k, int level) => Fleet.Lorries(k, level);
 }

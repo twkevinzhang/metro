@@ -138,6 +138,8 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var evening = Array.Find(args, a => a.StartsWith("--evening="));
+        if (evening is not null) _ = EveningShots(evening["--evening=".Length..]);
         var saves = Array.Find(args, a => a.StartsWith("--saves="));
         if (saves is not null) _ = SaveShots(saves["--saves=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));

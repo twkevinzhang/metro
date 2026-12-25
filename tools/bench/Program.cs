@@ -7,10 +7,14 @@ using OpenCity.Sim;
 // The supply scenarios print one `supply:` line a day: lorries, empty-handed customers, malls out of stock. supply-jam picks its target mall and builds the park on day 15 (--park-day=N moves both; --no-build picks the same target on the same day but builds nothing, for a control); --leap-from jumps instead of stepping.
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
 // `play small|large FILE` plays a demo city from an empty map, see Play.cs.
+// `overbuild` builds too much of one kind of industry in a city and drives it for some days, see Overbuild.cs.
+// `bots` has players of several habits build cities from nothing, looking every morning at what is wanted, see Bot.cs.
 // `check` tells whether a change left the simulation as it was, see Check.cs.
 if (args.FirstOrDefault() == "sweep") return Sweep.Run(args[1..]);
 if (args.FirstOrDefault() == "check") return Check.Run(args[1..]);
 if (args.FirstOrDefault() == "play") return Play.Run(args[1..]);
+if (args.FirstOrDefault() == "overbuild") return Overbuild.Run(args[1..]);
+if (args.FirstOrDefault() == "bots") return Bots.Run(args[1..]);
 var numbers = args.Where(a => !a.StartsWith("--")).ToArray();
 var days = numbers.Length > 0 ? int.Parse(numbers[0]) : 6;
 var size = numbers.Length > 1 ? int.Parse(numbers[1]) : 40;

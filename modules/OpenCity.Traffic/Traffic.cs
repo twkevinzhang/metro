@@ -145,6 +145,12 @@ public sealed partial class Traffic
     public bool FixedSignals { get => _streets.FixedSignals; set => _streets.FixedSignals = value; }
     /// <inheritdoc cref="SolidTraffic.SignalCycle"/>
     public double SignalCycle { get => _streets.SignalCycle; set => _streets.SignalCycle = value; }
+    /// <inheritdoc cref="SolidTraffic.GivesUpAfter"/>
+    public float GivesUpAfter { get => _streets.GivesUpAfter; set => _streets.GivesUpAfter = value; }
+    /// <inheritdoc cref="SolidTraffic.FollowSeconds"/>
+    public float FollowSeconds { get => _streets.FollowSeconds; set => _streets.FollowSeconds = value; }
+    /// <inheritdoc cref="SolidTraffic.GaveUp"/>
+    public IReadOnlyList<int> GaveUp => _streets.GaveUp;
 
     /// <summary>Whether whoever comes here in this direction has green.</summary>
     public bool IsGreen(int cell, int dir) => _streets.Light(cell, dir);
@@ -172,6 +178,29 @@ public sealed partial class Traffic
     {
         _streets.Remove(c => match(c.Owner));
         ForgetTrips(match);
+    }
+
+    /// <summary>
+    /// These owners' journeys are called off. A vehicle on the road goes back to where it set out from, turning round in the street
+    /// as soon as it can; one that has not got on to a road yet never does.
+    /// </summary>
+    /// <returns>The owners whose vehicles never got going, of whom nothing more will be heard.</returns>
+    public List<TripOwner> SendBack(IReadOnlyCollection<TripOwner> owners)
+    {
+        var called = owners.Select(o => o.Number).ToHashSet();
+        var never = new List<int>();
+        // waiting outside the map
+        foreach (var queue in _incoming.Values)
+            for (var n = queue.Count; n > 0; n--)
+            {
+                var car = queue.Dequeue();
+                if (called.Contains(car.Owner)) never.Add(car.Owner);
+                else queue.Enqueue(car);
+            }
+        never.AddRange(_trips.Where(t => called.Contains(t.Owner)).Select(t => t.Owner));
+        ForgetTrips(called.Contains);
+        _streets.CallBack(called, (at, owner) => GateFor(at, owner, inbound: false), never);
+        return never.Select(TripOwner.Of).ToList();
     }
 
     /// <summary>In <see cref="Redirect(IReadOnlyCollection{int}, IReadOnlyDictionary{TripOwner, int})"/>: out of town by whichever gate is quickest from where it is.</summary>

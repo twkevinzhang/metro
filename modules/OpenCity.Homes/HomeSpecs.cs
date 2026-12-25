@@ -10,8 +10,6 @@ public static class HomeSpecs
     public const float NoCommuteValue = 1.15f, CommuteMinutesPerValue = 60f;
     /// <summary>What a fully schooled home adds to that.</summary>
     public const float EducationValue = 0.1f;
-    /// <summary>Residents who travel longer than this on average have had a bad day (game minutes).</summary>
-    public const float BadCommuteMinutes = 75f;
 
     /// <summary>People a home of this level holds.</summary>
     public static int Capacity(int level, bool low) => low

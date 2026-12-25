@@ -13,3 +13,6 @@ public sealed record GuestGoesHome(int Guest, int Venue, int Home, bool CarFree)
 
 /// <summary>People have got in and paid: the money is the city's at once.</summary>
 public sealed record Paid(int Venue, int Amount) : EventEvent;
+
+/// <summary>The event is over: whoever is still on the way need come no further. Each one stopped is to be told to <see cref="Crowd.Dropped"/>.</summary>
+public sealed record LatecomersTurnBack : EventEvent;

@@ -2,28 +2,6 @@ namespace OpenCity.Sim.Tests;
 
 public class FirmRulesTests
 {
-    private static readonly FirmDay Good = new(IndustryKind.Logistics, HasUtilities: true, Staff: 10, Attendance: 1f, FreightRatio: 1f);
-
-    [Theory]
-    [InlineData(10, 4, ExitReason.Attendance)]
-    [InlineData(10, 5, ExitReason.None)]
-    [InlineData(0, 0, ExitReason.None)] // hired after the morning: nobody was due
-    public void FirmLeaves_WhenTooFewGetToWork(int due, int arrived, ExitReason why) =>
-        Assert.Equal(why, FirmRules.ExitReasonOf(Good with { Attendance = new WorkDay(due, arrived, 0, 0).Attendance }));
-
-    [Fact]
-    public void ExitReason_FollowsTheWorstTroubleFirst()
-    {
-        var day = Good;
-        Assert.Equal(ExitReason.None, FirmRules.ExitReasonOf(day));
-        day = day with { FreightRatio = 4f };
-        Assert.Equal(ExitReason.Freight, FirmRules.ExitReasonOf(day));
-        day = day with { Attendance = 0.49f };
-        Assert.Equal(ExitReason.Attendance, FirmRules.ExitReasonOf(day));
-        Assert.Equal(ExitReason.Freight, FirmRules.ExitReasonOf(day with { Staff = 0 })); // nobody works there who could stay away
-        Assert.Equal(ExitReason.Utilities, FirmRules.ExitReasonOf(day with { HasUtilities = false }));
-    }
-
     [Theory]
     [InlineData(IndustryKind.None, 0, 0, 1f, IndustryBlock.NotIndustry)]
     [InlineData(IndustryKind.Manufacturing, int.MaxValue, 0, 0f, IndustryBlock.None)]
@@ -56,10 +34,10 @@ public class FirmRulesTests
     [Theory]
     [InlineData(1f, 1f)]
     [InlineData(1.5f, 1f)]
-    [InlineData(2.75f, 0.5f)]
-    [InlineData(4f, 0f)]
+    [InlineData(2.25f, 0.5f)]
+    [InlineData(3f, 0f)]
     [InlineData(9f, 0f)]
-    public void FreightScore_IsLinearBetween1_5And4(float ratio, float score) => Assert.Equal(score, FirmRules.FreightScore(ratio), 3);
+    public void FreightScore_IsLinearBetween1_5And3(float ratio, float score) => Assert.Equal(score, FirmRules.FreightScore(ratio), 3);
 
     [Fact]
     public void Capacity_GoesByKindAndLevel()

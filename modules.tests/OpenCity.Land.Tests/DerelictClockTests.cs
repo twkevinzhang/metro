@@ -2,18 +2,6 @@ namespace OpenCity.Sim.Tests;
 
 public class DerelictClockTests
 {
-    /// <summary>Always throws the same, and counts how often it was asked.</summary>
-    private sealed class LoadedDice(double always) : Random
-    {
-        public int Rolls;
-
-        public override double NextDouble()
-        {
-            Rolls++;
-            return always;
-        }
-    }
-
     [Fact]
     public void BadDays_CountOnlyInARow()
     {
@@ -26,44 +14,20 @@ public class DerelictClockTests
     }
 
     [Theory]
-    [InlineData(ExitReason.None, 10, 0.29f, true)]
-    [InlineData(ExitReason.None, 10, 0.3f, false)]
-    [InlineData(ExitReason.None, 0, 0f, false)]   // nobody works there yet
-    [InlineData(ExitReason.Freight, 10, 1f, true)]
-    public void Workplace_HasABadDay(ExitReason exit, int occupants, float attendance, bool bad) =>
-        Assert.Equal(bad, DerelictClock.BadDayAtWork(new LandState { Exit = exit, Attendance = attendance }, occupants));
-
-    [Theory]
-    [InlineData(false, ExitReason.None)]
-    [InlineData(false, ExitReason.Utilities)]
-    public void WithoutPower_TheyGoOnTheFourthDay_WithoutADice(bool hasUtilities, ExitReason exit)
+    [InlineData(ExitReason.Utilities)]
+    [InlineData(ExitReason.Attendance)]
+    [InlineData(ExitReason.Commute)]
+    public void TheyGoOnTheFourthBadDay_WhateverTheReason(ExitReason exit)
     {
-        var dice = new LoadedDice(0.99);
-        Assert.False(DerelictClock.GivesUp(new LandState { BadDays = 3, Exit = exit }, hasUtilities, dice));
-        Assert.True(DerelictClock.GivesUp(new LandState { BadDays = 4, Exit = exit }, hasUtilities, dice));
-        Assert.Equal(0, dice.Rolls);
-    }
-
-    [Theory]
-    [InlineData(3, 0.0, false, 0)]
-    [InlineData(4, 0.09, true, 1)]
-    [InlineData(4, 0.1, false, 1)]
-    [InlineData(9, 0.5, false, 1)]
-    public void Traffic_DrivesThemOutByChance_OneRollEach(int badDays, double roll, bool goes, int rolls)
-    {
-        var dice = new LoadedDice(roll);
-        Assert.Equal(goes, DerelictClock.GivesUp(new LandState { BadDays = badDays, Exit = ExitReason.Attendance }, hasUtilities: true, dice));
-        Assert.Equal(rolls, dice.Rolls);
+        Assert.False(DerelictClock.GivesUp(new LandState { BadDays = 3, Exit = exit }));
+        Assert.True(DerelictClock.GivesUp(new LandState { BadDays = 4, Exit = exit }));
     }
 
     [Fact]
-    public void Derelict_ComesDownOnTheThirdDay()
+    public void Derelict_StaysDerelict()
     {
-        var s = new LandState { AbandonedDays = 7 };
+        var s = new LandState { BadDays = 4 };
         DerelictClock.Abandon(s);
         Assert.True(s.Abandoned);
-        Assert.False(DerelictClock.Decay(s));
-        Assert.False(DerelictClock.Decay(s));
-        Assert.True(DerelictClock.Decay(s));
     }
 }

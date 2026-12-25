@@ -110,11 +110,26 @@ public sealed partial class SimWorld
         switch (e)
         {
             case Paid paid: Budget.TakeEvent(paid.Amount); break;
+            case LatecomersTurnBack: TurnBackLatecomers(); break;
             case GuestSetsOut g: SendGuest(GuestToken(g.Guest, home: false), HomeDoor(g.Home), DoorOf(g.Venue), g.CarFree); break;
             case GuestGoesHome g:
                 if (SendGuest(GuestToken(g.Guest, home: true), DoorOf(g.Venue), HomeDoor(g.Home), g.CarFree)) GuestsSentHome++;
                 break;
         }
+    }
+
+    /// <summary>
+    /// The event is over: whoever is still on the way goes back from where they are, or does not set out after all. Those riding
+    /// the metro or a bus are in nobody's way: they get there and are turned away at the door.
+    /// </summary>
+    private void TurnBackLatecomers()
+    {
+        if (Crowd.Running is not { } on) return;
+        bool Coming(int token) => token < 0 && (~token & GuestGoingHome) == 0 && ~token >> GuestBits == on.Day % GuestDays;
+        var (stayed, cars) = _carpool.CallOff(Coming);
+        foreach (var car in Traffic.SendBack([.. cars.Select(c => new TripOwner(TripPurpose.Party, c.Party))]))
+            _carpool.Arrived(car.Id); // never got on the road: nobody will hear of it again
+        foreach (var token in stayed.Concat(cars.SelectMany(c => c.Riders))) Crowd.Dropped(~token & ((1 << GuestBits) - 1));
     }
 
     private int GuestToken(int guest, bool home) => ~(guest | Clock.Day % GuestDays << GuestBits | (home ? GuestGoingHome : 0));

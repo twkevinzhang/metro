@@ -102,7 +102,7 @@ public class RestockingTests
     {
         var (t, mall) = Town();
         var load = t.Restocking.Order(mall, NoGate, [Park(7, 10)])!.Value;
-        Assert.Equal(new ParkTrip(7, 77, mall, true, load.Free, 4f), t.Restocking.Finish(load.Trip.Owner.Id, true, 0));
+        Assert.Equal(new ParkTrip(7, 77, mall, true, load.Free, 3f), t.Restocking.Finish(load.Trip.Owner.Id, true, 0));
         Assert.Equal((0, 0, 0), (t[mall].Stock, t[mall].OnTheWay, t[mall].ParkLoadsToday));
         // it is over: nothing more can come of it
         Assert.Null(t.Restocking.Finish(load.Trip.Owner.Id, false, 10));
@@ -116,9 +116,9 @@ public class RestockingTests
         var outside = Offer.FromOutside(Gate, 10);
         var first = t.Restocking.Order(mall, outside, [])!.Value;
         t.Restocking.Finish(first.Trip.Owner.Id, true, 0);
-        Assert.Equal([4f], t.Restocking.GateRatios);
-        Assert.Equal(7, t.Restocking.Order(mall, outside, [Park(7, 39)])!.Value.Park);
-        var second = t.Restocking.Order(mall, outside, [Park(7, 41)])!.Value;
+        Assert.Equal([3f], t.Restocking.GateRatios);
+        Assert.Equal(7, t.Restocking.Order(mall, outside, [Park(7, 29)])!.Value.Park);
+        var second = t.Restocking.Order(mall, outside, [Park(7, 31)])!.Value;
         Assert.Equal(-1, second.Park);
         t.Restocking.Finish(second.Trip.Owner.Id, false, second.Free * 1.5f);
         Assert.Equal(1.5f, Assert.Single(t.Restocking.GateRatios), 3);

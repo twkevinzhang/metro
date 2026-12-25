@@ -53,8 +53,8 @@ public class FirmTrafficTests
         (f.All[half]!.State.FreightSteps, f.All[half]!.State.StrandedSteps) = (10, 5); // its lorries got through, half the day there was nowhere to send them
         var t = new FirmTraffic();
         t.CloseDay(f, f.StatesNow);
-        Assert.Equal([Shared.FreightAwful, 2.5f], new[] { stuck, half }.Select(i => f.All[i]!.State.FreightRatio));
-        Assert.Equal((Shared.FreightAwful, 2.5f), (t.FreightRatio(IndustryKind.Manufacturing), t.FreightRatio(IndustryKind.Electronics)));
+        Assert.Equal([Shared.FreightAwful, 2f], new[] { stuck, half }.Select(i => f.All[i]!.State.FreightRatio));
+        Assert.Equal((Shared.FreightAwful, 2f), (t.FreightRatio(IndustryKind.Manufacturing), t.FreightRatio(IndustryKind.Electronics)));
         t.CloseDay(f, f.StatesNow);
         Assert.Equal(1f, f.All[stuck]!.State.FreightRatio); // a new day
     }

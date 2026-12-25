@@ -22,7 +22,7 @@ public class WorkTests
         foreach (var r in staff.Skip(4)) t.Fail(r);
         var day = t.Life.Today(firm);
         Assert.Equal((10, 4, 10), (day.Due, day.Arrived, day.CommuteCount));
-        Assert.Equal(4 * 20 + 6 * 90, day.CommuteSum, 2);
+        Assert.Equal(4 * 20 + 6 * 45, day.CommuteSum, 2);
         Assert.Equal(0.4f, day.Attendance);
         // the homes hear of the same trips, and so does whoever keeps count by kind of industry
         Assert.Equal((10, day.CommuteSum), (t.StaffOf(home).CommuteCountToday, t.StaffOf(home).CommuteSumToday));
@@ -34,15 +34,15 @@ public class WorkTests
     }
 
     [Theory]
-    [InlineData(89, 1)]
-    [InlineData(91, 0)]
-    public void MoreThanNinetyMinutes_IsNotThere(float minutes, int arrived)
+    [InlineData(45, 1)]
+    [InlineData(46, 0)]
+    public void MoreThanFortyFiveMinutes_IsNotThere(float minutes, int arrived)
     {
         var (t, _, firm) = WithStaff(1);
         t.CommuteDay();
         t.Arrive(0, minutes);
         Assert.Equal(arrived, t.Life.Today(firm).Arrived);
-        Assert.Equal(Math.Min(minutes, 90), t.Life.Today(firm).CommuteSum, 2);
+        Assert.Equal(Math.Min(minutes, 45), t.Life.Today(firm).CommuteSum, 2);
         Assert.Equal(ResidentState.Work, t.People.State[0]);
     }
 

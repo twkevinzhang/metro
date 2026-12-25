@@ -10,7 +10,7 @@ namespace OpenCity.Game;
 public partial class Hud : CanvasLayer
 {
     private Main _main = null!;
-    private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _clock = null!, _cost = null!;
+    private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _clock = null!, _cost = null!, _fps = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private PanelContainer _settings = null!;
     private PanelContainer _bankrupt = null!, _start = null!;
@@ -346,6 +346,10 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         p.AddChild(row);
+        _fps = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
+        _fps.CustomMinimumSize = new Vector2(64, 0);
+        _fps.HorizontalAlignment = HorizontalAlignment.Center;
+        _fps.Visible = Settings.ShowFps;
         var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
         {
@@ -981,6 +985,19 @@ public partial class Hud : CanvasLayer
         Localized(() => (signals.Text, signals.TooltipText) = (L10n.T("signals.on"), L10n.T("signals.on.d")));
         signals.Toggled += Settings.SetSignals;
 
+        var fps = new CheckBox { ButtonPressed = Settings.ShowFps, FocusMode = Control.FocusModeEnum.None };
+        fps.AddThemeFontSizeOverride("font_size", 16);
+        fps.AddThemeConstantOverride("h_separation", 10);
+        fps.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        fps.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(fps);
+        Localized(() => fps.Text = L10n.T("fps.on"));
+        fps.Toggled += on =>
+        {
+            Settings.SetShowFps(on);
+            _fps.Visible = on;
+        };
+
         var q = new HBoxContainer();
         q.AddThemeConstantOverride("separation", 10);
         col.AddChild(q);
@@ -1255,7 +1272,7 @@ public partial class Hud : CanvasLayer
         var fresh = NewButton(row, "plus", px: 72);
         fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
         Tip(fresh, "new");
-        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Large, "star", "demo.large") })
+        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Roads, "starCar", "demo.roads"), (DemoSize.Transit, "starMetro", "demo.transit") })
         {
             var demo = NewButton(row, icon, new Color(1f, 0.85f, 0.4f), px: 72);
             demo.Pressed += () => { _start.Visible = false; _main.PlayDemo(size); };
@@ -1295,6 +1312,7 @@ public partial class Hud : CanvasLayer
     public void Refresh(HudData d, double delta)
     {
         ShowEvents(d);
+        if (_fps.Visible) _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         Layout();
         _money.Text = Fmt(d.Money);
         var net = d.Income - d.Expense;

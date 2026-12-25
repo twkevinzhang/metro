@@ -32,6 +32,10 @@ public static class ModelShaders
         varying vec3 lpos;
         varying vec3 lnrm;
         varying mat3 nmat;
+        varying flat vec2 place;
+        // 1: open round the clock
+        uniform float all_night = 0.0;
+        """ + Shaders.LightsOut + """
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
             vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -53,6 +57,7 @@ public static class ModelShaders
             lpos = VERTEX;
             lnrm = NORMAL;
             nmat = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX);
+            place = floor(MODEL_MATRIX[3].xz);
         }
         void fragment() {
             int kind = int(floor(COLOR.a * 20.0 + 0.5));
@@ -104,7 +109,7 @@ public static class ModelShaders
                 base = c * mix(1.0, luma(grs) * 2.4, 0.4) * (0.9 + 0.2 * vnoise(lpos.xz * 0.18));
                 rough = 0.95;
             } else if (kind == 7) {     // window pane: r = chance to be lit, g = warm or cool light
-                float lit = step(0.45, c.r);
+                float lit = step(0.45, c.r) * max(all_night, work_lit(hash(vec2(floor(c.g * 200.0 + 0.5), 0.0) + place)));
                 vec3 warm = mix(vec3(1.0, 0.74, 0.42), vec3(0.82, 0.92, 1.0), step(0.8, c.g));
                 base = vec3(0.09, 0.14, 0.21) + vec3(0.12, 0.16, 0.2) * smoothstep(0.0, 1.0, fract(lpos.y * 0.37 + uv.x * 0.21));
                 base = mix(base, warm * 0.6, lit * night * 0.6);
@@ -139,7 +144,7 @@ public static class ModelShaders
                 vec2 id = floor(g);
                 float mull = clamp(step(f.x, 0.05) + step(0.95, f.x) + step(f.y, 0.035) + step(0.965, f.y), 0.0, 1.0);
                 vec3 glass = c * 0.55 + vec3(0.1, 0.13, 0.16) * smoothstep(0.0, 1.0, fract(f.y * 0.8 + f.x * 0.25));
-                float lit = step(0.42, hash(id * 1.7 + floor(ln.xz * 2.0)));
+                float lit = step(0.42, hash(id * 1.7 + floor(ln.xz * 2.0))) * max(all_night, work_lit(hash(id * 2.3 + place)));
                 vec3 warm = mix(vec3(1.0, 0.8, 0.52), vec3(0.85, 0.94, 1.0), step(0.6, hash(id + 3.0)));
                 base = mix(glass, vec3(0.78, 0.8, 0.82), mull);
                 base = mix(base, warm * 0.5, (1.0 - mull) * lit * night * 0.5);
@@ -148,9 +153,9 @@ public static class ModelShaders
             } else if (kind == 14) {    // earth, gravel, sand
                 base = c * (0.74 + 0.4 * vnoise(lpos.xz * 0.55 + lpos.y) + 0.16 * vnoise(lpos.xz * 4.0));
                 rough = 0.97;
-            } else {                    // sign face: always readable, lit from within after dark
+            } else {                    // sign face: always readable, lit from within through the evening
                 base = c;
-                emit = c * (0.05 + night * 2.2);
+                emit = c * (0.05 + night * max(all_night, shop_lit(hash(place))) * 2.2);
                 rough = 0.4; foot = false;
             }
             if (foot) base *= mix(0.72, 1.0, smoothstep(0.0, 2.6, lpos.y));   // contact shadow at the foot
@@ -172,15 +177,19 @@ public static class ModelShaders
         }
         """;
 
-    private static ShaderMaterial? _kit, _glow;
+    private static ShaderMaterial? _kit, _kitAllNight, _glow;
 
-    public static ShaderMaterial KitMaterial()
+    /// <param name="allNight">For places that never close: their windows and signs stay lit until dawn.</param>
+    public static ShaderMaterial KitMaterial(bool allNight = false) =>
+        allNight ? _kitAllNight ??= NewKit(1) : _kit ??= NewKit(0);
+
+    private static ShaderMaterial NewKit(float allNight)
     {
-        if (_kit != null) return _kit;
         var m = Shaders.Make(Shaders.Clay(Kit, origin: true));
         foreach (var t in new[] { "concrete_c", "concrete_n", "steel_c", "steel_n", "bricks_c", "bricks_n", "roof_c", "roof_n", "asphalt_c", "grass_c" })
             m.SetShaderParameter(t, Shaders.Tex(t));
-        return _kit = m;
+        m.SetShaderParameter("all_night", allNight);
+        return m;
     }
 
     public static ShaderMaterial GlowMaterial() => _glow ??= Shaders.Make(Glow);

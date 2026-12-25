@@ -43,16 +43,16 @@ public class CarpoolTests
 
     [Fact] public void AFullCarLeavesAtOnce_TheNextPersonWaits()
     {
-        for (var i = 0; i < 7; i++) Join(i);
+        for (var i = 0; i < 5; i++) Join(i);
 
         Assert.Equal(new CarLeaves(0, At(30), At(100), false, VehicleKinds.Car), Assert.Single(_left));
-        Assert.Equal((6, 1, 1), (_pool.PeopleInCars, _pool.CarsWithPeople, _pool.WaitingForCompany));
+        Assert.Equal((4, 1, 1), (_pool.PeopleInCars, _pool.CarsWithPeople, _pool.WaitingForCompany));
 
         Wait(Carpool.ShareMinutes - 1);
         Assert.Single(_left);
         Wait(1);
         Assert.Equal(1, _left[^1].PartyId);
-        Assert.Equal((7, 2, 0), (_pool.PeopleInCars, _pool.CarsWithPeople, _pool.WaitingForCompany));
+        Assert.Equal((5, 2, 0), (_pool.PeopleInCars, _pool.CarsWithPeople, _pool.WaitingForCompany));
     }
 
     [Fact] public void OneSeat_NobodyWaits()

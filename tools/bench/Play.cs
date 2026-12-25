@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using OpenCity.Sim;
 
-/// <summary>Plays the two cities of the start screen from an empty map and packs them: `play small sim/Demo/small.city.gz`, `play large sim/Demo/large.city.gz`. They play at the fastest speed, so journeys are estimated; with `--real` every car drives. `play cars FILE` plays the large city for thirty days on roads alone, `play transit FILE` the same city with buses and trains instead of more ways to the highway.</summary>
+/// <summary>Plays the cities of the start screen from an empty map and packs them: `play small sim/Demo/small.city.gz`, `play cars sim/Demo/roads.city.gz 45`, `play transit sim/Demo/transit.city.gz 45`; `play large` is the city with roads and metro both, which the start screen no longer has. They play at the fastest speed, so journeys are estimated; with `--real` every car drives. `play cars FILE` plays the large city for thirty days on roads alone, `play transit FILE` the same city with buses and trains instead of more ways to the highway.</summary>
 internal static class Play
 {
     public static int Run(string[] args)
@@ -89,7 +89,9 @@ internal static class Play
 /// <summary>Plays a city by the commands a player has, out of the money it earns. Never touches a figure of the game.</summary>
 internal sealed class Player(SimWorld w)
 {
-    public readonly SimWorld W = w;
+    public readonly SimWorld W = Lit(w);
+    /// <summary>The lights keep to a fixed round, as they do in the game unless the player switches that off.</summary>
+    private static SimWorld Lit(SimWorld w) { w.Traffic.FixedSignals = true; return w; }
     /// <summary>Every car drives, as at the slowest speed; otherwise journeys are estimated.</summary>
     public static bool Real;
     public static readonly HashSet<long> Peeks = [];
@@ -143,12 +145,27 @@ internal sealed class Player(SimWorld w)
         return true;
     }
 
+    /// <summary>Nothing derelict comes down by itself: the player has it pulled down, and marks the land out again for what stood there.</summary>
+    private void Clear()
+    {
+        foreach (var b in W.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }).Select(b => b!).ToList())
+        {
+            var (zone, kind, low, why) = (b.Zone, b.Industry, W.LowDensity[Grid.Index(b.Cell)], b.Exit);
+            var cost = Specs.BulldozeCost + (kind != IndustryKind.None ? W.QuoteIndustry(b.Cell, b.Cell, kind) : 0);
+            if (W.Budget.Money < cost + Reserve || !W.Bulldoze(b.Cell, b.Cell, new Scope(Zone: zone))) return;
+            if (kind != IndustryKind.None) W.PaintIndustry(b.Cell, b.Cell, kind);
+            else W.PaintZone(b.Cell, b.Cell, zone, low);
+            Say($"pulled down a derelict {(kind != IndustryKind.None ? kind.ToString() : zone.ToString())} at {b.Cell.X},{b.Cell.Y}, given up for {why}");
+        }
+    }
+
     /// <summary>Whether the player still does anything.</summary>
     public bool Hands = true;
     public int Dumps => W.Buildings.Count(b => b is { Kind: BuildingKind.GarbageDump });
     /// <summary>One look at supplies and plans; false while money is being put aside for one of them.</summary>
     public bool Act()
     {
+        Clear();
         var margin = Math.Max(40, W.Buildings.Count(b => b is { Kind: BuildingKind.Zoned }) / 5) + Ahead;
         var ok = true;
         if (W.PowerSpare < margin) ok &= Supply(BuildingKind.PowerPlant);
@@ -223,7 +240,7 @@ internal static class SmallTown
     public const int Thursday = 31;
     public static readonly string[] Works = "5,3,M 5,4,M 5,2,M 5,5,M 6,3,M 6,4,M 6,2,M 6,5,M 5,1,M 5,6,M 6,1,M 6,6,M 7,3,M 7,4,M 7,2,M 7,5,M".Split(' ');
 
-    /// <summary>Weeks of steady growth; then, on a Thursday evening, a great deal of factory land and no homes to go with it.</summary>
+    /// <summary>Weeks of steady growth; then, on a Thursday evening, a great deal of factory land and no homes to go with it. Handed over on the Saturday morning: that day still runs, and on the next the new works have grown and their staff come in from outside.</summary>
     public static SimWorld Play(int seed, int thursday, int works)
     {
         var p = Start(seed);
@@ -231,7 +248,7 @@ internal static class SmallTown
         p.Plan("supplies for the new works", () => { p.Ahead = works * 90; return true; }, () => p.Day >= thursday - 1);
         p.Plan("fire station and police for the new works", () => p.Put(59, 81, BuildingKind.FireStation) && p.Put(61, 81, BuildingKind.PoliceStation), () => p.Day > thursday || p.Day == thursday && p.W.Clock.HourOfDay >= 21);
         foreach (var s in Works.Take(works)) Add(s, () => p.Day == thursday && p.W.Clock.HourOfDay >= 20 || p.Day > thursday);
-        p.RunTo(thursday + 1);
+        p.RunTo(thursday + 2);
         return p.W;
 
         void Add(string s, Func<bool>? when = null)

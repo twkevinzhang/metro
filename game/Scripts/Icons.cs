@@ -103,6 +103,9 @@ public static class Icons
         ["faceBad"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='9' cy='10' r='1.300' fill='#fff'/><circle cx='15' cy='10' r='1.300' fill='#fff'/><path {S} d='M8 16.500c2-2.600 6-2.600 8 0'/>",
         ["starSmall"] = $"<path {S} d='M12 7.6l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z'/>",
         ["star"] = $"<path {S} d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/>",
+        // the large demo cities: the star, and what the city moves by
+        ["starCar"] = $"<g transform='translate(-1.5 -1.5) scale(.66)'><path {S} stroke-width='2.6' d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/></g><g transform='translate(9.5 10) scale(.6)'><path {S} stroke-width='2.8' d='M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M6 12h12'/></g>",
+        ["starMetro"] = $"<g transform='translate(-1.5 -1.5) scale(.66)'><path {S} stroke-width='2.6' d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/></g><g transform='translate(9.5 9) scale(.6)'><rect {S} stroke-width='2.8' x='5' y='3' width='14' height='14' rx='4'/><path {S} stroke-width='2.8' d='M5 11h14M9 21l2-4M15 21l-2-4'/><circle cx='9' cy='14' r='1.4' fill='#fff'/><circle cx='15' cy='14' r='1.4' fill='#fff'/></g>",
     };
 
     private static readonly Dictionary<(string, int, Color), Texture2D> Cache = new();

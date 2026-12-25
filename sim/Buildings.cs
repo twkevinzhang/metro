@@ -26,7 +26,6 @@ public sealed class Building
     public float OwnValue { get => LandState.OwnValue; set => LandState.OwnValue = value; }
     public int BadDays { get => LandState.BadDays; set => LandState.BadDays = value; }
     public int GoodDays { get => LandState.GoodDays; set => LandState.GoodDays = value; }
-    public int AbandonedDays { get => LandState.AbandonedDays; set => LandState.AbandonedDays = value; }
     public bool Abandoned { get => LandState.Abandoned; set => LandState.Abandoned = value; }
     public ExitReason Exit { get => LandState.Exit; set => LandState.Exit = value; }
     public float Attendance { get => LandState.Attendance; set => LandState.Attendance = value; }

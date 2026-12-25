@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>The figures firms go by, kind by kind.</summary>
 public static class FirmSpecs
 {
-    /// <summary>A firm wants out when fewer of its staff than this get to work.</summary>
-    public const float ExitAttendance = 0.5f;
     /// <summary>Logistics wants the highway within this many cells.</summary>
     public const int LogisticsHighwayCells = 30;
     /// <summary>Land value headquarters need.</summary>

@@ -31,10 +31,9 @@ public sealed partial class SimWorld
             if (b.Abandoned)
             {
                 b.TaxPaid = 0;
-                if (DerelictClock.Decay(b.LandState)) Demolish(b.Id);
                 continue;
             }
-            bool bad, fullDay = false;
+            var fullDay = false;
             var day = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday);
             if (b.Zone == ZoneType.Residential)
             {
@@ -45,7 +44,6 @@ public sealed partial class SimWorld
                     Revalue(b);
                 }
                 b.CommuteYesterday = home.Commute;
-                bad = home.Bad;
                 if (outingsKnown) CivicServices.CloseOutings(b.CivicState, _civic.Coverage.ParkNear(b.Cell), _wentOut[b.Id] + Crowd.WentOutFrom(b.Id), b.Occupants, NeedsServices);
                 outPeople += (long)MathF.Round(b.OutShareYesterday * b.Occupants);
                 allPeople += b.Occupants;
@@ -59,19 +57,19 @@ public sealed partial class SimWorld
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);
-                b.Exit = b.Industry != IndustryKind.None ? ExitReasonOf(b) : ExitReason.None;
-                bad = DerelictClock.BadDayAtWork(b.LandState, b.Occupants);
                 var due = TaxOf(b);
                 var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
                 b.CivicState.Thefts = 0;
                 stolen += lost;
                 income += b.TaxPaid = due - lost;
             }
-            if (!b.HasUtilities) bad = true;
+            // whoever would rather move has had a bad day, and nobody else has
+            b.Exit = ExitReasonOf(b, Tuning.ExitAttendance);
+            var bad = b.Exit != ExitReason.None;
             DailyGarbage(b);
             DerelictClock.CloseDay(b.LandState, bad);
             var level = b.Level;
-            if (DerelictClock.GivesUp(b.LandState, b.HasUtilities, Rng)) Abandon(b);
+            if (DerelictClock.GivesUp(b.LandState)) Abandon(b);
             else if (fullDay) ReviewMall(b);
             if (!b.Abandoned) CloseGoodDay(b, bad, level);
             Life.Close(b.Id);

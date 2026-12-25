@@ -277,6 +277,30 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
+    /// <summary>One view of the big sample city through the evening (--evening=DIR): the lights go out by midnight.</summary>
+    private async Task EveningShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Transit);
+        await Wait(3);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(1);
+        Rig.Target = new Vector3(44 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+        Rig.Distance = 700;
+        Rig.Pitch = Mathf.DegToRad(25);
+        Rig.Yaw = Mathf.DegToRad(10);
+        foreach (var hour in new[] { 19.0, 20, 22, 23, 24, 26, 29.5 })
+        {
+            Domains.Light = hour % 24;
+            await Wait(1.5);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"evening-{hour:00.0}.png"));
+            GD.Print($"evening {hour}");
+        }
+        GetTree().Quit();
+    }
+
     /// <summary>Plain views by day and night, what buildings in hand reach, cards and bubbles up close, columns, and the river.</summary>
     private static readonly string _only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--only="))?["--only=".Length..] ?? "";
 

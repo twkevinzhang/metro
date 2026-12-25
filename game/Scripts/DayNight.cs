@@ -96,6 +96,8 @@ public partial class DayNight : Node3D
         if (_env.Sky.ProcessMode != mode) _env.Sky.ProcessMode = mode;
         _settle = Math.Max(0, _settle - 1);
         RenderingServer.GlobalShaderParameterSet("night", Night);
+        // counted from noon to noon, so an evening and the small hours after it are one stretch
+        RenderingServer.GlobalShaderParameterSet("clock", (float)(hourOfDay < 12 ? hourOfDay + 24 : hourOfDay));
 
         var azimuth = (float)((hourOfDay - 12) / 13 * 180) + 25;
         _sun.RotationDegrees = new Vector3(-Mathf.Max(elev, 2), azimuth, 0);

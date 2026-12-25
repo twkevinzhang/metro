@@ -31,6 +31,9 @@ public static class Settings
     /// <summary>Junctions keep to fixed traffic lights, which are drawn; off, they give green to whoever waits and show no lights.</summary>
     public static bool Signals { get; private set; } = true;
 
+    /// <summary>The frame rate is shown at the top right.</summary>
+    public static bool ShowFps { get; private set; }
+
     public static event Action? Changed;
 
     public static void Load()
@@ -46,6 +49,8 @@ public static class Settings
         TimeJump = jump.VariantType == Variant.Type.Bool && jump.AsBool();
         var signals = cfg.GetValue("game", "signals", true);
         Signals = signals.VariantType != Variant.Type.Bool || signals.AsBool();
+        var fps = cfg.GetValue("video", "fps", false);
+        ShowFps = fps.VariantType == Variant.Type.Bool && fps.AsBool();
         var muted = cfg.GetValue("audio", "muted", false);
         Muted = muted.VariantType == Variant.Type.Bool && muted.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
@@ -89,6 +94,12 @@ public static class Settings
         Save();
     }
 
+    public static void SetShowFps(bool on)
+    {
+        ShowFps = on;
+        Save();
+    }
+
     public static void SetLanguage(int l)
     {
         Language = Mathf.Clamp(l, 0, 1);
@@ -100,6 +111,7 @@ public static class Settings
         var cfg = new ConfigFile();
         cfg.SetValue("input", "pan", PanSensitivity);
         cfg.SetValue("video", "quality", Quality);
+        cfg.SetValue("video", "fps", ShowFps);
         cfg.SetValue("audio", "volume", Volume);
         cfg.SetValue("audio", "muted", Muted);
         cfg.SetValue("ui", "language", Language);

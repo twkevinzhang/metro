@@ -114,7 +114,6 @@ public static class SaveGame
         /// <summary>See <see cref="LandState.GoodDays"/>; older saves start counting afresh.</summary>
         public int GoodDays { get; set; }
         public bool Abandoned { get; set; }
-        public int AbandonedDays { get; set; }
         public int Seed { get; set; }
         public int Garbage { get; set; }
         /// <summary>Null in saves made before garbage existed: they get a fresh grace period.</summary>
@@ -263,7 +262,7 @@ public static class SaveGame
             d.Buildings.Add(new BuildingData
             {
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
-                LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, AbandonedDays = b.AbandonedDays, Seed = b.Seed,
+                LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
