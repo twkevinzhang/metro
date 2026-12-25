@@ -979,6 +979,21 @@ public partial class Hud : CanvasLayer
             vv.Text = $"{Settings.Volume * 100:0}";
         };
 
+        var dark = new HBoxContainer();
+        dark.AddThemeConstantOverride("separation", 10);
+        col.AddChild(dark);
+        Tip(NewIcon(dark, "moon", 22), "night.light");
+        var ds = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.NightLight, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        dark.AddChild(ds);
+        var dv = NewLabel(dark, 18);
+        dv.CustomMinimumSize = new Vector2(52, 0);
+        dv.Text = $"{Settings.NightLight * 100:0}";
+        ds.ValueChanged += val =>
+        {
+            Settings.SetNightLight((float)val);
+            dv.Text = $"{Settings.NightLight * 100:0}";
+        };
+
         var jump = new CheckBox { ButtonPressed = Settings.TimeJump, FocusMode = Control.FocusModeEnum.None };
         jump.AddThemeFontSizeOverride("font_size", 16);
         jump.AddThemeConstantOverride("h_separation", 10);

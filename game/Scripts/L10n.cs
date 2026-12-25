@@ -524,6 +524,7 @@ public static class L10n
         ["demo.transit"] = ("示範大城：捷運", "Large demo city: metro"),
         ["pan"] = ("兩指平移靈敏度", "Two-finger pan speed"),
         ["sound"] = ("音量", "Volume"),
+        ["night.light"] = ("夜間亮度", "Night brightness"),
         ["mute"] = ("靜音", "Mute"),
         ["quality"] = ("畫質", "Graphics quality"),
         ["language"] = ("語言", "Language"),

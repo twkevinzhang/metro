@@ -77,7 +77,9 @@ public partial class Main
         GD.Print($"maps needs={_data.Selected?.Needs}");
         for (var q = 0; q < 4; q++)
         {
+            if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
             Settings.SetQuality(q);
+            await Wait(2);
             Tools.Browse(Domain.Homes);
             await Look($"q{q}-use-near", home, 260, 40);
         }
@@ -310,6 +312,45 @@ public partial class Main
     }
 
     /// <summary>One view of the big sample city through the evening (--evening=DIR): the lights go out by midnight.</summary>
+    /// <summary>Noon and the small hours, as they are and with nights as bright as they go, at every quality.</summary>
+    private async Task BrightShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Transit);
+        await Wait(3);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(1);
+        var (quality, light) = (Settings.Quality, Settings.NightLight);
+        for (var q = 0; q < 4; q++)
+        {
+            if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
+            Settings.SetQuality(q);
+            await Wait(2);
+            foreach (var hour in new[] { 12, 2 })
+            foreach (var bright in new[] { 0, 1 })
+            {
+                Settings.SetNightLight(bright);
+                Rig.Target = new Vector3(44 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+                Rig.Distance = 420;
+                Rig.Pitch = Mathf.DegToRad(35);
+                Rig.Yaw = Mathf.DegToRad(10);
+                Domains.Light = hour;
+                // global illumination would take minutes to follow the hour: it starts afresh
+                if (q == 3) Settings.SetQuality(2);
+                await Wait(0.5);
+                Settings.SetQuality(q);
+                await Wait(q == 3 ? 6 : 1.5);
+                RenderingServer.ForceDraw();
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"bright-{q}-{hour:00}-{bright}.png"));
+                GD.Print($"bright {q} {hour} {bright}");
+            }
+        }
+        Settings.SetQuality(quality);
+        Settings.SetNightLight(light);
+        GetTree().Quit();
+    }
+
     private async Task EveningShots(string dir)
     {
         Directory.CreateDirectory(dir);
