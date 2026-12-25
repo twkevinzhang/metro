@@ -491,6 +491,7 @@ public static class L10n
         ["loan.repay"] = ("還一筆", "Repay one"),
         ["jump.allow"] = ("允許時空跳躍", "Allow time jumps"),
         ["jump.allow.d"] = ("點左上的時鐘，選一個未來的時刻跳過去", "Click the clock at the top left and pick a moment ahead"),
+        ["fps.on"] = ("開啟 fps", "Show FPS"),
         ["signals.on"] = ("開啟紅綠燈", "Traffic lights"),
         ["signals.on.d"] = ("每個路口固定輪流放行，各方向紅燈 20 秒；關閉時有車的方向先走", "Every junction takes fixed turns, 20 seconds of red each way; off, whoever waits goes first"),
         ["jump.go"] = ("跳躍", "Jump"),
