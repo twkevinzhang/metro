@@ -4,6 +4,10 @@ namespace OpenCity.Sim.Tests;
 public class SolidTrafficTests
 {
     private const int O = 20, Block = 8;
+    /// <summary>Metres a second that nothing on a street is faster than: whatever moves further in a step has jumped.</summary>
+    private const float Fastest = 30;
+
+    private static int Steps(float seconds) => (int)MathF.Round(seconds / SolidTraffic.StepSeconds);
 
     private static void Line(RoadNetwork roads, int x0, int y0, int x1, int y1, byte lanes)
     {
@@ -158,7 +162,7 @@ public class SolidTrafficTests
         s.OnArrive = c => _ = c.TurnedBack ? back++ : arrived++;
         s.OnLost = _ => lost++;
         for (var i = 0; i < 30; i++) s.Send(Grid.Index(new Int2(22, 20)), Grid.Index(new Int2(58, 20)), VehicleKinds.Car, i, s.Now);
-        for (var i = 0; i < 400; i++) s.Step();
+        for (var i = Steps(400 / 15f); i > 0; i--) s.Step();
         var driving = s.Cars.Count;
         Assert.InRange(driving, 3, 29);
         roads.Set(Grid.Index(new Int2(50, 20)), 0);
@@ -251,7 +255,7 @@ public class SolidTrafficTests
                 if (s.Cars.Count == 0) continue;
                 var c = s.Cars[0];
                 if (!seen) Assert.Equal(new Int2(25, fromY), new Int2((int)(c.X / 24), (int)(c.Y / 24)));
-                else Assert.True(MathF.Sqrt((c.X - x) * (c.X - x) + (c.Y - y) * (c.Y - y)) < 2, "it jumped");
+                else Assert.True(MathF.Sqrt((c.X - x) * (c.X - x) + (c.Y - y) * (c.Y - y)) < Fastest * SolidTraffic.StepSeconds, "it jumped");
                 (seen, x, y) = (true, c.X, c.Y);
             }
             Assert.Equal(new Int2(50, toY), last);
@@ -284,7 +288,7 @@ public class SolidTrafficTests
             float x = bus.X, y = bus.Y;
             s.Step();
             Assert.Same(bus, Assert.Single(s.Cars));
-            Assert.True(Math.Abs(bus.X - x) + Math.Abs(bus.Y - y) < 2, "it jumped");
+            Assert.True(Math.Abs(bus.X - x) + Math.Abs(bus.Y - y) < Fastest * SolidTraffic.StepSeconds, "it jumped");
         }
         Assert.Equal(2, calls);
         Assert.InRange(bus.X / 24, next - 0.1f, next + 1.1f);
@@ -338,9 +342,10 @@ public class SolidTrafficTests
         var s = Streets(roads);
         s.FixedSignals = true;
         var waited = new HashSet<Car>();
+        var every = Steps(4);
         for (var i = 0; s.Now < 300; i++)
         {
-            if (i % 60 == 0) s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 15, O + 8), i % 180 == 0 ? VehicleKinds.Truck : VehicleKinds.Car, i, s.Now);
+            if (i % every == 0) s.Send(Grid.Index(O + 1, O + 8), Grid.Index(O + 15, O + 8), i % (3 * every) == 0 ? VehicleKinds.Truck : VehicleKinds.Car, i, s.Now);
             s.Step();
             foreach (var c in s.Cars)
                 if (c is { Crossing: false, Granted: false, Still: > 2 } && c.Leg.Cell == junction)

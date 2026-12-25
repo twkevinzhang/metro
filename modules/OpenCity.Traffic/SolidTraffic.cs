@@ -67,7 +67,8 @@ internal sealed class Leg
 /// </summary>
 public sealed class SolidTraffic
 {
-    public const float StepSeconds = 1 / 15f;
+    /// <summary>Seconds a step lasts: one step to a tick of the clock. Nobody is held apart from anybody between two steps any more, so nothing needs them shorter.</summary>
+    public const float StepSeconds = 1 / 5f;
     private const float Grip = 8f, Brake = 5f, Engine = 4f, Gap = 1.2f, GreenMost = 25f, Patience = 30f;
     /// <summary>Speed round a corner, on the way in or out of a building, and of those who come in from beyond the map; metres a second.</summary>
     private const float CornerSpeed = 7f, LotSpeed = 5f, EntrySpeed = 10f;
@@ -75,13 +76,13 @@ public sealed class SolidTraffic
     private const float KerbAfter = 10f, LeaveLapses = 12f;
     /// <summary>Seconds of standing after which a bus turns round though somebody comes, and after which it drives on instead.</summary>
     private const float TurnBoldly = 20f, TurnNoMore = 40f;
-    /// <summary>How much of a link's speed is taken from each vehicle at each step, and the least it can be.</summary>
-    private const float SpeedWeight = 0.01f, SpeedLeast = 0.3f;
+    /// <summary>How much of a link's speed is taken from each vehicle at each step, 15% a second, and the least it can be.</summary>
+    private const float SpeedWeight = 0.15f * StepSeconds, SpeedLeast = 0.3f;
     /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
     internal const float Recovery = 0.5f;
 
-    /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round.</summary>
-    private const int DepartSteps = 5, TurnSteps = 5;
+    /// <summary>Steps between two tries to let the next vehicle out of a building, and between two tries of a bus to turn round: a third of a second or so.</summary>
+    private const int DepartSteps = (int)(1 / 3f / StepSeconds + 0.5f), TurnSteps = DepartSteps;
 
     /// <summary>Metres they stay clear of the edge of the road that crosses, and of the middle of the painted line before it.</summary>
     private const float LineSetback = 1.5f, BehindLine = 0.75f;
@@ -1239,8 +1240,8 @@ public sealed class SolidTraffic
             if (o.Asleep && Sees(o, b)) o.Asleep = false;
     }
 
-    /// <summary>Steps between two looks of a sleeper, whatever happens round it.</summary>
-    private const int LookAgain = 30;
+    /// <summary>Steps between two looks of a sleeper, whatever happens round it: two seconds.</summary>
+    private const int LookAgain = (int)(2 / StepSeconds + 0.5f);
     /// <summary>Further than any sleeper looks ahead: half a bus, nine metres, and half a bus beyond.</summary>
     private const float Sight = 21;
     /// <summary>Metres a second, or metres since it was last seen to move, from which somebody awake is seen to move.</summary>

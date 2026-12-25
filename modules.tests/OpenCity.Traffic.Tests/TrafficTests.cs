@@ -40,12 +40,11 @@ public class TrafficTests
         Assert.Equal(who, s.Results[0].Owner);
     }
 
-    /// <summary>A tick is three small steps. Word goes out in the middle of them, so whoever is sent in answer may be on the road before the tick is over.</summary>
+    /// <summary>Word of an arrival goes out while the vehicles are being stepped. Whoever is sent in answer is not lost: he is on the road the next time lanes are entered.</summary>
     [Fact]
-    public void AnAnswerToAnArrival_MaySetOffWithinTheSameTick()
+    public void AnAnswerToAnArrival_SetsOffTheNextTimeLanesAreEntered()
     {
-        int atOnce = 0, later = 0;
-        // lanes are entered at every fifth small step only: trips of all lengths, from every moment, end at every one of them
+        // trips of all lengths, from every moment
         for (var to = 13; to < 20; to++)
         for (var wait = 0; wait < 5; wait++)
         {
@@ -58,10 +57,9 @@ public class TrafficTests
             s.Go(At(10, 10), At(to, 10), 0);
             s.RunUntil(() => s.Results.Count == 1);
             Assert.Equal(1, s.Traffic.Count + s.Traffic.PendingCount);
-            if (s.Traffic.Count == 1) atOnce++;
-            else later++;
+            s.Run(2);
+            Assert.Equal(1, s.Traffic.Count);
         }
-        Assert.True(atOnce > 0 && later > 0, $"{atOnce} at once, {later} later");
     }
 
     [Fact]
