@@ -12,9 +12,9 @@ public sealed partial class SimWorld
         get
         {
             _crossings ??= new Crossings(Roads);
-            if (_crossingsOf != (Roads.Version, Buses.Version) || _crossings.Version == 0)
+            if (_crossingsOf != (Roads.Version, Buses.StopsVersion) || _crossings.Version == 0)
             {
-                _crossingsOf = (Roads.Version, Buses.Version);
+                _crossingsOf = (Roads.Version, Buses.StopsVersion);
                 _crossings.Lay(Buses.Stops.Keys);
             }
             return _crossings;

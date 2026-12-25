@@ -832,11 +832,11 @@ public partial class RoadRenderer : Node3D
             mm.InstanceCount = list.Count;
             for (var k = 0; k < list.Count; k++) mm.SetInstanceTransform(k, list[k]);
         }
-        BuildUtilityPoles(r);
+        BuildUtilityPoles(r, w.Crossings);
     }
 
     /// <summary>Poles on odd cells (lamps use even ones), always on the north / west side; wires span pole to pole.</summary>
-    private void BuildUtilityPoles(RoadNetwork r)
+    private void BuildUtilityPoles(RoadNetwork r, Crossings crossings)
     {
         var poles = new System.Collections.Generic.List<Transform3D>();
         var spans = new System.Collections.Generic.List<Transform3D>();
@@ -847,6 +847,9 @@ public partial class RoadRenderer : Node3D
             var hw = r.Lanes[i] * 3.5f / 2 + (r.IsWidened(i) ? 3.5f : 0);
             var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, 0, (p.Y + 0.5f) * Grid.CellMeters);
             var pos = horizontal ? center + new Vector3(0, 0, -(hw + 3.2f)) : center + new Vector3(-(hw + 3.2f), 0, 0);
+            // out of the way of those who cross; the wires reach that much less far, or farther
+            float Aside(int cell) => crossings.Midway(cell) ? 3 : 0;
+            pos += horizontal ? new Vector3(Aside(i), 0, 0) : new Vector3(0, 0, Aside(i));
             // crossarm across the road direction
             var basis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;
             poles.Add(new Transform3D(basis, pos));
@@ -856,7 +859,8 @@ public partial class RoadRenderer : Node3D
             if (!inBounds || r.Lanes[mid] == 0 || r.IsCovered(mid) || r.IsBeside(mid) || !HasUtilityPole(r, ahead, out var h2) || h2 != horizontal) continue;
             // the span mesh runs along +Z; horizontal roads run along +X
             var spanBasis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;
-            spans.Add(new Transform3D(spanBasis, pos));
+            var reach = 2 * Grid.CellMeters;
+            spans.Add(new Transform3D(spanBasis * Basis.FromScale(new Vector3(1, 1, (reach + Aside(ahead) - Aside(i)) / reach)), pos));
         }
         foreach (var (mm, list) in new[] { (_utilityPoles.Multimesh, poles), (_wires.Multimesh, spans) })
         {

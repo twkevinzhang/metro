@@ -28,8 +28,9 @@ public sealed partial class StreetLife
     private const double Jump = 120;
     /// <summary>Metres beyond the edge of the view within which people already know their way.</summary>
     private const float Margin = 150;
-    /// <summary>Milliseconds that may go into finding ways each time, and the first time.</summary>
-    private const double Often = 0.4, AtFirst = 30;
+    /// <summary>Milliseconds that may go into finding ways each time, when many ask, and the first time.</summary>
+    private const double Often = 0.4, WhenMany = 3, AtFirst = 30;
+    private const int Many = 30;
 
     public sealed class Walker
     {
@@ -49,6 +50,10 @@ public sealed partial class StreetLife
         /// <summary>No way there: nothing to be seen.</summary>
         internal bool Lost;
         internal bool Back, Moving;
+        /// <summary>The street ahead is gone: they stand still until they know another way.</summary>
+        internal bool Astray;
+        /// <summary>For a trip: the buildings at either end, or -1 for a stop.</summary>
+        internal int FromId = -1, ToId = -1;
         /// <summary>The street changed on the way out: the way back has to be found anew.</summary>
         internal bool Detour;
         internal float Gone;
@@ -62,6 +67,10 @@ public sealed partial class StreetLife
     private readonly List<OnFoot> _onFoot = [];
     private readonly int[] _carOn = new int[Grid.CellCount];
     private readonly List<(float Far, WalkerView View)> _near = [];
+    /// <summary>Those near the view who have yet to find their way.</summary>
+    private readonly List<(float Far, Walker Walker)> _asking = [];
+    /// <summary>Ways found since the streets last changed: neighbours go the same ones.</summary>
+    private readonly Dictionary<(Footing, Footing), WalkPath?> _known = [];
     private SimWorld? _world;
     private Footpaths _paths = null!;
     private double _now, _looked;
@@ -94,7 +103,8 @@ public sealed partial class StreetLife
         if (_laid != crossings.Version)
         {
             _laid = crossings.Version;
-            foreach (var p in Walkers) Reconsider(w, p);
+            _known.Clear();
+            foreach (var p in Walkers) Reconsider(p);
         }
         if (fresh || now - _looked >= LookEvery) LookAtRiders(w, now);
         Stroll(w, now, fresh);
@@ -104,13 +114,31 @@ public sealed partial class StreetLife
             if (c.Y < 1 && c.X >= 0 && c.Z >= 0 && (int)(c.X / Grid.CellMeters) is < Grid.Size and var cx && (int)(c.Z / Grid.CellMeters) is < Grid.Size and var cz) _carOn[Grid.Index(cx, cz)] = _frame;
 
         _near.Clear();
-        var clock = Stopwatch.StartNew();
-        var allowed = unhurried ? double.PositiveInfinity : fresh ? AtFirst : Often;
+        _asking.Clear();
         foreach (var p in _riders.Values) Show(p);
         for (var i = _strollers.Count - 1; i >= 0; i--)
         {
             if (Gone(w, _strollers[i])) _strollers.RemoveAt(i);
             else Show(_strollers[i]);
+        }
+        if (_asking.Count > 0)
+        {
+            // the nearest first; whoever is left over asks again next time
+            _asking.Sort((a, b) => a.Far.CompareTo(b.Far));
+            var clock = Stopwatch.StartNew();
+            var allowed = unhurried ? double.PositiveInfinity : fresh ? AtFirst : _asking.Count > Many ? WhenMany : Often;
+            foreach (var (_, p) in _asking)
+            {
+                if (clock.Elapsed.TotalMilliseconds > allowed)
+                {
+                    // whoever lost the way is seen standing there meanwhile
+                    if (p.Astray && now >= p.Left && now < p.Due) Draw(p);
+                    continue;
+                }
+                if (p.Astray) FindAnother(p);
+                else FindWay(p, now);
+                if (!p.Lost) Place(p);
+            }
         }
         if (_near.Count > most)
         {
@@ -124,19 +152,27 @@ public sealed partial class StreetLife
         void Show(Walker p)
         {
             if (p.Lost) return;
-            if (p.Path is null)
+            if (p.Path is null || p.Astray)
             {
                 var (ax, az) = Roughly(p, now);
-                if (Distance(ax - x, az - z) > reach + Margin || clock.Elapsed.TotalMilliseconds > allowed) return;
-                FindWay(p, now);
-                if (p.Lost) return;
+                if (Distance(ax - x, az - z) is var off && off <= reach + Margin) _asking.Add((off, p));
+                return;
             }
-            if (!Move(w, p, now)) return;
+            Place(p);
+        }
+
+        void Place(Walker p)
+        {
+            if (Move(w, p, now)) Draw(p);
+        }
+
+        void Draw(Walker p)
+        {
             var (px, pz, heading) = p.Path!.At(p.Gone, Aside(p));
             var far = Distance(px - x, pz - z);
             if (far > reach) return;
             var cell = Grid.Index((int)(px / Grid.CellMeters), (int)(pz / Grid.CellMeters));
-            _near.Add((far, new(px, pz, heading, p.Resident >= 0 ? p.Resident : p.Token, p.Gone, p.Moving && now > _now, w.Water[cell])));
+            _near.Add((far, new(px, pz, heading, p.Resident >= 0 ? p.Resident : p.Token, p.Gone, p.Moving, w.Water[cell])));
         }
     }
 
@@ -147,6 +183,7 @@ public sealed partial class StreetLife
         _world = w;
         _riders.Clear();
         _strollers.Clear();
+        _known.Clear();
         _planned = -1;
         _laid = -1;
         Array.Clear(_carOn);
@@ -157,19 +194,20 @@ public sealed partial class StreetLife
     /// <summary>Metres from the kerb to where people walk: clear of what is planted there, and on what is paved (see RoadRenderer.Sidewalks).</summary>
     private static float OutFrom(SimWorld w, int cell, int side)
     {
-        const float narrow = 1.5f;
+        // between the lamp posts, 1.2 out, and the edge of what is paved; and short of the wooden poles, 3.2 out
+        const float narrow = 1.8f, paved = 2.6f, beyondTrees = 4.3f;
         var lanes = w.Roads.Lanes[cell];
         if (w.Water[cell] || w.Roads.IsCovered(cell)) return narrow;
-        if (lanes >= 6) return 0.95f;
+        if (lanes >= 6) return 0.65f;
         var land = Grid.Neighbor(cell, side);
         if (land < 0 || w.Zones[land] == ZoneType.None) return narrow;
         // before works only a strip of concrete, with a rail behind it
-        if (w.Zones[land] == ZoneType.Industrial && w.Industry[land] is not (IndustryKind.Logistics or IndustryKind.Electronics or IndustryKind.Headquarters)) return lanes >= 4 ? 1.6f : 1.9f;
-        return 3.6f;
+        if (w.Zones[land] == ZoneType.Industrial && w.Industry[land] is not (IndustryKind.Logistics or IndustryKind.Electronics or IndustryKind.Headquarters)) return lanes >= 4 ? narrow : 2.1f;
+        return w.Zones[land] == ZoneType.Residential && lanes < 4 ? beyondTrees : paved;
     }
 
     /// <summary>Everybody keeps to the right, some more than others.</summary>
-    private static float Aside(Walker p) => 0.1f + 0.4f * (float)Turns.Other(p.Token);
+    private static float Aside(Walker p) => 0.1f + 0.3f * (float)Turns.Other(p.Token);
 
     // ---- to and from rides ----
 
@@ -186,28 +224,30 @@ public sealed partial class StreetLife
                 var who = f.Token >= 0 && w.People.TryResolve(f.Token, out var r) ? r : -1;
                 // whoever has left the city meanwhile
                 if (f.Token >= 0 && who < 0) continue;
-                if (End(w, f.From, who) is not { } from || End(w, f.To, who) is not { } to) continue;
-                _riders[f.Token] = p = new Walker { Token = f.Token, Resident = who, From = from, To = to, Left = f.Left, Due = f.Due };
+                if (End(w, f.From, who) is not var (from, fromId) || End(w, f.To, who) is not var (to, toId)) continue;
+                _riders[f.Token] = p = new Walker { Token = f.Token, Resident = who, From = from, To = to, FromId = fromId, ToId = toId, Left = f.Left, Due = f.Due };
             }
+            // whoever moved away, or whose way leads to what is no longer there
+            else if (p.Resident >= 0 && !w.People.TryResolve(p.Token, out _) || !(p.ToId >= 0 ? DoorOf(w, p.ToId) == p.To : w.Buses.Stops.ContainsKey(p.To.Cell))) p.Lost = true;
             p.Seen = _look;
         }
         foreach (var (token, p) in _riders)
             if (p.Seen != _look) _riders.Remove(token);
     }
 
-    private static Footing? End(SimWorld w, WalkEnd end, int who)
+    private static (Footing At, int Building)? End(SimWorld w, WalkEnd end, int who)
     {
         switch (end.Kind)
         {
-            case WalkEndKind.Stop: return new(end.At);
-            case WalkEndKind.Station: return DoorOf(w, end.At);
+            case WalkEndKind.Stop: return (new(end.At), -1);
+            case WalkEndKind.Station: return DoorOf(w, end.At) is { } entry ? (entry, end.At) : null;
         }
         if (who >= 0)
             foreach (var id in (ReadOnlySpan<int>)[w.People.Home[who], w.People.Job[who], w.People.ShopAt[who], w.People.ParkAt[who]])
-                if (DoorOf(w, id) is { } door && door.Cell == end.At) return door;
+                if (DoorOf(w, id) is { } door && door.Cell == end.At) return (door, id);
         // a guest: of the homes and the venue at this cell it is not known which
         for (var d = 0; d < 4; d++)
-            if (Grid.Neighbor(end.At % Grid.CellCount, d) is >= 0 and var next && DoorOf(w, w.BuildingAt[next]) is { } door && door.Cell == end.At) return door;
+            if (Grid.Neighbor(end.At % Grid.CellCount, d) is >= 0 and var next && DoorOf(w, w.BuildingAt[next]) is { } door && door.Cell == end.At) return (door, w.BuildingAt[next]);
         return null;
     }
 
@@ -235,11 +275,17 @@ public sealed partial class StreetLife
     /// <summary>Metres of way that a stroll is worth.</summary>
     private static float Farthest(Walker p) => (Cells(p) + FewSteps) * Grid.CellMeters * 4;
 
+    private WalkPath? Way(Walker p, Footing from, Footing to)
+    {
+        if (_known.TryGetValue((from, to), out var path)) return path;
+        path = _known.TryGetValue((to, from), out var back) ? back?.Reversed() : _paths.Route(from, to, Farthest(p));
+        return _known[(from, to)] = path;
+    }
+
     private void FindWay(Walker p, double now)
     {
-        // no use in a way so long that nobody could be there in time
-        var limit = p.Strolls ? Farthest(p) : Math.Max((float)(p.Due - p.Left) * Pace * MostHurry, FewSteps * Grid.CellMeters * MostHurry * 2);
-        var path = _paths.Route(p.From, p.To, limit);
+        var (from, to) = p.Back ? (p.To, p.From) : (p.From, p.To);
+        var path = Way(p, from, to);
         if (path is null || !p.Strolls && path.Length > (p.Due - p.Left) * Pace * MostHurry && Cells(p) > FewSteps)
         {
             p.Lost = true;
@@ -255,7 +301,7 @@ public sealed partial class StreetLife
     {
         if (p.Strolls && !p.Back && now >= p.Due + p.Stay)
         {
-            if ((p.Detour ? _paths.Route(p.To, p.From) : p.Path!.Reversed()) is not { } home)
+            if ((p.Detour ? Way(p, p.To, p.From) : p.Path!.Reversed()) is not { } home)
             {
                 p.Lost = true;
                 return false;
@@ -268,6 +314,7 @@ public sealed partial class StreetLife
         if (now < p.Left || now >= p.Due) return false;
         var (path, passed) = (p.Path!, now - _now);
         if (passed <= 0 || passed > Jump) return true;
+        p.Moving = false;
         var left = path.Length - p.Gone;
         var pace = left / (float)Math.Max(p.Due - now + passed, 0.01);
         var usual = path.Length / (float)(p.Due - p.Left);
@@ -292,8 +339,8 @@ public sealed partial class StreetLife
     /// <summary>Whether cars have the crossing: those along the arm have green, or without lights one is coming.</summary>
     private bool Blocked(SimWorld w, Crossing c) => c.Midway ? _carOn[c.Cell] == _frame : w.Roads.HasLights(c.Cell) && w.Traffic.IsGreen(c.Cell, c.Arm);
 
-    /// <summary>Streets have changed: whoever finds the way ahead gone takes another from where they stand.</summary>
-    private void Reconsider(SimWorld w, Walker p)
+    /// <summary>Streets have changed: whoever finds the way ahead gone has to look for another.</summary>
+    private void Reconsider(Walker p)
     {
         if (p.Path is not { } path || _paths.StillThere(path)) return;
         p.Detour = true;
@@ -304,6 +351,15 @@ public sealed partial class StreetLife
         }
         // inside, until it is time to go home
         if (p.Strolls && !p.Back && _now >= p.Due) return;
+        p.Astray = true;
+        p.Moving = false;
+    }
+
+    /// <summary>Another way from where somebody stands.</summary>
+    private void FindAnother(Walker p)
+    {
+        p.Astray = false;
+        var path = p.Path!;
         var (x, z, _) = path.At(p.Gone);
         p.Path = _paths.Route(x, z, p.Back ? p.From : p.To, Math.Max(path.Length, FewSteps * Grid.CellMeters) * MostHurry);
         if (p.Path is null)

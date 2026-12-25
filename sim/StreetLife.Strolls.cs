@@ -49,7 +49,7 @@ public sealed partial class StreetLife
     private bool Gone(SimWorld w, Walker p)
     {
         if (p.Lost || !w.People.TryResolve(p.Token, out var r) || w.People.State[r] != ResidentState.Home || w.People.Home[r] != p.Home) return true;
-        if (DoorOf(w, p.Home) is null || !p.Back && DoorOf(w, p.Target) is null) return true;
+        if (DoorOf(w, p.Home) != p.From || !p.Back && DoorOf(w, p.Target) != p.To) return true;
         // one whose way was never looked for may be out for as long as the farthest there is takes
         return p.Path is null ? _now >= p.Left + p.Stay + 2 * Farthest(p) / Pace : p.Back && _now >= p.Due;
     }

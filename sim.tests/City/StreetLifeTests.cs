@@ -87,7 +87,14 @@ public class StreetLifeTests
             Look(w);
             Assert.Equal(_seen.Count, _seen.Select(p => p.Look).Distinct().Count());
             foreach (var p in _seen)
-                if (p.Gone > 20 && before.TryGetValue(p.Look, out var was)) Assert.True(MathF.Abs(p.X - was.X) + MathF.Abs(p.Z - was.Z) < 12, $"from {was} to {p}");
+                if (p.Gone > 20 && before.TryGetValue(p.Look, out var was))
+                {
+                    // those who have only a few cells to go may have to run a long way round to be there in time
+                    var walker = _life.Walkers.First(q => q.Resident == p.Look);
+                    var pace = walker.Path!.Length / (float)(walker.Due - walker.Left);
+                    var moved = MathF.Abs(p.X - was.X) + MathF.Abs(p.Z - was.Z);
+                    Assert.True(moved < 3 + pace * 3, $"from {was} to {p}, {moved} at {pace}, way {walker.Path.Length} from {walker.From} to {walker.To}");
+                }
             before = _seen.ToDictionary(p => p.Look, p => (p.X, p.Z));
             riders = Math.Max(riders, _life.Walkers.Count(p => p.To.Side >= 0 && w.Buildings[w.BuildingAt[Grid.Neighbor(p.To.Cell, p.To.Side)]]!.Kind == BuildingKind.MetroStation));
         }
@@ -170,6 +177,44 @@ public class StreetLifeTests
         On(300);
         Assert.Equal(0, w.Roads.Lanes[Grid.Index(38, Y)]);
         Assert.All(_life.Walkers, p => Assert.True(w.Roads.IsRoad(p.From.Cell) && w.Roads.IsRoad(p.To.Cell)));
+    }
+
+    [Fact]
+    public void WhenTheStreetsChange_TheOthersWalkOn()
+    {
+        var w = Town();
+        w.Budget.Money = 1_000_000;
+        Look(w);
+        var before = _seen.ToDictionary(p => p.Look);
+        Assert.True(before.Count > 3);
+        // a street elsewhere: nobody's way is touched
+        Assert.True(w.PlaceRoad(new(60, Y + 20), new(64, Y + 20), 2));
+        w.Step();
+        Look(w);
+        var still = _seen.Where(p => before.ContainsKey(p.Look)).ToList();
+        Assert.True(still.Count > before.Count * 0.8);
+        Assert.All(still, p => Assert.True(MathF.Abs(p.X - before[p.Look].X) + MathF.Abs(p.Z - before[p.Look].Z) < 3));
+    }
+
+    [Fact]
+    public void WhenTheirHomesAreGone_NobodyWalksThereFromTheStation()
+    {
+        var w = Town(metro: true);
+        w.Budget.Money = 1_000_000;
+        StreetLife.Walker? home = null;
+        for (var i = 0; i < 12000 && home is null; i++)
+        {
+            w.Step();
+            if (i % 10 != 0) continue;
+            Look(w);
+            home = _life.Walkers.FirstOrDefault(p => p.Resident >= 0 && p.Path is not null && w.People.Home[p.Resident] is >= 0 and var id && w.Buildings[id] is { } b && b.AccessCell == p.To.Cell && w.BuildingAt[Grid.Neighbor(p.From.Cell, p.From.Side)] is >= 0 and var from && w.Buildings[from]!.Kind == BuildingKind.MetroStation);
+        }
+        Assert.NotNull(home);
+        var lot = Grid.FromIndex(Grid.Neighbor(home.To.Cell, home.To.Side));
+        Assert.True(w.Bulldoze(lot, lot));
+        for (var i = 0; i < 12; i++) w.Step();
+        Look(w);
+        Assert.DoesNotContain(_life.Walkers, p => p.To == home.To && !p.Lost);
     }
 
     [Fact]

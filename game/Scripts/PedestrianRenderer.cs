@@ -34,6 +34,7 @@ public partial class PedestrianRenderer : Node3D
     private readonly float[][] _buf = [[], []];
     private readonly int[] _count = new int[2];
     private Vector3 _middle;
+    private bool _paused;
 
     public int Shown => _views.Count;
 
@@ -74,8 +75,9 @@ public partial class PedestrianRenderer : Node3D
     }
 
     /// <summary>Call under the sim lock.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, Vector3 middle, float distance)
+    public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, Vector3 middle, float distance, bool paused)
     {
+        _paused = paused;
         _middle = middle;
         if (!Visible || distance > TooFar) _views.Clear();
         else
@@ -94,7 +96,7 @@ public partial class PedestrianRenderer : Node3D
             float dx = v.X - eye.X, dz = v.Z - eye.Z, mx = v.X - _middle.X, mz = v.Z - _middle.Z;
             var far = dx * dx + dz * dz + eye.Y * eye.Y > Near * Near ? 1 : 0;
             var seen = Mathf.Clamp((_life.Reach - Mathf.Sqrt(mx * mx + mz * mz)) / Fade, 0, 1);
-            var (coat, size, custom) = Dress(v.Look, v.Gone / Stride % 1, v.Moving ? 1 : 0, seen);
+            var (coat, size, custom) = Dress(v.Look, v.Gone / Stride % 1, v.Moving && !_paused ? 1 : 0, seen);
             var o = _count[far]++ * Floats;
             if (_buf[far].Length < o + Floats) Array.Resize(ref _buf[far], Math.Max(64 * Floats, _buf[far].Length * 2));
             var buf = _buf[far];

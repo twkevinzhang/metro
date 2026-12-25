@@ -426,7 +426,7 @@ public partial class Main : Node3D
             w.SnapshotVehicles(_views);
             // a map is read by its colours alone
             _walkers.Visible = !Domains.ClayOn;
-            _walkers.Sync(w, _views, Rig.Target, Rig.Distance);
+            _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused);
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
