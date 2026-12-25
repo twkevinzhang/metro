@@ -711,6 +711,51 @@ public partial class Main
         GetTree().Quit();
     }
 
+    /// <summary>Draws a bus line stop by stop: round a one-way block, back to the first stop, and to one no road leads to.</summary>
+    private async Task BusLineShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        Int2 a = new(62, 40), b = new(70, 45), c = new(60, 46), cut = new(66, 56);
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 500_000;
+            w.PlaceRoad(new(56, 40), new(74, 40), 4);
+            w.PlaceRoad(new(70, 41), new(70, 50), 2);
+            w.PlaceRoad(new(60, 50), new(69, 50), 2);
+            w.PlaceRoad(new(60, 41), new(60, 49), 2);
+            w.PlaceOneWay(new(60, 48), new(60, 42), false);
+            w.PlaceRoad(new(60, 56), new(72, 56), 2);
+            foreach (var s in new[] { a, b, c, cut }) w.ToggleBusStop(s);
+        });
+        Rig.Target = new Vector3(65.5f * 24, 0, 48 * 24);
+        (Rig.Distance, Rig.Pitch, Rig.Yaw) = (560, Mathf.DegToRad(60), 0);
+        _hud.PressTool(Tool.BusLine);
+        async Task Shot(string name, Int2 at, bool click)
+        {
+            await Mouse(at, null);
+            await Wait(0.4);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"BUSLINE {name} stops={Tools.PendingLine.Count} next={Tools.NextStop}");
+            if (!click) return;
+            await Mouse(at, true);
+            await Mouse(at, false);
+        }
+        await Shot("1-first", a, true);
+        await Shot("2-second-hovered", b, true);
+        await Shot("3-third-hovered", c, true);
+        await Shot("4-away", new(65, 45), false);
+        await Shot("5-cut-off", cut, false);
+        await Shot("6-round", a, true);
+        await Wait(0.5);
+        await Shot("7-built", new(65, 45), false);
+        GetTree().Quit();
+    }
+
     /// <summary>Builds an interchange at the entrance of the sample city by hand, looks at it from all sides with traffic on it, and tears it down again.</summary>
     private async Task InterchangeShots(string dir)
     {

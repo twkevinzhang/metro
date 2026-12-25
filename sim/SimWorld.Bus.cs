@@ -95,6 +95,9 @@ public sealed partial class SimWorld
     /// <summary>Road cells a line's buses drive, stop to stop (for drawing).</summary>
     public void BusRoutePath(BusLine line, List<int> cells) => Transit.Buses.RoutePath(line, cells);
 
+    /// <summary>The same for a line that is still being drawn.</summary>
+    public List<int> BusRouteThrough(IReadOnlyList<Int2> stops, bool loop) => Transit.Buses.RouteThrough([.. stops.Select(Grid.Index)], loop);
+
     // ---- on the road ----
 
     /// <summary>All vehicles for drawing: moving traffic (buses tagged with their line colour) plus buses standing at stops.</summary>

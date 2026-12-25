@@ -113,7 +113,7 @@ public partial class ToolController : Node3D
     /// <summary>Station cells clicked so far for a new metro line.</summary>
     public IReadOnlyList<Int2> PendingMetro => Tool == Tool.MetroLine ? _lineStops : NoStops;
     public int PendingVersion { get; private set; }
-    /// <summary>The stop under the pointer that the metro line being drawn would go on to.</summary>
+    /// <summary>The stop under the pointer that the metro or bus line being drawn would go on to.</summary>
     public Int2? NextStop { get; private set; }
     /// <summary>The metro line being drawn on from one of its ends, or -1 for a new one.</summary>
     public int Extending { get; private set; } = -1;
@@ -276,6 +276,19 @@ public partial class ToolController : Node3D
         PendingVersion++;
     }
 
+    /// <summary>The bus stop at a cell or right next to it.</summary>
+    private static Int2? BusStopNear(SimWorld w, Int2 at)
+    {
+        Int2? stop = null;
+        var best = 2;
+        foreach (var cell in w.Buses.Stops.Keys)
+        {
+            var d = Grid.FromIndex(cell).ManhattanTo(at);
+            if (d < best) { best = d; stop = Grid.FromIndex(cell); }
+        }
+        return stop;
+    }
+
     /// <summary>Add the stop under (or right next to) the cursor to the line; clicking the first stop again closes a loop.</summary>
     private void ClickLineStop(Int2 at)
     {
@@ -297,12 +310,7 @@ public partial class ToolController : Node3D
                 ends = outside && started && stop is not null;
                 return;
             }
-            var best = 2;
-            foreach (var cell in w.Buses.Stops.Keys)
-            {
-                var d = Grid.FromIndex(cell).ManhattanTo(at);
-                if (d < best) { best = d; stop = Grid.FromIndex(cell); }
-            }
+            stop = BusStopNear(w, at);
         });
         if (stop is not { } s) return;
         if (metro && ExtendTo(s, ended)) return;
@@ -670,7 +678,7 @@ public partial class ToolController : Node3D
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
-        if ((Tool != Tool.MetroLine || Hover is null) && NextStop is not null)
+        if ((Tool is not (Tool.MetroLine or Tool.BusLine) || Hover is null) && NextStop is not null)
         {
             NextStop = null;
             PendingVersion++;
@@ -1003,6 +1011,14 @@ public partial class ToolController : Node3D
                 cells.Add(h);
                 col = new Color(1, 1, 1, 0.3f);
                 height = 0.4f;
+                _main.Host.ReadLocked(w =>
+                {
+                    var next = _lineStops.Count > 0 ? BusStopNear(w, h) : null;
+                    if (next == NextStop) return;
+                    NextStop = next;
+                    PendingVersion++;
+                });
+                _lastPreviewEnd = null;
                 break;
             default:
                 cells.Add(h);

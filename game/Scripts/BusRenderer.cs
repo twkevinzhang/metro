@@ -120,7 +120,7 @@ public partial class BusRenderer : Node3D
     }
 
     /// <summary>Call under the sim lock.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, int pendingVersion)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int pendingVersion)
     {
         var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version;
         if (changed)
@@ -204,10 +204,31 @@ public partial class BusRenderer : Node3D
                 var c = Center(Grid.Index(pending[i]), 0.2f);
                 Ring(c, 0, 5.2f, new Color(next, 0.85f));
                 if (i == 0) Ring(c, 6.4f, 7.6f, new Color(next, 0.95f));
-                if (i > 0) Strip(Center(Grid.Index(pending[i - 1]), 0.25f), c, 0.9f, new Color(next, 0.9f));
             }
+            if (pending.Count > 0) Pending(w, pending, nextStop, w.Buses.FreeColorOrDefault());
         }
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
+    }
+
+    /// <summary>The way the buses would drive if the line being drawn were finished at the stop under the pointer.</summary>
+    private void Pending(SimWorld w, IReadOnlyList<Int2> stops, Int2? next, int color)
+    {
+        var all = new List<Int2>(stops);
+        var loop = next is { } n && all.Count > 1 && n == all[0];
+        if (!loop && next is { } on && on != all[^1])
+        {
+            all.Add(on);
+            Ring(Center(Grid.Index(on), 0.2f), 0, 5.2f, new Color(Palette.BusLine3D(color), 0.45f));
+        }
+        if (all.Count < 2) return;
+        var cells = w.BusRouteThrough(all, loop);
+        foreach (var node in cells)
+            if (node >= 0 && RoadNetwork.IsDeck(node)) _heights[node] = (w.Roads.HeightOf(node), w.Roads.AsideBy(node));
+        Ribbon(cells, 0.5f + color % 3 * 1.9f, 1.7f, new Color(Palette.BusLine3D(color), 0.92f));
+        // no road leads on to the next stop: that is where the line breaks off
+        for (var i = 0; i < cells.Count; i++)
+            if (cells[i] < 0 && cells[(i + 1) % cells.Count] is var to && cells[i - 1] != to)
+                Strip(Center(cells[i - 1], 0.25f), Center(to, 0.25f), 0.9f, new Color(Palette.Bad, 0.9f));
     }
 
     /// <summary>A band along consecutive cells, shifted to the right of travel so both directions of a line show side by side.</summary>

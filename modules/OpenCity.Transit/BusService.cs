@@ -102,6 +102,16 @@ public sealed class BusService
         }
     }
 
+    /// <summary>The roads the buses of a line through these stops would drive, as <see cref="RoutePath"/> gives them for one that is there; a leg no road leads along ends where it began.</summary>
+    public List<int> RouteThrough(IReadOnlyList<int> stops, bool loop)
+    {
+        var cells = new List<int>();
+        var line = new BusLine { Id = -1, Stops = [.. stops], Loop = loop };
+        line.Rebuild();
+        RoutePath(line, cells);
+        return cells;
+    }
+
     /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
     public float HeadwayMinutes(BusLine line) =>
         (float)(Network.CycleSeconds(line) / Math.Max(1, line.Buses) * SimClock.CalendarPerPhysics / 60);

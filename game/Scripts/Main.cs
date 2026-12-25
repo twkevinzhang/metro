@@ -152,6 +152,8 @@ public partial class Main : Node3D
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
+        var lines = Array.Find(args, a => a.StartsWith("--busline="));
+        if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
@@ -401,7 +403,7 @@ public partial class Main : Node3D
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
-            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion);
+            _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             Domains.Pointer = Tools.Hover;
