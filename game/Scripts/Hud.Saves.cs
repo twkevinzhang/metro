@@ -89,6 +89,7 @@ public partial class Hud
         _savesFromStart = fromStart;
         _start.Visible = false;
         ShowSaveList();
+        _saveScroll.ScrollVertical = 0;
         _saves.Visible = true;
     }
 
@@ -140,14 +141,13 @@ public partial class Hud
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(1, 1, 1, 0.14f);
         row.AddThemeStyleboxOverride("panel", normal);
-        row.MouseEntered += () => row.AddThemeStyleboxOverride("panel", hover);
+        if (!TouchMode.On) row.MouseEntered += () => row.AddThemeStyleboxOverride("panel", hover);
         row.MouseExited += () => row.AddThemeStyleboxOverride("panel", normal);
-        row.GuiInput += e =>
+        OnTap(row, () =>
         {
-            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
             _saves.Visible = false;
             _main.LoadCity(s.Id);
-        };
+        });
         _saveRows.AddChild(row);
 
         var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };

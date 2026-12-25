@@ -11,6 +11,9 @@ public partial class TouchInput : Node
     private readonly List<Gesture> _seen = [];
     /// <summary>Fingers that came down on a panel or a button: they mean nothing to the map, wherever they go.</summary>
     private readonly HashSet<int> _elsewhere = [];
+    /// <summary>The finger that lies still on a panel, and for how long.</summary>
+    private (int Finger, Vector2 At, double Seconds)? _still;
+    private const double Hold = 0.5;
     private Main _main = null!;
 
     public override void _Ready() => _main = GetParent<Main>();
@@ -19,6 +22,8 @@ public partial class TouchInput : Node
     public void Reset()
     {
         _elsewhere.Clear();
+        _still = null;
+        _main.Unexplain(false);
         _reader.Reset(_seen);
         Act();
     }
@@ -32,11 +37,22 @@ public partial class TouchInput : Node
                 break;
             case InputEventScreenTouch { Pressed: true } t:
                 _elsewhere.Remove(t.Index);
-                if (_main.Asking || _main.PanelAt(t.Position)) _elsewhere.Add(t.Index);
+                _main.Unexplain(true);
+                _still = null;
+                if (_main.Asking || _main.PanelAt(t.Position))
+                {
+                    if (_elsewhere.Count == 0) _still = (t.Index, t.Position, 0);
+                    _elsewhere.Add(t.Index);
+                }
                 else _reader.Down(t.Index, At(t.Position), _seen);
                 break;
             case InputEventScreenTouch t:
+                if (_still?.Finger == t.Index) _still = null;
+                _main.Unexplain(false);
                 if (!_elsewhere.Remove(t.Index)) _reader.Up(t.Index, At(t.Position), _seen);
+                break;
+            case InputEventScreenDrag d when _still is { } s && s.Finger == d.Index:
+                if (s.At.DistanceTo(d.Position) > TouchMode.Slop) _still = null;
                 break;
             case InputEventScreenDrag d when !_elsewhere.Contains(d.Index):
                 _reader.Move(d.Index, At(d.Position), _seen);
@@ -93,6 +109,15 @@ public partial class TouchInput : Node
     {
         // behind the curtain nobody hears a finger being lifted
         if (_main.Host.SkipProgress is not null) Reset();
+        if (_still is { } still)
+        {
+            _still = still with { Seconds = still.Seconds + delta };
+            if (still.Seconds + delta >= Hold)
+            {
+                _still = null;
+                _main.Explain(still.At);
+            }
+        }
         if (_reader.Dragging is not { } finger || _main.Tools.Draft.Way is not (Way.Span or Way.Lift)) return;
         var at = At(finger);
         var end = GetViewport().GetVisibleRect().Size - new Vector2(TouchMode.Edge, TouchMode.Edge);

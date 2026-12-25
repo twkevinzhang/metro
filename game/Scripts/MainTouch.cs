@@ -145,10 +145,14 @@ public partial class Main
         await Frames(3);
     }
 
-    /// <summary>Everything a player does with fingers, on a bare map (--touch --touchtest); needs no screen.</summary>
-    private async Task TouchTest()
+    /// <summary>Everything a player does with fingers, on a bare map (--touch --touchtest); needs no screen.
+    /// The parts "city" and "panels" can be run apart (--touchtest=city).</summary>
+    private async Task TouchTest(string? part)
     {
         GetWindow().Size = new Vector2I(1212, 540);
+        // the player's own saves stay out of this
+        var folder = Directory.CreateTempSubdirectory("opencity-touch");
+        Saves = new SaveSlots(folder.FullName);
         _hud.HideStart();
         Enter(SimWorld.CreateNew(3), built: false);
         SetSpeed(GameSpeed.Paused);
@@ -183,6 +187,20 @@ public partial class Main
             w.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4);
             w.Budget.Money = 5_000_000;
         });
+        if (part is "panels")
+        {
+            Host.ReadLocked(w =>
+            {
+                w.PlaceRoad(new(28, 80), new(60, 80), 4);
+                w.PlaceUtility(new(40, 81), BuildingKind.PoliceStation);
+                w.PaintZone(new(30, 78), new(36, 79), ZoneType.Residential);
+            });
+            await Panels(TapCell, Check);
+            folder.Delete(true);
+            GD.Print("TOUCHTEST done");
+            GetTree().Quit();
+            return;
+        }
 
         // a range waits for its yes
         Tools.SetTool(Tool.Road4);
@@ -306,8 +324,101 @@ public partial class Main
 
         await EachTool(Drag, TapCell, Ok, Check);
         LeaveCity();
+        if (part is null) await Panels(TapCell, Check);
+        folder.Delete(true);
         GD.Print("TOUCHTEST done");
         GetTree().Quit();
+    }
+
+    /// <summary>What a finger does on the panels: holding, scrolling, tapping, and one of them at a time.</summary>
+    private async Task Panels(Func<Int2, Task> tapCell, Action<string, bool, object?> check)
+    {
+        // held, a button says what it is and does nothing
+        SetSpeed(GameSpeed.Normal);
+        await Frames(2);
+        var pause = _hud.SpeedPoint(GameSpeed.Paused);
+        Finger(0, pause, true);
+        await Wait(0.7);
+        var said = _hud.Explained;
+        Finger(0, pause, false);
+        await Wait(0.15);
+        check("hold", said == L10n.Tip("pause") && _hud.Explained is null && Host.Speed == GameSpeed.Normal, $"{said} {_hud.Explained} {Host.Speed}");
+        await Tap(pause);
+        var plain = Host.Speed == GameSpeed.Paused;
+        var allowed = Settings.TimeJump;
+        Settings.SetTimeJump(true);
+        // the clock opens the time jump when tapped, and only says so when held
+        var clock = _hud.DoorPoint("open.jump");
+        Finger(0, clock, true);
+        await Wait(0.7);
+        said = _hud.Explained;
+        Finger(0, clock, false);
+        await Wait(0.15);
+        var stayed = !_hud.JumpOpen;
+        await Tap(clock);
+        check("hold-door", plain && said is not null && stayed && _hud.JumpOpen, $"{plain} {said} {stayed} {_hud.JumpOpen}");
+        _hud.ShowJump(false);
+        Settings.SetTimeJump(allowed);
+
+        // the card is still open behind the settings
+        var home = new Int2(-1, -1);
+        Host.ReadLocked(w => home = w.Buildings.Find(b => b is { Kind: BuildingKind.PoliceStation })!.Cell);
+        await tapCell(home);
+        await Wait(0.2);
+        var before = _hud.CardShown;
+        await Tap(_hud.GearPoint);
+        var hidden = _hud.SettingsShown && !_hud.CardShown;
+        await Tap(_hud.GearPoint);
+        check("one-panel", before && hidden && _hud.CardShown, $"{before} {hidden} {_hud.CardShown}");
+        LeaveCity();
+
+        await Tap(_hud.ToolPoint(Tool.Road2));
+        await Wait(0.1);
+        var open = _hud.TrayOpen;
+        await Tap(_hud.CardPoint(Tool.Road4));
+        var folded = !_hud.TrayOpen && Tools.Tool == Tool.Road4;
+        await Tap(_hud.ToolPoint(Tool.Road4));
+        check("tray-folds", open && folded && _hud.TrayOpen, $"{open} {folded} {_hud.TrayOpen} {Tools.Tool}");
+        LeaveCity();
+
+        // in the key of a zoning map a tap keeps one row lit, another lets go of it
+        Domains.Set(Domain.Homes, "homes.use");
+        await Wait(0.2);
+        if (_hud.ZoneRow() is { } keyRow)
+        {
+            await Frames(3);
+            var key = keyRow.GetGlobalRect().GetCenter();
+            await Tap(key);
+            var lit = Domains.Focus;
+            await Tap(key);
+            check("zone-row", lit >= 0 && Domains.Focus < 0, $"{lit} {Domains.Focus}");
+        }
+        else check("zone-row", false, "no table");
+        LeaveCity();
+
+        for (var i = 0; i < 6; i++) Host.ReadLocked(w => Saves.Add(w, DateTime.Now));
+        var was = -1;
+        Host.ReadLocked(w => was = w.Roads.RoadCellCount);
+        _hud.OpenSaves();
+        await Wait(0.2);
+        var row = _hud.SaveRowPoint(0);
+        var top = _hud.SaveListed.Y;
+        Finger(0, row, true);
+        await Frames(2);
+        await Pull(0, row, row - new Vector2(0, 100));
+        Finger(0, row - new Vector2(0, 100), false);
+        await Wait(0.3);
+        check("scroll-saves", _hud.SavesOpen && _hud.SaveListed.Y < top - 30, $"{_hud.SavesOpen} {top} {_hud.SaveListed.Y}");
+        _hud.OpenSaves();
+        await Wait(0.2);
+        await Tap(_hud.SaveBinPoint(0));
+        check("bin-asks", _hud.SavesOpen && Saves.List().Count == 6, $"{_hud.SavesOpen} {Saves.List().Count}");
+        Host.ReadLocked(w => w.PlaceRoad(new(28, 100), new(40, 100), 2));
+        await Tap(_hud.SaveRowPoint(1));
+        await Wait(0.3);
+        var now = -1;
+        Host.ReadLocked(w => now = w.Roads.RoadCellCount);
+        check("tap-save", !_hud.SavesOpen && now == was, $"{_hud.SavesOpen} {was} {now}");
     }
 
     /// <summary>One thing built, painted or torn down with every tool.</summary>

@@ -20,6 +20,8 @@ public partial class Main : Node3D
     private SignalRenderer _signals = null!;
     private BuildingRenderer _buildings = null!;
     internal bool PanelAt(Vector2 at) => _hud.Covers(at);
+    internal void Explain(Vector2 at) => _hud.Explain(at);
+    internal void Unexplain(bool pressed) => _hud.Unexplain(pressed);
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
 
     /// <summary>A cell was clicked while an event is in hand: the building on it may be where it is held.</summary>
@@ -158,7 +160,7 @@ public partial class Main : Node3D
         if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
         var panels = Array.Find(args, a => a.StartsWith("--panels="));
         if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
-        if (Array.IndexOf(args, "--touchtest") >= 0) _ = TouchTest();
+        if (Array.Find(args, a => a.StartsWith("--touchtest")) is { } part) _ = TouchTest(part.Contains('=') ? part[(part.IndexOf('=') + 1)..] : null);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));

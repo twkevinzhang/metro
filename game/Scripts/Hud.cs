@@ -13,6 +13,7 @@ public partial class Hud : CanvasLayer
     private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _clock = null!, _cost = null!, _fps = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private PanelContainer _settings = null!;
+    private Button _gear = null!;
     private PanelContainer _bankrupt = null!, _start = null!;
     private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
@@ -313,18 +314,16 @@ public partial class Hud : CanvasLayer
         var door = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         door.AddThemeStyleboxOverride("panel", rest);
         bool Works() => works?.Invoke() ?? true;
-        door.MouseEntered += () =>
+        if (!TouchMode.On) door.MouseEntered += () =>
         {
             door.MouseDefaultCursorShape = Works() ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow;
             if (Works()) door.AddThemeStyleboxOverride("panel", lit);
         };
         door.MouseExited += () => door.AddThemeStyleboxOverride("panel", rest);
-        door.GuiInput += e =>
+        OnTap(door, () =>
         {
-            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } || !Works()) return;
-            open();
-            door.AcceptEvent();
-        };
+            if (Works()) open();
+        });
         parent.AddChild(TouchMode.Fit(door));
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
         row.AddThemeConstantOverride("separation", 8);
@@ -360,6 +359,7 @@ public partial class Hud : CanvasLayer
             mute.Icon = Icons.Texture(Settings.Muted ? "muted" : "sound", 52);
         };
         var gear = NewButton(row, "gear", toggle: true);
+        _gear = gear;
         gear.Toggled += on => _settings.Visible = on;
         var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();

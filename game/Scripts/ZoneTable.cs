@@ -29,8 +29,16 @@ public partial class ZoneTable : VBoxContainer
             var lit = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.12f), CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5 };
             var box = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
             box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-            box.MouseEntered += () => { maps.Focus = index; box.AddThemeStyleboxOverride("panel", lit); };
-            box.MouseExited += () => { if (maps.Focus == index) maps.Focus = -1; box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); };
+            if (TouchMode.On) Hud.OnTap(box, () =>
+            {
+                maps.Focus = maps.Focus == index ? -1 : index;
+                foreach (var other in GetChildren()) ((Control)other).AddThemeStyleboxOverride("panel", other == box && maps.Focus == index ? lit : new StyleBoxEmpty());
+            });
+            else
+            {
+                box.MouseEntered += () => { maps.Focus = index; box.AddThemeStyleboxOverride("panel", lit); };
+                box.MouseExited += () => { if (maps.Focus == index) maps.Focus = -1; box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); };
+            }
             AddChild(TouchMode.Fit(box));
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, 24) };
             row.AddThemeConstantOverride("separation", 6);

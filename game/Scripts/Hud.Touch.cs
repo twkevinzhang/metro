@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace OpenCity.Game;
@@ -72,6 +73,10 @@ public partial class Hud
         _turnIt.Pressed += () => _main.Tools.Turn();
         _back.Pressed += () => _main.Tools.CancelDraft();
         _ok.Pressed += () => _main.Tools.ConfirmDraft();
+        _why = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, ThemeTypeVariation = "TooltipPanel", ZIndex = 100 };
+        root.AddChild(_why);
+        _whyText = new Label { ThemeTypeVariation = "TooltipLabel", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _why.AddChild(_whyText);
         // a tap levels the view, a pull up or down tilts it
         var pulled = 0f;
         _level.ButtonDown += () => pulled = 0;
@@ -85,6 +90,72 @@ public partial class Hud
         {
             if (pulled <= TouchMode.Slop) _main.Rig.Level();
         };
+    }
+
+    /// <summary>Does something when a control that is no button is clicked, or tapped: then only when the finger is lifted where it came down.</summary>
+    internal static void OnTap(Control c, Action act)
+    {
+        if (!TouchMode.On)
+        {
+            c.GuiInput += e =>
+            {
+                if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+                act();
+                c.AcceptEvent();
+            };
+            return;
+        }
+        // a list has to hear of the finger too, to scroll
+        c.MouseFilter = Control.MouseFilterEnum.Pass;
+        Vector2? down = null;
+        c.GuiInput += e =>
+        {
+            if (e is not InputEventMouse m) return;
+            var at = m.GlobalPosition;
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
+            {
+                var tapped = down is not null && !b.Pressed && !_told;
+                // the buttons on it are pressed for themselves
+                down = b.Pressed && !c.FindChildren("*", nameof(BaseButton), true, false).Any(n => ((Control)n).IsVisibleInTree() && ((Control)n).GetGlobalRect().HasPoint(at)) ? at : null;
+                if (tapped) act();
+            }
+            else if (down is { } from && from.DistanceTo(at) > TouchMode.Slop) down = null;
+        };
+    }
+
+    // ---------- holding a finger still says what is under it ----------
+    private PanelContainer _why = null!;
+    private Label _whyText = null!;
+    /// <summary>The finger on the screen has been told something; lifting it presses nothing.</summary>
+    private static bool _told;
+
+    /// <summary>A finger came down: whatever was said is over.</summary>
+    internal void Unexplain(bool pressed)
+    {
+        _why.Visible = false;
+        if (pressed) _told = false;
+    }
+
+    internal void Explain(Vector2 at)
+    {
+        BaseButton? button = null;
+        var text = "";
+        for (var c = GetViewport().GuiGetHoveredControl(); c is not null && text == ""; c = c.GetParentControl())
+        {
+            button ??= c as BaseButton;
+            text = c.TooltipText;
+        }
+        if (text == "") return;
+        _told = true;
+        // the button takes this for the start of a scroll and forgets that it was pressed
+        button?.Notification((int)Control.NotificationScrollBegin);
+        _whyText.Text = text;
+        _why.Visible = true;
+        _why.ResetSize();
+        var free = TouchMode.Safe(GetWindow(), GetViewport().GetVisibleRect().Size);
+        var above = at - new Vector2(_why.Size.X / 2, _why.Size.Y + 50);
+        if (above.Y < free.Position.Y) above.Y = at.Y + 50;
+        _why.Position = above.Clamp(free.Position, (free.End - _why.Size).Max(free.Position));
     }
 
     /// <summary>A panel or a button is at this point of the screen.</summary>
@@ -161,5 +232,19 @@ public partial class Hud
     internal void PickEvent(Sim.EventKind kind) => _events.Take(kind);
     internal bool EventsShown => _front == _eventTray;
     internal int EventVenue => _events.Venue;
+    internal Vector2 SpeedPoint(Sim.GameSpeed s) => _speed[(int)s].GetGlobalRect().GetCenter();
+    internal Vector2 SaveListed => ((Control)_saveRows.GetChild(0)).GlobalPosition;
+    internal bool SavesOpen => _saves.Visible;
+    internal bool SettingsShown => _front == _settings;
+    internal bool CardShown => _front == _card;
+    internal string? Explained => _why.Visible ? _whyText.Text : null;
+    internal Vector2 GearPoint => _gear.GetGlobalRect().GetCenter();
+    internal Control? ZoneRow()
+    {
+        var row = _domainBody.FindChildren("*", nameof(VBoxContainer), true, false).OfType<ZoneTable>().FirstOrDefault()?.GetChild<Control>(0);
+        for (var p = row?.GetParentControl(); p is not null; p = p.GetParentControl())
+            if (p is ScrollContainer scroll) scroll.EnsureControlVisible(row);
+        return row;
+    }
     internal bool OkShown => _ok.Visible;
 }
