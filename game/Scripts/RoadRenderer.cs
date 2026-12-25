@@ -18,6 +18,8 @@ public partial class RoadRenderer : Node3D
     private static readonly Color HighwayAsphalt = new(0.12f, 0.12f, 0.13f);
     private static readonly Color Shoulder = new(0.4f, 0.4f, 0.4f);
     private static readonly Color Barrier = new(0.74f, 0.74f, 0.72f);
+    /// <summary>Half as wide as a crosswalk is, along the road.</summary>
+    private const float CrossingHalf = 1.3f;
     private const float ShoulderWidth = 1.6f, SidewalkWidth = 2.4f;
     public const float BridgeLift = TerrainRenderer.WaterY + 0.05f;
     /// <summary>Raises the cell being built: bridge decks sit just above the water.</summary>
@@ -135,9 +137,9 @@ public partial class RoadRenderer : Node3D
             _signature[id] = sig;
             BuildChunk(w, cx, cy, (ArrayMesh)_chunks[id].Mesh);
         }
-        if (_lightsVersion != w.Roads.Version)
+        if (_lightsVersion != w.Crossings.Version)
         {
-            _lightsVersion = w.Roads.Version;
+            _lightsVersion = w.Crossings.Version;
             BuildBeyond(w);
             BuildDecks(w);
             BuildLights(w);
@@ -330,6 +332,7 @@ public partial class RoadRenderer : Node3D
     {
         ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL) ^ (Settings.Signals ? 8UL : 0UL);
         var r = w.Roads;
+        var crossings = w.Crossings;
         // how a road is marked depends on the junction beside it, and that on the roads it joins
         for (var y = cy * Chunk - 2; y <= cy * Chunk + Chunk + 1; y++)
         for (var x = cx * Chunk - 2; x <= cx * Chunk + Chunk + 1; x++)
@@ -341,6 +344,7 @@ public partial class RoadRenderer : Node3D
                 | (r.IsMerge(i) ? 1UL << 20 : 0) | (r.IsOverpass(i) ? 1UL << 21 : 0) | (ulong)(r.Climbs(i) + 1) << 22 | (r.IsUnder(i) ? 1UL << 25 : 0);
             for (var d = 0; d < 4; d++)
                 if (r.HasSlipLane(RoadNetwork.LinkId(i, d))) v |= 1UL << (26 + d);
+            if (crossings.Midway(i)) v |= 1UL << 30;
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
@@ -567,13 +571,16 @@ public partial class RoadRenderer : Node3D
         if (Overlay) return;
 
         // markings
+        var crossing = !raised && w.Crossings.Midway(i);
         for (var d = 0; d < 4; d++)
         {
             if (!conn[d] || Ramp(d)) continue;
-            LaneMarks(r, i, cx, cz, d, d == way, 0, LanesEnd(d), lanes, oneWay, !highway || raised);
+            LaneMarks(r, i, cx, cz, d, d == way, crossing ? CrossingHalf + 0.5f : 0, LanesEnd(d), lanes, oneWay, !highway || raised);
+            if (!crossing || d > 1) continue;
+            for (var s = -hw + 0.4f; s < hw - 0.3f; s += 1.1f) Arm(cx, cz, d, -CrossingHalf, CrossingHalf, s, s + 0.55f, 0.04f, White);
         }
 
-        if (oneWay >= 0) Arrow(cx, cz, oneWay);
+        if (oneWay >= 0 && !crossing) Arrow(cx, cz, oneWay);
 
         // before a wide junction the crosswalk and the stop line reach into this cell
         float LanesEnd(int d) => d != way && r.Neighbor(i, d) is >= 0 and var next && r.PaintedStopLine(next, (d + 2) & 3) is { } line
@@ -808,7 +815,9 @@ public partial class RoadRenderer : Node3D
             float At(float along) => horizontal ? r.Height(link, cx + along, cz) : r.Height(link, cx, cz + along);
             // pole arm points along local +Z; rotate so it reaches over the road
             var off = side * (hw + 1.2f);
-            var pos = new Vector3(cx, At(0), cz) + (horizontal ? new Vector3(0, 0, off) : new Vector3(off, 0, 0));
+            // out of the way of those who cross
+            var along = !RoadNetwork.IsDeck(i) && w.Crossings.Midway(i) ? 3 : 0;
+            var pos = new Vector3(cx, At(along), cz) + (horizontal ? new Vector3(along, 0, off) : new Vector3(off, 0, along));
             var yaw = horizontal ? side > 0 ? Mathf.Pi : 0 : side > 0 ? -Mathf.Pi / 2 : Mathf.Pi / 2;
             var stands = new Basis(Vector3.Up, yaw);
             // below an elevated road there is only room for a short one
