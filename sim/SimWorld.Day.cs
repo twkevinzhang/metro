@@ -33,6 +33,7 @@ public sealed partial class SimWorld
             if (b.Abandoned)
             {
                 b.TaxPaid = 0;
+                b.Happiness.Value = -1;
                 continue;
             }
             var fullDay = false;
@@ -47,6 +48,7 @@ public sealed partial class SimWorld
                 }
                 b.CommuteYesterday = home.Commute;
                 if (outingsKnown) CivicServices.CloseOutings(b.CivicState, _civic.Coverage.ParkNear(b.Cell), _wentOut[b.Id] + Crowd.WentOutFrom(b.Id), b.Occupants, NeedsServices);
+                CloseHappiness(b);
                 outPeople += (long)MathF.Round(b.OutShareYesterday * b.Occupants);
                 allPeople += b.Occupants;
                 income += b.TaxPaid = TaxOf(b);
@@ -91,6 +93,7 @@ public sealed partial class SimWorld
         for (var c = 0; c < Grid.CellCount; c++)
             if (Industry[c] != IndustryKind.None) expense += IndustrySpecs.CellUpkeep(Industry[c]);
 
+        HappinessDaily();
         if (outingsKnown) OutShare = allPeople > 0 ? outPeople / (float)allPeople : 1;
         Life.JoblessLeave();
         PlanShopping();
