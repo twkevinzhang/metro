@@ -54,10 +54,9 @@ public class TaxTests
     }
 
     [Fact]
-    public void LowDensity_Schooling_AndCustomers_AddToTheTax()
+    public void CornerShops_Schooling_AndCustomers_AddToTheTax()
     {
         var b = new Budget();
-        Assert.Equal(1_125 * 1.4, b.TaxOf(Home with { Low = true }), 1.0);
         Assert.Equal(4_410 * 1.4, b.TaxOf(Mall with { Low = true }), 1.0);
         Assert.Equal(1_125 * 1.3, b.TaxOf(Home with { Education = 1 }), 1.0);
         Assert.Equal(4_410 * 1.2, b.TaxOf(Mall with { Education = 1 }), 1.0);

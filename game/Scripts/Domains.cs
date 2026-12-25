@@ -60,9 +60,9 @@ public partial class Domains : Node3D
     /// <summary>The kinds of land (rows of <see cref="Palette.Use"/>) a land-use view paints.</summary>
     public static int[] UseRows(string view) => view switch
     {
-        "homes.use" => [0, 1],
-        "shops.use" => [2, 3],
-        _ => [4, 5, 6, 7],
+        "homes.use" => [0],
+        "shops.use" => [1, 2],
+        _ => [3, 4, 5, 6],
     };
 
     public static Domain Of(Tool t) => t switch
@@ -182,7 +182,7 @@ public partial class Domains : Node3D
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
 
     /// <summary>Cells per land use, in the order of <see cref="Palette.Use"/>.</summary>
-    public readonly int[] UseCells = new int[8];
+    public readonly int[] UseCells = new int[7];
     /// <summary>Buildings at each level.</summary>
     public readonly int[] LevelCounts = new int[3];
     /// <summary>Cells that have customers for a mall of level 1, 2 and 3, and those that have not.</summary>
@@ -520,7 +520,7 @@ public partial class Domains : Node3D
                     break;
                 case "homes.use" or "shops.use" or "industry.kind" when w.Zones[i] != ZoneType.None:
                 {
-                    // a building that kept its density after the land was repainted shows its own
+                    // a shop goes by what it is, not by what its land was set aside for since
                     var low = zoned && w.Zones[i] != ZoneType.Industrial ? b!.Low : w.LowDensity[i];
                     var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
                     // each map paints its own kind of land and leaves the rest as white as everything else

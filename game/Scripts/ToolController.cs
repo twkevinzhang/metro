@@ -17,7 +17,7 @@ public partial class ToolController : Node3D
     /// <summary>A gesture was turned into a command (for feedback sounds).</summary>
     public event Action<Tool>? Committed;
 
-    /// <summary>Zone tools paint low density (small buildings only) while this is on.</summary>
+    /// <summary>The shop tool sets land aside for corner shops while this is on, else for malls.</summary>
     public bool LowDensity { get; private set; }
     public event Action<bool>? DensityChanged;
 
@@ -38,8 +38,8 @@ public partial class ToolController : Node3D
         _lastPreviewEnd = null;
     }
 
-    /// <summary>Which of the two cards for the tool in hand it is: low density, or the one that has to do with the elevated road.</summary>
-    public bool Variant => Tool is Tool.ZoneR or Tool.ZoneC ? LowDensity : (IsRoad(Tool) || Tool == Tool.Ramp) && Raised;
+    /// <summary>Which of the two cards for the tool in hand it is: corner shops, or the one that has to do with the elevated road.</summary>
+    public bool Variant => Tool == Tool.ZoneC ? LowDensity : (IsRoad(Tool) || Tool == Tool.Ramp) && Raised;
 
     /// <summary>The tools that lay roads, on either level.</summary>
     public static bool IsRoad(Tool t) => t is Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay;
@@ -494,7 +494,7 @@ public partial class ToolController : Node3D
         ISimCommand? cmd = Placed(Tool) is { } placed ? (placed == BuildingKind.MetroStation ? new PlaceStation(h) : new PlaceUtility(h, placed)) : Tool switch
         {
             Tool.Bulldoze => new Bulldoze(a, h, Only),
-            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
+            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, false),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
@@ -856,12 +856,13 @@ public partial class ToolController : Node3D
             case Tool.ZoneR or Tool.ZoneC:
                 Rect(a, h, cells);
                 col = Tool == Tool.ZoneR ? Palette.ZoneR : Palette.ZoneC;
-                if (LowDensity) col = col.Lerp(Colors.White, 0.45f);
-                col.A = LowDensity ? 0.3f : 0.45f;
+                var corner = Tool == Tool.ZoneC && LowDensity;
+                if (corner) col = col.Lerp(Colors.White, 0.45f);
+                col.A = corner ? 0.3f : 0.45f;
                 // on a pale domain map a faint tile disappears
-                if (_main.Domains.ClayOn) col = new Color(col.Darkened(LowDensity ? 0.1f : 0.25f), LowDensity ? 0.6f : 0.8f);
-                height = LowDensity ? 0.3f : 0.9f;
-                if (Tool == Tool.ZoneC && LowDensity)
+                if (_main.Domains.ClayOn) col = new Color(col.Darkened(corner ? 0.1f : 0.25f), corner ? 0.6f : 0.8f);
+                height = corner ? 0.3f : 0.9f;
+                if (corner)
                 {
                     ShowReach(new Vector3((h.X + 0.5f) * Grid.CellMeters, 0, (h.Y + 0.5f) * Grid.CellMeters), (CommerceSpecs.CornerShopRadius + 0.5f) * Grid.CellMeters, true);
                     _main.Host.ReadLocked(w => w.HomesWithoutShop(h, _unserved));

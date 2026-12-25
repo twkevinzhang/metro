@@ -35,7 +35,7 @@ public partial class Main
             {
                 var some = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && b.Zone == z && b.Low == low).Take(60).ToList();
                 for (var k = 0; k < some.Count; k++) some[k]!.Level = (byte)(1 + k % 3);
-                if (low && z == ZoneType.Residential && some.Count > 0) home = some[0]!.Cell;
+                if (z == ZoneType.Residential && some.Count > 0) home = some[0]!.Cell;
             }
         });
         _buildings.Invalidate();

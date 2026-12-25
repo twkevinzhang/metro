@@ -44,9 +44,6 @@ public class HomeValueTests
         Assert.True(differs > 0); // otherwise this would say nothing about the order
     }
 
-    [Theory]
-    [InlineData(true, 8, 14, 24)]
-    [InlineData(false, 8, 40, 160)]
-    public void Capacity_PerLevel(bool low, int one, int two, int three) =>
-        Assert.Equal((one, two, three), (HomeSpecs.Capacity(1, low), HomeSpecs.Capacity(2, low), HomeSpecs.Capacity(3, low)));
+    [Fact]
+    public void Capacity_PerLevel() => Assert.Equal((8, 40, 160), (HomeSpecs.Capacity(1), HomeSpecs.Capacity(2), HomeSpecs.Capacity(3)));
 }

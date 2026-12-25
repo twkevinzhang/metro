@@ -228,7 +228,7 @@ public partial class Hud : CanvasLayer
 
     private static readonly (string key, Color color)[] DemandRows =
     [
-        ("ZoneR", Palette.ZoneR), ("ZoneC.low", Palette.ZoneC.Lightened(0.45f)), ("ZoneC.high", Palette.ZoneC),
+        ("ZoneR.high", Palette.ZoneR), ("ZoneC.low", Palette.ZoneC.Lightened(0.45f)), ("ZoneC.high", Palette.ZoneC),
         (IndustryPanel.KeyOf(IndustryKind.Manufacturing), Palette.Industry(IndustryKind.Manufacturing)),
         (IndustryPanel.KeyOf(IndustryKind.Logistics), Palette.Industry(IndustryKind.Logistics)),
         (IndustryPanel.KeyOf(IndustryKind.Electronics), Palette.Industry(IndustryKind.Electronics)),
@@ -462,7 +462,7 @@ public partial class Hud : CanvasLayer
         Usable();
         _main.Tools.ToolChanged += _ => Usable();
         row.AddChild(new VSeparator());
-        Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
+        Tray("zoneR", Palette.ZoneR, "ZoneR", new Pick(Tool.ZoneR, "ZoneR.high", "density"));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
         Pick I(Tool t) => new(t, t.ToString(), Cost: IndustrySpecs.PrepCost(ToolController.Kind(t)), PerCell: true);
         Tray("zoneI", Palette.ZoneI, "Industry", I(Tool.IndM), I(Tool.IndL), I(Tool.IndE), I(Tool.IndH));
@@ -583,7 +583,7 @@ public partial class Hud : CanvasLayer
     }
     internal Vector2 TurnPoint => _turn.GetGlobalRect().GetCenter();
 
-    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density. Raised: whether it builds on the elevated level, or leads down from it.</summary>
+    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: corner shops, not malls. Raised: whether it builds on the elevated level, or leads down from it.</summary>
     private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null, bool? Raised = null)
     {
         /// <summary>Tells the two cards of one tool apart (<see cref="ToolController.Variant"/>).</summary>

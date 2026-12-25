@@ -38,14 +38,14 @@ public sealed partial class SimWorld
         var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
         Occupy(i, b.Id);
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
-        else b.Low = LowDensity[i];
+        else b.Low = b.Zone == ZoneType.Commercial && LowDensity[i];
         Revalue(b);
         var road = b.AccessCell = AdjacentRoad(i);
         _grid.Connect(b.UtilityState, road, b.LoadPerLevel);
         return b;
     }
 
-    /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
+    /// <summary>Whether a higher level is open to this building at all: a shop whose land was set aside for the other kind stays as it is.</summary>
     public bool CanGrow(Building b) => UpgradeRules.CanGrow(b.Lot, b.LandState, LowDensity[Grid.Index(b.Cell)]);
 
     /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>

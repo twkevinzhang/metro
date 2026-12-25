@@ -1,19 +1,18 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>Both densities grow through three levels; low density gets better, not taller.</summary>
+/// <summary>Malls and corner shops share commercial land; homes come in one kind and grow through three levels.</summary>
 public class DensityTests
 {
     private static readonly int Y = Grid.Size / 2;
 
     [Theory]
-    [InlineData(ZoneType.Residential, true, 8, 14, 24)]
     [InlineData(ZoneType.Residential, false, 8, 40, 160)]
     [InlineData(ZoneType.Commercial, true, 4, 8, 14)]
     [InlineData(ZoneType.Commercial, false, 4, 20, 80)]
     public void Capacity_PerLevel(ZoneType zone, bool low, int one, int two, int three) =>
         Assert.Equal((one, two, three), (Specs.Capacity(zone, 1, low), Specs.Capacity(zone, 2, low), Specs.Capacity(zone, 3, low)));
 
-    /// <summary>Homes and shops on one street next to factories, with every utility.</summary>
+    /// <summary>Homes and shops, small ones if low, on one street next to factories, with every utility.</summary>
     private static SimWorld Town(bool low)
     {
         var w = SimWorld.CreateNew(7);
@@ -23,7 +22,7 @@ public class DensityTests
         w.PlaceUtility(new(62, Y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(64, Y + 1), BuildingKind.SewagePlant);
         w.PlaceUtility(new(66, Y + 1), BuildingKind.GarbageDump);
-        w.PaintZone(new(30, Y - 1), new(37, Y - 1), ZoneType.Residential, low);
+        w.PaintZone(new(30, Y - 1), new(37, Y - 1), ZoneType.Residential);
         w.PaintZone(new(40, Y - 1), new(41, Y - 1), ZoneType.Commercial, low);
         w.PaintIndustry(new(46, Y - 1), new(54, Y - 1), IndustryKind.Manufacturing);
         return w;
@@ -43,41 +42,47 @@ public class DensityTests
     }
 
     [Fact]
-    public void LowDensity_ReachesLevelThree()
+    public void Homes_GrowIntoFlats_AndTheirCornerShopWithThem()
     {
         var w = Town(low: true);
         Thrive(w, 72000 * 8);
-        Assert.Equal(3, Of(w, ZoneType.Residential).Max(b => b.Level));
-        // a street this short has too few people for the shop to grow (see CornerShopTests.Upgrade_NeedsResidents)
-        Assert.All(Of(w, ZoneType.Commercial), b => Assert.Equal((1, true), (b.Level, b.Low)));
-        Assert.All(Of(w, ZoneType.Residential), b => Assert.True(b.Low && b.Occupants <= 24));
+        Assert.True(Of(w, ZoneType.Residential).Max(b => b.Level) >= 2);
+        // flats house the 300 people a corner shop needs to grow, on a street as short as this
+        Assert.All(Of(w, ZoneType.Commercial), b => Assert.Equal((2, true), (b.Level, b.Low)));
     }
 
     [Fact]
-    public void RepaintingDensity_TearsDownWhatStands_WhateverItsLevel()
+    public void Homes_KnowNoDensity()
     {
         var w = Town(low: false);
         w.Prebuild(60);
-        var homes = Of(w, ZoneType.Residential).Take(3).ToList();
-        (homes[0].Level, homes[1].Level, homes[2].Level) = (1, 2, 3);
+        var homes = Of(w, ZoneType.Residential).ToList();
+        Assert.NotEmpty(homes);
         w.PaintZone(new(30, Y - 1), new(37, Y - 1), ZoneType.Residential, low: true);
-        Assert.All(homes, b => Assert.Null(w.Buildings[b.Id] == b ? b : null));
-        Assert.All(homes, b => Assert.True(w.LowDensity[Grid.Index(b.Cell)]));
+        Assert.All(homes, b => Assert.Same(b, w.BuildingOn(b.Cell)));
+        Assert.All(homes, b => Assert.False(b.Low || w.LowDensity[Grid.Index(b.Cell)]));
     }
 
+    /// <summary>Homes used to come in a low density too, of 8, 14 and 24 people.</summary>
     [Fact]
-    public void OldSave_GrownBuildingOnLowLand_IsHighDensity()
+    public void OldSave_LowDensityHomes_BecomeFlats_WithEverybodyInThem()
     {
-        var w = Town(low: true);
+        var w = Town(low: false);
         w.Prebuild(60);
-        var homes = Of(w, ZoneType.Residential).Take(2).ToList();
-        (homes[0].Level, homes[1].Level) = (1, 3);
+        var homes = Of(w, ZoneType.Residential).Take(4).ToList();
         var d = SaveGame.Capture(w);
-        foreach (var b in d.Buildings) b.Low = null; // as written before buildings knew their density
+        BuildingDataOf(d, homes[0]).Low = BuildingDataOf(d, homes[1]).Low = BuildingDataOf(d, homes[2]).Low = true;
+        for (var k = 0; k < 4; k++) BuildingDataOf(d, homes[k]).Level = (byte)Math.Min(3, k + 1);
+        foreach (var h in homes) d.LowDensity![Grid.Index(h.Cell)] = 1;
         var l = SimWorld.Restore(d);
-        Assert.Equal((true, 8), (l.Buildings[homes[0].Id]!.Low, l.Buildings[homes[0].Id]!.Capacity));
-        Assert.Equal((false, 160), (l.Buildings[homes[1].Id]!.Low, l.Buildings[homes[1].Id]!.Capacity));
+        Assert.Equal([1, 2, 2, 3], homes.Select(h => (int)l.Buildings[h.Id]!.Level));
+        Assert.All(homes, h => Assert.False(l.Buildings[h.Id]!.Low || l.LowDensity[Grid.Index(h.Cell)]));
+        Assert.All(homes, h => Assert.Equal(h.Occupants, l.Buildings[h.Id]!.Occupants));
+        Assert.All(homes, h => Assert.True(l.CanGrow(l.Buildings[h.Id]!) || l.Buildings[h.Id]!.Level == 3));
+        Assert.Equal(w.Population, l.Population);
     }
+
+    private static SaveGame.BuildingData BuildingDataOf(SaveGame.Data d, Building b) => d.Buildings.Single(x => x.Id == b.Id);
 
     [Fact]
     public void Industry_IgnoresLeftoverLowDensityFlags()

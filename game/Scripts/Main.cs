@@ -804,7 +804,7 @@ public partial class Main : Node3D
         Domains.Set(Domain.None);
         // the regrouped toolbar: each tray, with its domain map behind it
         Settings.SetLanguage(0);
-        foreach (var (name, tool, low) in new[] { ("roads", Tool.Road4, false), ("zoneR", Tool.ZoneR, true), ("police", Tool.Police, false), ("fire", Tool.Fire, false), ("parks", Tool.Amusement, false), ("metro", Tool.MetroLine, false), ("bus", Tool.BusLine, false), ("water", Tool.Water, false) })
+        foreach (var (name, tool, low) in new[] { ("roads", Tool.Road4, false), ("zoneR", Tool.ZoneR, false), ("police", Tool.Police, false), ("fire", Tool.Fire, false), ("parks", Tool.Amusement, false), ("metro", Tool.MetroLine, false), ("bus", Tool.BusLine, false), ("water", Tool.Water, false) })
         {
             Tools.SetTool(Tool.Inspect);
             await Wait(0.2);
@@ -1121,11 +1121,9 @@ public partial class Main : Node3D
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p0-drawing-line.png"));
         await Click(busStops[0]); // back on the first stop: closes the loop
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
-        // one diagonal drag: two runs joined by bends, with low-density homes along it
+        // one diagonal drag: two runs joined by bends, with homes along it
         await Drag(Tool.Road2, new Int2(35, 87), new Int2(41, 90));
-        Tools.SetLowDensity(true);
         await Drag(Tool.ZoneR, new Int2(36, 88), new Int2(40, 89));
-        Tools.SetLowDensity(false);
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
@@ -1497,11 +1495,11 @@ public partial class Main : Node3D
         // painting another zone over a grown building replaces it
         NewCity(true);
         await Wait(0.5);
-        foreach (var (from, tool, low) in new[] { (ZoneType.Residential, Tool.ZoneC, true), (ZoneType.Commercial, Tool.ZoneR, false), (ZoneType.Residential, Tool.IndM, false), (ZoneType.Residential, Tool.ZoneR, true) })
+        foreach (var (from, tool, low) in new[] { (ZoneType.Residential, Tool.ZoneC, true), (ZoneType.Commercial, Tool.ZoneR, false), (ZoneType.Residential, Tool.IndM, false), (ZoneType.Commercial, Tool.ZoneC, true) })
         {
             Building? old = null;
-            // the same zone at the other density: a grown building that is still the dense kind
-            var same = tool == Tool.ZoneR && from == ZoneType.Residential;
+            // corner shops where a mall stands
+            var same = tool == Tool.ZoneC && from == ZoneType.Commercial;
             Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2 && (!same || b.Low != low)));
             var at = old!.Cell;
             Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);

@@ -13,7 +13,7 @@ public sealed class Building
     public ZoneType Zone;
     /// <summary>What kind of industry an industrial building is; None for everything else.</summary>
     public IndustryKind Industry;
-    /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
+    /// <summary>A corner shop rather than a mall.</summary>
     public bool Low;
     public int Seed;
     public int AccessCell = -1;
@@ -141,7 +141,7 @@ public static class Specs
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
-        ZoneType.Residential => HomeSpecs.Capacity(level, low),
+        ZoneType.Residential => HomeSpecs.Capacity(level),
         ZoneType.Commercial => ShopSpecs.Capacity(level, low),
         ZoneType.Industrial => level switch { 1 => 10, 2 => 40, _ => 120 },
         _ => 0,

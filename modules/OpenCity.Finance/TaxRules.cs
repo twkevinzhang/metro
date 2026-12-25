@@ -8,8 +8,8 @@ public static class TaxRules
 
     /// <summary>What one resident, and one member of staff who came to work, pays a day for each percent. A full home pays less than a full shop or firm of its level, though more people fit in it.</summary>
     public const double PerResident = 0.125, PerStaff = 0.49;
-    /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
-    public const float LowDensityFactor = 1.4f;
+    /// <summary>Corner shops have few staff: each pays more tax than one in a mall.</summary>
+    public const float CornerShopFactor = 1.4f;
     /// <summary>Tax of a building on land worth $, $$ and $$$: its level says how many people it holds, its land what each of them is worth.</summary>
     public static readonly float[] LandTax = [0.7f, 1f, 1.3f];
     /// <summary>Fully schooled residents pay this much more tax; workplaces gain <see cref="EducationJobTax"/> from the city average.</summary>

@@ -32,12 +32,10 @@ public static class DemoCity
                 _ => ZoneType.Industrial,
             };
             if (bi >= size / 5 - 2 && bj >= size / 5 - 2) zone = ZoneType.Industrial;
-            // houses on the edge of town, towers in the middle
-            var edge = bi == 0 || bj == 0 || bi == size / 5 - 1 || bj == size / 5 - 1;
             Int2 from = new(x0 + bx + 1, y0 + by + 1), to = new(x0 + bx + 4, y0 + by + 4);
             // warehouses on the blocks by the highway, factories further in
             if (zone == ZoneType.Industrial) w.PaintIndustry(from, to, bi <= 1 ? IndustryKind.Logistics : IndustryKind.Manufacturing);
-            else w.PaintZone(from, to, zone, low: edge && zone == ZoneType.Residential);
+            else w.PaintZone(from, to, zone);
             // every neighbourhood keeps a corner for a small shop
             if (zone == ZoneType.Residential) w.PaintZone(to, to, ZoneType.Commercial, low: true);
         }
@@ -102,7 +100,7 @@ public static class DemoCity
                 w.PlaceRoad(new(far + 8, ym - 6), new(far + 8, ym + 6), 2);
                 w.PlaceRoad(new(far + 3, ym - 6), new(far + 8, ym - 6), 2);
                 w.PlaceRoad(new(far + 3, ym + 6), new(far + 8, ym + 6), 2);
-                w.PaintZone(new(far + 2, ym - 5), new(far + 7, ym - 1), ZoneType.Residential, low: true);
+                w.PaintZone(new(far + 2, ym - 5), new(far + 7, ym - 1), ZoneType.Residential);
                 w.PaintZone(new(far + 2, ym + 1), new(far + 7, ym + 5), ZoneType.Commercial, low: true);
                 w.PaintZone(new(far + 7, ym - 5), new(far + 7, ym - 5), ZoneType.Commercial, low: true);
                 w.PlaceUtility(new(far + 9, ym + 1), BuildingKind.PowerPlant);
