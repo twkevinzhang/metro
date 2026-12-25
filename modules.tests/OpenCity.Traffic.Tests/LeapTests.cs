@@ -67,6 +67,44 @@ public class LeapTests
         Assert.True(estimated / (float)real is > 0.6f and < 1.6f, $"estimated {estimated}, real {real}");
     }
 
+    /// <summary>Cars that get over the same crossing from a street that is never empty, of whom one in three turns, while on either side of the other street somebody comes every so many seconds.</summary>
+    private static int CrossedNowAndThen(bool leap, int every)
+    {
+        var s = new Streets().Lay(30, 50, 70, 50, 4).Lay(50, 30, 50, 70, 4);
+        int[] ends = [At(30, 50), At(50, 30), At(70, 50), At(50, 70)];
+        foreach (var e in ends) s.Traffic.Exits[e] = true;
+        var rng = new Random(5);
+        var under = new int[4];
+        int sent = 0, over = 0;
+        s.Told = r =>
+        {
+            under[r.Owner.Id % 4]--;
+            if (!r.Failed && s.Now > 300) over++;
+        };
+        if (leap) s.Traffic.BeginLeap(0);
+        for (var second = 0; second < 900; second++)
+        {
+            for (var a = 0; a < 4; a++)
+                for (var n = a % 2 == 0 ? 60 - under[a] : second % every == 0 ? 1 : 0; n > 0; n--, under[a]++)
+                    s.Go(ends[a], ends[(a + (rng.Next(3) > 0 ? 2 : rng.Next(2) == 0 ? 1 : 3)) % 4], sent++ * 4 + a);
+            s.Run(5);
+        }
+        return over;
+    }
+
+    /// <summary>The light gives green to whoever comes: a few who cross a busy street now and then do not cost it most of its green.</summary>
+    [Theory]
+    [InlineData(10), InlineData(30)]
+    public void ABusyStreet_CrossedNowAndThen_LetsAboutAsManyOverAsARealOne(int every)
+    {
+        int estimated = CrossedNowAndThen(true, every), real = CrossedNowAndThen(false, every);
+        Assert.True(estimated / (float)real is > 0.8f and < 1.35f, $"estimated {estimated}, real {real}");
+    }
+
+    /// <summary>Whoever cannot pull out yet waits in the lot, however long it takes, as those who are driven do.</summary>
+    [Fact]
+    public void NobodyGivesUp_BeforePullingOut() => Assert.All(Drive(true, 800, 0.1), t => Assert.True(float.IsFinite(t)));
+
     /// <summary>Mean seconds of trips over a crossing, one every 7.3 s.</summary>
     private static double OverACrossing(bool leap, bool fixedSignals)
     {

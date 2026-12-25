@@ -8,15 +8,17 @@ public sealed partial class Traffic
 {
     /// <summary>Seconds of green each car takes to get over the stop line, per lane; and round a corner. Measured on the solid vehicles at one crossing.</summary>
     private const double Headway = 1.15, TurnHeadway = 2.25;
-    /// <summary>How long a street still counts as one that is crossed after somebody came across.</summary>
-    private const double Shares = 8;
-    /// <summary>After this long without getting on, an estimated trip counts as failed: an estimate cannot tell how a deadlock would end.</summary>
+    /// <summary>Seconds over which it is counted how many come across a street.</summary>
+    private const double CountSeconds = 30;
+    /// <summary>Share of the green a street loses to those who come across, however many they are, and how many a second take half of that. Fitted, like <see cref="GreenShared"/>, to the driven cars at crossings of two to six lanes.</summary>
+    private const double LostToCrossing = 0.8, HalfLostAt = 0.08;
+    /// <summary>After this long without getting on, an estimated trip on the road counts as failed: an estimate cannot tell how a deadlock would end. Whoever has not pulled out yet waits on, as those who are driven do, and looks again this often.</summary>
     private const double GridlockSeconds = 180;
     /// <summary>Seconds a lane needs for each car that starts out on it.</summary>
     private const double SetOff = 1.1;
     /// <summary>What a red light costs on average where nobody queues.</summary>
     private const double RedLight = 2.5;
-    /// <summary>Share of the time a street has green when somebody crosses it: less than half, since the junction must clear at every change.</summary>
+    /// <summary>Share of the time a street has green when it is crossed all the time: less than half, since the junction must clear at every change.</summary>
     private const double GreenShared = 0.3;
     /// <summary>How much of a link's speed is taken from the last one to leave it.</summary>
     private const float SpeedWeight = 0.2f;
@@ -57,11 +59,11 @@ public sealed partial class Traffic
     private readonly int[] _held = new int[LinkSlots];
     /// <summary>Per junction, for either of its streets: when somebody last drove over it.</summary>
     private readonly double[] _crossed = new double[RoadNetwork.NodeCount * 2];
+    /// <summary>Likewise: how many a second drove over it by then, those longer ago counting less and less.</summary>
+    private readonly double[] _crossing = new double[RoadNetwork.NodeCount * 2];
     /// <summary>Per link: the road its traffic runs along up to the next junction, itself included.</summary>
     private readonly int[][] _stretch = new int[LinkSlots][];
     private int _stretchVersion = -1;
-    /// <summary>New routes are looked up at every other refresh: that is most of the work of a leap.</summary>
-    private bool _leapRefreshes;
     private double _now;
 
     public bool Leaping { get; private set; }
@@ -80,6 +82,7 @@ public sealed partial class Traffic
         Array.Clear(_nextIn);
         Array.Clear(_held);
         Array.Fill(_crossed, double.NegativeInfinity);
+        Array.Clear(_crossing);
         foreach (var c in _streets.Cars)
         {
             // a bus at its stop sets off from there when the time comes
@@ -150,7 +153,7 @@ public sealed partial class Traffic
         if (t.BlockedSince >= 0 && t.Link >= 0 && !t.Holds) t.BlockedSince = Math.Max(t.BlockedSince, _lastOut[t.Link]);
         var paths = PathsFor(t.Kind);
         var next = t.Link >= 0 && t.Cell == _roads.LinkTo(t.Link) ? paths.NextAfter(t.Link, t.Dest) : paths.NextLink(t.Cell, t.Dest);
-        if (next < 0 || (t.BlockedSince >= 0 && at >= t.BlockedSince + GridlockSeconds))
+        if (next < 0 || (t.Link >= 0 && t.BlockedSince >= 0 && at >= t.BlockedSince + GridlockSeconds))
         {
             Done(t, next < 0 ? TripOutcome.NoRoute : TripOutcome.GaveUp, at);
             return;
@@ -161,8 +164,7 @@ public sealed partial class Traffic
         {
             t.HasTurn = true;
             var turn = Math.Max(at, _nextIn[next]);
-            if (turn < at + GridlockSeconds) _nextIn[next] = turn + SetOff / Math.Max(1, LanesOpen(next));
-            else (turn, t.BlockedSince) = (at + GridlockSeconds, at);
+            _nextIn[next] = turn + SetOff / Math.Max(1, LanesOpen(next));
             if (turn > at)
             {
                 Plan(t, turn);
@@ -212,7 +214,8 @@ public sealed partial class Traffic
         }
         if (junction)
         {
-            _crossed[t.Cell * 2 + axis] = at;
+            var street = t.Cell * 2 + axis;
+            (_crossing[street], _crossed[street]) = (Crossing(street, at) + 1 / CountSeconds, at);
             if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + TurnHeadway / Green(t.Cell, axis, at);
         }
         Leave(t, at);
@@ -256,11 +259,11 @@ public sealed partial class Traffic
         }
     }
 
-    /// <summary>Until whichever comes first: it is let on, or the end of its patience.</summary>
+    /// <summary>Until whichever comes first: it is let on, or the end of its patience; off the road, until it looks again.</summary>
     private void Wait(Trip t, Queue<(Trip, int)> queue, double at)
     {
         if (t.BlockedSince < 0) t.BlockedSince = at;
-        Plan(t, t.BlockedSince + GridlockSeconds);
+        Plan(t, (t.Link < 0 ? at : t.BlockedSince) + GridlockSeconds);
         queue.Enqueue((t, t.Stamp));
     }
 
@@ -291,8 +294,16 @@ public sealed partial class Traffic
         if (line.Count > 0) Plan(line.Peek(), Math.Max(at, _nextOut[t.Link]));
     }
 
-    /// <summary>Share of the time a street has green. Fixed lights are reckoned with where the queue moves.</summary>
-    private double Green(int cell, int axis, double at) => !FixedSignals && _roads.HasLights(cell) && at - _crossed[cell * 2 + 1 - axis] < Shares ? GreenShared : 1;
+    /// <summary>Share of the time a street has green: the light gives it to whoever comes, so a few who cross now and then cost it little. Fixed lights are reckoned with where the queue moves.</summary>
+    private double Green(int cell, int axis, double at)
+    {
+        if (FixedSignals || !_roads.HasLights(cell)) return 1;
+        var across = Crossing(cell * 2 + 1 - axis, at);
+        return Math.Max(GreenShared, 1 - LostToCrossing * across / (across + HalfLostAt));
+    }
+
+    /// <summary>How many a second have lately driven over a junction along one of its streets.</summary>
+    private double Crossing(int street, double at) => _crossing[street] == 0 ? 0 : _crossing[street] * Math.Exp((_crossed[street] - at) / CountSeconds);
 
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
     private double Clears(int link, int next) => ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);

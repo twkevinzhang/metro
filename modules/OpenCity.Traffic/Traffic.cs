@@ -128,7 +128,7 @@ public sealed partial class Traffic
         else
             for (var link = 0; link < LinkSlots; link++)
                 if (_linkSpeedEma[link] > 0 && _load[link] == 0) _linkSpeedEma[link] += (_roads.SpeedLimit(link) - _linkSpeedEma[link]) * SolidTraffic.Recovery;
-        if (!Leaping || (_leapRefreshes = !_leapRefreshes)) Paths.Epoch++;
+        Paths.Epoch++;
     }
 
     /// <summary>Call after roads change: whoever makes for a gate that is gone takes another, and vehicles on vanished links are lost, with their trip.</summary>
