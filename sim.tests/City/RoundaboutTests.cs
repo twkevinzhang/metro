@@ -313,6 +313,21 @@ public class RoundaboutTests
         Assert.True(r.Roads.HasLights(Grid.Index(Centre)));
     }
 
+    /// <summary>The ring lies where the arm was, so the save has to say how wide it was.</summary>
+    [Fact]
+    public void AnArmAsLongAsTheRingIsWide_KeepsItsWidthInASave()
+    {
+        var w = Crossing(across: 6);
+        Assert.True(w.PlaceRoad(At(2, -3), At(2, 3), 2));
+        var lanes = w.Roads.Lanes.ToArray();
+        Assert.True(w.PlaceRoundabout(Centre, Large));
+        var r = SimWorld.Restore(SaveGame.Capture(w));
+        int joint = Grid.Index(At(1, 0)), beside = Grid.Index(At(2, 0));
+        Assert.Equal(6, r.Roads.LinkLanes(joint, beside));
+        Assert.True(r.Bulldoze(Centre, Centre));
+        Assert.Equal(lanes, r.Roads.Lanes);
+    }
+
     [Fact]
     public void AnOldSaveHasNone_AndABrokenEntryIsSkipped()
     {

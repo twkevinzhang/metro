@@ -114,6 +114,23 @@ public class RoundaboutTests
         Assert.True(roads.HasLights(At(X, Y)));
     }
 
+    /// <summary>A junction right beside the ring stores the lanes of whichever road was drawn last, not those of the arm.</summary>
+    [Theory]
+    [InlineData(6, 2)]
+    [InlineData(2, 6)]
+    public void AJunctionRightBesideIt_LeavesTheArmAsWideAsItWas(byte arm, byte side)
+    {
+        var roads = Crossing(across: arm);
+        int joint = At(X + 1, Y), beside = At(X + 2, Y);
+        for (var k = -3; k <= 3; k++) roads.Set(At(X + 2, Y + k), side);
+        var lanes = roads.Lanes.ToArray();
+        roads.AddRoundabout(new(Centre, RoundaboutSize.Large));
+        Assert.Equal((arm, arm), (roads.LinkLanes(joint, beside), roads.LinkLanes(beside, joint)));
+        Assert.Equal(Roundabout.RingLanes, roads.LinkLanes(joint, At(X + 1, Y - 1)));
+        roads.RemoveRoundabout(At(X, Y));
+        Assert.Equal(lanes, roads.Lanes);
+    }
+
     /// <summary>A street that is one-way right through is so again.</summary>
     [Fact]
     public void TakenAway_AOneWayStreetRunsThroughAgain()

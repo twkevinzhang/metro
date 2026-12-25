@@ -47,6 +47,8 @@ public sealed partial class RoadNetwork
     private readonly List<Roundabout> _roundabouts = [];
     /// <summary>What a cell is to a roundabout.</summary>
     private readonly Round[] _round = new Round[NodeCount];
+    /// <summary>Lanes of the road that ran where the ring of a large one now has the middle of a side.</summary>
+    private readonly byte[] _under = new byte[NodeCount];
 
     public IReadOnlyList<Roundabout> Roundabouts => _roundabouts;
 
@@ -69,12 +71,24 @@ public sealed partial class RoadNetwork
     /// <summary>Whether whoever drives this link comes to a roundabout from outside, and waits there for those in it.</summary>
     public bool ComesToRoundabout(int link) => LinkTo(link) is >= 0 and var to && (IsSmallRoundabout(to) || IsRingJoint(to) && !IsRing(LinkFrom(link)));
 
-    internal void AddRoundabout(Roundabout r)
+    /// <summary>Lanes of the roads that ran under the ring of a large one, by side.</summary>
+    public int[] Under(Roundabout r) => [.. Enumerable.Range(0, 4).Select(side => (int)_under[Grid.Index(r.Joint(side))])];
+
+    /// <summary>Lanes of the road that meets the ring at a joint. A junction right beside it does not say, see <see cref="LinkLanes"/>.</summary>
+    private byte ArmLanes(int joint, int beside) => IsIntersection(beside) && _under[joint] > 0 ? _under[joint] : Lanes[beside];
+
+    /// <param name="under">Lanes of the roads under the ring by side, where the ring lies there already.</param>
+    internal void AddRoundabout(Roundabout r, IReadOnlyList<int>? under = null)
     {
         _roundabouts.Add(r);
         if (r.Size == RoundaboutSize.Small) _round[Grid.Index(r.Centre)] = Round.Small;
         else
         {
+            for (var side = 0; side < 4; side++)
+            {
+                var joint = Grid.Index(r.Joint(side));
+                _under[joint] = under is null ? Lanes[joint] : (byte)under[side];
+            }
             // what was special about the roads there goes with them
             foreach (var c in r.Cells) Set(Grid.Index(c), 0);
             _round[Grid.Index(r.Centre)] = Round.Island;
@@ -102,23 +116,24 @@ public sealed partial class RoadNetwork
         var at = _roundabouts.FindIndex(r => Grid.Index(r.Centre) == centreCell);
         if (at < 0) return;
         var gone = _roundabouts[at];
+        var arms = Enumerable.Range(0, 4).Select(side => Neighbor(Grid.Index(gone.Joint(side)), side)).ToArray();
+        var wide = Enumerable.Range(0, 4).Select(side => arms[side] is >= 0 and var arm ? ArmLanes(Grid.Index(gone.Joint(side)), arm) : (byte)0).ToArray();
         _roundabouts.RemoveAt(at);
         foreach (var c in gone.Cells) _round[Grid.Index(c)] = Round.No;
         if (gone.Size == RoundaboutSize.Large)
         {
-            var arms = Enumerable.Range(0, 4).Select(side => Neighbor(Grid.Index(gone.Joint(side)), side)).ToArray();
             foreach (var (c, _) in gone.Ring()) Set(Grid.Index(c), 0);
             byte widest = 0;
             var ways = new sbyte[4];
             for (var side = 0; side < 4; side++)
             {
                 var joint = Grid.Index(gone.Joint(side));
-                (_meetings[joint], ways[side]) = (Meeting.Junction, -1);
+                (_meetings[joint], ways[side], _under[joint]) = (Meeting.Junction, -1, 0);
                 if (arms[side] is not (>= 0 and var arm) || Lanes[arm] == 0) continue;
-                Set(joint, Lanes[arm]);
+                Set(joint, wide[side]);
                 SetOneWay(joint, ways[side] = OneWay[arm]);
                 BusLane[joint] = BusLane[arm];
-                widest = Math.Max(widest, Lanes[arm]);
+                widest = Math.Max(widest, wide[side]);
             }
             Set(centreCell, widest);
             // one-way only where a one-way street runs right through

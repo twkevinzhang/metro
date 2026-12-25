@@ -49,6 +49,8 @@ public sealed partial class RoadNetwork
     /// </summary>
     public int LinkLanes(int from, int to)
     {
+        if (IsRingJoint(from) && !IsRing(to)) return ArmLanes(from, to);
+        if (IsRingJoint(to) && !IsRing(from)) return ArmLanes(to, from);
         bool fi = IsIntersection(from), ti = IsIntersection(to);
         if (fi == ti) return Math.Min(Lanes[from], Lanes[to]);
         return fi ? Lanes[to] : Lanes[from];

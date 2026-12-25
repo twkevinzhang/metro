@@ -120,7 +120,8 @@ public partial class RoadRenderer
             Arm(at.X, at.Z, side, LaneHalf, LaneHalf + SidewalkWidth, -H, H, 0.06f, Sidewalk);
             return;
         }
-        var half = r.Lanes[arm] * RoadNetwork.LaneWidth / 2;
+        var lanes = r.LinkLanes(i, arm);
+        var half = lanes * RoadNetwork.LaneWidth / 2;
         Arm(at.X, at.Z, side, LaneHalf, H, -half, half, 0.02f, Overlay ? Heat(Jam(w, i, side)) : Asphalt);
         KerbCorner(at.X, at.Z, side, LaneHalf, half, SidewalkWidth, Math.Min(SidewalkWidth, H - half), Overlay ? Heat(Jam(w, i, side)) : Asphalt, true);
         KerbCorner(at.X, at.Z, left, half, LaneHalf, Math.Min(SidewalkWidth, H - half), SidewalkWidth, Overlay ? Heat(Jam(w, i, side)) : Asphalt, true);
@@ -130,7 +131,7 @@ public partial class RoadRenderer
             if (half + SidewalkWidth < H) Arm(at.X, at.Z, side, LaneHalf, LaneHalf + SidewalkWidth, s * (half + SidewalkWidth), s * H, 0.06f, Sidewalk);
         }
         if (Overlay) return;
-        LaneMarks(r, arm, at.X, at.Z, side, true, (r.PaintedStopLine(i, side) ?? LaneHalf + 4) + RoadNetwork.LanesBeyondLine, H, r.Lanes[arm], r.OneWay[arm], true);
+        LaneMarks(r, arm, at.X, at.Z, side, true, (r.PaintedStopLine(i, side) ?? LaneHalf + 4) + RoadNetwork.LanesBeyondLine, H, lanes, r.OneWay[arm], true);
         GiveWay(r, i, at.X, at.Z, side, half);
     }
 
