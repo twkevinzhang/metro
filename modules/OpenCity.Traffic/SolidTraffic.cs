@@ -957,7 +957,7 @@ public sealed class SolidTraffic
         if (c.Kind != VehicleKinds.Bus && !_roads.Parts(j.Cell) && !_roads.IsSmallRoundabout(j.Cell) && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb - (_roads.HasSlipLane(c.Leg.End) ? 1 : 0) || turn == 3 && c.Lane > 0))
         {
             var straight = RoadNetwork.LinkId(j.Cell, _roads.Way(c.Leg.End));
-            if (_roads.LinkExists(straight) && _roads.MayTurn(c.Leg.End, straight) && _paths(c.Kind).SecondsAfter(straight, c.Dest) < float.PositiveInfinity) next = straight;
+            if (_roads.LinkExists(straight) && _roads.MayTurn(c.Leg.End, straight) && _paths(c.Kind).LinkCost(straight) + _paths(c.Kind).SecondsAfter(straight, c.Dest) < float.PositiveInfinity) next = straight;
         }
         if (next < 0) return false;
         if (Fits(c, next)) { c.NoRoom = 0; return true; }

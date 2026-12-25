@@ -3,8 +3,8 @@ namespace OpenCity.Sim;
 /// <summary>What every building needs to grow a level, whatever its zone; customers, neighbours and supplies are for others to judge.</summary>
 public static class UpgradeRules
 {
-    /// <summary>Whether a higher level is open to a building at all: one whose land was repainted to the other density stays as it is.</summary>
-    /// <param name="lowLand">Whether the land is set aside for low density now. Industry knows no density.</param>
+    /// <summary>Whether a higher level is open to a building at all: a shop whose land was set aside for the other kind stays as it is.</summary>
+    /// <param name="lowLand">Whether the land is set aside for corner shops now. Of no matter to industry.</param>
     public static bool CanGrow(in Lot lot, LandState building, bool lowLand) =>
         lot.Kind == BuildingKind.Zoned && !building.Abandoned && building.Level < LandSpecs.MaxLevel && (lot.Industry != IndustryKind.None || lot.Low == lowLand);
 

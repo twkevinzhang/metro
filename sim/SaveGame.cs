@@ -74,6 +74,26 @@ public static class SaveGame
         /// <summary>The takings of the event under way. Its guests on the road or inside are not saved: they are taken not to have come.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SavedCrowd? Crowd { get; set; }
+        /// <summary>How happy the city is, and the protest under way; null before the first midnight with people, and in saves made before there was happiness.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public MoodData? Mood { get; set; }
+    }
+
+    public sealed class MoodData
+    {
+        /// <summary>At the last midnight and the one before.</summary>
+        public float? Now { get; set; }
+        public float? Before { get; set; }
+        /// <summary>What commutes, health, leisure and utilities came to, 0..1.</summary>
+        public float[] Parts { get; set; } = [];
+        /// <summary>The closed road; null while nobody protests.</summary>
+        public int[]? Cells { get; set; }
+        public int Since { get; set; }
+        /// <summary>A protest begins or ends the coming morning.</summary>
+        public bool Turns { get; set; }
+        /// <summary>Commute, health and leisure of the average home before the protest.</summary>
+        public float[] Usual { get; set; } = [];
+        public long Loss { get; set; }
     }
 
     public sealed class IndustryData
@@ -152,6 +172,12 @@ public static class SaveGame
         /// <summary>Homes: see <see cref="CivicState.Leisure"/>. Null elsewhere, where it is full, and in saves made before people went on outings.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? Leisure { get; set; }
+        /// <summary>Homes: see <see cref="HappinessState.Value"/>. Null where it has not been reckoned.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? Happiness { get; set; }
+        /// <summary>Homes during a protest: commute, health, leisure and whether there were utilities (1) on the last day before it.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float[]? HappyBefore { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? DeliveryRatio { get; set; }
         /// <summary>Factories: how much of the next lorry load is packed. Null before a firm has started, and in saves made before goods were counted.</summary>
@@ -257,6 +283,7 @@ public static class SaveGame
             LastEvents = w.Budget.LastEvents,
             Events = w.Bookings.Capture(),
             Crowd = w.Crowd.Capture(),
+            Mood = w.CaptureMood(),
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
@@ -271,10 +298,12 @@ public static class SaveGame
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 CameBy = b.CameBy.Any(n => n > 0) ? [.. b.CameBy] : null, CameByYesterday = b.CameByYesterday.Any(n => n > 0) ? [.. b.CameByYesterday] : null,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
-                Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
+                Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
+                Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,
+                HappyBefore = b.Happiness.Before is { } day ? [day.Commute, day.Health, day.Leisure, day.Utilities ? 1 : 0] : null,
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,

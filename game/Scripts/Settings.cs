@@ -31,6 +31,9 @@ public static class Settings
     /// <summary>Junctions keep to fixed traffic lights, which are drawn; off, they give green to whoever waits and show no lights.</summary>
     public static bool Signals { get; private set; } = true;
 
+    /// <summary>A station or bus stop goes on a line as it is built.</summary>
+    public static bool AutoLink { get; private set; } = true;
+
     /// <summary>The frame rate is shown at the top right.</summary>
     public static bool ShowFps { get; private set; }
 
@@ -52,6 +55,8 @@ public static class Settings
         TimeJump = jump.VariantType == Variant.Type.Bool && jump.AsBool();
         var signals = cfg.GetValue("game", "signals", true);
         Signals = signals.VariantType != Variant.Type.Bool || signals.AsBool();
+        var link = cfg.GetValue("game", "auto_link", true);
+        AutoLink = link.VariantType != Variant.Type.Bool || link.AsBool();
         var fps = cfg.GetValue("video", "fps", false);
         ShowFps = fps.VariantType == Variant.Type.Bool && fps.AsBool();
         var night = cfg.GetValue("video", "night_light", 0f);
@@ -105,6 +110,12 @@ public static class Settings
         Save();
     }
 
+    public static void SetAutoLink(bool on)
+    {
+        AutoLink = on;
+        Save();
+    }
+
     public static void SetShowFps(bool on)
     {
         ShowFps = on;
@@ -129,6 +140,7 @@ public static class Settings
         cfg.SetValue("ui", "language", Language);
         cfg.SetValue("game", "time_jump", TimeJump);
         cfg.SetValue("game", "signals", Signals);
+        cfg.SetValue("game", "auto_link", AutoLink);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

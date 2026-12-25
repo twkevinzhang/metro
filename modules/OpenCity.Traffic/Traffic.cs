@@ -40,6 +40,7 @@ public sealed partial class Traffic
         (_roads, _components, _report) = (roads, components, report);
         Paths = new Pathfinder(roads, LinkSpeed);
         BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f));
+        EmergencyPaths = new Pathfinder(roads, LinkSpeed, passesClosed: true);
         _streets = new SolidTraffic(roads, _linkSpeedEma, PathsFor) { Exits = Exits, OnArrive = Arrived, OnLost = c => Report(c.Owner, c.Lost, (float)(_now - c.Started)) };
     }
 
@@ -50,11 +51,44 @@ public sealed partial class Traffic
     /// </summary>
     public Pathfinder BusPaths { get; }
 
+    /// <summary>The fire engine and the ambulance are let through where the road is closed.</summary>
+    public Pathfinder EmergencyPaths { get; }
+
     /// <summary>How long everybody's drives take, and those of buses.</summary>
     public ITravelTimes Drives => Paths;
     public ITravelTimes Buses => BusPaths;
 
-    private Pathfinder PathsFor(byte kind) => kind == VehicleKinds.Bus ? BusPaths : Paths;
+    private Pathfinder PathsFor(byte kind) => kind switch
+    {
+        VehicleKinds.Bus => BusPaths,
+        VehicleKinds.FireEngine or VehicleKinds.Ambulance => EmergencyPaths,
+        _ => Paths,
+    };
+
+    /// <summary>
+    /// Closes these roads, and opens all others. Whoever drives there may leave, and whoever was bound for them turns back.
+    /// While time leaps, trips find their way anew at the next junction.
+    /// </summary>
+    public void SetClosed(IReadOnlyCollection<int> cells)
+    {
+        var was = 0;
+        foreach (var closed in _roads.Closed)
+            if (closed) was++;
+        if (was == cells.Count && cells.All(c => _roads.Closed[c])) return;
+        Array.Clear(_roads.Closed);
+        foreach (var c in cells) _roads.Closed[c] = true;
+        SpeedsChanged();
+        BusPaths.Epoch++;
+        if (!Leaping) _streets.Rebuild();
+    }
+
+    /// <summary>Has the quickest ways worked out afresh.</summary>
+    private void SpeedsChanged()
+    {
+        Paths.Epoch++;
+        EmergencyPaths.Epoch++;
+    }
+
     /// <summary>For tests: hears of the trips in place of the city.</summary>
     internal ArriveHandler? OnArrive { get; set; }
     /// <summary>Cells where an arriving vehicle drives on off the map.</summary>
@@ -128,7 +162,7 @@ public sealed partial class Traffic
         else
             for (var link = 0; link < LinkSlots; link++)
                 if (_linkSpeedEma[link] > 0 && _load[link] == 0) _linkSpeedEma[link] += (_roads.SpeedLimit(link) - _linkSpeedEma[link]) * SolidTraffic.Recovery;
-        Paths.Epoch++;
+        SpeedsChanged();
     }
 
     /// <summary>Call after roads change: whoever makes for a gate that is gone takes another, and vehicles on vanished links are lost, with their trip.</summary>

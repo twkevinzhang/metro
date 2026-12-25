@@ -9,7 +9,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class ZoneTable : VBoxContainer
 {
-    private static readonly string[] Names = ["ZoneR.high", "ZoneR.low", "ZoneC.high", "ZoneC.low", "IndM", "IndL", "IndE", "IndH"];
+    private static readonly string[] Names = ["ZoneR.high", "ZoneC.high", "ZoneC.low", "IndM", "IndL", "IndE", "IndH"];
 
     private readonly int[] _values;
     private readonly Label[] _figures;

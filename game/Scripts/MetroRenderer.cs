@@ -51,7 +51,7 @@ public partial class MetroRenderer : Node3D
     private static Vector3 Center(Building b) => new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0.6f, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
 
     /// <summary>Call under the sim lock every frame.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? next, int extending, int pendingVersion, bool drawing)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? next, int extending, int pendingVersion, bool drawing, LinkQuote? link, int linkTo)
     {
         if (_edges != drawing || _version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
         {
@@ -60,7 +60,7 @@ public partial class MetroRenderer : Node3D
             _pendingVersion = pendingVersion;
             _shownLine = SelectedLine;
             _edges = drawing;
-            Rebuild(w, pending, next, extending);
+            Rebuild(w, pending, next, extending, link, linkTo);
         }
 
         w.SnapshotTrains(_views);
@@ -73,7 +73,7 @@ public partial class MetroRenderer : Node3D
         }
     }
 
-    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int extending)
+    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int extending, LinkQuote? link, int linkTo)
     {
         _hops.Clear();
         _shared.Clear();
@@ -134,6 +134,7 @@ public partial class MetroRenderer : Node3D
         var round = way.Count > 3 && way[0].Cell == way[^1].Cell;
         if (round) way.RemoveAt(way.Count - 1);
         foreach (var hop in MetroTrack.Lay(way, round)) Ribbon(hop, 0, 0.8f, 1.6f, new Color(next, 0.95f));
+        if (link is { Stops.Count: > 1 }) Planned(w, link, w.Metro.Line(linkTo));
         // where the line may leave the map
         if (_edges)
             for (var k = 0; k < Grid.Size; k++)
@@ -145,6 +146,32 @@ public partial class MetroRenderer : Node3D
                     Band(rim - along, rim + along, 4f, new Color(next, 0.55f));
                 }
         _kit.ToMesh(null, (ArrayMesh)_lines.Mesh);
+    }
+
+    /// <summary>What a station under the pointer would add to its line, dashed.</summary>
+    private void Planned(SimWorld w, LinkQuote link, MetroLine? line)
+    {
+        var color = new Color(Palette.MetroLine(line?.Color ?? w.Metro.FreeColorOrDefault()).SrgbToLinear(), 0.95f);
+        var had = new HashSet<(int, int)>();
+        for (var i = 0; line is not null && i < (line.Loop ? line.Stations.Count : line.Stations.Count - 1); i++)
+            had.Add((Cell(line.Stations[i]), Cell(line.Stations[(i + 1) % line.Stations.Count])));
+        var way = new List<(Int2 Cell, bool Portal)>();
+        foreach (var at in link.Stops) way.Add((Grid.FromIndex(at), w.BuildingOn(Grid.FromIndex(at)) is { Kind: BuildingKind.MetroPortal }));
+        var hops = MetroTrack.Lay(way, link.Loop);
+        for (var i = 0; i < hops.Length; i++)
+            if (!had.Contains((link.Stops[i], link.Stops[(i + 1) % link.Stops.Count]))) Dashes(hops[i], 1.2f, 2.2f, color);
+
+        int Cell(int id) => Grid.Index(w.Buildings[id]!.Cell);
+    }
+
+    private void Dashes(MetroHop hop, float y, float half, Color c)
+    {
+        const float dash = 16, gap = 10;
+        for (float s = 0; s < hop.Length; s += dash + gap)
+        {
+            var (a, b) = (hop.At(s / hop.Length), hop.At(Mathf.Min(1, (s + dash) / hop.Length)));
+            Band(new Vector3(a.X, y, a.Y), new Vector3(b.X, y, b.Y), half, c);
+        }
     }
 
     private static Vector3 Outward(Int2 cell)

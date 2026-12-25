@@ -48,6 +48,19 @@ public class RoundaboutTests
     }
 
     [Fact]
+    public void SaysWhichBuildingsMakeWay()
+    {
+        var w = Crossing();
+        w.PaintZone(At(1, 1), At(2, 1), ZoneType.Residential);
+        var (inside, beside) = (w.Build(At(1, 1)).Id, w.Build(At(2, 1)).Id);
+        Assert.Empty(w.DisplacedByRoundabout(Centre, Small));
+        Assert.Equal([inside], w.DisplacedByRoundabout(Centre, Large));
+        Assert.True(w.PlaceRoundabout(Centre, Large));
+        Assert.Null(w.Buildings[inside]);
+        Assert.NotNull(w.Buildings[beside]);
+    }
+
+    [Fact]
     public void NeedsMoney()
     {
         var w = Crossing();

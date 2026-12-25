@@ -1,7 +1,7 @@
 namespace OpenCity.Sim;
 
 /// <summary>Metro lines and the trains that run them; riders wait on platforms and board in order.</summary>
-public sealed class MetroService
+public sealed partial class MetroService
 {
     /// <summary>Seconds before the first train of a new line leaves.</summary>
     private const int FirstTrainSeconds = 1;

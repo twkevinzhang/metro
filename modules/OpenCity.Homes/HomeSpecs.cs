@@ -12,7 +12,5 @@ public static class HomeSpecs
     public const float EducationValue = 0.1f;
 
     /// <summary>People a home of this level holds.</summary>
-    public static int Capacity(int level, bool low) => low
-        ? level switch { 1 => 8, 2 => 14, _ => 24 }
-        : level switch { 1 => 8, 2 => 40, _ => 160 };
+    public static int Capacity(int level) => level switch { 1 => 8, 2 => 40, _ => 160 };
 }

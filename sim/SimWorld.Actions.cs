@@ -56,7 +56,8 @@ public sealed partial class SimWorld
 
     private bool HighwayAt(Int2 c) => Grid.InBounds(c) && Roads.Highway[Grid.Index(c)];
 
-    /// <summary>Zoned buildings of another zone or density are torn down; hand-placed ones, roads and water are left alone.</summary>
+    /// <summary>Zoned buildings of another kind are torn down; hand-placed ones, roads and water are left alone.</summary>
+    /// <param name="low">Commercial land only: corner shops rather than malls.</param>
     public void PaintZone(Int2 a, Int2 b, ZoneType zone, bool low = false)
     {
         foreach (var c in Rect(a, b))
@@ -75,8 +76,7 @@ public sealed partial class SimWorld
         {
             var bld = Buildings[id]!;
             if (bld.Kind != BuildingKind.Zoned) return;
-            // another zone or another density: what stands there makes way for what was asked for
-            if (bld.Zone != zone || zone != ZoneType.Industrial && bld.Low != low) Demolish(id);
+            if (GivesWayTo(bld, zone, low)) Demolish(id);
         }
         _land.Paint(i, zone, low);
     }

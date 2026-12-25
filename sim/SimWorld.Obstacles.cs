@@ -5,6 +5,7 @@ public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
     Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
+    OnThisLine, LinesFull, NoWay,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>

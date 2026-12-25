@@ -46,7 +46,7 @@ public partial class Hud
     {
         _wants.Visible = !_wants.Visible;
         // both open beside the clock
-        if (_wants.Visible) _jump.Visible = false;
+        if (_wants.Visible) _jump.Visible = _mood.Visible = false;
     }
 
     private void ShowWants()

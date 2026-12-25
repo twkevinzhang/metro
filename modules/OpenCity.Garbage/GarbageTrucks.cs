@@ -3,7 +3,7 @@ namespace OpenCity.Sim;
 /// <summary>Garbage that piles up at buildings, and the trucks that drive real routes to bring it to the dumps.</summary>
 /// <param name="states">The garbage of each building, by its number.</param>
 /// <param name="send">Told of every truck that is to leave or to vanish.</param>
-public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageState?> states, RoadComponents components, SimClock clock, Action<GarbageOrder> send)
+public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageState?> states, RoadNetwork roads, RoadComponents components, SimClock clock, Action<GarbageOrder> send)
 {
     private sealed class GarbageTruck
     {
@@ -71,7 +71,7 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
     /// <summary>The truck may be there before this returns, so it has to be on the books by now.</summary>
     private void Go(GarbageTruck t, int from, int to) => send(new GarbageOrder.Go(new TripRequest(OwnerOf(t), VehicleKinds.Garbage, from, to)));
 
-    /// <summary>Nearest building with a pile worth a stop, or bags already on the curb, that no other truck is heading to.</summary>
+    /// <summary>Nearest building with a pile worth a stop, or bags already on the curb, that no other truck is heading to. Closed streets have to wait: a truck sent there would only be lost to the others.</summary>
     private int Nearest(Int2 from, int component, int maxDist)
     {
         var best = -1;
@@ -80,7 +80,7 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
         {
             if (Find(id) is not { Kind: BuildingKind.Zoned, AccessCell: >= 0 } b) continue;
             if (states[id] is { Garbage: < GarbageSpecs.WorthAStop, TrashPile: false }) continue;
-            if (_targeted.Contains(id) || components.Of(b.AccessCell) != component) continue;
+            if (_targeted.Contains(id) || roads.Closed[b.AccessCell] || components.Of(b.AccessCell) != component) continue;
             var d = b.Cell.ManhattanTo(from);
             if (d < bestD) { bestD = d; best = id; }
         }

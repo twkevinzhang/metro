@@ -224,7 +224,6 @@ internal static class SmallTown
             p.Lay(x, y, x + 5, y, L(bj)) && p.Lay(x, y + 5, x + 5, y + 5, L(bj + 1)) && p.Lay(x, y, x, y + 5, L(bi)) && p.Lay(x + 5, y, x + 5, y + 5, L(bi + 1)) && (what switch
             {
                 'R' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Residential) && p.Zone(x + 4, y + 4, x + 4, y + 4, ZoneType.Commercial, true),
-                'r' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Residential, true) && p.Zone(x + 4, y + 4, x + 4, y + 4, ZoneType.Commercial, true),
                 'C' => p.Zone(x + 1, y + 1, x + 4, y + 4, ZoneType.Commercial),
                 'M' => p.Works(x + 1, y + 1, x + 4, y + 4, IndustryKind.Manufacturing),
                 'L' => p.Works(x + 1, y + 1, x + 4, y + 4, IndustryKind.Logistics),

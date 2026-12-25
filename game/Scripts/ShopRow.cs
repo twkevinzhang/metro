@@ -97,6 +97,8 @@ public partial class ShopRow : VBoxContainer
         }
         _empty.Visible = s.Mall && s.EmptyYesterday > 0;
         _emptyText.Text = s.EmptyYesterday.ToString();
+        // while people hold the road the card says so in the place of the tax
+        _tax.Visible = !s.InProtest;
         _taxText.Text = "+" + s.Tax.ToString("#,0");
     }
 }

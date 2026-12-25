@@ -7,14 +7,14 @@ public class ZoneMapTests
     private (ZoneType, bool, IndustryKind) this[int cell] => (_map.Zones[cell], _map.Low[cell], _map.Industry[cell]);
 
     [Fact]
-    public void Density_IsForHomesAndShopsOnly()
+    public void CornerShops_AreForCommercialLandOnly()
     {
         _map.Paint(1, ZoneType.Residential, low: true);
-        _map.Paint(2, ZoneType.Commercial, low: false);
+        _map.Paint(2, ZoneType.Commercial, low: true);
         _map.Paint(3, ZoneType.Industrial, low: true);
         _map.Paint(4, ZoneType.None, low: true);
-        Assert.Equal((ZoneType.Residential, true, IndustryKind.None), this[1]);
-        Assert.Equal((ZoneType.Commercial, false, IndustryKind.None), this[2]);
+        Assert.Equal((ZoneType.Residential, false, IndustryKind.None), this[1]);
+        Assert.Equal((ZoneType.Commercial, true, IndustryKind.None), this[2]);
         Assert.Equal((ZoneType.Industrial, false, IndustryKind.Manufacturing), this[3]);
         Assert.Equal((ZoneType.None, false, IndustryKind.None), this[4]);
     }
@@ -38,7 +38,7 @@ public class ZoneMapTests
     public void ASavedMap_ComesBackTheSame()
     {
         _map.Paint(1, ZoneType.Residential, low: true);
-        _map.Paint(2, ZoneType.Commercial, low: false);
+        _map.Paint(2, ZoneType.Commercial, low: true);
         _map.Prepare(3, IndustryKind.Headquarters);
         var loaded = new ZoneMap();
         loaded.Restore([.. _map.Zones.Select(z => (byte)z)], [.. _map.Low.Select(l => (byte)(l ? 1 : 0))], [.. _map.Industry.Select(k => (byte)k)]);
@@ -48,7 +48,7 @@ public class ZoneMapTests
     }
 
     [Fact]
-    public void AnOldSave_HasFactoriesAndHighDensity()
+    public void AnOldSave_HasFactoriesAndFlats()
     {
         var zones = new byte[Grid.CellCount];
         (zones[1], zones[2]) = ((byte)ZoneType.Residential, (byte)ZoneType.Industrial);
@@ -64,9 +64,11 @@ public class ZoneMapTests
         (low[1], industry[1]) = (1, (byte)IndustryKind.Logistics);            // no zone at all
         (zones[2], industry[2]) = ((byte)ZoneType.Industrial, 200);           // a kind nobody knows
         (zones[3], low[3]) = ((byte)ZoneType.Industrial, 1);
+        (zones[4], low[4]) = ((byte)ZoneType.Residential, 1);                 // homes came in two densities once
         _map.Restore(zones, low, industry);
         Assert.Equal((ZoneType.None, false, IndustryKind.None), this[1]);
         Assert.Equal((ZoneType.Industrial, false, IndustryKind.Manufacturing), this[2]);
-        Assert.Equal((ZoneType.Industrial, true, IndustryKind.Manufacturing), this[3]); // old saves could hold this
+        Assert.Equal((ZoneType.Industrial, false, IndustryKind.Manufacturing), this[3]);
+        Assert.Equal((ZoneType.Residential, false, IndustryKind.None), this[4]);
     }
 }

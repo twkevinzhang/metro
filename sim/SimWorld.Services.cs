@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     private readonly GarbageTrucks _garbage;
 
-    private GarbageTrucks NewGarbageTrucks() => new(View, new StateView<GarbageState>(Buildings, b => b.GarbageState), _components, Clock, Carry);
+    private GarbageTrucks NewGarbageTrucks() => new(View, new StateView<GarbageState>(Buildings, b => b.GarbageState), Roads, _components, Clock, Carry);
 
     private void Carry(GarbageOrder order)
     {
