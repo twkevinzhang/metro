@@ -137,20 +137,29 @@ public sealed partial class ResidentLife
 
     /// <summary>
     /// Whoever has learned more than their post asks for moves to an open one that asks for more, as long as they are
-    /// schooled for it. Only from home: nobody walks out in the middle of the day. Goes by the open posts <see cref="FindWork"/> found.
+    /// schooled for it. On one day in <see cref="ResidentSpecs.DaysBetweenLooks"/>, and after any long commute, they also look for a much nearer one that asks
+    /// for no less, or, working out of town, for any in the city. Only from home: nobody walks out in the middle of the day.
+    /// Goes by the open posts <see cref="FindWork"/> found.
     /// </summary>
-    public void SwitchJobs()
+    public void SwitchJobs(int day)
     {
-        if (_topNeed == Schooling.None) return;
+        if (_vacant.Count == 0) return;
         for (var r = 0; r < people.Capacity; r++)
         {
             if (!people.Alive[r] || !people.Worker[r] || people.Home[r] < 0 || people.Job[r] == Residents.None || people.State[r] != ResidentState.Home) continue;
             var now = people.Job[r] >= 0 ? NeedOf(people.Job[r]) : Schooling.None;
-            if (people.Schooled[r] <= now || _topNeed <= now) continue;
+            var learnedMore = people.Schooled[r] > now && _topNeed > now;
+            var looksNearer = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == day % ResidentSpecs.DaysBetweenLooks;
+            if (!learnedMore && !looksNearer) continue;
             var home = buildings.Lot(people.Home[r]);
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
-            var best = BestVacancy(home, network, people.Schooled[r], above: (int)now);
+            var best = learnedMore ? BestVacancy(home, network, people.Schooled[r], above: (int)now) : -1;
+            if (best < 0 && looksNearer)
+            {
+                best = BestVacancy(home, network, people.Schooled[r], above: (int)now - 1);
+                if (best >= 0 && people.Job[r] >= 0 && !MuchNearer(home, best, people.Job[r])) continue;
+            }
             if (best < 0) continue;
             if (people.Job[r] >= 0) staff[people.Job[r]]!.Occupants--;
             people.Job[r] = best;
@@ -158,8 +167,12 @@ public sealed partial class ResidentLife
             KeepOfficeHours(r, best);
             people.FailDays[r] = 0;
             people.LastDrive[r] = 0;
+            people.LastCommute[r] = 0;
         }
     }
+
+    private bool MuchNearer(in Lot home, int firm, int than) =>
+        buildings.Lot(firm).Cell.ManhattanTo(home.Cell) * ResidentSpecs.TimesNearerToMove <= buildings.Lot(than).Cell.ManhattanTo(home.Cell);
 
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
