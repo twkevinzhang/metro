@@ -15,6 +15,9 @@ public sealed class HudData
     public float? Happiness, HappinessBefore;
     public readonly float[] HappinessParts = new float[4];
     public Protest? Protest;
+    /// <summary>Whom the player listens to, set by the tray that is open, and what they go by.</summary>
+    public Adviser? Asked;
+    public Advice Advice;
     public float DemandR, DemandC, DemandCorner;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
@@ -188,6 +191,7 @@ public sealed class HudData
         DemandCorner = w.DemandCorner;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         Tick = w.Clock.Tick;
+        if (Asked is { } who) Advice = w.AdviceFrom(who);
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
         NegativeDays = w.Budget.NegativeDays;

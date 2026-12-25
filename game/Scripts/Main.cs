@@ -162,6 +162,8 @@ public partial class Main : Node3D
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
+        var advice = Array.Find(args, a => a.StartsWith("--advisers="));
+        if (advice is not null) _ = AdviserShots(advice["--advisers=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));

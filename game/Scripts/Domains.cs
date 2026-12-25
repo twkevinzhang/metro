@@ -859,19 +859,17 @@ public partial class Domains : Node3D
             }
             case Domain.People:
             {
-                float minutes = 0, commuters = 0;
                 var open = 0;
                 foreach (var b in w.Buildings)
                 {
                     if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
                     if (b.Zone != ZoneType.Residential) open += b.Capacity - b.Occupants;
-                    else if (b.CommuteYesterday > 0) (minutes, commuters) = (minutes + b.CommuteYesterday * b.Occupants, commuters + b.Occupants);
                 }
                 Add("people", "stat.people", w.Population.ToString("#,0"));
                 Add("job", "stat.employed", w.Employed.ToString("#,0"));
                 Add("idleLand", "stat.jobless", w.Unemployed.ToString("#,0"));
                 Add("empty", "stat.open", open.ToString("#,0"));
-                Add("clock", "stat.commute", Minutes(commuters > 0 ? minutes / commuters : 0));
+                Add("clock", "stat.commute", Minutes(w.AverageCommute));
                 Add("metro", "stat.metroRiders", w.Metro.RidersToday.ToString("#,0"));
                 Add("bus", "stat.busRiders", w.Buses.RidersToday.ToString("#,0"));
                 break;

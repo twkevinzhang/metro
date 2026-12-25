@@ -79,6 +79,7 @@ public partial class Hud : CanvasLayer
         BuildJump(root);
         BuildWants(root);
         BuildMood(root);
+        BuildAdviser(root);
         BuildToolbar(root);
         BuildDomain(root);
         BuildAsk(root);
@@ -438,6 +439,7 @@ public partial class Hud : CanvasLayer
                 _main.Tools.Browse(Domains.Of(items[0].Tool));
             };
             _flyouts.Add((g, fly));
+            _trayDomains[fly] = Domains.Of(items[0].Tool);
             return frow;
         }
         Pick P(Tool t) => new(t, (ToolController.Placed(t)?.ToString()) ?? t.ToString());
@@ -539,6 +541,7 @@ public partial class Hud : CanvasLayer
             _main.Tools.Browse(Domain.Events);
         };
         _flyouts.Add((open, fly));
+        _trayDomains[fly] = Domain.Events;
 
         // while an event is on, a chip over its venue counts who has got in
         _eventChip = NewPanel(root, 0.9f);
@@ -1353,6 +1356,7 @@ public partial class Hud : CanvasLayer
     public void Refresh(HudData d, double delta)
     {
         ShowEvents(d);
+        RefreshAdviser(d);
         if (_fps.Visible) _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         Layout();
         _money.Text = Fmt(d.Money);
@@ -1532,6 +1536,7 @@ public partial class Hud : CanvasLayer
             var x = button.GlobalPosition.X + button.Size.X / 2 - panel.Size.X / 2;
             panel.Position = new Vector2(Mathf.Clamp(x, m, vp.X - panel.Size.X - m), _toolbar.Position.Y - panel.Size.Y - 8);
         }
+        PlaceAdviser(vp, m);
         if (_card.Visible && _selected is { } sel)
         {
             // the card floats beside the building it describes, joined to it by a line
