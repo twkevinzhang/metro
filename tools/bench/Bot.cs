@@ -32,7 +32,7 @@ internal static class Bots
         new("Dave", true, false, true, false, false, 0, Blocks: 6),
     ];
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, string Colours, string Log);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, string Colours, string Log);
 
     public static int Run(string[] args)
     {
@@ -50,11 +50,11 @@ internal static class Bots
         });
         if (args.Contains("--log")) foreach (var o in outcomes) Console.WriteLine($"==== {o.Style} {o.Seed}\n{o.Log}");
         Console.WriteLine($"{games} cities a style, {days} days from an empty map, journeys estimated, the game's own figures; median, and the worst city in brackets");
-        Console.WriteLine($"{"style",-10} {"at work % 7d",12} {"commute",12} {"people",16} {"jobs",16} {"outsiders",14} {"money",22} {"net a day",18} {"derelict",10} {"blocks",10} bankrupt");
+        Console.WriteLine($"{"style",-10} {"at work % 7d",12} {"commute",12} {"people",16} {"jobs",16} {"outsiders",14} {"money",22} {"net a day",18} {"derelict",10} {"blocks",10} {"happy % 7d",12} {"protest days",14} bankrupt");
         foreach (var s in styles)
         {
             var o = outcomes.Where(x => x.Style == s.Name).ToList();
-            Console.WriteLine($"{s.Name,-10} {Both(x => x.Came),12} {Both(x => x.Commute, high: true),12} {Both(x => x.Population),16} {Both(x => x.Jobs),16} {Both(x => x.Outsiders, high: true),14} {Both(x => x.Money),22} {Both(x => x.Net),18} {Both(x => x.Derelict, high: true),10} {Both(x => x.Blocks),10} {o.Count(x => x.Bankrupt > 0)}/{o.Count}{(o.Any(x => x.Bankrupt > 0) ? $" on day {string.Join(',', o.Where(x => x.Bankrupt > 0).Select(x => x.Bankrupt).Order())}" : "")}");
+            Console.WriteLine($"{s.Name,-10} {Both(x => x.Came),12} {Both(x => x.Commute, high: true),12} {Both(x => x.Population),16} {Both(x => x.Jobs),16} {Both(x => x.Outsiders, high: true),14} {Both(x => x.Money),22} {Both(x => x.Net),18} {Both(x => x.Derelict, high: true),10} {Both(x => x.Blocks),10} {Both(x => x.Happy),12} {Both(x => x.Protests, high: true),14} {o.Count(x => x.Bankrupt > 0)}/{o.Count}{(o.Any(x => x.Bankrupt > 0) ? $" on day {string.Join(',', o.Where(x => x.Bankrupt > 0).Select(x => x.Bankrupt).Order())}" : "")}");
             string Both(Func<Outcome, long> of, bool high = false) => $"{Median(o.Select(of))} ({(high ? o.Max(of) : o.Min(of))})";
         }
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
@@ -74,7 +74,7 @@ internal static class Bots
         long Of(string style, Func<Outcome, long> of) => Median(outcomes.Where(o => o.Style == style).Select(of));
         long came = Of("Aaron", o => o.Came), worst = outcomes.Where(o => o.Style == "Aaron").Min(o => o.Came), people = Of("Aaron", o => o.Population);
         long net = Of("Aaron", o => o.Net), bob = Of("Bob", o => o.Net), carol = Of("Carol", o => o.Population), dave = Of("Dave", o => o.Population);
-        int bankrupt = outcomes.Count(o => o.Bankrupt > 0);
+        int bankrupt = outcomes.Count(o => o.Bankrupt > 0), protests = outcomes.Where(o => o.Style == "Aaron").Max(o => o.Protests);
         (bool Met, string What)[] ranges =
         [
             (bankrupt == 0, $"nobody goes bankrupt: {bankrupt}"),
@@ -82,6 +82,7 @@ internal static class Bots
             (worst >= AaronCameWorst, $"Aaron at work, worst city, at least {AaronCameWorst}%: {worst}%"),
             (people >= AaronPeople, $"Aaron people, median, at least {AaronPeople}: {people}"),
             (net > bob, $"Aaron nets more a day than Bob: {net} against {bob}"),
+            (protests == 0, $"Aaron has no protest in any city: {protests} days in the worst"),
             (carol * FewPeople < people, $"Carol has under 1/{FewPeople} of Aaron's people: {carol}"),
             (dave * FewPeople < people, $"Dave has under 1/{FewPeople} of Aaron's people: {dave}"),
         ];
@@ -107,7 +108,7 @@ internal static class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, colours, bot.Log.ToString());
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, colours, bot.Log.ToString());
     }
 
     private sealed class Bot
@@ -139,6 +140,11 @@ internal static class Bots
         private readonly List<int> _cameByDay = [];
         /// <summary>The same over the last seven days: a single one goes up and down too much to judge by.</summary>
         public int CameLately => _cameByDay.Count == 0 ? 0 : (int)Math.Round(_cameByDay.TakeLast(7).Average());
+        private readonly List<float> _happyByDay = [];
+        /// <summary>How happy the city was over the last seven days, in percent.</summary>
+        public int HappyLately => _happyByDay.Count == 0 ? 0 : (int)Math.Round(_happyByDay.TakeLast(7).Average() * 100);
+        /// <summary>Days on which people stood on a road.</summary>
+        public int Protests;
         public readonly StringBuilder Log = new();
 
         public Bot(SimWorld w, Style style)
@@ -408,8 +414,10 @@ internal static class Bots
                 {
                     Look();
                     _cameByDay.Add(Came);
+                    if (W.CityHappiness is { } happy) _happyByDay.Add(happy);
+                    if (W.ProtestNow is not null) Protests++;
                     peak = Math.Max(peak, W.Population);
-                    Log.AppendLine($"day {W.Clock.Day}: {W.Population} people, {W.Jobs} jobs, {W.ExternalWorkers} from outside, {W.Unemployed} without work, {Came}% at work in {Commute} min, ${W.Budget.Money}, net {W.Budget.LastIncome - W.Budget.LastExpense}, wants R{W.DemandR:F2} C{W.DemandC:F2} I{W.DemandI:F2}, without police {W.LeftOut(BuildingKind.PoliceStation):P0} fire {W.LeftOut(BuildingKind.FireStation):P0} doctor {W.LeftOut(BuildingKind.Clinic):P0} school {W.LeftOut(BuildingKind.ElementarySchool):P0}, derelict {W.Buildings.Count(b => b is { Abandoned: true })}");
+                    Log.AppendLine($"day {W.Clock.Day}: {W.Population} people, {W.Jobs} jobs, {W.ExternalWorkers} from outside, {W.Unemployed} without work, {Came}% at work in {Commute} min, ${W.Budget.Money}, net {W.Budget.LastIncome - W.Budget.LastExpense}, wants R{W.DemandR:F2} C{W.DemandC:F2} I{W.DemandI:F2}, without police {W.LeftOut(BuildingKind.PoliceStation):P0} fire {W.LeftOut(BuildingKind.FireStation):P0} doctor {W.LeftOut(BuildingKind.Clinic):P0} school {W.LeftOut(BuildingKind.ElementarySchool):P0}, derelict {W.Buildings.Count(b => b is { Abandoned: true })}, happy {W.CityHappiness:P0}{(W.ProtestNow is null ? "" : ", protest")}");
                 }
                 if (!W.Budget.Bankrupt) continue;
                 bankrupt = W.Clock.Day;
