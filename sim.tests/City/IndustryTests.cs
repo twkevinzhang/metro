@@ -72,7 +72,7 @@ public class IndustryTests
         var after = w.Budget.Money;
         Ticks(w, Day);
         // the day starts at 06:00, so the hours after midnight already pay a share of the next day's books
-        Assert.Equal(after - 100 * 15, w.Budget.Money - w.Budget.PaidToday);
+        Assert.Equal(after - 100 * 15 * FinanceSpecs.Inflation(1), w.Budget.Money - w.Budget.PaidToday, 1.0);
     }
 
     [Fact]

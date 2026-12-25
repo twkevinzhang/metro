@@ -453,6 +453,7 @@ public static class L10n
         ["stat.taxHomes"] = ("昨日住宅稅收", "Tax from homes"),
         ["stat.taxShops"] = ("昨日商業稅收", "Tax from shops"),
         ["stat.taxFirms"] = ("昨日產業稅收", "Tax from industry"),
+        ["stat.inflation"] = ("維護費通膨", "Upkeep inflation"),
         ["stat.upkeepFactor"] = ("維護費倍數（隨人口）", "Upkeep, by population"),
         ["stat.places"] = ("公共設施每日開銷", "Public buildings a day"),
         ["stat.people"] = ("人口", "Population"),

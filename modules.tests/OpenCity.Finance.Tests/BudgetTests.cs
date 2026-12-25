@@ -6,8 +6,17 @@ public class BudgetTests
     public void Upkeep_GrowsWithTheCity()
     {
         Assert.Equal(1, FinanceSpecs.UpkeepFactor(0));
-        Assert.Equal(2, FinanceSpecs.UpkeepFactor(3_000));
-        Assert.Equal(11, FinanceSpecs.UpkeepFactor(30_000));
+        Assert.Equal(2, FinanceSpecs.UpkeepFactor(5_000));
+        Assert.Equal(11, FinanceSpecs.UpkeepFactor(50_000));
+    }
+
+    [Fact]
+    public void Upkeep_GoesUpEveryDay_UntilTheSixtieth()
+    {
+        Assert.Equal(1.01, FinanceSpecs.Inflation(1), 1e-9);
+        Assert.Equal(1.59, FinanceSpecs.Inflation(59), 1e-9);
+        Assert.Equal(1.6, FinanceSpecs.Inflation(60), 1e-9);
+        Assert.Equal(1.6, FinanceSpecs.Inflation(500), 1e-9);
     }
 
     [Fact]

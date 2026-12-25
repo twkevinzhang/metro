@@ -17,8 +17,13 @@ public static class FinanceSpecs
     /// The larger the city, the dearer everything in it is to keep up: so many residents add once more what it costs in an empty one.
     /// Metro and buses are left out, they cost plenty as it is.
     /// </summary>
-    public const int UpkeepResidents = 3_000;
+    public const int UpkeepResidents = 5_000;
     public static double UpkeepFactor(int residents) => 1 + residents / (double)UpkeepResidents;
+
+    /// <summary>Upkeep also goes up by this many percent a day, whatever the size of the city, until so many days have passed.</summary>
+    public const int InflationPercent = 1, InflationDays = 60;
+    /// <param name="day">Of the calendar as the player sees it: the first is 1.</param>
+    public static double Inflation(int day) => 1 + Math.Clamp(day, 0, InflationDays) * InflationPercent / 100.0;
 
     /// <summary>How many days back the cash history goes.</summary>
     public const int HistoryDays = 365;

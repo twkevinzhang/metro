@@ -17,9 +17,10 @@ public class UpkeepTests
     {
         var town = MallTown.Create(homes: 32, factories: 8);
         var save = SaveGame.Capture(town);
-        var factor = 1 + town.Population / 3_000.0;
-        Assert.Equal(factor, town.UpkeepFactor);
-        Assert.True(factor > 1.2, $"{town.Population} people");
+        // the fifth day ends
+        var factor = (1 + town.Population / 5_000.0) * 1.05;
+        Assert.Equal(1 + town.Population / 5_000.0, town.UpkeepBySize);
+        Assert.True(town.UpkeepBySize > 1.1, $"{town.Population} people");
 
         var usual = Spent(save, _ => { });
         Int2 plot = new(110, MallTown.Y + 1);
