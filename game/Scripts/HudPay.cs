@@ -63,7 +63,7 @@ public partial class Hud
             box.AddThemeIconOverride("radio_unchecked_disabled", Icons.Texture("choiceOff", 24, new Color(0.45f, 0.48f, 0.55f)));
             Localized(() => box.Text = L10n.T(key));
             Tip(box, key);
-            r.AddChild(box);
+            r.AddChild(TouchMode.Fit(box));
             value = NewLabel(r, 16, soft);
             return box;
         }

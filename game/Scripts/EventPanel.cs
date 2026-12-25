@@ -76,7 +76,7 @@ public partial class EventPanel : VBoxContainer
         {
             var offset = i;
             var b = _dayButtons[i] = Hud.NewTextButton(_days, 13);
-            b.CustomMinimumSize = new Vector2(44, 46);
+            b.CustomMinimumSize = TouchMode.AtLeast(44, 46);
             b.Pressed += () => Book(_firstDay + offset);
         }
 
@@ -101,7 +101,7 @@ public partial class EventPanel : VBoxContainer
 
         row.Name = Hud.NewButton(line, Icon(k), Tint, 22, toggle: true);
         row.Name.ButtonGroup = kinds;
-        row.Name.CustomMinimumSize = new Vector2(150, 40);
+        row.Name.CustomMinimumSize = TouchMode.AtLeast(150, 40);
         row.Name.ExpandIcon = false;
         row.Name.IconAlignment = HorizontalAlignment.Left;
         row.Name.Alignment = HorizontalAlignment.Left;
@@ -124,7 +124,7 @@ public partial class EventPanel : VBoxContainer
             {
                 var b = row.Sizes[(int)s] = Hud.NewTextButton(sizes, 15, toggle: true);
                 b.ButtonGroup = group;
-                b.CustomMinimumSize = new Vector2(42, 40);
+                b.CustomMinimumSize = TouchMode.AtLeast(42, 40);
                 b.ButtonPressed = s == EventSize.Small;
                 b.Pressed += () => Pick(k, s);
             }

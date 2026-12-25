@@ -205,8 +205,8 @@ public partial class StatusCard : PanelContainer
         foreach (var (state, style) in new[] { ("normal", box), ("hover", over), ("pressed", over) }) _move.AddThemeStyleboxOverride(state, style);
         _map.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _map.Pressed += () => OpenMap?.Invoke(_domain);
-        deeds.AddChild(_map);
-        deeds.AddChild(_move);
+        deeds.AddChild(TouchMode.Fit(_map));
+        deeds.AddChild(TouchMode.Fit(_move));
     }
 
     /// <summary>The player asked for the domain map of the building shown.</summary>

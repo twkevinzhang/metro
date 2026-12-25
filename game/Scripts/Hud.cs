@@ -87,6 +87,7 @@ public partial class Hud : CanvasLayer
         BuildBankrupt(root);
         BuildStart(root);
         BuildSaves(root);
+        foreach (var p in new[] { _jump, _domain, _settings, _card, _line, _ask, _pay, _start }) Fold(p);
 
         _cost = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
         _cost.AddThemeFontSizeOverride("font_size", 18);
@@ -195,7 +196,8 @@ public partial class Hud : CanvasLayer
             IconAlignment = HorizontalAlignment.Center,
         };
         Dress(b);
-        parent.AddChild(b);
+        if (TouchMode.On) b.AddThemeConstantOverride("icon_max_width", px + 8);
+        parent.AddChild(TouchMode.Fit(b));
         return b;
     }
 
@@ -205,7 +207,7 @@ public partial class Hud : CanvasLayer
         var b = new Button { ToggleMode = toggle, FocusMode = Control.FocusModeEnum.None };
         b.AddThemeFontSizeOverride("font_size", size);
         Dress(b);
-        parent.AddChild(b);
+        parent.AddChild(TouchMode.Fit(b));
         return b;
     }
 
@@ -322,7 +324,7 @@ public partial class Hud : CanvasLayer
             open();
             door.AcceptEvent();
         };
-        parent.AddChild(door);
+        parent.AddChild(TouchMode.Fit(door));
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
         row.AddThemeConstantOverride("separation", 8);
         door.AddChild(row);
@@ -374,6 +376,7 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 6);
         p.AddChild(row);
+        Fold(p);
         var group = new ButtonGroup();
         void Add(Tool t, string icon, Color? tint = null)
         {
@@ -424,6 +427,7 @@ public partial class Hud : CanvasLayer
                 _main.Tools.Browse(Domains.Of(items[0].Tool));
             };
             _flyouts.Add((g, fly));
+            Fold(fly);
             return frow;
         }
         Pick P(Tool t) => new(t, (ToolController.Placed(t)?.ToString()) ?? t.ToString());
@@ -508,6 +512,7 @@ public partial class Hud : CanvasLayer
             dropped: () => _main.Tools.Browse(Domain.Events),
             send: command => _main.Host.Enqueue(command));
         fly.AddChild(_events);
+        Fold(fly);
         _toolButtons[(Tool.Event, false)] = open;
         open.Pressed += () =>
         {
@@ -603,6 +608,7 @@ public partial class Hud : CanvasLayer
         var small = pick.Icon is not null;
 
         var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = small ? new Vector2(124, 128) : new Vector2(164, 186) };
+        TouchMode.Fit(b);
         var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.05f), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(1, 1, 1, 0.13f);
@@ -682,6 +688,7 @@ public partial class Hud : CanvasLayer
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
         b.ButtonPressed = true;
+        _reveal = b;
         foreach (var other in _cards.Values) other.ButtonPressed = false;
         if (_cards.TryGetValue((t, _main.Tools.Variant), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
@@ -747,7 +754,7 @@ public partial class Hud : CanvasLayer
                 b.TooltipText = L10n.T("view." + name + ".d");
                 if (b.TooltipText.StartsWith("view.")) b.TooltipText = "";
                 b.Pressed += () => maps.SetView(index);
-                list.AddChild(b);
+                list.AddChild(TouchMode.Fit(b));
             }
         }
 
@@ -761,7 +768,7 @@ public partial class Hud : CanvasLayer
             NewIcon(row, "sun", 18, new Color(1f, 0.85f, 0.4f));
             _light = new HSlider { MinValue = Noon, MaxValue = Night, Step = 0.05, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(120, 24), FocusMode = Control.FocusModeEnum.None, TooltipText = L10n.T("light.d") };
             _light.ValueChanged += v => maps.Light = v;
-            row.AddChild(_light);
+            row.AddChild(TouchMode.Fit(_light));
             NewIcon(row, "moon", 18, new Color(0.7f, 0.8f, 1f));
             _lightNow = NewButton(row, "clock", null, 16);
             _lightNow.TooltipText = L10n.T("light.now");
@@ -937,7 +944,7 @@ public partial class Hud : CanvasLayer
         col.AddChild(pan);
         Tip(NewIcon(pan, "pan", 22), "pan");
         var s = new HSlider { MinValue = Settings.PanMin, MaxValue = Settings.PanMax, Step = 0.05, Value = Settings.PanSensitivity, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        pan.AddChild(s);
+        pan.AddChild(TouchMode.Fit(s));
         var v = NewLabel(pan, 18);
         v.CustomMinimumSize = new Vector2(52, 0);
         v.Text = $"{Settings.PanSensitivity:0.00}×";
@@ -952,7 +959,7 @@ public partial class Hud : CanvasLayer
         col.AddChild(snd);
         Tip(NewIcon(snd, "sound", 22), "sound");
         var vs = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.Volume, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        snd.AddChild(vs);
+        snd.AddChild(TouchMode.Fit(vs));
         var vv = NewLabel(snd, 18);
         vv.CustomMinimumSize = new Vector2(52, 0);
         vv.Text = $"{Settings.Volume * 100:0}";
@@ -967,7 +974,7 @@ public partial class Hud : CanvasLayer
         jump.AddThemeConstantOverride("h_separation", 10);
         jump.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
         jump.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(jump);
+        col.AddChild(TouchMode.Fit(jump));
         Localized(() => (jump.Text, jump.TooltipText) = (L10n.T("jump.allow"), L10n.T("jump.allow.d")));
         jump.Toggled += on =>
         {
@@ -981,7 +988,7 @@ public partial class Hud : CanvasLayer
         signals.AddThemeConstantOverride("h_separation", 10);
         signals.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
         signals.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(signals);
+        col.AddChild(TouchMode.Fit(signals));
         Localized(() => (signals.Text, signals.TooltipText) = (L10n.T("signals.on"), L10n.T("signals.on.d")));
         signals.Toggled += Settings.SetSignals;
 
@@ -990,7 +997,7 @@ public partial class Hud : CanvasLayer
         fps.AddThemeConstantOverride("h_separation", 10);
         fps.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
         fps.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(fps);
+        col.AddChild(TouchMode.Fit(fps));
         Localized(() => fps.Text = L10n.T("fps.on"));
         fps.Toggled += on =>
         {
@@ -1013,7 +1020,7 @@ public partial class Hud : CanvasLayer
             var b = new Button { Text = label, ToggleMode = true, ButtonGroup = tongues, ButtonPressed = Settings.Language == id, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(104, 32) };
             b.AddThemeFontSizeOverride("font_size", 15);
             b.Pressed += () => Settings.SetLanguage(id);
-            lang.AddChild(b);
+            lang.AddChild(TouchMode.Fit(b));
         }
 
         var group = new ButtonGroup();
@@ -1032,7 +1039,7 @@ public partial class Hud : CanvasLayer
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
             b.Pressed += () => PickQuality(level);
             _qualityButtons[i] = b;
-            q.AddChild(b);
+            q.AddChild(TouchMode.Fit(b));
         }
     }
 
@@ -1101,7 +1108,7 @@ public partial class Hud : CanvasLayer
         b.AddThemeStyleboxOverride("hover", over);
         b.AddThemeStyleboxOverride("pressed", over);
         Localized(() => b.Text = L10n.T(key));
-        row.AddChild(b);
+        row.AddChild(TouchMode.Fit(b));
         return b;
     }
 
@@ -1182,7 +1189,7 @@ public partial class Hud : CanvasLayer
         var buses = Row();
         _lineKind = NewIcon(buses, "bus", 22, Palette.Bus);
         _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        buses.AddChild(_lineBuses);
+        buses.AddChild(TouchMode.Fit(_lineBuses));
         _lineBusCount = NewLabel(buses, 18);
         _lineBusCount.CustomMinimumSize = new Vector2(30, 0);
         _lineBuses.ValueChanged += val =>
@@ -1459,23 +1466,36 @@ public partial class Hud : CanvasLayer
     private void Layout()
     {
         var vp = GetViewport().GetVisibleRect().Size;
-        const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
-        _stats.Position = new Vector2(m, m);
-        _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
-        _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
-        _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
+        var free = TouchMode.Safe(GetWindow(), vp);
+        float l = free.Position.X, t = free.Position.Y, r = free.End.X, b = free.End.Y;
+        var center = free.GetCenter();
+        FitFold(_toolbar, free.Size);
+        Reveal();
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar }) p.Size = Vector2.Zero;
+        _stats.Position = new Vector2(l, t);
+        _time.Position = new Vector2(l, t + _stats.Size.Y + 8);
+        _topRight.Position = new Vector2(r - _topRight.Size.X, t);
+        _toolbar.Position = new Vector2(center.X - _toolbar.Size.X / 2, b - _toolbar.Size.Y);
+        // panels that do not fit between the figures at the top and the toolbar scroll inside
+        var under = _time.Position.Y + _time.Size.Y + 8;
+        var room = new Vector2(free.Size.X, _toolbar.Position.Y - 8 - under);
+        foreach (var p in new[] { _domain, _card, _line }) FitFold(p, room);
+        FitFold(_settings, new Vector2(free.Size.X, _toolbar.Position.Y - 8 - (t + _topRight.Size.Y + 8)));
+        FitFold(_jump, new Vector2(r - (_time.Position.X + _time.Size.X + 8), room.Y));
+        foreach (var p in new[] { _ask, _pay, _start }) FitFold(p, free.Size);
+        foreach (var p in new[] { _jump, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        _settings.Position = new Vector2(r - _settings.Size.X, t + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
-        _domain.Position = new Vector2(m, m + _stats.Size.Y + 8 + _time.Size.Y + 8);
-        _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
+        _domain.Position = new Vector2(l, under);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
-        float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;
+        float Bottom(Control panel) => l + panel.Size.X + 8 > _toolbar.Position.X ? _toolbar.Position.Y - 8 : b;
         foreach (var (button, panel) in _flyouts)
         {
             if (!panel.Visible) continue;
+            FitFold(panel, new Vector2(free.Size.X, _toolbar.Position.Y - 8 - t));
             panel.Size = Vector2.Zero;
             var x = button.GlobalPosition.X + button.Size.X / 2 - panel.Size.X / 2;
-            panel.Position = new Vector2(Mathf.Clamp(x, m, vp.X - panel.Size.X - m), _toolbar.Position.Y - panel.Size.Y - 8);
+            panel.Position = new Vector2(Mathf.Clamp(x, l, r - panel.Size.X), _toolbar.Position.Y - panel.Size.Y - 8);
         }
         if (_card.Visible && _selected is { } sel)
         {
@@ -1483,20 +1503,20 @@ public partial class Hud : CanvasLayer
             var world = _main.TopOf(sel);
             var cam = _main.Rig.Camera;
             var at = cam.IsPositionBehind(world) ? new Vector2(vp.X / 2, vp.Y / 2) : cam.UnprojectPosition(world);
-            var right = at.X + 70 + _card.Size.X < vp.X - m;
+            var right = at.X + 70 + _card.Size.X < r;
             var pos = new Vector2(right ? at.X + 70 : at.X - 70 - _card.Size.X, at.Y - _card.Size.Y - 40);
-            pos.X = Mathf.Clamp(pos.X, m, vp.X - _card.Size.X - m);
-            pos.Y = Mathf.Clamp(pos.Y, _time.Position.Y + _time.Size.Y + 8, _toolbar.Position.Y - _card.Size.Y - 8);
+            pos.X = Mathf.Clamp(pos.X, l, r - _card.Size.X);
+            pos.Y = Mathf.Clamp(pos.Y, under, _toolbar.Position.Y - _card.Size.Y - 8);
             _card.Position = pos;
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }
-        _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
-        _bankrupt.Position = (vp - _bankrupt.Size) / 2;
-        _ask.Position = (vp - _ask.Size) / 2;
-        _pay.Position = (vp - _pay.Size) / 2;
-        _warn.Position = new Vector2((vp.X - _warn.Size.X) / 2, m);
-        _start.Position = (vp - _start.Size) / 2;
-        _saves.Position = (vp - _saves.Size) / 2;
+        _line.Position = new Vector2(l, Bottom(_line) - _line.Size.Y);
+        _bankrupt.Position = center - _bankrupt.Size / 2;
+        _ask.Position = center - _ask.Size / 2;
+        _pay.Position = center - _pay.Size / 2;
+        _warn.Position = new Vector2(center.X - _warn.Size.X / 2, t);
+        _start.Position = center - _start.Size / 2;
+        _saves.Position = center - _saves.Size / 2;
     }
 
     public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;

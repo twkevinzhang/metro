@@ -31,7 +31,7 @@ public partial class ZoneTable : VBoxContainer
             box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
             box.MouseEntered += () => { maps.Focus = index; box.AddThemeStyleboxOverride("panel", lit); };
             box.MouseExited += () => { if (maps.Focus == index) maps.Focus = -1; box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); };
-            AddChild(box);
+            AddChild(TouchMode.Fit(box));
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, 24) };
             row.AddThemeConstantOverride("separation", 6);
             box.AddChild(row);

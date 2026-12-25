@@ -129,7 +129,7 @@ public partial class Hud
         foreach (var s in list) SaveRow(s);
         // room for three rows before it scrolls
         var scroll = (ScrollContainer)_saveRows.GetParent();
-        scroll.CustomMinimumSize = new Vector2(470, Math.Min(list.Count, 3) * 128);
+        scroll.CustomMinimumSize = new Vector2(470, Math.Min(Math.Min(list.Count, 3) * 128, TouchMode.Safe(GetWindow(), GetViewport().GetVisibleRect().Size).Size.Y - 100));
         _startLoad.Disabled = list.Count == 0;
     }
 

@@ -62,6 +62,7 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        TouchMode.Apply(GetWindow());
         Settings.Load();
         Saves = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
         Saves.Adopt(ProjectSettings.GlobalizePath("user://city.json"));
@@ -152,6 +153,8 @@ public partial class Main : Node3D
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
         if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
+        var panels = Array.Find(args, a => a.StartsWith("--panels="));
+        if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
@@ -1011,6 +1014,12 @@ public partial class Main : Node3D
         GetTree().Quit();
     }
 
+    /// <summary>Saves what is on screen; without a screen (--headless) there is nothing to save.</summary>
+    private void Picture(string path)
+    {
+        if (DisplayServer.GetName() != "headless") GetViewport().GetTexture().GetImage().SavePng(path);
+    }
+
     private async Task Playtest(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -1116,7 +1125,7 @@ public partial class Main : Node3D
         Tools.SetTool(Tool.BusLine);
         foreach (var s in busStops) await Click(s);
         await Wait(0.3);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p0-drawing-line.png"));
+        Picture(Path.Combine(dir, "p0-drawing-line.png"));
         await Click(busStops[0]); // back on the first stop: closes the loop
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
         // one diagonal drag: two runs joined by bends, with low-density homes along it
@@ -1127,29 +1136,29 @@ public partial class Main : Node3D
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p1-built.png"));
+        Picture(Path.Combine(dir, "p1-built.png"));
         await Wait(25);
         Host.ReadLocked(w => GD.Print($"PLAYTEST roads={w.Roads.RoadCellCount} buildings={w.Buildings.Count(b => b is not null)} pop={w.Population} jobs={w.Jobs} money={w.Budget.Money} industryCells={w.Industry.Count(k => k != IndustryKind.None)} oneway={w.Roads.OneWay[Grid.Index(35, 76)]} cars={w.Traffic.Count} metroLines={w.Metro.Lines.Count} metroCost={metroCost} bondDaily={w.Budget.BondDaily} busStops={w.Buses.Stops.Count} busLines={w.Buses.Lines.Count} loop={w.Buses.Lines.FirstOrDefault()?.Loop} buses={w.BusesOut} busLane={w.Roads.BusLane.Count(b => b)} busRiders={w.Buses.RidersToday + w.Buses.RidersYesterday}"));
         Rig.Distance = 420;
         Rig.Pitch = Mathf.DegToRad(45);
         Rig.Yaw = Mathf.DegToRad(-30);
         await Wait(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p2-grown.png"));
+        Picture(Path.Combine(dir, "p2-grown.png"));
         Rig.Target = new Vector3(34 * 24, 0, 80 * 24);
         Rig.Distance = 160;
         Rig.Pitch = Mathf.DegToRad(32);
         await Wait(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p3-street.png"));
+        Picture(Path.Combine(dir, "p3-street.png"));
         Rig.Target = new Vector3(37 * 24, 0, 81 * 24);
         Rig.Distance = 560;
         Rig.Pitch = Mathf.DegToRad(70);
         Domains.Set(Domain.Water);
         await Wait(1.5);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p4-underground.png"));
+        Picture(Path.Combine(dir, "p4-underground.png"));
         Domains.Set(Domain.None);
         _hud.ShowSettings();
         await Wait(1);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p5-settings.png"));
+        Picture(Path.Combine(dir, "p5-settings.png"));
         _hud.HideSettings();
         // click a stop: the line panel opens and the route shows
         SetSpeed(GameSpeed.Normal);
@@ -1160,7 +1169,7 @@ public partial class Main : Node3D
         await Wait(0.5);
         await Click(new Int2(42, 80));
         await Wait(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
+        Picture(Path.Combine(dir, "p6-bus-line.png"));
 
         // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
         await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
@@ -1185,13 +1194,13 @@ public partial class Main : Node3D
         Rig.Pitch = Mathf.DegToRad(28);
         Rig.Yaw = Mathf.DegToRad(-25);
         await Wait(4);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p7-bus-stop.png"));
+        Picture(Path.Combine(dir, "p7-bus-stop.png"));
         Rig.Target = new Vector3(38.5f * 24, 0, 88.5f * 24);
         Rig.Distance = 150;
         Rig.Pitch = Mathf.DegToRad(52);
         Rig.Yaw = Mathf.DegToRad(20);
         await Wait(3);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p8-bend.png"));
+        Picture(Path.Combine(dir, "p8-bend.png"));
         Host.ReadLocked(w => GD.Print($"PLAYTEST-MAP bends={(w.Roads.IsBend(Grid.Index(35, 87), out _, out _) ? 1 : 0) + (w.Roads.IsBend(Grid.Index(41, 87), out _, out _) ? 1 : 0)} low={w.LowDensity.Count(b => b)} water={w.Water.Count(b => b)} highway={w.Roads.Highway.Count(b => b)} through={w.ThroughToday} schools={w.Buildings.Count(b => b is { Kind: BuildingKind.ElementarySchool })} parks={w.Buildings.Count(b => b is { Kind: BuildingKind.SmallPark })} parkLift={w.ParkBonusAt(new Int2(42, 78)):0.00}"));
         // look first, choose later
         Tools.SetTool(Tool.Inspect);
@@ -1268,14 +1277,14 @@ public partial class Main : Node3D
             SetSpeed(GameSpeed.Paused);
             await Button(_hud.JumpSliderPoint(0.01f), MouseButton.Left);
             await Wait(0.3);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump.png"));
+            Picture(Path.Combine(dir, "play-jump.png"));
             long Now() { long t = 0; Host.ReadLocked(w => t = w.Clock.Tick); return t; }
             var from = Now();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await Button(_hud.JumpGoPoint, MouseButton.Left);
             var ran = _hud.Jumping && !_hud.JumpOpen;
             await Wait(0.05);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-jump-run.png"));
+            Picture(Path.Combine(dir, "play-jump-run.png"));
             while (_hud.Jumping && clock.Elapsed.TotalSeconds < 120) await Wait(0.1);
             await Wait(0.3);
             GD.Print($"PLAYTEST-DOORS money={money} people={people} shut={shut} locked={locked} allowed={allowed} ran={ran} jumped={Now() - from}=={60 * SimClock.TicksPerGameMinute} in={clock.Elapsed.TotalSeconds:0.0}s closed={!_hud.JumpOpen}");
@@ -1309,7 +1318,7 @@ public partial class Main : Node3D
             await Mouse(to, false);
             await Wait(0.3);
             var price = Tools.PreviewCost;
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "play-move.png"));
+            Picture(Path.Combine(dir, "play-move.png"));
             var cash = Cash();
             await Button(GetViewport().GetMousePosition(), MouseButton.Right);
             var cancelled = $"{Tools.Tool}/{Cash() == cash}/{Where() == from}";
@@ -1436,7 +1445,7 @@ public partial class Main : Node3D
         Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.R, PhysicalKeycode = Key.R });
         await Mouse(b + new Int2(1, 1), false);
         await Wait(0.3);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "copy-paste.png"));
+        Picture(Path.Combine(dir, "copy-paste.png"));
         await Mouse(b + new Int2(1, 1), true);
         await Mouse(b + new Int2(1, 1), false);
         await Wait(0.5);
@@ -1457,7 +1466,7 @@ public partial class Main : Node3D
         });
         Domains.Set(Domain.Shops);
         await Wait(0.5);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "copy-result.png"));
+        Picture(Path.Combine(dir, "copy-result.png"));
         Domains.Set(Domain.None);
         GD.Print($"PLAYTEST-COPY tool={picked} holding={holding} same={same}/16 turned={turned}/16 after={Tools.Tool}");
         Tools.PutDown();

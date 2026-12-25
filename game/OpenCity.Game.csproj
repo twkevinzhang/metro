@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../sim/OpenCity.Sim.csproj" />
+    <ProjectReference Include="../modules/OpenCity.Touch/OpenCity.Touch.csproj" />
   </ItemGroup>
 </Project>

@@ -37,7 +37,7 @@ public partial class Hud
         _jumpPick.AddThemeConstantOverride("separation", 10);
         col.AddChild(_jumpPick);
         _jumpTo = new HSlider { MinValue = 0, Step = 1, TickCount = 2, TicksOnBorders = true, CustomMinimumSize = new Vector2(260, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        _jumpPick.AddChild(_jumpTo);
+        _jumpPick.AddChild(TouchMode.Fit(_jumpTo));
         _jumpTo.ValueChanged += v => _jumpKey = TimeJump.Stops(_jumpTick)[(int)v].Key;
         _jumpGo = NewButton(_jumpPick, "play3", px: 16);
         _jumpGo.Pressed += () =>
@@ -73,6 +73,7 @@ public partial class Hud
     }
 
     /// <summary>For the automated playtest.</summary>
+    internal void ShowJump() => _jump.Visible = true;
     internal bool JumpOpen => _jump.Visible;
     internal bool Jumping => _curtain.Visible;
     internal Vector2 JumpGoPoint => _jumpGo.GetGlobalRect().GetCenter();
