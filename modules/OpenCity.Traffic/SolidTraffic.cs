@@ -7,6 +7,8 @@ public sealed class Car : RigidBody
     public byte Kind;
     /// <summary>No road led on any more: it is on its way back to where it came from.</summary>
     public bool TurnedBack;
+    /// <summary>Called home while driving away from it: it has yet to turn round.</summary>
+    internal bool Homing;
     public double Started;
     /// <summary>For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</summary>
     internal int DepotCell = -1;
@@ -265,6 +267,7 @@ public sealed class SolidTraffic
                 Lose(c, TripOutcome.GaveUp);
                 continue;
             }
+            if (c.Homing && _steps % TurnSteps == 0) TryTurnBack(c);
             if (c.Pull == Pull.In ? c.Walked < c.WayLength : c.Pull == Pull.Out || c.Standing || c.Crossing || c.Along < c.Arrive - 1.5f) continue;
             // who has just left is not to be looked at any more
             if (gone) _bodies.Index();
@@ -342,6 +345,31 @@ public sealed class SolidTraffic
             if (match(_bodies.All[i])) Remove(_bodies.All[i], i);
         foreach (var q in _leaving.Values) Waiting -= q.RemoveAll(match);
         _bodies.Index();
+    }
+
+    /// <summary>Vehicles of these owners still in their lots stay there, and those on the road make for where they set out from.</summary>
+    /// <param name="wayOut">A gate to leave by, from a cell, when the one come in by cannot be driven out of.</param>
+    /// <param name="never">Gets the owners of those that stayed.</param>
+    public void CallBack(IReadOnlySet<int> owners, Func<int, int, int> wayOut, List<int> never)
+    {
+        foreach (var q in _leaving.Values)
+            Waiting -= q.RemoveAll(c =>
+            {
+                if (!owners.Contains(c.Owner)) return false;
+                never.Add(c.Owner);
+                return true;
+            });
+        foreach (var c in _bodies.All)
+        {
+            // one that is turning in where it was going is as good as there
+            if (!owners.Contains(c.Owner) || c.Pull == Pull.In || c.Around >= 0) continue;
+            var ahead = _roads.LinkTo(LinkOf(c));
+            var home = c.Origin;
+            if (ahead != home && _paths(c.Kind).NextLink(ahead, home) < 0) home = Exits[c.Origin] ? wayOut(ahead, c.Owner) : -1;
+            if (home < 0) continue;
+            (c.Dest, c.Homing) = (home, true);
+            Aim(c);
+        }
     }
 
     /// <summary>Sends vehicles somewhere else from where they are; -1 leaves them as they are.</summary>
@@ -623,7 +651,24 @@ public sealed class SolidTraffic
         return false;
     }
 
-    /// <summary>A bus whose way leads back swings round in the street when nobody comes.</summary>
+    /// <summary>A vehicle called home that is driving away from it turns round in the street, at the first place where it can.</summary>
+    private void TryTurnBack(Car c)
+    {
+        if (c.Pull != Pull.None || c.Crossing || c.Granted || c.Around >= 0 || c.Arrive < float.PositiveInfinity) return;
+        var link = LinkOf(c);
+        var cell = _roads.LinkTo(link);
+        var on = _paths(c.Kind).NextLink(cell, c.Dest);
+        if (on < 0 || Turn(link, on) != 2)
+        {
+            c.Homing = false;
+            return;
+        }
+        // not at a junction nor beside a ramp: further on, past it
+        if (_roads.IsIntersection(cell) || _roads.IsBeside(cell)) return;
+        (c.Homing, c.Around, c.Arrive, c.Still, c.Asleep) = (false, on, c.Along, 0, false);
+    }
+
+    /// <summary>A vehicle whose way leads back swings round in the street when nobody comes.</summary>
     private void TurnRound(Car c)
     {
         int link = c.Around, cell = RoadNetwork.LinkFrom(link), dir = _roads.Way(LinkOf(c));

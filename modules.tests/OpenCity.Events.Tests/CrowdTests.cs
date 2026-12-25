@@ -269,7 +269,7 @@ public class CrowdTests
         Assert.Single(h.WentHome);
         h.Events.Clear();
         h.Run(1050, 1440); // nobody else sets out, and nobody is left to leave at the end
-        Assert.Empty(h.Events);
+        Assert.IsType<LatecomersTurnBack>(Assert.Single(h.Events));
     }
 
     [Fact]

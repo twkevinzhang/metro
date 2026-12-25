@@ -180,6 +180,29 @@ public sealed partial class Traffic
         ForgetTrips(match);
     }
 
+    /// <summary>
+    /// These owners' journeys are called off. A vehicle on the road goes back to where it set out from, turning round in the street
+    /// as soon as it can; one that has not got on to a road yet never does.
+    /// </summary>
+    /// <returns>The owners whose vehicles never got going, of whom nothing more will be heard.</returns>
+    public List<TripOwner> SendBack(IReadOnlyCollection<TripOwner> owners)
+    {
+        var called = owners.Select(o => o.Number).ToHashSet();
+        var never = new List<int>();
+        // waiting outside the map
+        foreach (var queue in _incoming.Values)
+            for (var n = queue.Count; n > 0; n--)
+            {
+                var car = queue.Dequeue();
+                if (called.Contains(car.Owner)) never.Add(car.Owner);
+                else queue.Enqueue(car);
+            }
+        never.AddRange(_trips.Where(t => called.Contains(t.Owner)).Select(t => t.Owner));
+        ForgetTrips(called.Contains);
+        _streets.CallBack(called, (at, owner) => GateFor(at, owner, inbound: false), never);
+        return never.Select(TripOwner.Of).ToList();
+    }
+
     /// <summary>In <see cref="Redirect(IReadOnlyCollection{int}, IReadOnlyDictionary{TripOwner, int})"/>: out of town by whichever gate is quickest from where it is.</summary>
     public const int NearestGate = -2;
 

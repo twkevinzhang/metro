@@ -168,7 +168,9 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
             foreach (var (venue, amount) in _paying) report(new Paid(venue, amount));
         }
 
-        if (b.Kind != EventKind.Election && minute == EventSpecs.EndsAt(b.Kind))
+        var over = minute == EventSpecs.EndsAt(b.Kind);
+        if (over) report(new LatecomersTurnBack());
+        if (over && b.Kind != EventKind.Election)
         {
             for (var i = 0; i < _inside.Count; i++)
                 _leave[Math.Min(MinutesPerDay - 1, minute + (int)((long)i * EventSpecs.LeaveMinutes / _inside.Count))].Add(_inside[i]);
@@ -201,6 +203,14 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
         report(new Paid(_venue[guest], EventSpecs.PerHead(b.Kind)));
         if (b.Kind == EventKind.Election) _leave[Math.Min(MinutesPerDay - 1, clock.MinuteOfDay + EventSpecs.ElectionStayMinutes)].Add(guest);
         else _inside.Add(guest);
+    }
+
+    /// <summary>A guest has been stopped on the way and sent back: they never got in.</summary>
+    public void Dropped(int guest)
+    {
+        if (guest < 0 || guest >= _guests || _where[guest] != Where.OnTheWay) return;
+        _where[guest] = Where.Gone;
+        Missed++;
     }
 
     private void Pay(EventKind kind, int home)

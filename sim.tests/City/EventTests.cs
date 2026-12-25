@@ -161,6 +161,27 @@ public class EventTests
     }
 
     [Fact]
+    public void ShowOver_WhoeverIsStillOnTheWayTurnsBack_AndPaysNothing()
+    {
+        var (w, park) = ParkTown();
+        var day = w.Clock.Day + 1;
+        w.Bookings.Book(new(EventKind.Concert, EventSize.Large, park.Id, day));
+        int Coming() => w.Traffic.Cars.Count(c => c.Kind == SimWorld.KindVisitor && c.Dest == park.AccessCell && c.Pull != Pull.In);
+
+        RunTo(w, day, 21.9);
+        Assert.True(Coming() > 0, "nobody was late: the test proves nothing");
+        var admitted = w.Crowd.Admitted;
+
+        RunTo(w, day, 22.1);
+        Assert.Equal(0, Coming());
+        // nor does anybody who was waiting for company set out for it after all
+        RunTo(w, day, 22.5);
+        Assert.Equal(0, Coming());
+        RunTo(w, day + 1, 0.1);
+        Assert.Equal(admitted, w.Bookings.Recent[0].Admitted);
+    }
+
+    [Fact]
     public void TownWithNoWayIn_HoldsAnEmptyConcert_AndCarriesOn()
     {
         var w = SimWorld.CreateEmpty(5);
