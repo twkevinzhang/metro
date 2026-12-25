@@ -80,9 +80,7 @@ public partial class DayNight : Node3D
         _sun.ShadowBlur = q >= 2 ? 1.5f : 1f;
         RenderingServer.DirectionalShadowAtlasSetSize(q switch { 0 => 2048, 1 => 4096, _ => 8192 }, true);
         var vp = GetViewport();
-        // ultra pays for its global illumination per pixel, so like low it draws the scene at three quarters of the size.
-        // Plain scaling back up: the sharpening kind (FSR) turns asphalt and wall textures grainy
-        vp.Scaling3DScale = q is 0 or 3 ? 0.75f : 1f;
+        vp.Scaling3DScale = q == 0 ? 0.75f : 1f;
         // 4x costs a twelfth of the frame on the reference machine for edges that look the same in side-by-side pictures
         vp.Msaa3D = q == 0 ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
     }
