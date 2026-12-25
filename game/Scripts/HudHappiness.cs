@@ -84,6 +84,9 @@ public partial class Hud
         }
     }
 
+    /// <summary>Happiness as it is written: never rounded up, or it would seem to have reached what ends a protest.</summary>
+    internal static int MoodPercent(float happiness) => Mathf.FloorToInt(happiness * 100 + 0.001f);
+
     private void ToggleMood()
     {
         _mood.Visible = !_mood.Visible;
@@ -96,14 +99,14 @@ public partial class Hud
         var known = d.Happiness is not null;
         var now = d.Happiness ?? 0;
         _moodFace.Texture = Icons.Texture(known ? Face(now) : "meh", 44, known ? MoodTone(now) : new Color(1, 1, 1, 0.5f));
-        _moodNow.Text = known ? $"{now * 100:0}%" : "—";
-        var change = known && d.HappinessBefore is { } before ? Mathf.RoundToInt(now * 100) - Mathf.RoundToInt(before * 100) : 0;
+        _moodNow.Text = known ? $"{MoodPercent(now)}%" : "—";
+        var change = known && d.HappinessBefore is { } before ? MoodPercent(now) - MoodPercent(before) : 0;
         _moodArrow.Visible = change != 0;
         if (change != 0) _moodArrow.Texture = Icons.Texture(change > 0 ? "arrowUp" : "arrowDown", 28, change > 0 ? Palette.Good : Palette.Bad);
         if (!_mood.Visible) return;
         _moodCrowd.Visible = d.Protest is not null;
         _moodRise.Set(now, MoodTone(now));
-        _moodGoal.Text = $"{now * 100:0}% / {Happiness.EndsAt * 100:0}%";
+        _moodGoal.Text = $"{MoodPercent(now)}% / {Happiness.EndsAt * 100:0}%";
         for (var i = 0; i < MoodRows.Length; i++)
         {
             var part = d.HappinessParts[i];

@@ -6,7 +6,7 @@ namespace OpenCity.Game;
 
 /// <summary>
 /// What the advisers say. Each has a set of lines for having nothing to go by yet (start), for every grade (fine, trouble, awful),
-/// and where the reason calls for other words, one named after it (protest, burning, noline, broken).
+/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot).
 /// </summary>
 public static class AdviserLines
 {
@@ -35,8 +35,9 @@ public static class AdviserLines
             AdviceFact.None => "",
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Protest => string.Format(L10n.T(Named()), share, (Happiness.EndsAt * 100).ToString("0")),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
+            AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
         };
 
@@ -89,7 +90,7 @@ public static class AdviserLines
         ["shops.fine"] =
         [
             ("生意不錯！市長來買東西，算您原價。", "Business is good! For you, Mayor: full price."),
-            ("每家店都站得住腳，可以考慮再開幾家。", "The shops are all holding their own. A few more would not hurt."),
+            ("店家大多站得住腳，可以考慮再開幾家。", "Most shops are holding their own. A few more would not hurt."),
             ("收銀機響個不停，我最喜歡這種音樂。", "The till keeps ringing. That is my kind of music."),
         ],
         ["shops.trouble"] =
@@ -112,7 +113,7 @@ public static class AdviserLines
         ["industry.fine"] =
         [
             ("機器在轉，貨在跑，我在偷懶。一切正常。", "Machines running, lorries rolling, me on a break. All in order."),
-            ("廠商都待得住。想擴廠的話，現在正是時候。", "The firms are staying put. If you want more of them, now is the time."),
+            ("廠商大多待得住。想擴廠的話，現在正是時候。", "Most firms are staying put. If you want more of them, now is the time."),
             ("安全帽天天戴，獎金月月領。讚啦！", "Helmet on every day, pay on time. Can't complain!"),
         ],
         ["industry.trouble"] =
@@ -226,9 +227,9 @@ public static class AdviserLines
         ],
         ["garbage.fine"] =
         [
-            ("街上乾乾淨淨，連野貓都嫌無聊。", "The streets are spotless. Even the stray cats are bored."),
+            ("街上還算乾淨，連野貓都嫌無聊。", "The streets are clean enough. Even the stray cats are bored."),
             ("垃圾車每天都繞得完。人多了，記得加蓋垃圾場。", "The trucks finish their rounds. More people will need another dump."),
-            ("垃圾不落地，我也不用彎腰。", "Nothing on the ground, nothing for me to bend over for."),
+            ("地上沒多少垃圾，我也不用一直彎腰。", "Not much on the ground, so not much to bend over for."),
         ],
         ["garbage.trouble"] =
         [
@@ -377,7 +378,7 @@ public static class AdviserLines
         ["metro.noline"] =
         [
             ("大家在路上耗這麼久，地底下卻空空的，多可惜。", "They spend all that time on the road while it is empty underground. What a waste."),
-            ("我是站長，可是沒有站。您覺得這合理嗎？", "I am a stationmaster without a station. Does that seem right to you?"),
+            ("我是站長，可是沒有列車會來。您覺得這合理嗎？", "I am a stationmaster, and no train ever comes. Does that seem right to you?"),
             ("塞車的人都在問我，捷運什麼時候通。我也在問您。", "People in the jams ask me when the metro opens. I am asking you."),
         ],
         ["metro.awful"] =
@@ -409,6 +410,12 @@ public static class AdviserLines
             ("路斷了，乘客在等，我在原地打方向燈。", "The road is gone, the passengers are waiting, and I am parked with my indicator on."),
             ("路要不通之前，有人問過公車嗎？", "Before that road went, did anybody ask the bus?"),
         ],
+        ["bus.nodepot"] =
+        [
+            ("路線有了，站牌有了，公車呢？先蓋一座公車總站吧。", "We have a route and we have stops. The bus? Build a depot first."),
+            ("我在站牌等我自己的車。沒有總站，它不會來的。", "I am at the stop waiting for my own bus. Without a depot it is not coming."),
+            ("沒有總站，我的公車只好停在我家客廳。", "Without a depot, I would have to park the bus in my living room."),
+        ],
         ["bus.awful"] =
         [
             ("擠到連我都快沒位子坐了，而我是司機。", "It is so full I nearly lost my seat, and I am the driver."),
@@ -423,7 +430,7 @@ public static class AdviserLines
         ["events.fine"] =
         [
             ("上一場大成功！掌聲到現在還沒停，好啦，是我自己在拍。", "The last one was a hit! They are still clapping. All right, that is me."),
-            ("大家都進得了場，下一場可以辦大一點！", "Everybody got in. Let us go bigger next time!"),
+            ("大部分人都進得了場，下一場可以辦大一點！", "Most people got in on time. Let us go bigger next time!"),
             ("觀眾問我下一場什麼時候，我看著您喔。", "They ask when the next one is. I am looking at you."),
         ],
         ["events.trouble"] =

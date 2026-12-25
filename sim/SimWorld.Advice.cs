@@ -6,7 +6,7 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot }
 
 /// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires and broken lines.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value);
@@ -66,6 +66,8 @@ public sealed partial class SimWorld
                     full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
                     if (l.Broken) broken++;
                 }
+                // without a depot no route runs at all, whatever the roads are like
+                if (broken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, broken);
                 return Transit(Buses.Lines.Count, broken, full);
             }
             case Adviser.Events:

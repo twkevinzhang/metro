@@ -381,7 +381,7 @@ public partial class StatusCard : PanelContainer
         if (_moodRow.Visible)
         {
             var tone = Hud.MoodTone(s.Happiness);
-            _mood.Text = $"{s.Happiness * 100:0}%";
+            _mood.Text = $"{Hud.MoodPercent(s.Happiness)}%";
             _mood.AddThemeColorOverride("font_color", tone);
             _moodIcon.Texture = Icons.Texture(Hud.Face(s.Happiness), 40, tone);
         }

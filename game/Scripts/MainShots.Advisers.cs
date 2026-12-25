@@ -43,7 +43,7 @@ public partial class Main
             foreach (var (who, fact, grade) in new[]
                      {
                          (Adviser.Homes, AdviceFact.Protest, AdviceGrade.Awful), (Adviser.Fire, AdviceFact.Burning, AdviceGrade.Awful), (Adviser.Metro, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Metro, AdviceFact.Load, AdviceGrade.Awful),
-                         (Adviser.Bus, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Broken, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Load, AdviceGrade.Awful),
+                         (Adviser.Bus, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Broken, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.NoDepot, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Load, AdviceGrade.Awful),
                      }.Concat(new[] { (Adviser.Homes, AdviceFact.Happiness), (Adviser.Shops, AdviceFact.Leaving), (Adviser.Industry, AdviceFact.Leaving), (Adviser.Roads, AdviceFact.Commute), (Adviser.Power, AdviceFact.Cut), (Adviser.Water, AdviceFact.Cut), (Adviser.Sewage, AdviceFact.Cut), (Adviser.Garbage, AdviceFact.Piles), (Adviser.Education, AdviceFact.OutOfReach), (Adviser.Parks, AdviceFact.StayedIn), (Adviser.Police, AdviceFact.OutOfReach), (Adviser.Fire, AdviceFact.OutOfReach), (Adviser.Health, AdviceFact.OutOfReach), (Adviser.Events, AdviceFact.Missed) }
                          .SelectMany(p => new[] { AdviceGrade.Fine, AdviceGrade.Trouble, AdviceGrade.Awful }.Select(g => (p.Item1, p.Item2, g)))))
             {

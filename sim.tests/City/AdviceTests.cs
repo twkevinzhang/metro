@@ -133,6 +133,17 @@ public class AdviceTests
     }
 
     [Fact]
+    public void Bus_WithoutADepot_BlamesTheDepot_NotTheRoads()
+    {
+        var w = ProtestTests.Town();
+        var y = Grid.Size / 2;
+        Assert.True(w.LinkStop(new(43, y), -1));
+        Assert.True(w.LinkStop(new(55, y), -1, new Int2(43, y)));
+        w.Step();
+        Assert.Equal(new Advice(AdviceGrade.Trouble, AdviceFact.NoDepot, 1), w.AdviceFrom(Adviser.Bus));
+    }
+
+    [Fact]
     public void Metro_WithALine_GoesByTheFullestOne()
     {
         var w = MallTown.Create(homes: 20, factories: 20, metro: true);

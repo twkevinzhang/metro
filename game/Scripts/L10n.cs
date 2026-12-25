@@ -203,6 +203,7 @@ public static class L10n
         ["advice.Fire.Burning"] = ("{0} 棟建築正在燃燒", "Buildings on fire: {0}"),
         ["advice.Metro.NoLine"] = ("沒有捷運路線，平均通勤 {0} 分", "No metro line, average commute {0} min"),
         ["advice.Bus.NoLine"] = ("沒有公車路線，平均通勤 {0} 分", "No bus route, average commute {0} min"),
+        ["advice.Bus.NoDepot"] = ("沒有公車總站，{0} 條路線停駛", "No bus depot, routes not running: {0}"),
         ["advice.Bus.Broken"] = ("{0} 條公車路線走不通", "Bus routes that cannot run: {0}"),
         ["advice.Metro.Load"] = ("最擠的路線平均載客 {0}%", "The fullest line runs {0}% full on average"),
         ["advice.Bus.Load"] = ("最擠的路線平均載客 {0}%", "The fullest route runs {0}% full on average"),
