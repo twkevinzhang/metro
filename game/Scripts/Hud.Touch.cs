@@ -211,6 +211,27 @@ public partial class Hud
         _level.Position = new Vector2(_topRight.Position.X - 8 - _level.Size.X, free.Position.Y + (_topRight.Size.Y - _level.Size.Y) / 2);
     }
 
+    /// <summary>One step back, as the phone's own back gesture asks for: from what lies on top to the plain city. False when there is nothing left to leave.</summary>
+    public bool Back()
+    {
+        if (_main.Host.SkipProgress is not null) _main.Host.StopSkip();
+        else if (_ask.Visible) Answer(false);
+        else if (_pay.Visible) AnswerPay(false);
+        // these want a choice
+        else if (_bankrupt.Visible || _start.Visible) return false;
+        else if (_saves.Visible)
+        {
+            if (_newWarn.Visible) ShowSaveList();
+            else CloseSaves();
+        }
+        else if (_settings.Visible) _gear.ButtonPressed = false;
+        else if (_jump.Visible) _jump.Visible = false;
+        else if (_card.Visible || _line.Visible) _main.ClearSelection();
+        else if (_main.Tools.Cancellable) _main.Tools.CancelDraft();
+        else return false;
+        return true;
+    }
+
     /// <summary>The price and the reason stay above what is laid out on the map.</summary>
     private void RefreshTouch()
     {
@@ -235,6 +256,7 @@ public partial class Hud
     internal Vector2 SpeedPoint(Sim.GameSpeed s) => _speed[(int)s].GetGlobalRect().GetCenter();
     internal Vector2 SaveListed => ((Control)_saveRows.GetChild(0)).GlobalPosition;
     internal bool SavesOpen => _saves.Visible;
+    internal bool SettingsOpen => _settings.Visible;
     internal bool SettingsShown => _front == _settings;
     internal bool CardShown => _front == _card;
     internal string? Explained => _why.Visible ? _whyText.Text : null;

@@ -97,7 +97,12 @@ public partial class Main : Node3D
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
         _hud = Add(new Hud());
-        if (TouchMode.On) _touch = Add(new TouchInput());
+        if (TouchMode.On)
+        {
+            _touch = Add(new TouchInput());
+            // the back gesture steps back in the game; at the end of it nothing happens
+            GetTree().QuitOnGoBack = false;
+        }
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
         Tools.ToolChanged += _ =>
         {
@@ -186,7 +191,22 @@ public partial class Main : Node3D
     public override void _Notification(int what)
     {
         if (what == NotificationWMCloseRequest) Host.Stop();
+        if (what == NotificationWMGoBackRequest) _hud.Back();
+        if (what == NotificationApplicationPaused && TouchMode.On) PutAside();
     }
+
+    /// <summary>The game went to the background, from where the phone may end it without a word: it stops, and is saved.</summary>
+    private void PutAside()
+    {
+        if (!_playing) return;
+        SetSpeed(GameSpeed.Paused);
+        _touch?.Reset();
+        try { Host.ReadLocked(w => Saves.AddAuto(w, DateTime.Now)); }
+        catch (Exception e) { GD.PushError($"autosave failed: {e.Message}"); }
+    }
+
+    /// <summary>A city is being played, not only looked at behind the start screen.</summary>
+    private bool _playing;
 
     public void SetSpeed(GameSpeed s)
     {
@@ -213,6 +233,7 @@ public partial class Main : Node3D
     private void Enter(SimWorld w, bool built)
     {
         Host.Replace(w);
+        _playing = true;
         LeaveCity();
         Rig.Target = built ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = built ? 900 : 520;
@@ -258,6 +279,7 @@ public partial class Main : Node3D
         try
         {
             Host.Replace(Saves.Load(id));
+            _playing = true;
             _hud.HideStart();
             LeaveCity();
             SetSpeed(GameSpeed.Normal);

@@ -10,7 +10,13 @@ public sealed class SaveSlots(string dir)
     public sealed record Slot(string Id, DateTime SavedAt, int Day, int Population, long Money)
     {
         public string? Thumbnail { get; init; }
+        public bool Auto => Id == AutoId;
     }
+
+    /// <summary>The one save the game makes by itself, when it is put aside.</summary>
+    public const string AutoId = "auto";
+    /// <summary>Where the next autosave is written until it is whole.</summary>
+    internal string AutoDraft => CityPath(AutoId) + ".tmp";
 
     private sealed record Meta(DateTime SavedAt, int Day, int Population, long Money);
 
@@ -47,6 +53,19 @@ public sealed class SaveSlots(string dir)
         var meta = new Meta(now, w.Clock.Day + 1, w.Population, w.Budget.Money);
         File.WriteAllText(MetaPath(id), JsonSerializer.Serialize(meta));
         return new Slot(id, meta.SavedAt, meta.Day, meta.Population, meta.Money) { Thumbnail = picture is null ? null : PicturePath(id) };
+    }
+
+    /// <summary>Puts <paramref name="w"/> in place of the last autosave, which stays readable until this one is written to the end.</summary>
+    public Slot AddAuto(SimWorld w, DateTime now)
+    {
+        Directory.CreateDirectory(dir);
+        using (var f = File.Create(AutoDraft)) SaveGame.Save(w, f);
+        File.Move(AutoDraft, CityPath(AutoId), overwrite: true);
+        var meta = new Meta(now, w.Clock.Day + 1, w.Population, w.Budget.Money);
+        var draft = MetaPath(AutoId) + ".tmp";
+        File.WriteAllText(draft, JsonSerializer.Serialize(meta));
+        File.Move(draft, MetaPath(AutoId), overwrite: true);
+        return new Slot(AutoId, meta.SavedAt, meta.Day, meta.Population, meta.Money);
     }
 
     public SimWorld Load(string id)

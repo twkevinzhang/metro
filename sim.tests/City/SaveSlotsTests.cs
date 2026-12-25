@@ -91,4 +91,49 @@ public sealed class SaveSlotsTests : IDisposable
         Assert.True(File.Exists(old));
         Assert.Empty(slots.List());
     }
+
+    [Fact]
+    public void OnlyTheLatestAutosaveIsKept()
+    {
+        var slots = new SaveSlots(_dir);
+        var w = SimWorld.CreateNew(3);
+        var t = new DateTime(2026, 12, 17, 10, 0, 0);
+        var mine = slots.Add(w, t);
+        slots.AddAuto(w, t.AddMinutes(1));
+        w.Budget.Money = 4321;
+        slots.AddAuto(w, t.AddMinutes(2));
+
+        var list = slots.List();
+        Assert.Equal(2, list.Count);
+        Assert.Contains(list, s => s.Id == mine.Id && !s.Auto);
+        var auto = Assert.Single(list, s => s.Auto);
+        Assert.Equal((t.AddMinutes(2), 4321L), (auto.SavedAt, auto.Money));
+        Assert.Equal(4321, slots.Load(SaveSlots.AutoId).Budget.Money);
+    }
+
+    [Fact]
+    public void AnAutosaveCutShortLeavesTheLastOne()
+    {
+        var slots = new SaveSlots(_dir);
+        var w = SimWorld.CreateNew(3);
+        w.Budget.Money = 1234;
+        slots.AddAuto(w, new DateTime(2026, 12, 17, 10, 0, 0));
+        // killed while the next one was being written
+        File.WriteAllText(slots.AutoDraft, "{\"Vers");
+        Assert.Equal(1234, slots.Load(SaveSlots.AutoId).Budget.Money);
+        Assert.Single(slots.List());
+    }
+
+    [Fact]
+    public void TheAutosaveTakesItsPlaceByTime()
+    {
+        var slots = new SaveSlots(_dir);
+        var w = SimWorld.CreateNew(3);
+        var t = new DateTime(2026, 12, 17, 10, 0, 0);
+        slots.Add(w, t);
+        slots.AddAuto(w, t.AddMinutes(1));
+        Assert.True(slots.List()[0].Auto);
+        slots.Add(w, t.AddMinutes(2));
+        Assert.True(slots.List()[1].Auto);
+    }
 }

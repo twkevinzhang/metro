@@ -167,7 +167,7 @@ public partial class Hud
         var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         info.AddThemeConstantOverride("separation", 4);
         line.AddChild(info);
-        Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm"), new Color(0.8f, 0.85f, 0.92f), 17);
+        Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm") + (s.Auto ? "　" + L10n.T("save.auto") : ""), new Color(0.8f, 0.85f, 0.92f), 17);
         Fact(info, "sun", L10n.Date(s.Day), new Color(1f, 0.85f, 0.4f));
         Fact(info, "people", Fmt(s.Population), new Color(0.8f, 0.85f, 0.92f));
         Fact(info, "coin", Fmt(s.Money), new Color(1f, 0.82f, 0.3f));

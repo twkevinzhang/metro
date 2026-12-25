@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using OpenCity.Sim;
@@ -419,6 +420,43 @@ public partial class Main
         var now = -1;
         Host.ReadLocked(w => now = w.Roads.RoadCellCount);
         check("tap-save", !_hud.SavesOpen && now == was, $"{_hud.SavesOpen} {was} {now}");
+
+        // the phone's own back gesture, one step at a time
+        void Back() => Notification((int)NotificationWMGoBackRequest);
+        await Tap(_hud.ToolPoint(Tool.Road2));
+        await Tap(_hud.CardPoint(Tool.Road4));
+        await tapCell(new(30, 90));
+        await Tap(_hud.GearPoint);
+        var steps = new System.Collections.Generic.List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            steps.Add($"{_hud.SettingsOpen},{Tools.Draft.End is not null},{Tools.Tool},{Domains.Current}");
+            Back();
+            await Frames(3);
+        }
+        check("back", steps[0] == "True,True,Road4,Roads" && steps[1] == "False,True,Road4,Roads" && steps[2] == "False,False,Road4,Roads"
+            && steps[3] == "False,False,Inspect,Roads" && steps[4] == "False,False,Inspect,None" && steps[5] == steps[4], string.Join(" | ", steps));
+        Ask("ask.metroLine", "", () => { });
+        Back();
+        check("back-question", !Asking, null);
+
+        // put aside with a finger still down, then taken up again
+        SetSpeed(GameSpeed.Normal);
+        await tapCell(new(30, 90));
+        Finger(0, new Vector2(600, 300), true);
+        await Frames(2);
+        Notification((int)NotificationApplicationPaused);
+        var kept = Saves.List().Count(s => s.Auto);
+        var stopped = Host.Speed == GameSpeed.Paused;
+        Host.ReadLocked(w => home = w.Buildings.Find(b => b is { Kind: BuildingKind.PoliceStation })!.Cell);
+        ClearSelection();
+        await tapCell(home);
+        await Wait(0.2);
+        check("background", stopped && kept == 1 && _hud.CardShown, $"{stopped} {kept} {_hud.CardShown}");
+        _playing = false;
+        Saves.Delete(SaveSlots.AutoId);
+        Notification((int)NotificationApplicationPaused);
+        check("background-start", Saves.List().All(s => !s.Auto), null);
     }
 
     /// <summary>One thing built, painted or torn down with every tool.</summary>

@@ -340,6 +340,7 @@ public static class L10n
         ["why.HalfRamp"] = ("高架要蓋滿整段坡道", "The elevated road has to cover the whole ramp"),
         ["why.RoadEnds"] = ("坡道前後都要有路", "The road has to go on at both ends of the ramp"),
         ["why.AlongHighway"] = ("不能緊貼高速公路並排", "Not right alongside the highway"),
+        ["save.auto"] = ("自動存檔", "Autosave"),
         ["why.ThroughHighway"] = ("底下的路穿過去了，不能用喇叭型", "The road below crosses; a trumpet is for one that ends there"),
         ["why.Highway"] = ("高速公路上不能蓋", "Not on the highway"),
         ["why.NoLights"] = ("交流道要蓋在有紅綠燈的路口", "Interchanges take the place of a junction with lights"),
