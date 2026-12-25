@@ -18,6 +18,8 @@ public partial class ToolController
     private SimWorld? _linesOf;
     /// <summary>The stop that the new line begins at.</summary>
     private Int2? _linkFrom;
+    /// <summary>The stop put down last: clicking it once more is no wish for a loop, that takes the other end.</summary>
+    private Int2? _putDown;
 
     private static int Kind01(Tool t) => t is Tool.BusStop or Tool.BusLine ? 1 : 0;
 
@@ -38,7 +40,7 @@ public partial class ToolController
     public void PickLink(int line)
     {
         _linkTo[Kind01(Tool)] = line;
-        _linkFrom = null;
+        _linkFrom = _putDown = null;
         SetLink(null);
     }
 
@@ -49,7 +51,7 @@ public partial class ToolController
         {
             _linesOf = w;
             _newest[0] = _newest[1] = _linkTo[0] = _linkTo[1] = -1;
-            _linkFrom = null;
+            _linkFrom = _putDown = null;
         }
         Follow(0, w.Metro.Lines.Select(l => l.Id));
         Follow(1, w.Buses.Lines.Select(l => l.Id));
@@ -119,8 +121,11 @@ public partial class ToolController
         PendingVersion++;
     }
 
-    private LinkQuote QuoteLink(SimWorld w, Int2 h) =>
-        Tool == Tool.Station ? w.QuoteLinkStation(h, LinkTo, _linkFrom) : w.QuoteLinkStop(h, LinkTo, _linkFrom);
+    private LinkQuote QuoteLink(SimWorld w, Int2 h)
+    {
+        var quote = Tool == Tool.Station ? w.QuoteLinkStation(h, LinkTo, _linkFrom) : w.QuoteLinkStop(h, LinkTo, _linkFrom);
+        return h == _putDown && quote is { Loop: true, Builds: false } ? quote with { Why = Obstacle.OnThisLine } : quote;
+    }
 
     /// <summary>Shows what a click would do; returns the colour of the line, which the thing in hand wears.</summary>
     private int Preview(SimWorld w, Int2 h, ref long cost, int color)
@@ -154,7 +159,8 @@ public partial class ToolController
         }
         void Build(bool bond)
         {
-            _main.Host.Enqueue(tool == Tool.Station ? new LinkStation(h, line, from, bond) : new LinkStop(h, line, from));
+            _main.Host.Enqueue(tool == Tool.Station ? new LinkStation(h, line, from, bond, q.Loop) : new LinkStop(h, line, from, q.Loop));
+            if (Tool == tool) _putDown = h;
             if (first && Tool == tool) _linkFrom = h;
             SetLink(null);
             Committed?.Invoke(tool);

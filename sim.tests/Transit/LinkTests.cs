@@ -276,6 +276,22 @@ public class LinkTests
     }
 
     [Fact]
+    public void TheSameClickTwice_DoesNotCloseTheLoop()
+    {
+        var (w, line) = ThreeStops();
+        for (var i = 0; i < 2; i++) new LinkStop(At(50), line.Id).Apply(w);
+        Assert.Equal((4, false), (line.Stops.Count, line.Loop));
+        new LinkStop(At(50), line.Id, Closes: true).Apply(w);
+        Assert.True(line.Loop);
+
+        var (m, metro) = Three();
+        new LinkStation(At(40), metro.Id).Apply(m);
+        Assert.False(metro.Loop);
+        new LinkStation(At(40), metro.Id, Closes: true).Apply(m);
+        Assert.True(metro.Loop);
+    }
+
+    [Fact]
     public void Bus_NoWayThere_NothingIsBuilt()
     {
         var (w, line) = ThreeStops();

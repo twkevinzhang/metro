@@ -82,15 +82,15 @@ public sealed record PlaceStation(Int2 Cell, bool Bond = false) : ISimCommand
 }
 
 /// <inheritdoc cref="SimWorld.LinkStation"/>
-public sealed record LinkStation(Int2 Cell, int Line, Int2? From = null, bool Bond = false) : ISimCommand
+public sealed record LinkStation(Int2 Cell, int Line, Int2? From = null, bool Bond = false, bool Closes = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.LinkStation(Cell, Line, From, Bond);
+    public void Apply(SimWorld w) => w.LinkStation(Cell, Line, From, Bond, Closes);
 }
 
 /// <inheritdoc cref="SimWorld.LinkStop"/>
-public sealed record LinkStop(Int2 Cell, int Line, Int2? From = null) : ISimCommand
+public sealed record LinkStop(Int2 Cell, int Line, Int2? From = null, bool Closes = false) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.LinkStop(Cell, Line, From);
+    public void Apply(SimWorld w) => w.LinkStop(Cell, Line, From, Closes);
 }
 
 public sealed record CreateMetroLine(Int2[] Stations, bool Loop, bool Bond = false) : ISimCommand

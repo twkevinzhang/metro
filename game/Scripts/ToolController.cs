@@ -275,7 +275,7 @@ public partial class ToolController : Node3D
     private void ClearLine()
     {
         Extending = -1;
-        _linkFrom = null;
+        _linkFrom = _putDown = null;
         SetLink(null);
         if (_lineStops.Count == 0) return;
         _lineStops.Clear();
@@ -393,6 +393,8 @@ public partial class ToolController : Node3D
         void Build(bool bond)
         {
             _main.Host.Enqueue(line >= 0 ? new ExtendMetroLine(line, stations, bond) : new CreateMetroLine(stations, loop, bond));
+            // stations built from here on go on the line extended last
+            if (line >= 0) _linkTo[0] = line;
             Committed?.Invoke(Tool.MetroLine);
             ClearLine();
         }

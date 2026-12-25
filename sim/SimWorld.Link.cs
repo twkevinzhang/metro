@@ -38,7 +38,8 @@ public sealed partial class SimWorld
     /// <summary>Puts a station on a line, building it when there is none at the cell. All of it is paid at once, or nothing is built.</summary>
     /// <param name="line">The line it goes on, or -1 for a new one.</param>
     /// <param name="from">The station a new line begins at; without one this is its first and just stands there.</param>
-    public bool LinkStation(Int2 cell, int line, Int2? from = null, bool bond = false)
+    /// <param name="closes">Whether it may close the line to a loop: not when that is not what was shown, as with a click that came twice.</param>
+    public bool LinkStation(Int2 cell, int line, Int2? from = null, bool bond = false, bool closes = true)
     {
         var quote = QuoteLinkStation(cell, line, from);
         if (quote.Why != Obstacle.None)
@@ -46,6 +47,7 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
+        if (quote is { Loop: true, Builds: false } && !closes) return false;
         var plan = PlanStation(cell, line, from);
         if (!Pay(quote.Cost, bond)) return false;
         if (quote.Builds) Transit.Metro.AddStation(PutStop(cell, BuildingKind.MetroStation).Id, Clock.PhysicsSeconds);
@@ -69,7 +71,7 @@ public sealed partial class SimWorld
 
     /// <summary>Puts a bus stop on a line, building it when there is none at the cell. Joining costs nothing.</summary>
     /// <inheritdoc cref="LinkStation"/>
-    public bool LinkStop(Int2 cell, int line, Int2? from = null)
+    public bool LinkStop(Int2 cell, int line, Int2? from = null, bool closes = true)
     {
         var quote = QuoteLinkStop(cell, line, from);
         if (quote.Why != Obstacle.None)
@@ -77,6 +79,7 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
+        if (quote is { Loop: true, Builds: false } && !closes) return false;
         var plan = PlanStop(cell, line, from);
         if (!Budget.TrySpend(quote.Cost))
         {
