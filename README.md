@@ -24,6 +24,18 @@ The start screen offers three choices: ➕ a new empty map, ⭐ a sample city th
 | Space, 1, 2, 3 | Pause and game speed |
 | F5 / F9 | New save / load the newest save |
 
+On an Android phone (`scripts/export-android.sh`), releasing a finger lays the plan out and ✓ builds it:
+
+| Touch | Action |
+|---|---|
+| Drag / tap with a tool | Lay out a road, zone or building; ✓ builds, ✕ takes it back, ⟳ turns it |
+| Drag with the inspect tool, or two fingers | Move the map; two fingers also zoom and rotate |
+| ◎ | Tap for the usual view, drag up or down to tilt |
+| Hold | What a button is for |
+| Back gesture | One step back |
+
+Leaving the app pauses the game and keeps one autosave.
+
 Buildings need a street beside them, except parks and the amusement park. With the inspect tool, clicking a building shows its name and details; clicking empty land shows what the plot is for, its land value, whether water, power and services reach it and why nobody has moved in. A service building's card has a button that opens the map of its field and one that moves the building for a fifth of its price (a metro station costs its full price plus new tunnels).
 
 Industry: the factory button opens a tray with four kinds of land to develop (manufacturing, logistics, electronics, headquarters). You pay for every cell up front and every day after, whether or not a firm has come; firms bring jobs, jobs bring people, and people bring commuters and lorries. Logistics must be near the highway, electronics and headquarters need educated residents, and headquarters also need valuable land. A bubble over empty land shows what keeps everybody off it. Firms close when staff or lorries cannot get through, or power or water fails.
@@ -64,6 +76,8 @@ Needs the .NET SDK and Godot 4.8 .NET (`scripts/env.sh` points at `~/.dotnet` an
 . scripts/env.sh
 dotnet test modules.tests/OpenCity.Traffic.Tests    # one module on its own, in seconds; the same goes for the other modules
 dotnet test                                         # everything, whole-city tests included: about ten minutes
+scripts/export-android.sh                           # build/opencity-dev.apk for a phone, signed with your debug key
+"$GODOT" --headless --path game -- --touch --touchtest   # plays with fingers and prints ok or FAIL; --touch alone shows the phone layout
 dotnet run -c Release --project tools/bench -- 5 40 # headless balance and performance check
 dotnet run -c Release --project tools/bench -- sweep --load=latest --seats=3,6 --lorries=1/1/2,1/3/8 --loading=30,60 --signal=auto,40 # compare traffic figures on the newest save
 dotnet run -c Release --project tools/bench -- check --make=build/check    # grow the city that the next two lines start from
