@@ -60,6 +60,8 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
+        _onFootTo = new WalkingDistance(Roads);
+        _footCommute = new FootCommute((token, seconds) => PersonTripEnded(token, false, seconds));
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _shopTimes = new ShopTimes(Roads);
         _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
@@ -148,8 +150,9 @@ public sealed partial class SimWorld
                 DeliveriesToday = bd.Deliveries, LastDeliveryRatio = bd.DeliveryRatio ?? 1f,
                 Packed = bd.Packed ?? -1f, LoadsWaiting = bd.Waiting,
             };
-            if (bd.CameBy is { Length: 3 }) b.CameBy = [.. bd.CameBy];
-            if (bd.CameByYesterday is { Length: 3 }) b.CameByYesterday = [.. bd.CameByYesterday];
+            // those who walk were not always counted
+            if (bd.CameBy is { Length: 3 or 4 }) bd.CameBy.CopyTo(b.CameBy, 0);
+            if (bd.CameByYesterday is { Length: 3 or 4 }) bd.CameByYesterday.CopyTo(b.CameByYesterday, 0);
             if (b.Zone == ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             // homes used to come in a low density too: the largest of those is a small block of flats now, not a tower
             if (b.Zone == ZoneType.Residential && bd.Low == true) b.Level = Math.Min(b.Level, (byte)2);
@@ -209,6 +212,7 @@ public sealed partial class SimWorld
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();
+        _footCommute.Step(Clock.PhysicsSeconds);
         Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);

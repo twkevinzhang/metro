@@ -51,11 +51,11 @@ public sealed partial class ResidentLife
         people.Drives[r] = road;
     }
 
-    /// <summary>To be told before the ride begins: it may be over, or given up for a car, the moment it does.</summary>
-    public void GoesByTransit(int r, ShopMode mode) => people.Ride[r] = mode;
+    /// <summary>To be told before the ride or the walk begins: it may be over, or given up for a car, the moment it does.</summary>
+    public void GoesWithoutCar(int r, ShopMode mode) => people.Ride[r] = mode;
 
-    /// <summary>To be told once the ride has begun. A drive remembered from an earlier commute fades a little.</summary>
-    public void Boarded(int r, bool commute)
+    /// <summary>To be told once the ride or the walk has begun. A drive remembered from an earlier commute fades a little.</summary>
+    public void SetOff(int r, bool commute)
     {
         people.Drives[r] = false;
         if (commute) people.LastDrive[r] *= ResidentSpecs.DriveMemory;

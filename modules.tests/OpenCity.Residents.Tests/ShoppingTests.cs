@@ -202,7 +202,7 @@ public class ShoppingTests
         var t = WithShoppers(1);
         t.Answer = e => { if (e is ReachedMall m) answer(t, m); };
         t.Life.GoShopping(0, Mall);
-        t.Life.GoesByTransit(0, ShopMode.Bus);
+        t.Life.GoesWithoutCar(0, ShopMode.Bus);
         onTheWay?.Invoke(t);
         t.Arrive(0, 10);
         return (t, 0);

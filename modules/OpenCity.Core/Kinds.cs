@@ -29,7 +29,7 @@ public enum ExitReason : byte
 }
 
 /// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>
-public enum ShopMode : byte { Car, Bus, Metro }
+public enum ShopMode : byte { Car, Bus, Metro, Walk }
 
 /// <summary>What a building still lacks to grow a level.</summary>
 [Flags]

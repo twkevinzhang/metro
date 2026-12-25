@@ -53,4 +53,28 @@ public class TripChooserTests
 
     [Fact] public void NoStreetAtOneEnd_StillRides() =>
         Assert.Equal(ShopMode.Metro, TripChooser.Choose(Rides(metro: 5000), -1, Here, false, None, TripChooser.ParkingSeconds).Mode);
+
+    // ---- on foot ----
+
+    private static ShopMode OnFoot(float walk, RideQuote rides, float drive, bool carFree = false) =>
+        TripChooser.Choose(rides, Here, Here + 5, carFree, drive, TripChooser.ParkingSeconds, walk).Mode;
+
+    [Theory]
+    [InlineData(99, ShopMode.Walk)]
+    [InlineData(100, ShopMode.Car)] // no quicker than the car
+    public void DriversWalk_OnlyWhenItBeatsTheCar(float walk, ShopMode expected) => Assert.Equal(expected, OnFoot(walk, Rides(), drive: 40));
+
+    [Fact] public void ARideThatIsAsQuick_IsTaken()
+    {
+        Assert.Equal(ShopMode.Bus, OnFoot(80, Rides(bus: 80), drive: 40));
+        Assert.Equal(ShopMode.Metro, OnFoot(80, Rides(metro: 80), drive: 40, carFree: true));
+        Assert.Equal(ShopMode.Walk, OnFoot(79, Rides(metro: 80, bus: 80, both: 80), drive: 40));
+    }
+
+    [Theory]
+    [InlineData(319, ShopMode.Walk)]
+    [InlineData(320, ShopMode.Car)]
+    public void PeopleWithoutACar_WalkAsLongAsTheyWouldRide(float walk, ShopMode expected) => Assert.Equal(expected, OnFoot(walk, Rides(), drive: 40, carFree: true));
+
+    [Fact] public void NoRoadForACar_StillWalks() => Assert.Equal(new TripChoice(ShopMode.Walk, 50), TripChooser.Choose(Rides(), Here, Here, false, None, TripChooser.ParkingSeconds, 50));
 }

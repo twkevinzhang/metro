@@ -181,25 +181,27 @@ public class WorkTests
     [Fact]
     public void TheWorkplaceKnowsHowItsStaffCame_AndKeepsItForADay()
     {
-        var (t, home, firm) = WithStaff(6);
+        var (t, home, firm) = WithStaff(7);
         t.CommuteDay();
         var staff = t.Everybody.ToList();
-        t.Life.GoesByTransit(staff[0], ShopMode.Metro);
-        t.Life.GoesByTransit(staff[1], ShopMode.Metro);
-        t.Life.GoesByTransit(staff[2], ShopMode.Bus);
+        t.Life.GoesWithoutCar(staff[6], ShopMode.Walk);
+        t.Arrive(staff[6], 10);
+        t.Life.GoesWithoutCar(staff[0], ShopMode.Metro);
+        t.Life.GoesWithoutCar(staff[1], ShopMode.Metro);
+        t.Life.GoesWithoutCar(staff[2], ShopMode.Bus);
         // a passenger who gave the ride up drove the rest of the way; one who never got there came by nothing
-        t.Life.GoesByTransit(staff[3], ShopMode.Bus);
+        t.Life.GoesWithoutCar(staff[3], ShopMode.Bus);
         t.Life.ChangedToCar(t.People.Token(staff[3]));
         foreach (var r in staff.Take(5)) t.Arrive(r, 20);
         t.Fail(staff[5]);
-        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameBy);
-        Assert.Equal([0, 0, 0], t.StaffOf(home).CameBy);
+        Assert.Equal([2, 1, 2, 1], t.StaffOf(firm).CameBy);
+        Assert.Equal([0, 0, 0, 0], t.StaffOf(home).CameBy);
 
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameBy);
-        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([2, 1, 2, 1], t.StaffOf(firm).CameByYesterday);
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0], t.StaffOf(firm).CameByYesterday);
     }
 
     [Fact]
@@ -216,8 +218,8 @@ public class WorkTests
         var back = t.Told.OfType<SetsOut>().Last();
         Assert.Equal((home, true), (back.To, back.Commute));
         Assert.Equal(400, back.RememberedDrive, 2); // 40 game minutes, in physics seconds
-        t.Life.GoesByTransit(0, ShopMode.Metro);
-        t.Life.Boarded(0, commute: true);
+        t.Life.GoesWithoutCar(0, ShopMode.Metro);
+        t.Life.SetOff(0, commute: true);
         t.Arrive(0, 10);
         Assert.Equal(38, t.People.LastDrive[0], 3);
         Assert.Equal(ShopMode.Metro, t.People.Ride[0]);

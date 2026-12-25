@@ -619,7 +619,7 @@ public static class L10n
         ["card.closed"] = ("歇業的原因", "Why it closed"),
         ["card.customers"] = ("昨日來客／需要的來客", "Yesterday's customers / customers needed"),
         ["card.modes"] = ("昨日來客搭捷運、公車、開車的比例", "How yesterday's customers came: metro, bus, car"),
-        ["card.commuters"] = ("昨日員工搭捷運、公車、開車來上班的比例", "How yesterday's staff came to work: metro, bus, car"),
+        ["card.commuters"] = ("昨日員工走路、搭捷運、公車、開車來上班的比例", "How yesterday's staff came to work: on foot, metro, bus, car"),
         ["card.schooled"] = ("住戶學歷：無、小學、中學、大學", "Residents by schooling: none, elementary, high school, university"),
         ["card.pupils"] = ("全市這一級：排隊等座位、學區外、明天畢業", "This stage in the whole city: waiting for a place, out of reach, graduating tomorrow"),
         ["card.short"] = ("缺{0}畢業 {1} 人", "Short of {1} with {0}"),

@@ -5,6 +5,9 @@ public sealed partial class SimWorld
 {
     private int CellOf(int place) => place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
 
+    private readonly WalkingDistance _onFootTo;
+    private readonly FootCommute _footCommute;
+
     /// <summary>Road cells a trip between two places starts and ends at; whichever of them lies outside is a gate.</summary>
     private (int from, int to) TripBetween(int from, int to, int who) =>
         from == Residents.Outside ? (GateFor(CellOf(to), who, inbound: true), CellOf(to))
@@ -29,7 +32,8 @@ public sealed partial class SimWorld
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
         if (commute) drive = Math.Max(drive, remembered);
-        var trip = ChooseTrip(start, end, from, to, carFree, drive, commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds);
+        var trip = ChooseTrip(start, end, from, to, carFree, drive, commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds,
+            commute && place >= 0 && destination >= 0 ? _onFootTo.Seconds(start, end) : float.PositiveInfinity);
         if (trip.Mode == ShopMode.Car)
         {
             Life.GoesByCar(r, road);
@@ -37,14 +41,23 @@ public sealed partial class SimWorld
             else _carpool.Join(from, to, new(token, Lost: 0), kind, comingIn);
             return;
         }
-        Life.GoesByTransit(r, trip.Mode);
-        Transit.Board(token, start, end, trip.Ride, Clock.PhysicsSeconds);
-        Life.Boarded(r, commute);
+        Life.GoesWithoutCar(r, trip.Mode);
+        if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, start, end, trip.Seconds, Clock.PhysicsSeconds);
+        else Transit.Board(token, start, end, trip.Ride, Clock.PhysicsSeconds);
+        Life.SetOff(r, commute);
     }
 
     /// <inheritdoc cref="TripChooser.Choose"/>
     /// <param name="start">Where a ride would start; <paramref name="from"/> is where a car would, -1 for nowhere. Likewise the ends.</param>
-    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking);
+    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking, float walk = float.PositiveInfinity) =>
+        TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking, walk);
+
+    /// <summary>Finds everybody who is on foot right now, all the way or to, from or between rides.</summary>
+    internal void OnFoot(List<OnFoot> into)
+    {
+        Transit.Walkers(into);
+        _footCommute.Walkers(into);
+    }
 
     private RideQuote RideBetween(int from, int to)
     {

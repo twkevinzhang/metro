@@ -215,7 +215,7 @@ public sealed partial class StreetLife
     {
         _looked = now;
         _look++;
-        w.Transit.Walkers(_onFoot);
+        w.OnFoot(_onFoot);
         foreach (var f in _onFoot)
         {
             if (f.From.At < 0 || f.To.At < 0 || f.Due <= f.Left) continue;
@@ -224,7 +224,7 @@ public sealed partial class StreetLife
                 var who = f.Token >= 0 && w.People.TryResolve(f.Token, out var r) ? r : -1;
                 // whoever has left the city meanwhile
                 if (f.Token >= 0 && who < 0) continue;
-                if (End(w, f.From, who) is not var (from, fromId) || End(w, f.To, who) is not var (to, toId)) continue;
+                if (End(w, f.From, who, arriving: false) is not var (from, fromId) || End(w, f.To, who, arriving: true) is not var (to, toId)) continue;
                 _riders[f.Token] = p = new Walker { Token = f.Token, Resident = who, From = from, To = to, FromId = fromId, ToId = toId, Left = f.Left, Due = f.Due };
             }
             // whoever moved away, or whose way leads to what is no longer there
@@ -235,7 +235,7 @@ public sealed partial class StreetLife
             if (p.Seen != _look) _riders.Remove(token);
     }
 
-    private static (Footing At, int Building)? End(SimWorld w, WalkEnd end, int who)
+    private static (Footing At, int Building)? End(SimWorld w, WalkEnd end, int who, bool arriving)
     {
         switch (end.Kind)
         {
@@ -243,8 +243,12 @@ public sealed partial class StreetLife
             case WalkEndKind.Station: return DoorOf(w, end.At) is { } entry ? (entry, end.At) : null;
         }
         if (who >= 0)
-            foreach (var id in (ReadOnlySpan<int>)[w.People.Home[who], w.People.Job[who], w.People.ShopAt[who], w.People.ParkAt[who]])
+        {
+            // home and work may share a street cell: which of them it is follows from where they are going
+            var (home, homeward) = (w.People.Home[who], w.People.State[who] is ResidentState.ToHome or ResidentState.FromShop or ResidentState.FromPark);
+            foreach (var id in (ReadOnlySpan<int>)[homeward == arriving ? home : -1, w.People.Job[who], w.People.ShopAt[who], w.People.ParkAt[who], home])
                 if (DoorOf(w, id) is { } door && door.Cell == end.At) return (door, id);
+        }
         // a guest: of the homes and the venue at this cell it is not known which
         for (var d = 0; d < 4; d++)
             if (Grid.Neighbor(end.At % Grid.CellCount, d) is >= 0 and var next && DoorOf(w, w.BuildingAt[next]) is { } door && door.Cell == end.At) return (door, w.BuildingAt[next]);

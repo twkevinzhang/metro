@@ -85,6 +85,19 @@ public partial class Main
             GD.Print($"WALKERS waiting={w.Buses.Stops[stop].Waiting} at {w.Clock.HourOfDay:0.0}");
         });
         await Look("stop", stop, 26, 30, 200);
+        // the workplace whose staff walked in most, on the day after
+        Building? firm = null;
+        Host.ReadLocked(w =>
+        {
+            w.BeginLeap();
+            for (var i = 0; i < SimClock.TicksPerDay * 3 / 2; i++) w.Step();
+            w.EndLeap();
+            firm = w.Buildings.Where(b => b is { Abandoned: false } && b.Zone is ZoneType.Commercial or ZoneType.Industrial).MaxBy(b => b!.CameByYesterday[(int)ShopMode.Walk]);
+            GD.Print($"WALKERS came by car, bus, metro, on foot: {string.Join(' ', Enumerable.Range(0, 4).Select(m => w.Buildings.Sum(b => b?.CameByYesterday[m] ?? 0)))}");
+        });
+        _selected = firm!.Cell;
+        await Look("card", Grid.Index(firm.Cell), 120, 40, 20);
+        ClearSelection();
         Settings.SetQuality(asked);
         GetTree().Quit();
     }

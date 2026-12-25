@@ -166,7 +166,7 @@ public partial class StatusCard : PanelContainer
         _barIcon = Hud.NewIcon(bar, "people", 20);
         _bar = Hud.NewBar(bar, 150);
         _barText = Hud.NewLabel(bar, 16);
-        col.AddChild(_staffModes = new ModeRow());
+        col.AddChild(_staffModes = new ModeRow(walkers: true));
         // a home: who has got how far at school. A school: who waits, who is out of reach, who is through tomorrow
         col.AddChild(_schooled = new CountRow(("people", new Color(1, 1, 1, 0.55f)), ("school1", Learn), ("school2", Learn), ("university", Learn)));
         col.AddChild(_pupils = new CountRow(("clock", Colors.White), ("cross", Palette.Bad.Lightened(0.3f)), ("levelUp", Palette.Good)));

@@ -105,7 +105,7 @@ public sealed class HudData
         public int Customers = -1, CustomersNeeded;
         public int[] ArrivedBy = [0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
-        public int[] CameBy = [0, 0, 0];
+        public int[] CameBy = [0, 0, 0, 0];
         /// <summary>Schools: their stage in the whole city.</summary>
         public SchoolCount? School;
         /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>

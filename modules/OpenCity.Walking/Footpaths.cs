@@ -20,8 +20,6 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <summary>Each cell has a place on the pavement on either side of each of its four arms.</summary>
     private const int PerCell = 8;
 
-    private enum Arm { None, Street, Shut }
-
     /// <summary>What leads from one place to the next: over the edge of the cell, round so many arms of it either way, or across the road.</summary>
     private enum Step : byte { Start, Over, Round, Across }
 
@@ -33,21 +31,10 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
 
     // ---- the lie of the pavements ----
 
-    /// <summary>Whether people walk along this street.</summary>
-    public bool Walkable(int cell) =>
-        cell is >= 0 and < Grid.CellCount && roads.IsRoad(cell) && !roads.IsRamp(cell) && !roads.IsBeside(cell)
-        && (roads.IsOverpass(cell) || !roads.Highway[cell] && roads.Climbs(cell) < 0);
+    /// <inheritdoc cref="OnFootNetwork.Walkable"/>
+    public bool Walkable(int cell) => roads.Walkable(cell);
 
-    private Arm ArmOf(int cell, int d)
-    {
-        // what passes overhead is in nobody's way
-        if (roads.IsOverpass(cell) && ((roads.Climbs(cell) ^ d) & 1) == 0) return Arm.None;
-        var next = roads.Neighbor(cell, d);
-        if (next < 0) return Grid.Neighbor(cell, d) < 0 ? Arm.Shut : Arm.None;
-        if (!roads.IsRoad(next)) return Arm.None;
-        if (!Walkable(next) || roads.IsOverpass(next) && ((roads.Climbs(next) ^ d) & 1) == 0) return Arm.Shut;
-        return Arm.Street;
-    }
+    private Arm ArmOf(int cell, int d) => roads.ArmOf(cell, d);
 
     private bool IsStraight(int cell) =>
         !roads.IsIntersection(cell) && !roads.IsBend(cell, out _, out _) && !roads.IsOverpass(cell) && !roads.IsMerge(cell) && roads.NeighborCount(cell) == 2;
