@@ -148,10 +148,20 @@ public class MoveTests
     [Fact]
     public void PeopleOnThePlatform_DriveOn_WhenTheirStationMoves()
     {
-        var w = DemoCity.Create(3);
-        w.Prebuild(600);
+        // people take the nearest work there is, so all the homes stand round one station and all the work round the other, 50 cells away
+        var w = MallTown.Create(homes: 0, factories: 0, metro: true);
+        for (var i = 0; i < 20; i++)
+        {
+            var y = i % 2 == 0 ? MallTown.Y - 1 : MallTown.Y + 1;
+            MallTown.Grow(w, new(32 + i / 2, y), ZoneType.Residential, 2);
+            MallTown.Grow(w, new(80 + i / 2, y), ZoneType.Industrial, 2);
+        }
+        // the street by the stations meets the main road, or nobody could drive on from there
+        w.PlaceRoad(new(31, MallTown.Y), new(31, MallTown.Y - 3), 2);
+        w.PlaceRoad(new(31, MallTown.Y - 3), new(36, MallTown.Y - 3), 2);
+        w.Prebuild(40);
         var busiest = -1;
-        for (var i = 0; i < 72000 && busiest < 0; i++)
+        for (var i = 0; i < MallTown.Day && busiest < 0; i++)
         {
             w.Step();
             busiest = w.Buildings.FirstOrDefault(b => b is { Kind: BuildingKind.MetroStation } && w.Metro.Waiting(b.Id) >= 5)?.Id ?? -1;
@@ -168,6 +178,14 @@ public class MoveTests
         if (w.Metro.Platforms.TryGetValue(busiest, out var now)) Assert.DoesNotContain(now, r => platform.Contains(r.Token));
         var after = w.PeopleInCars + w.WaitingForCompany;
         Assert.True(after >= driving + waiting, $"{after} after, {driving}+{waiting} before");
-        for (var i = 0; i < 6000; i++) w.Step();
+        // nobody is lost: all of them go by car now, and get to work
+        var stillOut = platform.Select(t => (Token: t, Slot: Assert.IsType<int>(w.People.TryResolve(t, out var r) ? r : null))).ToList();
+        Assert.All(stillOut, p => Assert.Equal((ResidentState.ToWork, ShopMode.Car), (w.People.State[p.Slot], w.People.Ride[p.Slot])));
+        for (var i = 0; i < 6000 && stillOut.Count > 0; i++)
+        {
+            w.Step();
+            stillOut.RemoveAll(p => w.People.TryResolve(p.Token, out _) && (w.People.State[p.Slot], w.People.WorkRide[p.Slot]) == (ResidentState.Work, ShopMode.Car));
+        }
+        Assert.Empty(stillOut);
     }
 }
