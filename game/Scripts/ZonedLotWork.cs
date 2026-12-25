@@ -3,7 +3,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>Workplaces: shops, offices, office towers, workshops, factories, heavy industry.</summary>
+/// <summary>Workplaces: shops, malls, workshops, factories, heavy industry.</summary>
 internal sealed partial class ZonedLot
 {
     // ---------- commercial 1: shops ----------
@@ -127,167 +127,133 @@ internal sealed partial class ZonedLot
         }
     }
 
-    // ---------- commercial 2: offices ----------
+    // ---------- commercial 2 and 3: malls ----------
 
-    private Color Offices()
+    /// <summary>Designs of a mall at each level.</summary>
+    internal const int MallDesigns = 3;
+
+    private static readonly Color[] MallWalls = { Lin(0.93f, 0.86f, 0.72f), Lin(0.90f, 0.76f, 0.58f), Lin(0.86f, 0.80f, 0.74f), Lin(0.95f, 0.90f, 0.80f) };
+    // neither the purple of headquarters nor the cyan of electronics
+    private static readonly Color[] MallSigns = { Lin(0.80f, 0.24f, 0.22f), Lin(0.91f, 0.50f, 0.18f), Lin(0.82f, 0.38f, 0.46f), Lin(0.20f, 0.40f, 0.68f), Lin(0.93f, 0.71f, 0.24f) };
+
+    /// <summary>Malls are broad where flats are tall: blank walls with big signs on them, glass only at the entrance and along the street.</summary>
+    private Color Mall(bool large)
     {
-        var h = 18 + R(3) * 22;
-        var wall = Palette.Tower(H(11));
-        var glass = Palette.Glass(H(12));
-        var trim = Chance(14, 0.6f) ? Stone : White;
-        var accent = Palette.Accent(H(15));
-        var glow = Chance(16, 0.3f) ? 1 + N(18, 3) + Hue(19) : 0;
-
-        switch (N(17, 4))
+        var wall = Palette.Pick(MallWalls, H(11));
+        var sign = N(15, MallSigns.Length);
+        Color accent = MallSigns[sign], accent2 = MallSigns[(sign + 1 + N(16, MallSigns.Length - 1)) % MallSigns.Length];
+        return N(17, MallDesigns) switch
         {
-            case 0:   // glass block over a recessed lobby
-            {
-                B(0, 0, 0, 15.6f, 4.6f, 13.6f, Dark, StShop, MConcrete);
-                B(0, 4.6f, 0, 18, h, 16, glass, StCurtain, MConcrete, glow);
-                foreach (var x in new[] { -8.5f, 8.5f })
-                foreach (var z in new[] { -7.5f, 7.5f })
-                    D(x, 0, z, 0.7f, 4.6f, 0.7f, trim);
-                Canopy(0, 3.5f, 9.4f, 7, 3f, accent);
-                B(2.5f, 4.6f + h, -2, 9, 3, 7, Steel, StPlain, MCorr);
-                RoofKit(-4, 4.6f + h, 3, 8, 8, 2, 200, false);
-                Slab(0, 10.2f, 6, 3.4f, Paving);
-                D(-7.5f, 0, 10.4f, 4, 0.6f, 1.6f, Stone);
-                Tree(-7.5f, 10.4f, 0.7f, 240, 0.4f);
-                D(7.5f, 0, 10.4f, 4, 0.6f, 1.6f, Stone);
-                Tree(7.5f, 10.4f, 0.7f, 246, 0.4f);
-                Parking(0, -10f, 6, 3.6f, 220, 0.5f);
-                return Plaza;
-            }
-            case 1:   // ribbon-window office with a stair tower at the corner
-            {
-                var tx = Chance(1, 0.5f) ? 8.6f : -8.6f;
-                B(-tx * 0.17f, 0, 0, 17.4f, 3.9f, 16.4f, trim, StShop, MConcrete);
-                B(-tx * 0.17f, 3.9f, 0, 17, h, 16, wall, StRibbon, R(13) < 0.5f ? MBrick : MPlaster, glow);
-                B(tx, 0, 5.4f, 4.2f, 3.9f + h + 3.2f, 5.2f, wall.Darkened(0.3f), StStair, MConcrete);
-                RoofKit(-tx * 0.17f, 3.9f + h, 0, 17, 16, 4, 200);
-                Canopy(-tx * 0.3f, 3f, 9.5f, 5, 2.4f, accent);
-                Tree(-tx * 1.15f, 10.2f, 0.8f, 240);
-                Hedge(-tx * 0.3f, 10.9f, 8, 0.8f);
-                Parking(0, -10f, 6, 3.6f, 220, 0.5f);
-                return Plaza;
-            }
-            case 2:   // broad base, finned upper block set back behind a terrace
-            {
-                float h1 = Mathf.Max(h * 0.42f, 7.6f), h2 = h - h1 + 4;
-                B(0, 0, 0.3f, 20, 4.2f, 18.4f, trim, StShop, MConcrete);
-                B(0, 4.2f, 0.3f, 19.6f, h1 - 4.2f, 18, wall, StGrid, MConcrete);
-                B(0, h1, -2, 14, h2, 12, wall.Lerp(White, 0.4f), StStrips, MConcrete, glow);
-                B(0, h1 + h2, -2, 6, 2.6f, 5, Dark, StPlain, MCorr);
-                Hedge(0, 8f, 17, 1f, 0.8f, h1);
-                Tree(-7.5f, 6.5f, 0.45f, 240, h1);
-                Tree(7.5f, 6.5f, 0.45f, 246, h1);
-                D(0, h1, 9.1f, 19.4f, 1f, 0.08f, GlassDark, StPlain, MPaint);
-                RoofKit(0, h1 + h2, -2, 14, 12, 2, 200, false);
-                Canopy(0, 3.2f, 10.4f, 6, 1.8f, accent, false);
-                return Plaza;
-            }
-            default:  // brick commercial block with shops and a rooftop hoarding
-            {
-                var top = 4.4f + h;
-                B(0, 0, 1f, 20, 4.4f, 18, trim, StShop, MConcrete);
-                B(0, 4.4f, 0.8f, 19.4f, h, 17.4f, wall, StGrid, MBrick);
-                Cornice(0, top, 0.8f, 19.4f, 17.4f, trim);
-                Awning(0, 3.1f, 10f, 19, accent, Palette.Accent(H(2)), 1.5f);
-                D(-5, top, 5.5f, 0.25f, 1.6f, 0.25f, Steel);
-                D(5, top, 5.5f, 0.25f, 1.6f, 0.25f, Steel);
-                B(0, top + 1.4f, 5.5f, 13, 4.2f, 0.4f, Dark, StPlain, MPaint);
-                Glow(true, -2.5f, top + 1.9f, 5.78f, 6, 3.2f, 0.16f, accent, 0.6f);
-                Glow(false, 3.6f, top + 2.3f, 5.8f, 3.6f, 1.2f, 0.14f, Palette.Accent(H(4)), 0.7f);
-                Glow(false, 3.6f, top + 3.9f, 5.8f, 2.2f, 0.8f, 0.14f, Yellow, 0.7f);
-                RoofKit(0, top, -2, 19, 12, 3, 200);
-                Dumpster(-8, -9.6f);
-                return Plaza;
-            }
-        }
+            0 => ShoppingCentre(large, wall, accent, accent2),
+            1 => DepartmentStore(large, wall, accent, accent2),
+            _ => StackedMall(large, wall, accent, accent2),
+        };
     }
 
-    // ---------- commercial 3: office towers ----------
-
-    private Color OfficeTower()
+    /// <summary>A broad box round a glass hall, cars on its roof.</summary>
+    private Color ShoppingCentre(bool large, Color wall, Color accent, Color accent2)
     {
-        var h = 60 + R(3) * 70;
-        var wall = Palette.Tower(H(11));
-        var glass = Palette.Glass(H(12));
-        var glass2 = Palette.Glass(H(13));
-        var trim = Chance(14, 0.6f) ? Stone : White;
-        var accent = Palette.Accent(H(15));
-        var hue = Hue(19);
-        var lit = Chance(16, 0.45f);
-
-        switch (N(17, 4))
+        var h = large ? 25f : 13f;
+        B(0, 0, -1f, 22.4f, h, 19, wall, StPlain, MPaint);
+        B(0, h - 2.2f, -1f, 22.8f, 1.5f, 19.4f, accent, StPlain, MPaint);
+        // the hall runs through the whole house, its barrel roof standing above the car park
+        B(0, 0, 1.6f, 7.4f, h + 1.5f, 17.4f, Lin(0.45f, 0.72f, 0.82f), StCurtain, MConcrete);
+        Roof(Part.Vault, true, 0, h + 1.5f, 1.6f, 17.4f, large ? 4.5f : 3f, 7.4f, Lin(0.55f, 0.78f, 0.86f), Half);
+        foreach (var x in new[] { -7.4f, 7.4f })
         {
-            case 0:   // glass shaft on a stone podium, under a pointed crown
-            {
-                B(0, 0, 0, 21, 4.6f, 20, trim, StShop, MConcrete);
-                B(0, 4.6f, 0, 20.4f, 4.2f, 19.4f, trim, StGrid, MConcrete);
-                var py = 8.8f;
-                B(0, py, 0, 16, h, 16, glass, StCurtain, MConcrete, lit ? 1 + hue : 0);
-                if (Chance(1, 0.6f))
-                {
-                    Roof(Part.Frustum, true, 0, py + h, 0, 16, 6.5f, 16, glass.Darkened(0.45f));
-                    Roof(Part.Pyramid, true, 0, py + h + 6.5f, 0, 9.6f, 11, 9.6f, glass.Darkened(0.3f));
-                    Beacon(0, py + h + 17, 0, 5);
-                }
-                else
-                {
-                    B(0, py + h, 0, 11, 5, 11, glass.Darkened(0.2f), StCurtain, MConcrete, lit ? 1 + hue : 0);
-                    B(0, py + h + 5, 0, 12, 0.5f, 12, trim);
-                    Beacon(3, py + h + 5.5f, 3, 6);
-                }
-                Hedge(0, 9f, 18, 0.9f, 0.8f, py);
-                Canopy(0, 3.6f, 10.9f, 8, 2f, accent, false);
-                return Plaza;
-            }
-            case 1:   // stone tower climbing in setbacks, fins all the way
-            {
-                float h1 = h * 0.42f, h2 = h * 0.34f, h3 = h * 0.24f;
-                var acc = lit ? 2 + N(1, 2) + hue : 0;
-                B(0, 0, 0, 20.4f, 4.8f, 20.4f, trim, StShop, MConcrete);
-                B(0, 4.8f, 0, 20, h1 - 4.8f, 20, wall, StStrips, MConcrete);
-                B(0, h1, 0, 15.5f, h2, 15.5f, wall, StStrips, MConcrete, acc);
-                B(0, h1 + h2, 0, 11, h3, 11, wall, StStrips, MConcrete, acc);
-                B(0, h1 + h2 + h3, 0, 6, 4, 6, trim, StPlain, MConcrete);
-                Roof(Part.Pyramid, true, 0, h1 + h2 + h3 + 4, 0, 6.6f, 5, 6.6f, Palette.Roof(H(2)));
-                Beacon(0, h1 + h2 + h3 + 9, 0, 4);
-                Hedge(0, 9f, 14, 0.9f, 0.8f, h1);
-                Canopy(0, 3.8f, 11f, 7, 1.6f, accent, false);
-                return Plaza;
-            }
-            case 2:   // two glass slabs sliding past each other
-            {
-                var hb = h * Mix(1, 0.68f, 0.86f);
-                B(0, 0, 0.5f, 20.5f, 5, 19, Dark, StShop, MConcrete);
-                B(-3.6f, 5, -2, 11.6f, h - 5, 15, glass, StCurtain, MConcrete, lit ? 2 + hue : 0);
-                B(4.4f, 5, 2.4f, 10.4f, hb - 5, 14, glass2, Chance(2, 0.5f) ? StCurtain : StRibbon, MConcrete, lit ? 1 + hue : 0);
-                Roof(Part.Shed, true, -3.6f, h, -2, 11.6f, 7, 15, glass.Darkened(0.45f), Half, glass.Darkened(0.2f));
-                B(4.4f, hb, 2.4f, 6, 3, 8, Steel, StPlain, MCorr);
-                Beacon(-9f, h + 6.8f, -2, 2);
-                Canopy(0, 3.9f, 10.9f, 8, 1.8f, accent, false);
-                return Plaza;
-            }
-            default:  // masonry shaft with a stacked, lit crown and mast
-            {
-                var st = Chance(1, 0.5f) ? StGrid : StRibbon;
-                var acc = lit ? 1 + hue : 0;
-                B(0, 0, 0, 20, 5, 20, trim, StShop, MConcrete);
-                B(0, 5, 0, 18.4f, h - 5, 18.4f, wall, st, R(2) < 0.4f ? MBrick : MConcrete);
-                foreach (var x in new[] { -8.9f, 8.9f })
-                foreach (var z in new[] { -8.9f, 8.9f })
-                    B(x, 5, z, 2.2f, h - 3.5f, 2.2f, trim, StPlain, MConcrete);
-                B(0, h, 0, 13.5f, 5.5f, 13.5f, glass, StCurtain, MConcrete, acc);
-                B(0, h + 5.5f, 0, 9, 4.5f, 9, glass, StCurtain, MConcrete, acc);
-                B(0, h + 10, 0, 4.6f, 4, 4.6f, trim, StPlain, MConcrete, 0);
-                Cyl(true, 0, h + 14, 0, 0.3f, 12, Steel);
-                B(0, h + 26, 0, 0.8f, 0.8f, 0.8f, Dark, StAvi);
-                Canopy(0, 3.9f, 10.9f, 8, 1.8f, accent, false);
-                return Plaza;
-            }
+            B(x, 0, 8.7f, 7.4f, 4.6f, 1.2f, Dark, StShop, MPaint);
+            Glow(true, x, h - 7.4f, 8.75f, 5.4f, 3.6f, 0.5f, x < 0 ? accent : accent2, 0.4f);
+            if (!large) continue;
+            D(x - 1.8f, 7f, 8.6f, 2.6f, 9f, 0.2f, accent2.Lerp(White, 0.25f), StPlain, MPaint);
+            D(x + 1.8f, 7f, 8.6f, 2.6f, 9f, 0.2f, accent.Lerp(White, 0.25f), StPlain, MPaint);
         }
+        Canopy(0, 4.4f, 10.6f, 9f, 1.6f, accent, false);
+        foreach (var x in new[] { -7.6f, 7.6f }) Parking(x, -1.5f, 2, 14f, x < 0 ? 220 : 240, 0.8f, h);
+        foreach (var x in new[] { -9f, -5f, 5f, 9f }) Tree(x, 10.6f, 0.5f, 250 + (int)x);
+        return Plaza;
+    }
+
+    /// <summary>A stone palace filling its lot, a tall sign down its corner.</summary>
+    private Color DepartmentStore(bool large, Color wall, Color accent, Color accent2)
+    {
+        var h = large ? 27f : 16f;
+        B(0, 0, 0, 21.6f, 5.4f, 20.6f, Stone, StShop, MConcrete);
+        B(0, 5.4f, 0, 21, h - 5.4f, 20, wall, StPlain, MConcrete);
+        Cornice(0, h + 0.6f, 0, 21, 20, Stone);
+        // one great window over the doors
+        B(0, 6.4f, 9.8f, 8.4f, h - 9.4f, 0.8f, Lin(0.40f, 0.62f, 0.74f), StCurtain, MConcrete);
+        for (var i = 0; i < 6; i++)
+            D((i < 3 ? -9.6f + i * 2.3f : 5f + (i - 3) * 2.3f), 5.4f, 10.15f, 0.7f, h - 6.6f, 0.6f, White, StPlain, MConcrete);
+        Awning(0, 3.4f, 10.3f, 20.8f, accent, White, 1.4f);
+        var top = h;
+        if (large)
+        {
+            top = h + 9;
+            B(0, h, -1.5f, 15.5f, 9, 14.5f, wall.Lerp(White, 0.3f), StPlain, MConcrete);
+            Cornice(0, top + 0.6f, -1.5f, 15.5f, 14.5f, Stone);
+            Glow(true, 0, h + 2.6f, 5.95f, 11, 4, 0.5f, accent2, 0.4f);
+            foreach (var x in new[] { -8.8f, 8.8f }) { Hedge(x, 0, 1.6f, 16, 0.9f, h); Tree(x, 7f, 0.55f, 240 + (int)x, h); }
+        }
+        // the blade stands out from the corner, so it shows along both streets
+        B(10.4f, 6.5f, 10.2f, 2.6f, top - 4.5f, 2.6f, Dark, StPlain, MPaint);
+        Glow(true, 10.4f, 7.2f, 10.2f, 2.9f, top - 5.9f, 1.8f, accent, 0.5f);
+        Glow(true, 10.4f, 7.2f, 10.2f, 1.8f, top - 5.9f, 2.9f, accent, 0.5f);
+        if (!large) RoofKit(-2, h, -2, 16, 13, 3, 200, false);
+        else RoofKit(0, top, -1.5f, 14, 12, 3, 200, false);
+        return Plaza;
+    }
+
+    /// <summary>Coloured boxes pushed out of line, a screen on the front and, on the large one, a big wheel on the roof.</summary>
+    private Color StackedMall(bool large, Color wall, Color accent, Color accent2)
+    {
+        var g = Chance(2, 0.5f) ? 1f : -1f;
+        var each = large ? 7f : 5.2f;
+        B(0, 0, 0, 20.6f, 5, 19.4f, Dark, StShop, MPaint);
+        B(-g * 0.9f, 5, 0.6f, 20.4f, each, 20.2f, accent, StPlain, MPaint);
+        B(g * 1.1f, 5 + each, -0.8f, 20, each, 18.6f, wall, StPlain, MPaint);
+        var top = 5 + 2 * each;
+        if (large)
+        {
+            B(-g * 1.4f, top, -1.6f, 18.4f, 5, 16.4f, accent2, StPlain, MPaint);
+            top += 5;
+        }
+        // a line of light under the edge of the boxes: they have hardly a window to be seen by at night
+        Glow(true, -g * 0.9f, 4.95f, 0.6f, 20.7f, 0.3f, 20.5f, accent2, 0.5f);
+        Glow(true, g * 1.1f, 4.95f + each, -0.8f, 20.3f, 0.3f, 18.9f, accent, 0.5f);
+        // the screen spans two of the boxes
+        B(-g * 4.4f, 6.4f, 10.9f, 10.4f, each * 1.35f + 0.8f, 0.5f, Dark, StPlain, MPaint);
+        Glow(true, -g * 4.4f, 6.8f, 11.2f, 9.6f, each * 1.35f, 0.3f, accent2.Lerp(Lin(0.3f, 0.6f, 0.95f), 0.5f), 0.3f);
+        B(g * 6.6f, 5 + each + 0.9f, 8.7f, 5.2f, each - 1.8f, 0.5f, Lin(0.40f, 0.62f, 0.74f), StCurtain, MConcrete);
+        Canopy(g * 5.4f, 3.9f, 10.4f, 6, 1.8f, accent2, false);
+        if (large) Wheel(-g * 1.4f, top, -1.6f, 9.5f, accent);
+        else
+        {
+            Hedge(g * 1.1f, 7.6f, 18, 0.9f, 0.9f, top);
+            for (var i = 0; i < 3; i++) Tree(g * 1.1f + (i - 1) * 6, 4.5f, 0.55f, 240 + i * 6, top);
+            RoofKit(g * 1.1f, top, -4, 18, 8, 2, 200, false);
+        }
+        return Plaza;
+    }
+
+    /// <summary>A big wheel facing the street, on two legs.</summary>
+    private void Wheel(float x, float y, float z, float r, Color c)
+    {
+        const int cars = 12;
+        var hub = y + r + 2;
+        var side = 2 * r * Mathf.Tan(Mathf.Pi / cars);
+        c.A = 0.45f;
+        for (var i = 0; i < cars; i++)
+        {
+            var a = Mathf.Tau * i / cars;
+            float dx = Mathf.Cos(a), dy = Mathf.Sin(a);
+            Emit(_far, Part.Box, x + dx * r, hub + dy * r, z, side, 0.6f, 0.9f, c, Data(StSign, MPaint, 0), 0, a + Half);
+            D(x + dx * r, hub + dy * r - 2.1f, z, 1.5f, 1.7f, 1.5f, Palette.Accent(i * 7), StPlain, MPaint);
+            if (i < cars / 2) D(x, hub, z, 2 * r, 0.22f, 0.22f, White, StPlain, MPaint, 0, a);
+        }
+        // the legs lean on the hub from either side
+        foreach (var lean in new[] { -1f, 1f })
+            Emit(_far, Part.Box, x + lean * 4f, y, z - 0.9f, 0.6f, Mathf.Sqrt(16 + (r + 2) * (r + 2)), 0.6f, White, Data(StPlain, MPaint, 0), 0, lean * Mathf.Atan2(4, r + 2));
+        D(x, y, z, 6, 1, 4, Steel, StPlain, MPaint);
     }
 
     // ---------- industry 1: workshops ----------

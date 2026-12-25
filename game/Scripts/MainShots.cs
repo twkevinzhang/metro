@@ -277,6 +277,66 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
+    /// <summary>Flats and malls side by side, a row per level with every design of either, then the malls in the middle of a grown city (--malls=DIR).</summary>
+    private async Task MallShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        _hud.Visible = false;
+        async Task Look(string name, Vector3 at, float dist, float pitch, float yaw)
+        {
+            (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (at, dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(1.5);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"malls {name}");
+        }
+        var field = SimWorld.CreateEmpty(1);
+        for (var y = 81; y <= 86; y += 5) field.PlaceRoad(new(34, y), new(54, y), 2);
+        Host.Replace(field);
+        var row = Add(new Node3D());
+        for (byte level = 2; level <= 3; level++)
+        {
+            var column = 0;
+            foreach (var zone in new[] { ZoneType.Residential, ZoneType.Commercial })
+            {
+                var designs = zone == ZoneType.Residential ? 3 : ZonedLot.MallDesigns;
+                for (var n = 0; n < designs; n++)
+                {
+                    // a seed that draws this very design
+                    var pool = zone == ZoneType.Residential ? 5 : designs;
+                    var seed = 40 + n * 60;
+                    while ((int)(BuildingRenderer.Rand(seed, 17) * pool) != n) seed++;
+                    var model = _buildings.Portrait(zone, IndustryKind.None, level, seed, out var t);
+                    row.AddChild(model);
+                    model.Position = new Vector3((38 + column++ * 1.35f) * 24, 0, (70 + level * 5) * 24);
+                    GD.Print($"malls triangles {zone} level {level} design {n}: far {t.Far} near {t.Near}");
+                }
+                column++;
+            }
+        }
+        foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
+        {
+            JumpToHour(hour);
+            for (var level = 2; level <= 3; level++)
+                await Look($"row-{level}-{tag}", new Vector3(43.2f * 24, level == 2 ? 6 : 24, (70 + level * 5) * 24), level == 2 ? 165 : 215, 24, 8);
+            for (var n = 0; n < ZonedLot.MallDesigns; n++)
+                await Look($"near-3-{n}-{tag}", new Vector3((38 + (4 + n) * 1.35f) * 24, 16, 85 * 24), 85, 24, 28);
+        }
+        row.QueueFree();
+        PlayDemo(DemoSize.Transit);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(2);
+        foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
+        {
+            JumpToHour(hour);
+            await Look($"city-{tag}", new Vector3(41 * 24, 0, 80 * 24), 520, 38, 20);
+            await Look($"street-{tag}", new Vector3(42.5f * 24, 8, 82 * 24), 190, 30, 20);
+            await Look($"far-{tag}", new Vector3(41 * 24, 0, 78 * 24), 1000, 45, 20);
+        }
+        GetTree().Quit();
+    }
+
     /// <summary>The demand panel opened and closed from its bars, and the maps of industry, shops, events and money beside it (--wants=DIR).</summary>
     private async Task WantsShots(string dir)
     {

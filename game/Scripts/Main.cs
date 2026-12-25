@@ -146,6 +146,8 @@ public partial class Main : Node3D
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));
         if (evening is not null) _ = EveningShots(evening["--evening=".Length..]);
+        var malls = Array.Find(args, a => a.StartsWith("--malls="));
+        if (malls is not null) _ = MallShots(malls["--malls=".Length..]);
         var wants = Array.Find(args, a => a.StartsWith("--wants="));
         if (wants is not null) _ = WantsShots(wants["--wants=".Length..]);
         var saves = Array.Find(args, a => a.StartsWith("--saves="));
