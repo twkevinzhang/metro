@@ -60,6 +60,13 @@ public partial class Domains : Node3D
         set { if (_eventVenue != value) { _eventVenue = value; _dirty = true; } }
     }
     private int _eventVenue = -1;
+    /// <summary>The kind of event in hand: only the places for it keep a colour.</summary>
+    public EventKind? EventInHand
+    {
+        get => _eventInHand;
+        set { if (_eventInHand != value) { _eventInHand = value; _dirty = true; } }
+    }
+    private EventKind? _eventInHand;
 
     /// <summary>The kinds of building an event can be held at.</summary>
     private static readonly BuildingKind[] EventVenues = [EventSpecs.Venue(EventKind.Election), EventSpecs.Venue(EventKind.Sports), EventSpecs.Venue(EventKind.Concert)];
@@ -638,7 +645,7 @@ public partial class Domains : Node3D
                     break;
                 case "events.venues":
                     // wherever something can be held; the place picked, and that of the event under way, stand out
-                    if (b is { AccessCell: >= 0 } && Array.Exists(EventVenues, k => k == b.Kind))
+                    if (b is { AccessCell: >= 0 } && (_eventInHand is { } held ? b.Kind == EventSpecs.Venue(held) : Array.Exists(EventVenues, k => k == b.Kind)))
                     {
                         var marked = b.Id == _eventVenue || w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == EventSpecs.Venue(on.Kind));
                         Put(i, marked ? strong : tint.Lightened(0.35f), 1);

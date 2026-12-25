@@ -147,6 +147,8 @@ public partial class Main : Node3D
         if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
         var commutes = Array.Find(args, a => a.StartsWith("--commutes="));
         if (commutes is not null) _ = CommuteShots(commutes["--commutes=".Length..]);
+        var booking = Array.Find(args, a => a.StartsWith("--booking="));
+        if (booking is not null) _ = BookingShots(booking["--booking=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));

@@ -41,6 +41,8 @@ public sealed class HudData
     public readonly bool[] EventVenue = new bool[EventSpecs.Kinds], EventVenueCutOff = new bool[EventSpecs.Kinds];
     /// <summary>What the player is about to book, set by the tray; <see cref="EventDays"/> then says for each day that could be booked what stands in the way.</summary>
     public (EventKind Kind, EventSize Size, int Venue)? EventPick;
+    /// <summary>Every place on a road that an event of a kind can be held at, from west to east.</summary>
+    public readonly List<(EventKind Kind, int Id, Int2 Cell, int Size)> EventPlaces = [];
     public readonly BookRefusal[] EventDays = new BookRefusal[EventPanel.Days];
     public BuildingInfo? Selected;
     public LineInfo? Line;
@@ -216,16 +218,26 @@ public sealed class HudData
         EventTakings = w.Budget.LastEvents;
         Array.Clear(EventVenue);
         Array.Clear(EventVenueCutOff);
+        EventPlaces.Clear();
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
             for (var k = 0; k < EventSpecs.Kinds; k++)
-                if (b.Kind == EventSpecs.Venue((EventKind)k)) (b.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
+                if (b.Kind == EventSpecs.Venue((EventKind)k))
+                {
+                    (b.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
+                    if (b.AccessCell >= 0) EventPlaces.Add(((EventKind)k, b.Id, b.Cell, b.Size));
+                }
         }
+        EventPlaces.Sort((a, b) => (a.Cell.X, a.Cell.Y).CompareTo((b.Cell.X, b.Cell.Y)));
         for (var k = 0; k < EventSpecs.Kinds; k++) EventVenueCutOff[k] &= !EventVenue[k];
         if (EventPick is { } pick)
+        {
+            // before a place is picked the days are those of any: they are the same for all
+            var place = pick.Venue >= 0 || pick.Kind == EventKind.Election ? pick.Venue : EventPlaces.Find(p => p.Kind == pick.Kind) is { Size: > 0 } any ? any.Id : -1;
             for (var i = 0; i < EventDays.Length; i++)
-                EventDays[i] = w.CanBook(new(pick.Kind, pick.Size, pick.Venue, w.Clock.Day + EventSpecs.BookFromDays + i));
+                EventDays[i] = w.CanBook(new(pick.Kind, pick.Size, place, w.Clock.Day + EventSpecs.BookFromDays + i));
+        }
         Line = null;
         if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
         {

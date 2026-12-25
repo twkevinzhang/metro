@@ -512,6 +512,13 @@ public partial class Hud : CanvasLayer
     internal LinkRow LinkButtons(bool bus) => bus ? _busLink : _metroLink;
 
     private EventPanel _events = null!;
+    internal EventPanel EventTray => _events;
+    private EventPins _eventPins = null!;
+    internal EventPins EventPins => _eventPins;
+    private PanelContainer _eventsSoon = null!;
+    private HBoxContainer _eventsSoonRow = null!;
+    private string _soon = "";
+    private readonly HashSet<Booking> _bookings = [];
     private PanelContainer _eventChip = null!;
     private Label _eventChipText = null!;
     private TextureRect _eventChipIcon = null!;
@@ -527,7 +534,16 @@ public partial class Hud : CanvasLayer
         _events = new EventPanel(
             picked: () => _main.Tools.SetTool(Tool.Event),
             dropped: () => _main.Tools.Browse(Domain.Events),
-            send: command => _main.Host.Enqueue(command));
+            send: command => _main.Host.Enqueue(command),
+            look: LookAtVenue,
+            survey: LookAtAll);
+        _eventPins = new EventPins(venue => _events.PickVenue(venue));
+        root.AddChild(_eventPins);
+        // on the map: every panel goes over it
+        root.MoveChild(_eventPins, 0);
+        _eventsSoon = NewPanel(root);
+        _eventsSoonRow = new HBoxContainer();
+        _eventsSoon.AddChild(_eventsSoonRow);
         fly.AddChild(_events);
         _toolButtons[(Tool.Event, false)] = open;
         open.Pressed += () =>
@@ -557,9 +573,95 @@ public partial class Hud : CanvasLayer
     /// <summary>A building was clicked while an event is in hand.</summary>
     internal void PickEventVenue(int building, BuildingKind kind, bool road) => _events.PickVenue(building, kind, road);
 
+    private void LookAtVenue(Int2 cell, int size)
+    {
+        _main.Rig.Target = CivicRenderer.Center(cell, size) with { Y = 0 };
+        _main.Rig.Distance = Math.Min(_main.Rig.Distance, 700);
+    }
+
+    /// <summary>Moves back until every one of these places is on the screen and clear of the tray, if they are not already.</summary>
+    private void LookAtAll(List<Vector3> places)
+    {
+        var cam = _main.Rig.Camera;
+        var screen = GetViewport().GetVisibleRect().Size;
+        var clear = new Rect2(240, 120, screen.X - 300, screen.Y * 0.5f - 120);
+        if (places.Count == 0 || places.TrueForAll(p => !cam.IsPositionBehind(p) && clear.HasPoint(cam.UnprojectPosition(p)))) return;
+        Vector3 low = places[0], high = places[0];
+        foreach (var p in places) (low, high) = (low.Min(p), high.Max(p));
+        var back = Mathf.Clamp((high - low).Length() * 1.7f, 700, 3200);
+        // looking a little short of them leaves them in the upper half, above the tray
+        _main.Rig.Target = ((low + high) / 2) with { Y = 0 } + new Vector3(Mathf.Sin(_main.Rig.Yaw), 0, Mathf.Cos(_main.Rig.Yaw)) * (back * 0.1f);
+        _main.Rig.Distance = back;
+    }
+
+    /// <summary>What came of the order: an event that was booked is paid for in plain sight and shines wherever it is listed.</summary>
+    private void AnswerBooking(HudData d)
+    {
+        foreach (var e in d.Events)
+            if (e is SimEvent.NotEnoughMoney or SimEvent.Invalid) _events.Refused();
+            else if (e == SimEvent.EventBooked)
+                foreach (var b in d.Booked)
+                {
+                    if (_bookings.Contains(b)) continue;
+                    _events.Taken(b);
+                    _eventPins.Welcome(b);
+                    Spend(EventSpecs.Fee(b.Kind, b.Size));
+                }
+        _bookings.Clear();
+        _bookings.UnionWith(d.Booked);
+    }
+
+    /// <summary>A sum floats down from the purse and fades.</summary>
+    private void Spend(long sum)
+    {
+        var l = NewPanel(_stats.GetParent<Control>(), 1);
+        l.MouseFilter = Control.MouseFilterEnum.Ignore;
+        NewLabel(l, 22, EventPanel.Tint).Text = $"−{Fmt(sum)}";
+        var from = _money.GlobalPosition + new Vector2(0, _money.Size.Y - 6);
+        l.Position = from;
+        var tween = l.CreateTween();
+        tween.TweenProperty(l, "position", from + new Vector2(0, 26), 0.5f).SetEase(Tween.EaseType.Out);
+        tween.TweenInterval(1.4);
+        tween.TweenProperty(l, "modulate:a", 0f, 0.6f);
+        tween.TweenCallback(Callable.From(l.QueueFree));
+    }
+
+    /// <summary>What is coming up, in the corner on every map; a click leads to where it will be.</summary>
+    private void ShowSoon(HudData d)
+    {
+        var key = $"{Settings.Language};{d.Day};{string.Join(',', d.Booked)}";
+        _eventsSoon.Visible = d.Booked.Count > 0;
+        if (key == _soon) return;
+        _soon = key;
+        foreach (var c in _eventsSoonRow.GetChildren())
+        {
+            _eventsSoonRow.RemoveChild(c);
+            c.QueueFree();
+        }
+        foreach (var b in d.Booked)
+        {
+            var chip = NewButton(_eventsSoonRow, EventPanel.Icon(b.Kind), EventPanel.Tint, 18);
+            (chip.ExpandIcon, chip.IconAlignment, chip.Text, chip.TooltipText) = (false, HorizontalAlignment.Left, EventPanel.Until(b, d.Day), $"{EventPanel.Name(b.Kind, b.Size)}  {L10n.Date(b.Day + 1)} {L10n.Weekday(b.Day + 1)}");
+            chip.AddThemeFontSizeOverride("font_size", 15);
+            chip.AddThemeConstantOverride("icon_max_width", 18);
+            chip.Pressed += () =>
+            {
+                if (_eventPlaces.Find(p => p.Id == b.Venue && p.Kind == b.Kind) is { Size: > 0 } at) LookAtVenue(at.Cell, at.Size);
+                else _main.Tools.Browse(Domain.Events);
+            };
+        }
+    }
+
+    private List<(EventKind Kind, int Id, Int2 Cell, int Size)> _eventPlaces = [];
+
     private void ShowEvents(HudData d)
     {
+        _eventPlaces = d.EventPlaces;
+        AnswerBooking(d);
         _events.Show(d);
+        ShowSoon(d);
+        _eventPins.Show(d, _events.InHand is EventKind.Election ? null : _events.InHand, _events.Venue, _main.Rig.Camera, _events.GetParent<Control>().GetGlobalRect());
+        _main.Domains.EventInHand = _events.InHand;
         _main.Domains.EventVenue = _events.Venue;
         _eventChip.Visible = d.EventOn is not null && d.EventAt is not null;
         if (d.EventOn is not { } on || d.EventAt is not { } at) return;
@@ -1547,10 +1649,11 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
+        _eventsSoon.Position = new Vector2(vp.X - _eventsSoon.Size.X - m, m + _topRight.Size.Y + 8);
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
         _wants.Position = new Vector2(Mathf.Max(_doors["open.demand"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
