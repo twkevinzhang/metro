@@ -1046,6 +1046,15 @@ public partial class Hud : CanvasLayer
             LinkTips();
         };
 
+        var clear = new CheckBox { ButtonPressed = Settings.ClearDerelicts, FocusMode = Control.FocusModeEnum.None };
+        clear.AddThemeFontSizeOverride("font_size", 16);
+        clear.AddThemeConstantOverride("h_separation", 10);
+        clear.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        clear.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(clear);
+        Localized(() => (clear.Text, clear.TooltipText) = (L10n.T("derelict.clear"), string.Format(L10n.T("derelict.clear.d"), MoveOut.DaysUntilLost, Specs.BulldozeCost)));
+        clear.Toggled += Settings.SetClearDerelicts;
+
         var fps = new CheckBox { ButtonPressed = Settings.ShowFps, FocusMode = Control.FocusModeEnum.None };
         fps.AddThemeFontSizeOverride("font_size", 16);
         fps.AddThemeConstantOverride("h_separation", 10);

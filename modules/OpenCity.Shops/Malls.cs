@@ -136,4 +136,11 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         s.Stock = ShopSpecs.StockCap(level);
         (s.Grace, s.WeakDays) = (MallState.GraceDays, 0);
     }
+
+    /// <summary>A mall that had closed is in business again: like one that has just shrunk, and the customers it once lacked are forgotten.</summary>
+    public void Reopened(int mall)
+    {
+        Shrunk(mall);
+        states[mall]!.RecentCustomers = [];
+    }
 }

@@ -91,10 +91,12 @@ public class EmergencyTests
         Assert.Equal(0.40f, t.States[shop]!.FireRisk, 5);
         Assert.Equal(0.55f, t.States[plant]!.FireRisk, 5);
 
-        t.Houses[t.AddHome(72)]!.Abandoned = true;
+        var ruin = t.AddHome(72);
+        t.Houses[ruin]!.Abandoned = true;
         t.Add(BuildingKind.FireStation, 108, size: 2);
         t.LookOver();
-        Assert.Equal(0.50f, t.States[home]!.FireRisk, 5);
+        Assert.Equal(0.55f, t.States[home]!.FireRisk, 5);
+        Assert.Equal(0.35f + 0.1f + 0.4f, t.States[ruin]!.FireRisk, 5);
         Assert.Equal(0.15f, t.States[plant]!.FireRisk, 5);
     }
 
@@ -344,5 +346,24 @@ public class EmergencyTests
         Assert.Equal(12, t.Civic.Emergency.FireMinutesAt(new(72, 79)), 4); // open land beside the street
         Assert.Equal(float.PositiveInfinity, t.Civic.Emergency.FireMinutesAt(new(70, 90)));
         Assert.Equal(float.PositiveInfinity, t.Civic.Emergency.AmbulanceMinutesAt(Scene));
+    }
+
+    [Fact]
+    public void ADerelictBuilding_CatchesFireToo_AnEmptyOneDoesNot()
+    {
+        var t = new Town { People = new(5_000, 5_000, 0, 0) };
+        var house = t.Houses[t.AddHome(70, occupants: 0)]!;
+        void Dice()
+        {
+            t.LookOver();
+            t.Emergencies.Doubles.Clear();
+            foreach (var d in new[] { 0, 0.5, 0.999 }) t.Emergencies.Doubles.Enqueue(d);
+            t.Civic.Emergency.Minute(1);
+        }
+        Dice();
+        Assert.Empty(t.Civic.Emergency.Fires);
+        house.Abandoned = true;
+        Dice();
+        Assert.Equal(Scene, Assert.Single(t.Civic.Emergency.Fires).Cell);
     }
 }

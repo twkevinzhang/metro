@@ -162,6 +162,8 @@ public partial class Main : Node3D
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
+        var derelict = Array.Find(args, a => a.StartsWith("--derelict="));
+        if (derelict is not null) _ = DerelictShots(derelict["--derelict=".Length..]);
         var advice = Array.Find(args, a => a.StartsWith("--advisers="));
         if (advice is not null) _ = AdviserShots(advice["--advisers=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
@@ -397,6 +399,7 @@ public partial class Main : Node3D
                 Domains.Invalidate();
             }
             w.Traffic.FixedSignals = Settings.Signals;
+            w.ClearDerelicts = Settings.ClearDerelicts;
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _signals.Sync(w);

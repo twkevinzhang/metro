@@ -25,7 +25,8 @@ public partial class StatusCard : PanelContainer
     private Label _mood = null!;
     private TextureRect _outIcon = null!;
     private Label _out = null!, _protest = null!;
-    private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
+    private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!, _mendedRow = null!;
+    private readonly ColorRect[] _mended = new ColorRect[MoveOut.DaysToReturn];
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>What is missing for the next level, one red badge each.</summary>
     private static readonly (UpgradeNeed need, string icon)[] Missing =
@@ -184,6 +185,13 @@ public partial class StatusCard : PanelContainer
         _exitRow = exit;
         Hud.NewIcon(exit, "cross", 20);
         _exit = Hud.NewLabel(exit, 15, Palette.Bad.Lightened(0.3f));
+
+        // derelict: a square for each good day it takes to come back
+        var mended = Row();
+        _mendedRow = mended;
+        Hud.NewIcon(mended, "levelUp", 18, Palette.Good);
+        for (var i = 0; i < _mended.Length; i++)
+            mended.AddChild(_mended[i] = new ColorRect { CustomMinimumSize = new Vector2(16, 16), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
 
         _hint = Hud.NewLabel(col, 14);
         _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -414,6 +422,9 @@ public partial class StatusCard : PanelContainer
         }
         _exitRow.Visible = s.Vacant ? s.Block != IndustryBlock.None : s.Exit != ExitReason.None;
         if (_exitRow.Visible) _exit.Text = L10n.T(s.Vacant ? "block." + s.Block : "exit." + s.Exit);
+        _mendedRow.Visible = s.Abandoned;
+        Hint(_mendedRow, "card.mended");
+        for (var i = 0; i < _mended.Length; i++) _mended[i].Color = i < s.MendedDays ? Palette.Good : new Color(1, 1, 1, 0.18f);
         _upkeepRow.Visible = !zoned;
         _growRow.Visible = zoned && !s.Abandoned && s.Needs != UpgradeNeed.None;
         for (var i = 0; i < _missing.Length; i++)

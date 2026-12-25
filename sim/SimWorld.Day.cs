@@ -28,6 +28,7 @@ public sealed partial class SimWorld
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;
         long outPeople = 0, allPeople = 0;
+        var derelicts = new List<Building>();
 
         for (var bi = 0; bi < Buildings.Count; bi++)
         {
@@ -43,6 +44,7 @@ public sealed partial class SimWorld
             {
                 b.TaxPaid = 0;
                 b.Happiness.Value = -1;
+                derelicts.Add(b);
                 continue;
             }
             var fullDay = false;
@@ -115,6 +117,7 @@ public sealed partial class SimWorld
         HappinessDaily();
         if (outingsKnown) OutShare = allPeople > 0 ? outPeople / (float)allPeople : 1;
         Life.JoblessLeave();
+        DerelictsDaily(derelicts);
         PlanShopping();
         PlanOutings();
         EventsDaily(trade);

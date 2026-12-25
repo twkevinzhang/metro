@@ -117,7 +117,7 @@ public sealed class Emergency
     // ---- risk and health ----
 
     /// <summary>
-    /// Fire risk of every zoned building (industry, tall buildings and derelict neighbours raise it, a fire station in
+    /// Fire risk of every zoned building (industry, tall buildings, standing derelict and derelict neighbours raise it, a fire station in
     /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer and industry
     /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings).
     /// </summary>
@@ -144,9 +144,10 @@ public sealed class Emergency
                 var risk = CivicSpecs.FireRiskBase + CivicSpecs.FireRiskPerLevel * (_map.Buildings.Level(b.Id) - 1)
                     + (b.Zone == ZoneType.Industrial ? CivicSpecs.FireRiskIndustry : b.Zone == ZoneType.Commercial ? CivicSpecs.FireRiskCommerce : 0)
                     + CivicSpecs.FireRiskFromBlight * Math.Min(1f, blight[i])
+                    + (_map.Buildings.Abandoned(b.Id) ? CivicSpecs.FireRiskDerelict : 0)
                     - CivicSpecs.FireStationRelief * fire.At(i);
                 state.FireRisk = Math.Clamp(risk, 0f, 1f);
-                if (live && state.FireRisk > 0)
+                if (CanBurn(b.Id) && state.FireRisk > 0)
                 {
                     _fireWeight += state.FireRisk;
                     _fireIds.Add(b.Id);
@@ -241,9 +242,9 @@ public sealed class Emergency
             }
         }
         for (var n = Due(_fireWeight * CivicSpecs.FireEventRate); n > 0 && _fires.Count < MaxFires; n--)
-            if (Pick(_fireIds, _fireCum, _fireWeight) is { } b) StartFire(b.Cell);
+            if (Pick(_fireIds, _fireCum, _fireWeight) is { } b && CanBurn(b.Id)) StartFire(b.Cell);
         for (var n = Due(_callWeight * CivicSpecs.CallRate); n > 0 && _calls.Count < MaxCalls; n--)
-            if (Pick(_callIds, _callCum, _callWeight) is { Zone: ZoneType.Residential } b) StartCall(b.Cell);
+            if (Pick(_callIds, _callCum, _callWeight) is { Zone: ZoneType.Residential } b && _map.Alive(b.Id)) StartCall(b.Cell);
         // oldest first, each to the free vehicle that gets there soonest
         for (var i = 0; i < _fires.Count; i++)
             if (!_fires[i].Attended && !Assigned(VehicleKinds.FireEngine, _fires[i].Cell)) SendOut(VehicleKinds.FireEngine, _fires[i].Cell);
@@ -262,8 +263,11 @@ public sealed class Emergency
     {
         var at = cum.BinarySearch((float)(_rng.NextDouble() * weight));
         if (at < 0) at = ~at;
-        return at < ids.Count && _map.Find(ids[at]) is { Kind: BuildingKind.Zoned } b && _map.Alive(b.Id) ? b : null;
+        return at < ids.Count && _map.Find(ids[at]) is { Kind: BuildingKind.Zoned } b ? b : null;
     }
+
+    /// <summary>Whether a building catches fire by itself: where people are, and where they have given it up; not where they have yet to move in.</summary>
+    private bool CanBurn(int id) => _map.Alive(id) || _map.Buildings.Abandoned(id);
 
     private int FireIndex(Int2 cell)
     {
