@@ -21,7 +21,7 @@ internal sealed partial class ZonedLot
     private static readonly Color White = Lin(0.93f, 0.92f, 0.88f), Stone = Lin(0.74f, 0.71f, 0.64f), Dark = Lin(0.24f, 0.25f, 0.28f),
         Concrete = Lin(0.66f, 0.65f, 0.62f), Asphalt = Lin(0.27f, 0.27f, 0.29f), Paving = Lin(0.70f, 0.64f, 0.55f),
         Wood = Lin(0.58f, 0.41f, 0.26f), GlassDark = Lin(0.12f, 0.17f, 0.22f), Lawn = Lin(0.5f, 0.64f, 0.36f),
-        HedgeCol = Lin(0.2f, 0.37f, 0.19f), Steel = Lin(0.60f, 0.62f, 0.65f), Pool = Lin(0.20f, 0.66f, 0.84f),
+        HedgeCol = Lin(0.2f, 0.37f, 0.19f), Steel = Lin(0.60f, 0.62f, 0.65f),
         Trunk = Lin(0.42f, 0.32f, 0.24f), Plaza = Lin(0.62f, 0.60f, 0.56f), Yard = Lin(0.42f, 0.41f, 0.40f),
         BrickRed = Lin(0.62f, 0.28f, 0.2f), Yellow = Lin(0.95f, 0.74f, 0.12f);
 
@@ -68,8 +68,7 @@ internal sealed partial class ZonedLot
         _basis = new Basis(Vector3.Up, yaw);
         return (b.Zone, (int)b.Level) switch
         {
-            (ZoneType.Residential, _) when b.Low => Houses(b.Level),
-            (ZoneType.Residential, 1) => Houses(0),
+            (ZoneType.Residential, 1) => Houses(),
             (ZoneType.Residential, 2) => Flats(),
             (ZoneType.Residential, _) => ResTower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),

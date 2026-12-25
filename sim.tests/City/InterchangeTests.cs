@@ -144,7 +144,7 @@ public class InterchangeTests
         var plain = New();
         // the street to the far ramps is the city's as well
         Assert.True(plain.PlaceRoad(new(X - 2, Y), new(X - 1, Y), 4));
-        Assert.Equal(Spent(plain) + Specs.InterchangeUpkeep(Diamond), Spent(Built()));
+        Assert.Equal(Spent(plain) + Specs.InterchangeUpkeep(Diamond) * FinanceSpecs.Inflation(1), Spent(Built()), 1.0);
     }
 
     [Fact]

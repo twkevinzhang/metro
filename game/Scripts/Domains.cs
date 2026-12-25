@@ -60,9 +60,9 @@ public partial class Domains : Node3D
     /// <summary>The kinds of land (rows of <see cref="Palette.Use"/>) a land-use view paints.</summary>
     public static int[] UseRows(string view) => view switch
     {
-        "homes.use" => [0, 1],
-        "shops.use" => [2, 3],
-        _ => [4, 5, 6, 7],
+        "homes.use" => [0],
+        "shops.use" => [1, 2],
+        _ => [3, 4, 5, 6],
     };
 
     public static Domain Of(Tool t) => t switch
@@ -182,7 +182,7 @@ public partial class Domains : Node3D
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
 
     /// <summary>Cells per land use, in the order of <see cref="Palette.Use"/>.</summary>
-    public readonly int[] UseCells = new int[8];
+    public readonly int[] UseCells = new int[7];
     /// <summary>Buildings at each level.</summary>
     public readonly int[] LevelCounts = new int[3];
     /// <summary>Cells that have customers for a mall of level 1, 2 and 3, and those that have not.</summary>
@@ -247,8 +247,8 @@ public partial class Domains : Node3D
         _ => null,
     };
 
-    private static void SetIcon(MultiMesh mm, string icon, Color tint) =>
-        ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint));
+    private static void SetIcon(MultiMesh mm, string icon, Color tint, bool filled = false) =>
+        ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint, filled));
 
     /// <summary>A column standing on a place: how tall says how many. <paramref name="lot"/>: cells across of the building it stands in and shows through.</summary>
     private void Bar(Vector3 foot, float side, float height, Color color, int lot = 0)
@@ -293,7 +293,7 @@ public partial class Domains : Node3D
                 // a mall that took nobody in still shows a red stump
                 "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Clamp(rate, 0.01f, CommerceSpecs.TopTrade), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
-                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),
+                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor), IdleBar),
                 "people.now" when zoned => (_inside[b.Id], BarOf(b)),
                 "people.homes" when home => (b.Occupants, HomeBar),
                 "people.commute" when zoned => (b.CommuteYesterday, Grade(1 - b.CommuteYesterday / 80f)),
@@ -523,7 +523,7 @@ public partial class Domains : Node3D
                     break;
                 case "homes.use" or "shops.use" or "industry.kind" when w.Zones[i] != ZoneType.None:
                 {
-                    // a building that kept its density after the land was repainted shows its own
+                    // a shop goes by what it is, not by what its land was set aside for since
                     var low = zoned && w.Zones[i] != ZoneType.Industrial ? b!.Low : w.LowDensity[i];
                     var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
                     // each map paints its own kind of land and leaves the rest as white as everything else
@@ -690,7 +690,7 @@ public partial class Domains : Node3D
         void Mark(Int2 c) => _markAt.Add(w.BuildingOn(c) is { } on ? top(on) : new Vector3((c.X + 0.5f) * Grid.CellMeters, 5, (c.Y + 0.5f) * Grid.CellMeters));
         var changes = Current is Domain.Metro or Domain.Bus;
         var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => changes ? "transfer" : null };
-        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, changes ? new Color(0.2f, 0.5f, 0.9f) : new Color(0.86f, 0.2f, 0.2f));
+        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, changes ? Palette.Stop : new Color(0.86f, 0.2f, 0.2f), filled: changes);
         // bus stops where people change to or from the metro
         if (changes)
             foreach (var stop in w.Buses.Stops.Keys)
@@ -844,7 +844,7 @@ public partial class Domains : Node3D
                 foreach (var b in w.Buildings)
                 {
                     if (b is null) continue;
-                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind);
+                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor);
                     else if (b.Zone == ZoneType.Residential) homes += b.TaxPaid;
                     else if (b.Zone == ZoneType.Commercial) shops += b.TaxPaid;
                     else firms += b.TaxPaid;
@@ -853,6 +853,8 @@ public partial class Domains : Node3D
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
+                Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
+                Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");
                 if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
                 if (w.ProtestLossYesterday > 0) Add("protest", "stat.protestLoss", w.ProtestLossYesterday.ToString("−#,0"));
                 break;

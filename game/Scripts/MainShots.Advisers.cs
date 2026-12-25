@@ -55,7 +55,7 @@ public partial class Main
                 Tools.PutAway();
                 await Wait(0.05);
                 if (_hud.AdviserSays != "") GD.PushError("ADVISER still there with the tray closed");
-                _hud.PressTool(trays[i], trays[i] == Tool.ZoneR);
+                _hud.PressTool(trays[i]);
                 await Wait(0.75);
                 var (adviser, tray) = _hud.AdviserPlace;
                 GD.Print($"ADVISER {trays[i]} {_hud.AdviserSays}{(adviser.Intersects(tray) || adviser.Position.X < 0 || adviser.Position.Y < 0 ? "  OVERLAPS" : "")}");

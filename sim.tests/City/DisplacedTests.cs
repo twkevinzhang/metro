@@ -114,8 +114,9 @@ public class DisplacedTests
         Int2 a = new(32, Y - 2), b = new(37, Y + 2);
         // homes stay; six shops and twelve firms go
         Matches(w, w.DisplacedByZone(a, b, ZoneType.Residential), () => { w.PaintZone(a, b, ZoneType.Residential); return true; }, 18);
+        // corner shops take the place of the homes and of the malls
         Int2 c = new(42, Y - 2), d = new(47, Y - 1);
-        Matches(w, w.DisplacedByZone(c, d, ZoneType.Residential, low: true), () => { w.PaintZone(c, d, ZoneType.Residential, true); return true; }, 12);
+        Matches(w, w.DisplacedByZone(c, d, ZoneType.Commercial, low: true), () => { w.PaintZone(c, d, ZoneType.Commercial, true); return true; }, 12);
     }
 
     [Fact]

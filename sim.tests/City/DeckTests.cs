@@ -440,7 +440,7 @@ public class DeckTests
         }
         var w = Stacked();
         w.PlaceRamp(w.RampFor(At(43), Dir4.E, down: true));
-        Assert.Equal(Spent(New()) + 3 * Specs.RoadUpkeepPer2Lanes * (11 * 2 + 4), Spent(w));
+        Assert.Equal(Spent(New()) + 3 * Specs.RoadUpkeepPer2Lanes * (11 * 2 + 4) * FinanceSpecs.Inflation(1), Spent(w), 1.0);
     }
 
     [Fact]

@@ -113,21 +113,22 @@ public static class Icons
     };
 
     private static readonly Dictionary<(string, int, Color), Texture2D> Cache = new();
-    private static readonly Dictionary<(string, Color), Texture2D> Bubbles = new();
+    private static readonly Dictionary<(string, Color, bool), Texture2D> Bubbles = new();
 
-    /// <summary>A white speech bubble with the icon inside, its tail ending at the bottom centre.</summary>
-    public static Texture2D Bubble(string name, Color tint, int px = 128)
+    /// <summary>A white speech bubble with the icon inside, its tail ending at the bottom centre; <paramref name="filled"/>: the bubble in the colour and the icon white.</summary>
+    public static Texture2D Bubble(string name, Color tint, bool filled = false, int px = 128)
     {
-        if (Bubbles.TryGetValue((name, tint), out var t)) return t;
-        var body = Svg[name].Replace("#fff", "#" + tint.ToHtml(false));
+        if (Bubbles.TryGetValue((name, tint, filled), out var t)) return t;
+        var hue = "#" + tint.ToHtml(false);
+        var body = filled ? Svg[name] : Svg[name].Replace("#fff", hue);
         var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>"
-            + "<path fill='#fdfdfb' stroke='#26313d' stroke-width='0.9' stroke-linejoin='round' d='M12 1.2a9.3 9.3 0 019.3 9.3c0 4.6-3.4 8.2-7.2 9.1L12 23.2l-2.1-3.6C6.1 18.7 2.7 15.1 2.7 10.5A9.3 9.3 0 0112 1.2z'/>"
+            + $"<path fill='{(filled ? hue : "#fdfdfb")}' stroke='{(filled ? "#fff" : "#26313d")}' stroke-width='0.9' stroke-linejoin='round' d='M12 1.2a9.3 9.3 0 019.3 9.3c0 4.6-3.4 8.2-7.2 9.1L12 23.2l-2.1-3.6C6.1 18.7 2.7 15.1 2.7 10.5A9.3 9.3 0 0112 1.2z'/>"
             + $"<g transform='translate(5.4 3.9) scale(0.55)'>{body}</g></svg>";
         var img = new Image();
         img.LoadSvgFromString(svg, px / 24f);
         img.GenerateMipmaps();
         t = ImageTexture.CreateFromImage(img);
-        Bubbles[(name, tint)] = t;
+        Bubbles[(name, tint, filled)] = t;
         return t;
     }
 

@@ -16,22 +16,21 @@ public static class Palette
         IndustryKind.Headquarters => new(0.62f, 0.4f, 0.88f),
         _ => ZoneI,
     };
-    /// <summary>Land by use on the zoning map: dense and low homes, dense and low shops, then the kinds of industry in order.</summary>
+    /// <summary>Land by use on the zoning map: homes, malls, corner shops, then the kinds of industry in order.</summary>
     public static Color Use(int row) => row switch
     {
         0 => new(0.09f, 0.45f, 0.2f),
-        1 => new(0.58f, 0.87f, 0.5f),
-        2 => new(0.1f, 0.27f, 0.68f),
-        3 => new(0.5f, 0.78f, 1f),
-        _ => Industry((IndustryKind)(row - 3)),
+        1 => new(0.1f, 0.27f, 0.68f),
+        2 => new(0.5f, 0.78f, 1f),
+        _ => Industry((IndustryKind)(row - 2)),
     };
 
     /// <summary>The row of <see cref="Use"/> a cell belongs to.</summary>
     public static int UseRow(ZoneType z, bool low, IndustryKind k) => z switch
     {
-        ZoneType.Residential => low ? 1 : 0,
-        ZoneType.Commercial => low ? 3 : 2,
-        _ => 3 + Mathf.Max(1, (int)k),
+        ZoneType.Residential => 0,
+        ZoneType.Commercial => low ? 2 : 1,
+        _ => 2 + Mathf.Max(1, (int)k),
     };
 
     /// <summary>Building levels, like every other scale in the game: the greener, the better.</summary>
@@ -41,6 +40,8 @@ public static class Palette
     public static readonly Color Water = new(0.35f, 0.7f, 1f);
     public static readonly Color Sewage = new(0.72f, 0.52f, 0.32f);
     public static readonly Color Garbage = new(0.55f, 0.8f, 0.35f);
+    /// <summary>Stops, and where people change between bus and metro: dark, so that it stands out from the pale maps.</summary>
+    public static readonly Color Stop = new(0.1f, 0.2f, 0.45f);
     public static readonly Color Bad = new(0.95f, 0.3f, 0.25f);
     public static readonly Color Good = new(0.4f, 0.85f, 0.5f);
 

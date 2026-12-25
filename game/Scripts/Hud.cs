@@ -239,7 +239,7 @@ public partial class Hud : CanvasLayer
 
     private static readonly (string key, Color color)[] DemandRows =
     [
-        ("ZoneR", Palette.ZoneR), ("ZoneC.low", Palette.ZoneC.Lightened(0.45f)), ("ZoneC.high", Palette.ZoneC),
+        ("ZoneR.high", Palette.ZoneR), ("ZoneC.low", Palette.ZoneC.Lightened(0.45f)), ("ZoneC.high", Palette.ZoneC),
         (IndustryPanel.KeyOf(IndustryKind.Manufacturing), Palette.Industry(IndustryKind.Manufacturing)),
         (IndustryPanel.KeyOf(IndustryKind.Logistics), Palette.Industry(IndustryKind.Logistics)),
         (IndustryPanel.KeyOf(IndustryKind.Electronics), Palette.Industry(IndustryKind.Electronics)),
@@ -475,7 +475,7 @@ public partial class Hud : CanvasLayer
         Usable();
         _main.Tools.ToolChanged += _ => Usable();
         row.AddChild(new VSeparator());
-        Tray("zoneR", Palette.ZoneR, "ZoneR", new(Tool.ZoneR, "ZoneR.high", "density", Low: false), new(Tool.ZoneR, "ZoneR.low", "zoneR", Low: true));
+        Tray("zoneR", Palette.ZoneR, "ZoneR", new Pick(Tool.ZoneR, "ZoneR.high", "density"));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
         Pick I(Tool t) => new(t, t.ToString(), Cost: IndustrySpecs.PrepCost(ToolController.Kind(t)), PerCell: true);
         Tray("zoneI", Palette.ZoneI, "Industry", I(Tool.IndM), I(Tool.IndL), I(Tool.IndE), I(Tool.IndH));
@@ -602,7 +602,7 @@ public partial class Hud : CanvasLayer
     }
     internal Vector2 TurnPoint => _turn.GetGlobalRect().GetCenter();
 
-    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: zone density. Raised: whether it builds on the elevated level, or leads down from it.</summary>
+    /// <summary>One choice in a tray. No icon: the tool places a building and the card shows its model. Low: corner shops, not malls. Raised: whether it builds on the elevated level, or leads down from it.</summary>
     private sealed record Pick(Tool Tool, string Key, string? Icon = null, int Cost = -1, bool PerCell = false, bool? Low = null, bool? Raised = null)
     {
         /// <summary>Tells the two cards of one tool apart (<see cref="ToolController.Variant"/>).</summary>
@@ -617,7 +617,8 @@ public partial class Hud : CanvasLayer
         var key = pick.Key;
         var industry = ToolController.Kind(tool);
         var cost = pick.Icon is not null || industry != IndustryKind.None ? pick.Cost : kind is { } k ? Specs.UtilityCost(k) : BusNetwork.StopCost;
-        var upkeep = kind is { } u ? Specs.UtilityUpkeep(u) : industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : ToolController.Shape(tool) is { } shape ? Specs.InterchangeUpkeep(shape) : 0;
+        long Upkeep() => kind is { } u ? Specs.UtilityUpkeep(u, _upkeepFactor)
+            : (long)Math.Round(_upkeepFactor * (industry != IndustryKind.None ? IndustrySpecs.CellUpkeep(industry) : ToolController.Shape(tool) is { } shape ? Specs.InterchangeUpkeep(shape) : 0));
         var picture = pick.Icon is { } icon ? Icons.Texture(icon, 128, tint)
             : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
             : industry != IndustryKind.None ? Thumbs.Of(this, _main.Portrait(industry, (byte)(industry == IndustryKind.Headquarters ? 1 : 2), 22), 30, new Vector2I(296, 216))
@@ -665,10 +666,23 @@ public partial class Hud : CanvasLayer
         {
             name.Text = L10n.T(key);
             price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
-            run.Text = upkeep > 0 ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
             b.TooltipText = L10n.Tip(key) + (ToolController.Placed(tool) is { } kind && !Specs.IsPark(kind) ? "\n" + L10n.T("needs.street") : "");
         });
+        void Run() => run.Text = Upkeep() is > 0 and var upkeep ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
+        Localized(Run);
+        _runs.Add(Run);
         return b;
+    }
+
+    /// <summary>What the cards in the trays say it costs to run a thing, which goes up with the city.</summary>
+    private readonly List<Action> _runs = [];
+    private double _upkeepFactor = 1;
+
+    private void ShowUpkeep(HudData d)
+    {
+        if (d.UpkeepFactor == _upkeepFactor) return;
+        _upkeepFactor = d.UpkeepFactor;
+        foreach (var run in _runs) run();
     }
 
     /// <summary>Centre of a tool's toolbar button (development checks).</summary>
@@ -1360,6 +1374,7 @@ public partial class Hud : CanvasLayer
         if (_fps.Visible) _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         Layout();
         _money.Text = Fmt(d.Money);
+        ShowUpkeep(d);
         var net = d.Income - d.Expense;
         _delta.Text = d.History.Count > 0 ? Fmt(Math.Abs(net)) : "";
         _deltaArrow.Visible = d.History.Count > 0;

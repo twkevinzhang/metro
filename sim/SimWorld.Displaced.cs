@@ -43,6 +43,6 @@ public sealed partial class SimWorld
         return gone;
     }
 
-    /// <summary>Another zone or another density: what stands there makes way for what was asked for.</summary>
-    private static bool GivesWayTo(Building b, ZoneType zone, bool low) => b.Zone != zone || zone != ZoneType.Industrial && b.Low != low;
+    /// <summary>Another zone, or the other kind of shop: what stands there makes way for what was asked for.</summary>
+    private static bool GivesWayTo(Building b, ZoneType zone, bool low) => b.Zone != zone || zone == ZoneType.Commercial && b.Low != low;
 }

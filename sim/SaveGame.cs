@@ -295,7 +295,7 @@ public static class SaveGame
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 CameBy = b.CameBy.Any(n => n > 0) ? [.. b.CameBy] : null, CameByYesterday = b.CameByYesterday.Any(n => n > 0) ? [.. b.CameByYesterday] : null,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
-                Low = b.Zone is ZoneType.Residential or ZoneType.Commercial ? b.Low : null,
+                Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
