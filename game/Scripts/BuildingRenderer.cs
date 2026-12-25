@@ -366,13 +366,13 @@ public partial class BuildingRenderer : Node3D
     }
 
     /// <summary>One building of this kind on its lot, standing at the origin (for the build menus and the photo modes).</summary>
-    internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, kind, level, seed, out _);
+    internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, false, kind, level, seed, out _);
 
     /// <param name="triangles">What it takes to draw: the silhouette, and the details that are only there from near by.</param>
-    internal Node3D Portrait(ZoneType zone, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles)
+    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles)
     {
         PartSet far = new(), near = new();
-        var b = new Building { Zone = zone, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
+        var b = new Building { Zone = zone, Low = low, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
         var pad = new ZonedLot().Build(b, far, near);
         var node = new Node3D();
         void Put(Mesh mesh, List<Inst> list, bool custom)

@@ -72,7 +72,7 @@ internal sealed partial class ZonedLot
             (ZoneType.Residential, 2) => Flats(),
             (ZoneType.Residential, _) => ResTower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
-            (ZoneType.Commercial, 1) => Shops(0),
+            (ZoneType.Commercial, 1) => Shops(1),
             (ZoneType.Commercial, _) => Mall(b.Level > 2),
             _ => IndustryLot(b.Industry, b.Level),
         };

@@ -279,8 +279,11 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
-    /// <summary>Flats and malls side by side, a row per level with every design of either, then the malls in the middle of a grown city (--malls=DIR).</summary>
-    private async Task MallShots(string dir)
+    /// <summary>
+    /// Flats beside malls (--malls=DIR) or beside shops (--storefronts=DIR): a row per level with every design,
+    /// then the same in the middle of a grown city.
+    /// </summary>
+    private async Task CommerceShots(string dir, bool low)
     {
         Directory.CreateDirectory(dir);
         _hud.HideStart();
@@ -288,31 +291,33 @@ public partial class Main
         async Task Look(string name, Vector3 at, float dist, float pitch, float yaw)
         {
             (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (at, dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
-            await Wait(1.5);
+            await Wait(0.7);
             RenderingServer.ForceDraw();
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
-            GD.Print($"malls {name}");
+            GD.Print($"commerce {name}");
         }
         var field = SimWorld.CreateEmpty(1);
-        for (var y = 81; y <= 86; y += 5) field.PlaceRoad(new(34, y), new(54, y), 2);
+        for (var y = 76; y <= 86; y += 5) field.PlaceRoad(new(34, y), new(54, y), 2);
         Host.Replace(field);
         var row = Add(new Node3D());
-        for (byte level = 2; level <= 3; level++)
+        _scenery.Visible = false;   // wild trees would grow through the models
+        var lowest = low ? 1 : 2;
+        for (var level = lowest; level <= 3; level++)
         {
             var column = 0;
             foreach (var zone in new[] { ZoneType.Residential, ZoneType.Commercial })
             {
-                var designs = zone == ZoneType.Residential ? 3 : ZonedLot.MallDesigns;
-                for (var n = 0; n < designs; n++)
+                for (var n = 0; n < 3; n++)
                 {
                     // a seed that draws this very design
-                    var pool = zone == ZoneType.Residential ? 5 : designs;
+                    var pool = zone == ZoneType.Commercial ? low ? ZonedLot.ShopDesigns : ZonedLot.MallDesigns : level == 2 ? 5 : 4;
+                    var pick = zone == ZoneType.Residential && level == 2 ? n + 1 : n;
                     var seed = 40 + n * 60;
-                    while ((int)(BuildingRenderer.Rand(seed, 17) * pool) != n) seed++;
-                    var model = _buildings.Portrait(zone, IndustryKind.None, level, seed, out var t);
+                    while ((int)(BuildingRenderer.Rand(seed, 17) * pool) != pick) seed++;
+                    var model = _buildings.Portrait(zone, low && zone == ZoneType.Commercial, IndustryKind.None, (byte)level, seed, out var t);
                     row.AddChild(model);
                     model.Position = new Vector3((38 + column++ * 1.35f) * 24, 0, (70 + level * 5) * 24);
-                    GD.Print($"malls triangles {zone} level {level} design {n}: far {t.Far} near {t.Near}");
+                    GD.Print($"commerce triangles {zone} level {level} design {n}: far {t.Far} near {t.Near}");
                 }
                 column++;
             }
@@ -320,21 +325,24 @@ public partial class Main
         foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
         {
             JumpToHour(hour);
-            for (var level = 2; level <= 3; level++)
-                await Look($"row-{level}-{tag}", new Vector3(43.2f * 24, level == 2 ? 6 : 24, (70 + level * 5) * 24), level == 2 ? 165 : 215, 24, 8);
-            for (var n = 0; n < ZonedLot.MallDesigns; n++)
-                await Look($"near-3-{n}-{tag}", new Vector3((38 + (4 + n) * 1.35f) * 24, 16, 85 * 24), 85, 24, 28);
+            for (var level = lowest; level <= 3; level++)
+            {
+                await Look($"row-{level}-{tag}", new Vector3(43.2f * 24, level == 3 ? 24 : 6, (70 + level * 5) * 24), level == 3 ? 215 : 165, 24, 8);
+                if (low) await Look($"near-{level}-{tag}", new Vector3(44.75f * 24, 5, (70 + level * 5) * 24), 85, 24, 18);
+            }
         }
         row.QueueFree();
+        _scenery.Visible = true;
         PlayDemo(DemoSize.Transit);
         SetSpeed(GameSpeed.Paused);
         await Wait(2);
+        var middle = low ? new Vector3(56 * 24, 0, 81 * 24) : new Vector3(42 * 24, 0, 81 * 24);
         foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
         {
             JumpToHour(hour);
-            await Look($"city-{tag}", new Vector3(41 * 24, 0, 80 * 24), 520, 38, 20);
-            await Look($"street-{tag}", new Vector3(42.5f * 24, 8, 82 * 24), 190, 30, 20);
-            await Look($"far-{tag}", new Vector3(41 * 24, 0, 78 * 24), 1000, 45, 20);
+            if (low) await Look($"corner-{tag}", new Vector3(57.5f * 24, 4, 81.8f * 24), 150, 24, 65);
+            await Look($"street-{tag}", middle, 190, 30, low ? 70 : 20);
+            await Look($"city-{tag}", middle, 520, 38, low ? 60 : 20);
         }
         GetTree().Quit();
     }
