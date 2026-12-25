@@ -34,6 +34,7 @@ public partial class Main : Node3D
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
+    private ProtestRenderer _protest = null!;
     private MeshInstance3D _frame = null!;
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
@@ -73,6 +74,7 @@ public partial class Main : Node3D
         _buildings = Add(new BuildingRenderer());
         _civic = Add(new CivicRenderer());
         _bubbles = Add(new Bubbles());
+        _protest = Add(new ProtestRenderer());
         _frameMat = Shaders.Make(Fx.Frame);
         _frameMat.RenderPriority = 10;
         _frame = Add(new MeshInstance3D
@@ -158,6 +160,8 @@ public partial class Main : Node3D
         if (making is not null) _ = MakingShots(making["--making=".Length..]);
         var linking = Array.Find(args, a => a.StartsWith("--linking="));
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
+        var protest = Array.Find(args, a => a.StartsWith("--protest="));
+        if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
@@ -307,6 +311,12 @@ public partial class Main : Node3D
 
     private void OnInspect(Int2 cell)
     {
+        if (_bubbles.ProtestUnder(GetViewport().GetMousePosition(), Rig.Camera) is { } crowd)
+        {
+            Rig.Target = crowd with { Y = 0 };
+            Rig.Distance = Math.Min(Rig.Distance, 220);
+            return;
+        }
         var road = -1;
         var building = false;
         var land = false;
@@ -392,6 +402,7 @@ public partial class Main : Node3D
             _buildings.Sync(w);
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
+            _protest.Sync(w);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
             _metro.SelectedLine = _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
@@ -416,6 +427,7 @@ public partial class Main : Node3D
 
         var tIn = sw.Elapsed.TotalMilliseconds;
         _vehicles.Draw(_views);
+        _protest.Shout(Host.Speed == GameSpeed.Paused ? 0 : delta, Rig.Distance);
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);
@@ -1588,6 +1600,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Trash => d == Domain.Garbage,
             Bubbles.Problem.Jam => d == Domain.Roads,
             Bubbles.Problem.Theft => d == Domain.Police,
+            Bubbles.Problem.Protest => d is Domain.Homes or Domain.Roads or Domain.Money,
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Abandoned => d is Domain.Homes or Domain.Shops or Domain.Industry,
             Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Shops,

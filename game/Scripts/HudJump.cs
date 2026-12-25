@@ -51,7 +51,7 @@ public partial class Hud
     private void ToggleJump()
     {
         _jump.Visible = !_jump.Visible;
-        if (_jump.Visible) _wants.Visible = false;
+        if (_jump.Visible) _wants.Visible = _mood.Visible = false;
     }
 
     private void BuildCurtain(Control root)

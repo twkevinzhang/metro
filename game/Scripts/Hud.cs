@@ -78,6 +78,7 @@ public partial class Hud : CanvasLayer
         BuildTopRight(root);
         BuildJump(root);
         BuildWants(root);
+        BuildMood(root);
         BuildToolbar(root);
         BuildDomain(root);
         BuildAsk(root);
@@ -279,6 +280,7 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         var town = Door(row, "open.people", () => Toggle(Domain.People));
         Both(NewIcon(town, "people", 22), _pop = NewLabel(town, 20), "pop");
+        BuildMoodDoor(row);
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
         row.AddChild(new VSeparator());
         var wants = Door(row, "open.demand", ToggleWants);
@@ -1361,6 +1363,7 @@ public partial class Hud : CanvasLayer
         _delta.AddThemeColorOverride("font_color", net >= 0 ? Palette.Good : Palette.Bad);
         _pop.Text = Fmt(d.Population);
         _jobs.Text = Fmt(d.Jobs);
+        RefreshMood(d);
         UpdateDemand(d);
         RefreshCalls(d);
         var h = (int)d.Hour;
@@ -1510,13 +1513,14 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _wants, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
         _wants.Position = new Vector2(Mathf.Max(_doors["open.demand"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
+        _mood.Position = new Vector2(Mathf.Max(_doors["open.happiness"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
         _domain.Position = new Vector2(m, m + _stats.Size.Y + 8 + _time.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both

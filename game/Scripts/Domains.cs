@@ -27,7 +27,7 @@ public partial class Domains : Node3D
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
-        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.fill", Ramp: 1)],
+        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.happiness", Ramp: 1), new("homes.fill", Ramp: 1)],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute", Ramp: 1), new("shops.freight", Ramp: 1, Live: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach", Ramp: 1)],
@@ -515,6 +515,9 @@ public partial class Domains : Node3D
                     // how far that reaches over streets and empty land
                     else if (w.LandLiftAt(cell) is not 0 and var lift) Put(i, lift > 0 ? Lifts : Spoils, 0.12f + 0.5f * Mathf.Min(1, Mathf.Abs(lift) / 0.4f));
                     break;
+                case "homes.happiness":
+                    if (home && b!.Happiness.Value >= 0) Put(i, Grade(b.Happiness.Value), 1);
+                    break;
                 case "homes.fill":
                     if (home) Put(i, Grade(b!.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0), 1);
                     break;
@@ -851,6 +854,7 @@ public partial class Domains : Node3D
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
                 if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
+                if (w.ProtestLossYesterday > 0) Add("protest", "stat.protestLoss", w.ProtestLossYesterday.ToString("−#,0"));
                 break;
             }
             case Domain.People:

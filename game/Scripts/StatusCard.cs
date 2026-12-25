@@ -20,9 +20,11 @@ public partial class StatusCard : PanelContainer
     private Skyline _skyline = null!;
     private Label _rich = null!, _poor = null!, _occ = null!, _rowText = null!, _barText = null!, _upkeep = null!, _name = null!, _freight = null!, _exit = null!;
     private ProgressBar _occBar = null!, _bar = null!;
-    private Control _outRow = null!;
+    private Control _outRow = null!, _moodRow = null!, _protestRow = null!;
+    private TextureRect _moodIcon = null!;
+    private Label _mood = null!;
     private TextureRect _outIcon = null!;
-    private Label _out = null!;
+    private Label _out = null!, _protest = null!;
     private Control _occRow = null!, _chipRow = null!, _row = null!, _barRow = null!, _upkeepRow = null!, _wealth = null!, _freightRow = null!, _exitRow = null!;
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>What is missing for the next level, one red badge each.</summary>
@@ -128,6 +130,11 @@ public partial class StatusCard : PanelContainer
         _rowIcon = Hud.NewIcon(row, "car", 20);
         _rowText = Hud.NewLabel(row, 17);
 
+        var mood = Row();
+        _moodRow = mood;
+        _moodIcon = Hud.NewIcon(mood, "smile", 20);
+        _mood = Hud.NewLabel(mood, 17);
+
         var outing = Row();
         _outRow = outing;
         _outIcon = Hud.NewIcon(outing, "parkL", 20);
@@ -181,6 +188,14 @@ public partial class StatusCard : PanelContainer
         _hint = Hud.NewLabel(col, 14);
         _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _hint.CustomMinimumSize = new Vector2(210, 0);
+
+        // people hold the road at the door: nothing is paid
+        var held = Row();
+        _protestRow = held;
+        Hud.NewIcon(held, "coin", 18, Gold);
+        Hud.NewLabel(held, 16).Text = "0";
+        Hud.NewIcon(held, "protest", 18, Palette.Bad.Lightened(0.3f));
+        _protest = Hud.NewLabel(held, 15, Palette.Bad.Lightened(0.3f));
 
         var up = Row();
         _upkeepRow = up;
@@ -348,6 +363,8 @@ public partial class StatusCard : PanelContainer
         Hint(_row, "card.commute");
         Hint(_freightRow, "card.freight");
         Hint(_outRow, "card.outings");
+        Hint(_moodRow, "card.happiness");
+        Hint(_protestRow, "card.tax");
         Hint(_deliveryRow, "supply.waiting");
         Hint(_fleetRow, "supply.fleet");
         Hint(_exitRow, s.Vacant ? "card.block" : s.Abandoned ? "card.closed" : "card.exit");
@@ -360,6 +377,16 @@ public partial class StatusCard : PanelContainer
             : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
         if (s.Vacant && s.Zone != ZoneType.None) _name.Text += L10n.T("card.vacant");
         _row.Visible = (home || firm) && !s.Abandoned && s.Commute > 0;
+        _moodRow.Visible = home && !s.Vacant && !s.Abandoned && s.Happiness >= 0;
+        if (_moodRow.Visible)
+        {
+            var tone = Hud.MoodTone(s.Happiness);
+            _mood.Text = $"{s.Happiness * 100:0}%";
+            _mood.AddThemeColorOverride("font_color", tone);
+            _moodIcon.Texture = Icons.Texture(Hud.Face(s.Happiness), 40, tone);
+        }
+        _protestRow.Visible = zoned && s.InProtest && !s.Vacant && !s.Abandoned;
+        if (_protestRow.Visible) _protest.Text = L10n.T("card.protest");
         _outRow.Visible = home && !s.Vacant && !s.Abandoned && s.Occupants > 0;
         if (_outRow.Visible)
         {
