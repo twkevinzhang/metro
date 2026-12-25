@@ -28,6 +28,8 @@ public partial class BusRenderer : Node3D
         new(0.2f, 0.3f, 0.5f), new(0.6f, 0.2f, 0.2f), new(0.25f, 0.45f, 0.3f), new(0.75f, 0.6f, 0.3f), new(0.35f, 0.35f, 0.38f), new(0.55f, 0.35f, 0.55f),
     };
 
+    private static readonly Color StopRing = Palette.Stop.SrgbToLinear();
+
     /// <summary>A stop's shelter. Local frame: the road runs along X, the shelter stands on the +Z kerb facing the road.</summary>
     public static ArrayMesh Shelter()
     {
@@ -190,7 +192,12 @@ public partial class BusRenderer : Node3D
                 if (line.Broken) col = new Color(Palette.Bad, col.A);
                 Ribbon(_lineCells[line.Id], 0.5f + line.Color % 3 * 1.9f, dim ? 1.0f : 1.7f, col);
             }
-            foreach (var (_, center, _, _) in _stops) Ring(center, 5.2f, 6.4f, new Color(1, 1, 1, 0.85f));
+            foreach (var (_, center, _, _) in _stops)
+            {
+                // dark for the pale maps, with a light rim for the asphalt of the city in its own colours
+                Ring(center, 5.2f, 6.8f, StopRing);
+                Ring(center, 4.7f, 5.2f, new Color(1, 1, 1, 0.9f));
+            }
             var next = Palette.BusLine3D(w.Buses.FreeColorOrDefault());
             for (var i = 0; i < pending.Count; i++)
             {

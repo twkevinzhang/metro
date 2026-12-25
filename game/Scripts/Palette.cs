@@ -41,6 +41,8 @@ public static class Palette
     public static readonly Color Water = new(0.35f, 0.7f, 1f);
     public static readonly Color Sewage = new(0.72f, 0.52f, 0.32f);
     public static readonly Color Garbage = new(0.55f, 0.8f, 0.35f);
+    /// <summary>Stops, and where people change between bus and metro: dark, so that it stands out from the pale maps.</summary>
+    public static readonly Color Stop = new(0.1f, 0.2f, 0.45f);
     public static readonly Color Bad = new(0.95f, 0.3f, 0.25f);
     public static readonly Color Good = new(0.4f, 0.85f, 0.5f);
 

@@ -247,8 +247,8 @@ public partial class Domains : Node3D
         _ => null,
     };
 
-    private static void SetIcon(MultiMesh mm, string icon, Color tint) =>
-        ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint));
+    private static void SetIcon(MultiMesh mm, string icon, Color tint, bool filled = false) =>
+        ((ShaderMaterial)((QuadMesh)mm.Mesh).Material).SetShaderParameter("tex", Icons.Bubble(icon, tint, filled));
 
     /// <summary>A column standing on a place: how tall says how many. <paramref name="lot"/>: cells across of the building it stands in and shows through.</summary>
     private void Bar(Vector3 foot, float side, float height, Color color, int lot = 0)
@@ -687,7 +687,7 @@ public partial class Domains : Node3D
         void Mark(Int2 c) => _markAt.Add(w.BuildingOn(c) is { } on ? top(on) : new Vector3((c.X + 0.5f) * Grid.CellMeters, 5, (c.Y + 0.5f) * Grid.CellMeters));
         var changes = Current is Domain.Metro or Domain.Bus;
         var events = key switch { "police.live" => "crime", "fire.live" => "fire", "health.live" => "clinic", _ => changes ? "transfer" : null };
-        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, changes ? new Color(0.2f, 0.5f, 0.9f) : new Color(0.86f, 0.2f, 0.2f));
+        if (events is not null && events != _eventIcon) SetIcon(_marks, _eventIcon = events, changes ? Palette.Stop : new Color(0.86f, 0.2f, 0.2f), filled: changes);
         // bus stops where people change to or from the metro
         if (changes)
             foreach (var stop in w.Buses.Stops.Keys)
