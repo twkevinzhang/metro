@@ -31,6 +31,14 @@ public sealed class TransitSystem
     /// <summary>Whether people can change between buses that stop here and the metro.</summary>
     public bool IsInterchange(Int2 stop) => _transfers.IsInterchange(stop);
 
+    /// <summary>Finds everybody who is on foot to, from or between rides right now.</summary>
+    public void Walkers(List<OnFoot> into)
+    {
+        into.Clear();
+        Buses.Walkers(into);
+        Metro.Walkers(into);
+    }
+
     public TransitQuote Quote(int from, int to)
     {
         var metro = Metro.Seconds(from, to, out var byMetro);
@@ -43,7 +51,7 @@ public sealed class TransitSystem
     public void Board(int token, int from, int to, RidePlan plan, double now)
     {
         if (plan.BusIn1 < 0) Metro.SetOut(new MetroRider { Token = token, From = from, DestStation = plan.Station2, DestCell = to, Start = now, Onward = AfterMetro(plan) }, plan.Station1, now);
-        else Buses.SetOut(new BusRider { Token = token, DestStop = plan.BusIn2, DestCell = to, Start = now, Onward = plan.Station1 >= 0 ? plan : null }, plan.BusIn1, now + Walk.Seconds(from, plan.BusIn1));
+        else Buses.SetOut(new BusRider { Token = token, DestStop = plan.BusIn2, DestCell = to, Start = now, Onward = plan.Station1 >= 0 ? plan : null, FootFrom = new(WalkEndKind.Door, from), FootLeft = now }, plan.BusIn1, now + Walk.Seconds(from, plan.BusIn1));
     }
 
     private static RidePlan? AfterMetro(RidePlan plan) => plan.BusOut1 >= 0 ? plan : null;
@@ -67,7 +75,7 @@ public sealed class TransitSystem
             return;
         }
         Buses.TransfersToday++;
-        Metro.SetOut(new MetroRider { Token = c.Token, From = c.Stop, DestStation = c.Plan.Station2, DestCell = c.To, Start = c.Start, Onward = AfterMetro(c.Plan) }, s.Id, c.Now);
+        Metro.SetOut(new MetroRider { Token = c.Token, From = c.Stop, DestStation = c.Plan.Station2, DestCell = c.To, Start = c.Start, Onward = AfterMetro(c.Plan), FromStop = true }, s.Id, c.Now);
     }
 
     /// <summary>A stop that has gone means driving on from the station.</summary>
@@ -79,6 +87,6 @@ public sealed class TransitSystem
             return;
         }
         Buses.TransfersToday++;
-        Buses.SetOut(new BusRider { Token = c.Token, DestStop = c.Plan.BusOut2, DestCell = c.To, Start = c.Start }, c.Plan.BusOut1, c.Now + Walk.Seconds(c.Plan.BusOut1, _stations.Cell(c.Station)));
+        Buses.SetOut(new BusRider { Token = c.Token, DestStop = c.Plan.BusOut2, DestCell = c.To, Start = c.Start, FootFrom = new(WalkEndKind.Station, c.Station), FootLeft = c.Now }, c.Plan.BusOut1, c.Now + Walk.Seconds(c.Plan.BusOut1, _stations.Cell(c.Station)));
     }
 }

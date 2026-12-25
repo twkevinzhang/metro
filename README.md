@@ -75,7 +75,7 @@ $GODOT --path game -- --playtest=/tmp/play          # build a small town with re
 $GODOT --path game -- --fps                         # demo-city frame rate and per-frame cost
 ```
 
-- `modules/`: the rules of the simulation, one project per field (traffic, transit, residents, travel, land, homes, shops, industry, finance, civic services, utilities, garbage). A module refers to `OpenCity.Core` and to no other module, so it can be built and tested alone
+- `modules/`: the rules of the simulation, one project per field (traffic, transit, residents, travel, land, homes, shops, industry, finance, civic services, utilities, garbage, walking). A module refers to `OpenCity.Core` and to no other module, so it can be built and tested alone
 - `modules.tests/`: the tests of each module, on made-up input instead of a city
 - `sim/`: `SimWorld`, which runs the modules in order and hands the results of one to the next; also the player's actions and the saves (pure C#, no Godot dependency)
 - `sim.tests/`: tests of the whole city

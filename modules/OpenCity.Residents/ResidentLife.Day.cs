@@ -26,7 +26,7 @@ public sealed partial class ResidentLife
     }
 
     /// <summary>Whether somebody stays in bed today: people take turns, as many at a time as their home makes sick.</summary>
-    private bool IsSick(int r) =>
+    public bool IsSick(int r) =>
         people.Home[r] >= 0 && people.Job[r] != Residents.None && staff[people.Home[r]] is { SickShare: > 0 and var share } && Turns.Falls(Turns.Third(r), share, clock.Day);
 
     private byte CarOf(int r) => people.Home[r] == Residents.Outside ? VehicleKinds.Commuter : VehicleKinds.Car;
@@ -168,7 +168,7 @@ public sealed partial class ResidentLife
         _late.Clear();
     }
 
-    private static long TurnOf(int r, int day) => r + day * 7919L;
+    public static long TurnOf(int r, int day) => r + day * 7919L;
 
     private void Plan(int r, int mall, int day, int fromMinute)
     {
@@ -181,7 +181,7 @@ public sealed partial class ResidentLife
     }
 
     /// <summary>The minute by which this share of the people between two minutes has set out, going by <see cref="ResidentSpecs.ShopHours"/>.</summary>
-    private static int BusyMinute(int from, int to, int weekday, double share)
+    public static int BusyMinute(int from, int to, int weekday, double share)
     {
         int Busy(int minute) => ResidentSpecs.ShopHours[weekday][(minute - Shared.ShopFromMinute) / 60];
         long all = 0;
@@ -242,6 +242,14 @@ public sealed partial class ResidentLife
 
     /// <summary>Who has plans to go shopping today: they do not go on an outing as well.</summary>
     private readonly HashSet<int> _shopsToday = [];
+    /// <summary>The same for outings: when, and to which park.</summary>
+    private readonly Dictionary<int, (int Minute, int Park)> _outToday = [];
+
+    /// <summary>Whether somebody has plans to go to a mall today.</summary>
+    public bool ShopsToday(int r) => _shopsToday.Contains(r);
+    /// <summary>Everybody whose turn it is to go to a park today, whether or not they have been.</summary>
+    public IReadOnlyDictionary<int, (int Minute, int Park)> OutingsToday => _outToday;
+
     /// <summary>By minute of the day: who sets out for which park, or with <see cref="Residents.None"/> has been in one for long enough.</summary>
     private readonly List<(int Resident, int Park)>[] _outing = NewBuckets<(int, int)>();
 
@@ -253,6 +261,7 @@ public sealed partial class ResidentLife
     /// <param name="nearness">For a home and whether its people have no car: how near each of the parks is, 1 = next door, 0 = out of reach.</param>
     public void PlanOutings(IReadOnlyList<int> parks, Func<int, bool, float[]> nearness, int fromMinute = 0)
     {
+        _outToday.Clear();
         if (clock.Weekday < ResidentSpecs.WeekendFrom || parks.Count == 0) return;
         int day = clock.Day, week = day / 7;
         for (var r = 0; r < people.Capacity; r++)
@@ -270,6 +279,7 @@ public sealed partial class ResidentLife
             var from = people.Job[r] != Residents.None ? Math.Max(people.HomeMinute[r] + ResidentSpecs.RestMinutes, ResidentSpecs.OutingFromMinute) : ResidentSpecs.OutingFromMinute;
             if (from >= ResidentSpecs.OutingToMinute) continue;
             var minute = BusyMinute(from, ResidentSpecs.OutingToMinute, clock.Weekday, Turns.Third(TurnOf(r, day)));
+            _outToday[r] = (minute, parks[i]);
             if (minute >= fromMinute) _outing[minute].Add((r, parks[i]));
         }
     }
