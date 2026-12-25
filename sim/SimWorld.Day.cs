@@ -5,7 +5,9 @@ public sealed partial class SimWorld
 {
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, stolen = 0;
+        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0;
+        // the event of the day that ends now
+        var boost = Crowd.Running is { } held ? EventSpecs.ShopBoost(held.Kind, held.Size, Crowd.Admitted, Crowd.Planned) : 1;
         SafetyDaily();
         EmergencyDaily();
         // those who finish a stage tonight count as schooled from tonight
@@ -57,7 +59,9 @@ public sealed partial class SimWorld
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
                 Revalue(b);
-                var due = TaxOf(b);
+                var usual = TaxOf(b);
+                var due = b.Zone == ZoneType.Commercial ? (long)(usual * boost) : usual;
+                trade += due - usual;
                 var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
                 b.CivicState.Thefts = 0;
                 stolen += lost;
@@ -91,7 +95,7 @@ public sealed partial class SimWorld
         Life.JoblessLeave();
         PlanShopping();
         PlanOutings();
-        EventsDaily();
+        EventsDaily(trade);
 
         _garbage.EmptyDumps();
         Traffic.StartDay();

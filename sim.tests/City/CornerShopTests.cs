@@ -159,6 +159,20 @@ public class CornerShopTests
     }
 
     [Fact]
+    public void WantedByHomesWithoutOne_AlsoAfterLoading()
+    {
+        var w = MallTown.Create(homes: 8, factories: 8, malls: []);
+        Assert.Equal(1, w.DemandCorner);
+        w.PaintZone(new(32, Y - 1), new(34, Y - 1), ZoneType.Commercial, low: true);
+        w.Prebuild(60);
+        var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }).ToList();
+        var without = homes.Where(b => !w.ShopPlanned(b!.Cell)).Sum(b => b!.Occupants) / (float)homes.Sum(b => b!.Occupants);
+        Assert.True(without < 1);
+        Assert.Equal(without, w.DemandCorner, 0.05f); // people move in after it was counted
+        Assert.Equal(without, SimWorld.Restore(SaveGame.Capture(w)).DemandCorner, 0.001f);
+    }
+
+    [Fact]
     public void NoDemandNeeded()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(46, 3), (47, 3)]);

@@ -228,20 +228,21 @@ public partial class Hud : CanvasLayer
 
     private static readonly (string key, Color color)[] DemandRows =
     [
-        ("ZoneR", Palette.ZoneR), ("ZoneC", Palette.ZoneC),
+        ("ZoneR", Palette.ZoneR), ("ZoneC.low", Palette.ZoneC.Lightened(0.45f)), ("ZoneC.high", Palette.ZoneC),
         (IndustryPanel.KeyOf(IndustryKind.Manufacturing), Palette.Industry(IndustryKind.Manufacturing)),
         (IndustryPanel.KeyOf(IndustryKind.Logistics), Palette.Industry(IndustryKind.Logistics)),
         (IndustryPanel.KeyOf(IndustryKind.Electronics), Palette.Industry(IndustryKind.Electronics)),
         (IndustryPanel.KeyOf(IndustryKind.Headquarters), Palette.Industry(IndustryKind.Headquarters)),
     ];
-    private readonly float[] _demandNow = new float[6];
+    private readonly float[] _demandNow = new float[7];
 
     /// <summary>Who wants to come: residents, shops and each kind of firm, above the line keen, below it staying away.</summary>
     private void UpdateDemand(HudData d)
     {
         _demandNow[0] = d.DemandR;
-        _demandNow[1] = d.DemandC;
-        for (var k = 1; k <= 4; k++) _demandNow[k + 1] = d.DemandKind[k];
+        _demandNow[1] = d.DemandCorner;
+        _demandNow[2] = d.DemandC;
+        for (var k = 1; k <= 4; k++) _demandNow[k + 2] = d.DemandKind[k];
         if (!_demand.Set(_demandNow, DemandRows)) return;
         var lines = new string[DemandRows.Length];
         for (var i = 0; i < lines.Length; i++) lines[i] = $"{L10n.T(DemandRows[i].key)}  {Percent(_demandNow[i])}";
@@ -272,7 +273,7 @@ public partial class Hud : CanvasLayer
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
         row.AddChild(new VSeparator());
         var wants = Door(row, "open.demand", ToggleWants);
-        _demand = new DemandBars { CustomMinimumSize = new Vector2(84, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        _demand = new DemandBars { CustomMinimumSize = new Vector2(98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         wants.AddChild(_demand);
 
         var t = _time = NewPanel(root);

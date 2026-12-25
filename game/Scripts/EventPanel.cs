@@ -22,7 +22,7 @@ public partial class EventPanel : VBoxContainer
         public Control Line = null!;
         public Button Name = null!;
         public Button[] Sizes = [];
-        public Label Fee = null!, People = null!, Why = null!;
+        public Label Fee = null!, People = null!, Boost = null!, Why = null!;
         public EventSize Size;
     }
 
@@ -140,6 +140,11 @@ public partial class EventPanel : VBoxContainer
         line.AddChild(people);
         Hud.NewIcon(people, "people", 16, Soft);
         row.People = Hud.NewLabel(people, 15);
+        var boost = new HBoxContainer { CustomMinimumSize = new Vector2(48, 0), MouseFilter = MouseFilterEnum.Pass };
+        boost.AddThemeConstantOverride("separation", 4);
+        line.AddChild(boost);
+        if (k != EventKind.Election) Hud.NewIcon(boost, "zoneC", 16, Palette.ZoneC);
+        row.Boost = Hud.NewLabel(boost, 15);
         row.Why = Hud.NewLabel(line, 14, Soft);
         return row;
     }
@@ -201,10 +206,12 @@ public partial class EventPanel : VBoxContainer
             foreach (var b in row.Sizes) b.Disabled = !can;
             row.Fee.Text = EventSpecs.Fee(k, row.Size).ToString("#,0");
             row.People.Text = k == EventKind.Election ? $"{EventSpecs.ElectionTurnout * 100:0}%" : EventSpecs.Audience(k, row.Size).ToString("#,0");
+            row.Boost.Text = k == EventKind.Election ? "" : $"×{EventSpecs.ShopBoost(k, row.Size)}";
             row.Why.Text = can ? "" : d.EventVenueCutOff[(int)k] ? L10n.T("event.refuse.NoVenue") : string.Format(L10n.T("event.needs"), L10n.T(EventSpecs.Venue(k).ToString()));
             if (!relabel) continue;
             row.Name.Text = L10n.T("event." + k);
             row.Name.TooltipText = L10n.Tip("event." + k);
+            row.Boost.GetParent<Control>().TooltipText = k == EventKind.Election ? "" : L10n.T("event.boost");
             foreach (var s in Sizes)
                 if (row.Sizes.Length > 0) row.Sizes[(int)s].Text = L10n.T("event.size." + s);
         }
@@ -264,7 +271,7 @@ public partial class EventPanel : VBoxContainer
             Hud.NewLabel(line, 14, Soft).Text = Name(r.Kind, r.Size);
             Hud.NewLabel(line, 14).Text = $"{r.Admitted:#,0} / {r.Planned:#,0}";
             line.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            var net = r.Income - r.Fee;
+            var net = r.Net;
             Hud.NewLabel(line, 14, net >= 0 ? Palette.Good : Palette.Bad).Text = $"{(net >= 0 ? "+" : "−")}{Math.Abs(net):#,0}";
         }
     }

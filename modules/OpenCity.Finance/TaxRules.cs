@@ -24,7 +24,7 @@ public static class TaxRules
 /// <param name="Arrivals">Staff who came to work today; of no matter for a home.</param>
 /// <param name="LandTier">Class of its land value, 1 to 3.</param>
 /// <param name="Education">Of its residents for a home, of the whole city for a workplace (0..1).</param>
-/// <param name="JobFactor">What a job in this kind of industry pays, against a factory job.</param>
+/// <param name="JobFactor">What a job in this kind of industry pays, against a job in a mall.</param>
 /// <param name="Trade">A mall's customers against those it needs; 1 for everything else.</param>
 /// <param name="Campus">Whether a university stands nearby; see <see cref="TaxRules.OnCampus"/> for whom that matters.</param>
 public readonly record struct TaxBase(ZoneType Zone, IndustryKind Industry, bool Low, int Occupants, int Arrivals, int LandTier, float Education, float JobFactor, float Trade, bool Campus);

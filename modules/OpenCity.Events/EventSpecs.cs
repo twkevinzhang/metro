@@ -37,17 +37,24 @@ public static class EventSpecs
     /// <summary>What it costs to hold, paid when it is booked.</summary>
     public static long Fee(EventKind k, EventSize s) => (k, s) switch
     {
-        (EventKind.Concert, EventSize.Small) => 15_000,
-        (EventKind.Concert, EventSize.Medium) => 45_000,
-        (EventKind.Concert, _) => 100_000,
-        (EventKind.Sports, EventSize.Small) => 8_000,
-        (EventKind.Sports, EventSize.Medium) => 20_000,
-        (EventKind.Sports, _) => 50_000,
+        (EventKind.Concert, EventSize.Small) => 37_500,
+        (EventKind.Concert, EventSize.Medium) => 112_500,
+        (EventKind.Concert, _) => 250_000,
+        (EventKind.Sports, EventSize.Small) => 20_000,
+        (EventKind.Sports, EventSize.Medium) => 50_000,
+        (EventKind.Sports, _) => 125_000,
         _ => 2_000,
     };
 
     /// <summary>What everybody who gets in brings the city.</summary>
     public static int PerHead(EventKind k) => k switch { EventKind.Concert => 20, EventKind.Sports => 12, _ => 2 };
+
+    /// <summary>What shops and malls pay on the day against any other day, once everybody has got in. An election brings them nothing: it costs next to nothing to hold.</summary>
+    public static int ShopBoost(EventKind k, EventSize s) => k == EventKind.Election ? 1 : s switch { EventSize.Small => 2, EventSize.Medium => 3, _ => 5 };
+
+    /// <summary>The same for as many as did get in: those stuck on the road buy nothing.</summary>
+    public static double ShopBoost(EventKind k, EventSize s, int admitted, int planned) =>
+        planned <= 0 ? 1 : 1 + (ShopBoost(k, s) - 1) * Math.Clamp((double)admitted / planned, 0, 1);
 
     /// <summary>Share of the audience that comes from outside the map.</summary>
     public static float OutsiderShare(EventKind k) => k switch { EventKind.Concert => 0.8f, EventKind.Sports => 0.5f, _ => 0 };

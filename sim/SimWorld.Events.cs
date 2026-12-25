@@ -65,11 +65,12 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Midnight: yesterday's event goes into the books, and today's people are told when to set out.</summary>
-    private void EventsDaily()
+    /// <param name="trade">What it had shops and malls pay on top.</param>
+    private void EventsDaily(long trade)
     {
         if (Crowd.Running is not null)
         {
-            Bookings.Close(Crowd.Close());
+            Bookings.Close(Crowd.Close() with { Trade = trade });
             Emit(SimEvent.EventOver);
         }
         GuestsSentHome = 0;

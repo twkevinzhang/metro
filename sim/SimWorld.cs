@@ -24,7 +24,10 @@ public sealed partial class SimWorld
     public List<SimEvent> Events { get; } = [];
 
     public float DemandR { get; private set; }
+    /// <summary>How much malls are wanted, -1..1.</summary>
     public float DemandC { get; private set; }
+    /// <summary>How much corner shops are wanted: the share of the residents without one nearby, 0..1.</summary>
+    public float DemandCorner { get; private set; }
     /// <summary>The keenest kind of industry's <see cref="IndustryDemand"/>.</summary>
     public float DemandI { get; private set; }
     public int Population { get; private set; }

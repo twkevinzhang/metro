@@ -45,6 +45,19 @@ public sealed partial class SimWorld
         CountFootfall();
     }
 
+    /// <summary>Corner shops are wanted by those who have none nearby, not even one that is yet to open. Goes by the reach found last.</summary>
+    private void CountCornerDemand()
+    {
+        int housed = 0, unserved = 0;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }) continue;
+            housed += b.Occupants;
+            if (!ShopPlanned(b.Cell)) unserved += b.Occupants;
+        }
+        DemandCorner = housed > 0 ? unserved / (float)housed : 0;
+    }
+
     public float Demand(ZoneType z) => z switch
     {
         ZoneType.Residential => DemandR,

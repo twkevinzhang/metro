@@ -46,4 +46,12 @@ public class FirmRulesTests
         Assert.Equal(6, FirmSpecs.Capacity(IndustryKind.Logistics, 1));
         Assert.Equal(64, FirmSpecs.Capacity(IndustryKind.Electronics, 2));
     }
+
+    /// <summary>Full buildings of level 3, by what a mall's 80 staff pay when it is packed (half as much again as by their number).</summary>
+    [Fact]
+    public void EveryFirm_PaysMoreThanAMall()
+    {
+        foreach (var k in new[] { IndustryKind.Manufacturing, IndustryKind.Logistics, IndustryKind.Electronics, IndustryKind.Headquarters })
+            Assert.True(FirmSpecs.Capacity(k, 3) * FirmSpecs.TaxFactor(k) > 80 * 1.5f, $"{k}: {FirmSpecs.Capacity(k, 3) * FirmSpecs.TaxFactor(k)}");
+    }
 }

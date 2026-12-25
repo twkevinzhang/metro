@@ -21,7 +21,7 @@ public static class IndustrySpecs
     /// <summary>Jobs in one building.</summary>
     public static int Capacity(IndustryKind k, int level) => FirmSpecs.Capacity(k, level);
 
-    /// <summary>Tax each job pays, against a factory job.</summary>
+    /// <inheritdoc cref="FirmSpecs.TaxFactor"/>
     public static float TaxFactor(IndustryKind k) => FirmSpecs.TaxFactor(k);
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => FirmSpecs.Pollution(k);

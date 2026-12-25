@@ -7,9 +7,9 @@ public class EventTests
     private static readonly int Y = MallTown.Y;
 
     /// <summary>The town of <see cref="MallTown"/> with an amusement park east of its homes.</summary>
-    private static (SimWorld w, Building park) ParkTown(int homes = 32)
+    private static (SimWorld w, Building park) ParkTown(int homes = 32, params (int X, int Level)[] malls)
     {
-        var w = MallTown.Create(homes, factories: 8);
+        var w = MallTown.Create(homes, factories: 8, malls: malls);
         Assert.True(w.PlaceUtility(new(50, Y + 1), BuildingKind.AmusementPark));
         var park = w.BuildingOn(new(50, Y + 1))!;
         Assert.True(park.AccessCell >= 0);
@@ -50,15 +50,15 @@ public class EventTests
         Assert.Equal(BookRefusal.None, w.CanBook(new(EventKind.Election, EventSize.Small, -1, today + 3)));
 
         w.Events.Clear();
-        w.Budget.Money = 14_999;
+        w.Budget.Money = 37_499;
         Assert.Equal(BookRefusal.NoMoney, w.CanBook(new(EventKind.Concert, EventSize.Small, park, today + 2)));
         new BookEvent(EventKind.Concert, EventSize.Small, park, today + 2).Apply(w);
         Assert.Equal([SimEvent.NotEnoughMoney], w.Events);
-        Assert.Equal(14_999, w.Budget.Money);
+        Assert.Equal(37_499, w.Budget.Money);
         Assert.Empty(w.Bookings.Booked);
 
         w.Events.Clear();
-        w.Budget.Money = 20_000;
+        w.Budget.Money = 42_500;
         new BookEvent(EventKind.Concert, EventSize.Small, park, today + 2).Apply(w);
         Assert.Equal([SimEvent.EventBooked], w.Events);
         Assert.Equal(5_000, w.Budget.Money);
@@ -80,12 +80,12 @@ public class EventTests
     public void VenueDemolishedBeforeTheDay_CancelsWithoutRefund()
     {
         var (w, park) = ParkTown(homes: 8);
-        w.Budget.Money = 100_000;
+        w.Budget.Money = 122_500;
         Assert.True(w.BookEvent(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2));
         Assert.Equal(85_000, w.Budget.Money);
         Assert.True(w.Bulldoze(park.Cell, park.Cell));
         Assert.Empty(w.Bookings.Booked);
-        // the fee of 15,000 does not come back: pulling the park down costs, if anything
+        // the fee of 37,500 does not come back: pulling the park down costs, if anything
         Assert.InRange(w.Budget.Money, 70_001, 85_000);
         Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2)));
     }
@@ -121,7 +121,7 @@ public class EventTests
         RunTo(w, day + 1, 0.1);
         Assert.Null(w.Crowd.Running);
         Assert.Empty(w.Bookings.Booked);
-        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Small, day, Planned: 2_000, Admitted: 2_000, Missed: 0, Income: 40_000, Fee: 15_000), w.Bookings.Recent[0]);
+        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Small, day, Planned: 2_000, Admitted: 2_000, Missed: 0, Income: 40_000, Fee: 37_500), w.Bookings.Recent[0]);
         Assert.Equal((40_000L, 0L), (w.Budget.LastEvents, w.Budget.EventsToday));
         Assert.Contains(SimEvent.EventOver, w.Events);
 
@@ -182,6 +182,25 @@ public class EventTests
     }
 
     [Fact]
+    public void Concert_HasShopsPayMore_ByHowManyGotIn_ForThatDayOnly()
+    {
+        var (w, park) = ParkTown(malls: [(47, 2)]);
+        var day = w.Clock.Day + 1;
+        w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day));
+        RunTo(w, day + 1, 0.1);
+        var report = w.Bookings.Recent[0];
+        long Paid() => w.Buildings.Where(b => b is { Zone: ZoneType.Commercial, Kind: BuildingKind.Zoned }).Sum(b => b!.TaxPaid);
+        var boost = EventSpecs.ShopBoost(report.Kind, report.Size, report.Admitted, report.Planned);
+        Assert.True(report.Admitted > 0 && report.Trade > 0, $"{report}");
+        Assert.Equal(Paid() * (1 - 1 / boost), report.Trade, 2.0);
+
+        var onTheDay = Paid();
+        RunTo(w, day + 2, 0.1);
+        Assert.Single(w.Bookings.Recent);
+        Assert.True(Paid() < onTheDay, $"{Paid()} the day after, {onTheDay} on the day");
+    }
+
+    [Fact]
     public void TownWithNoWayIn_HoldsAnEmptyConcert_AndCarriesOn()
     {
         var w = SimWorld.CreateEmpty(5);
@@ -192,7 +211,7 @@ public class EventTests
         var day = w.Clock.Day + 1;
         w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day));
         RunTo(w, day + 1, 0.1);
-        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Small, day, Planned: 1_600, Admitted: 0, Missed: 1_600, Income: 0, Fee: 15_000), w.Bookings.Recent[0]);
+        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Small, day, Planned: 1_600, Admitted: 0, Missed: 1_600, Income: 0, Fee: 37_500), w.Bookings.Recent[0]);
         Assert.Equal(0, w.Budget.LastEvents);
     }
 

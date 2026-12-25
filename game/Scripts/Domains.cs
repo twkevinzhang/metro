@@ -752,7 +752,11 @@ public partial class Domains : Node3D
                 foreach (var b in w.Buildings)
                     if (b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == zone) LevelCounts[b.Level - 1]++;
                 if (zone == ZoneType.Residential) Add("zoneR", "stat.demandR", Pct(w.DemandR));
-                else Add("zoneC", "stat.demandC", Pct(w.DemandC));
+                else
+                {
+                    Add("zoneC", "stat.demandCorner", Pct(w.DemandCorner));
+                    Add("zoneC", "stat.demandC", Pct(w.DemandC));
+                }
                 break;
             }
             case Domain.Industry:

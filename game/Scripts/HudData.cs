@@ -11,7 +11,7 @@ public sealed class HudData
     public long Money, Income, Expense;
     public int Population, Jobs, Day, Loans;
     public double Hour;
-    public float DemandR, DemandC;
+    public float DemandR, DemandC, DemandCorner;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
     public bool Bankrupt;
@@ -175,6 +175,7 @@ public sealed class HudData
         Hour = w.Clock.HourOfDay;
         DemandR = w.DemandR;
         DemandC = w.DemandC;
+        DemandCorner = w.DemandCorner;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         Tick = w.Clock.Tick;
         Loans = w.Budget.Loans;

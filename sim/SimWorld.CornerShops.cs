@@ -22,7 +22,9 @@ public sealed partial class SimWorld
         _cornerShopIds.Clear();
         foreach (var b in Buildings)
             if (b is { IsCornerShop: true }) _cornerShopIds.Add(b.Id);
-        return _cornerShops.Cover(_cornerShopIds);
+        var changed = _cornerShops.Cover(_cornerShopIds);
+        CountCornerDemand();
+        return changed;
     }
 
     /// <inheritdoc cref="CornerShops.HomesWithoutShop"/>

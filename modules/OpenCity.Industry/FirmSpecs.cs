@@ -45,8 +45,8 @@ public static class FirmSpecs
         _ => level switch { 1 => 10, 2 => 40, _ => 120 },
     };
 
-    /// <summary>Tax each job pays, against a factory job.</summary>
-    public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Logistics => 1.6f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
+    /// <summary>Tax each job pays, against a job in a mall. A full building of any kind pays more than a full and busy mall: firms are harder to keep.</summary>
+    public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1.3f, IndustryKind.Logistics => 2.15f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
     /// <summary>Lorry loads a factory packs per city step, for each level. A logistics park makes nothing: it passes on what it is brought.</summary>
