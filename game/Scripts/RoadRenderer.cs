@@ -41,6 +41,10 @@ public partial class RoadRenderer : Node3D
     private MultiMeshInstance3D _poles = null!, _lamps = null!, _pools = null!, _utilityPoles = null!, _wires = null!;
     private const float WireHeight = 9.4f;
     private int _lightsVersion = -1;
+    /// <summary>Comparing the whole map takes 13 ms on a phone, so each frame takes one part in this many.</summary>
+    private const int Turns = 8;
+    private int _turn;
+    private (bool Overlay, bool Signals) _look;
 
     public bool Overlay;
 
@@ -121,15 +125,23 @@ public partial class RoadRenderer : Node3D
         _lightsVersion = -1;
     }
 
-    /// <summary>Rebuild only chunks whose road data (or congestion, in overlay mode) changed. Call under the sim lock.</summary>
+    /// <summary>
+    /// Rebuild only chunks whose road data (or congestion, in overlay mode) changed. Roads being built and another look show at once;
+    /// what else shows on a road, such as congestion or the land beside it, up to 7 frames later. Call under the sim lock.
+    /// </summary>
     public void Sync(SimWorld w)
     {
         // the congestion colours are the point of the overlay: a pale domain map must not wash them out
         ((ShaderMaterial)_mat).SetShaderParameter("clay_keep", Overlay ? 1f : 0f);
+        var look = (Overlay, Settings.Signals);
+        var all = _lightsVersion != w.Roads.Version || look != _look;
+        _look = look;
+        _turn = (_turn + 1) % Turns;
         for (var cy = 0; cy < Chunks; cy++)
         for (var cx = 0; cx < Chunks; cx++)
         {
             var id = cy * Chunks + cx;
+            if (!all && id % Turns != _turn) continue;
             var sig = Signature(w, cx, cy);
             if (sig == _signature[id]) continue;
             _signature[id] = sig;
