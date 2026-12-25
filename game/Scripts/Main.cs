@@ -156,6 +156,8 @@ public partial class Main : Node3D
         if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
         var making = Array.Find(args, a => a.StartsWith("--making="));
         if (making is not null) _ = MakingShots(making["--making=".Length..]);
+        var linking = Array.Find(args, a => a.StartsWith("--linking="));
+        if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
@@ -394,14 +396,15 @@ public partial class Main : Node3D
             _metro.SelectedLine = _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
             _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
-            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine);
+            Tools.SyncLines(w);
+            _metro.Sync(w, Tools.PendingMetro, Tools.NextStop, Tools.Extending, Tools.PendingVersion, Tools.Tool == Tool.MetroLine, Tools.Tool == Tool.Station ? Tools.Link : null, Tools.LinkTo);
             _underground.Sync(w);
             _terrain.Sync(w);
             (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
-            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion);
+            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             Domains.Pointer = Tools.Hover;

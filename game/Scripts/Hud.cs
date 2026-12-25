@@ -490,8 +490,11 @@ public partial class Hud : CanvasLayer
         foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
-        Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
-        Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
+        var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
+        var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
+        metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
+        bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true));
+        Localized(LinkTips);
         row.AddChild(new VSeparator());
         Events(row, root, group);
         row.AddChild(new VSeparator());
@@ -501,6 +504,8 @@ public partial class Hud : CanvasLayer
     }
 
     private Button _turn = null!;
+    private LinkRow _metroLink = null!, _busLink = null!;
+    internal LinkRow LinkButtons(bool bus) => bus ? _busLink : _metroLink;
 
     private EventPanel _events = null!;
     private PanelContainer _eventChip = null!;
@@ -936,6 +941,15 @@ public partial class Hud : CanvasLayer
         repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
     }
 
+    private CheckBox _autoLink = null!;
+
+    /// <summary>What a click with a station or a stop does goes by the setting, so the cards say so too.</summary>
+    private void LinkTips()
+    {
+        _cards[(Tool.Station, false)].TooltipText = Settings.AutoLink ? $"{L10n.T("MetroStation")}\n{L10n.T("MetroStation.link")}" : L10n.Tip("MetroStation");
+        _cards[(Tool.BusStop, false)].TooltipText = Settings.AutoLink ? $"{L10n.T("BusStop")}\n{L10n.T("BusStop.link")}" : L10n.Tip("BusStop");
+    }
+
     private void BuildSettings(Control root)
     {
         _settings = NewPanel(root, 0.9f);
@@ -996,6 +1010,19 @@ public partial class Hud : CanvasLayer
         col.AddChild(signals);
         Localized(() => (signals.Text, signals.TooltipText) = (L10n.T("signals.on"), L10n.T("signals.on.d")));
         signals.Toggled += Settings.SetSignals;
+
+        var link = _autoLink = new CheckBox { ButtonPressed = Settings.AutoLink, FocusMode = Control.FocusModeEnum.None };
+        link.AddThemeFontSizeOverride("font_size", 16);
+        link.AddThemeConstantOverride("h_separation", 10);
+        link.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        link.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(link);
+        Localized(() => (link.Text, link.TooltipText) = (L10n.T("link.auto"), L10n.T("link.auto.d")));
+        link.Toggled += on =>
+        {
+            Settings.SetAutoLink(on);
+            LinkTips();
+        };
 
         var fps = new CheckBox { ButtonPressed = Settings.ShowFps, FocusMode = Control.FocusModeEnum.None };
         fps.AddThemeFontSizeOverride("font_size", 16);
@@ -1436,6 +1463,9 @@ public partial class Hud : CanvasLayer
             _draggingTrains = false;
         }
 
+        _metroLink.Refresh();
+        _busLink.Refresh();
+
         var tools = _main.Tools;
         _cost.RemoveThemeStyleboxOverride("normal");
         if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
@@ -1457,6 +1487,7 @@ public partial class Hud : CanvasLayer
             _cost.Visible = true;
             _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
+            if (tools.PreviewDaily > 0) _cost.Text += $"\n−{Fmt(tools.PreviewDaily)}{L10n.T("perDay")}";
             if (tools.PreviewGone.Count > 0)
             {
                 _cost.Text += (_cost.Text == "" ? "" : "\n") + Replaces(tools.PreviewGone);

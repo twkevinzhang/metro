@@ -275,6 +275,8 @@ public partial class ToolController : Node3D
     private void ClearLine()
     {
         Extending = -1;
+        _linkFrom = null;
+        SetLink(null);
         if (_lineStops.Count == 0) return;
         _lineStops.Clear();
         PendingVersion++;
@@ -468,6 +470,11 @@ public partial class ToolController : Node3D
         {
             // an event is held at a place that stands already: the click says which
             _main.PickEventVenue(h);
+            return;
+        }
+        if (Links(Tool))
+        {
+            CommitLink(h);
             return;
         }
         if (Tool == Tool.CopyZones)
@@ -679,6 +686,8 @@ public partial class ToolController : Node3D
             NextStop = null;
             PendingVersion++;
         }
+        PreviewDaily = 0;
+        if (Hover is null || !Links(Tool)) SetLink(null);
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
@@ -891,6 +900,11 @@ public partial class ToolController : Node3D
                     if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
                 blocked = !free;
+                if (Tool == Tool.Station && Links(Tool))
+                {
+                    _main.Host.ReadLocked(w => joins = Preview(w, h, ref cost, w.Metro.Line(LinkTo)?.Color ?? w.Metro.FreeColorOrDefault()));
+                    blocked = PreviewWhy != Obstacle.None;
+                }
                 // a station on a track wears the colour of the line it becomes a stop of
                 col = joins >= 0 ? new Color(Palette.MetroLine(joins), 0.85f) : new Color(0.5f, 0.85f, 1f, 0.3f);
                 height = 0.15f;
@@ -937,6 +951,12 @@ public partial class ToolController : Node3D
                 height = 3;
                 _main.Host.ReadLocked(w =>
                 {
+                    if (Links(Tool))
+                    {
+                        col = new Color(Palette.BusLine(Preview(w, h, ref cost, w.Buses.Line(LinkTo)?.Color ?? w.Buses.FreeColorOrDefault())), 0.8f);
+                        blocked = PreviewWhy != Obstacle.None;
+                        return;
+                    }
                     if (w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
                     PreviewWhy = w.WhyNoBusStop(h);
                     blocked = PreviewWhy != Obstacle.None;
