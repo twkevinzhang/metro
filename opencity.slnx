@@ -10,6 +10,7 @@
     <Project Path="modules.tests/OpenCity.Land.Tests/OpenCity.Land.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Residents.Tests/OpenCity.Residents.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Shops.Tests/OpenCity.Shops.Tests.csproj" />
+    <Project Path="modules.tests/OpenCity.Touch.Tests/OpenCity.Touch.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Traffic.Tests/OpenCity.Traffic.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Transit.Tests/OpenCity.Transit.Tests.csproj" />
     <Project Path="modules.tests/OpenCity.Travel.Tests/OpenCity.Travel.Tests.csproj" />
@@ -26,6 +27,7 @@
     <Project Path="modules/OpenCity.Land/OpenCity.Land.csproj" />
     <Project Path="modules/OpenCity.Residents/OpenCity.Residents.csproj" />
     <Project Path="modules/OpenCity.Shops/OpenCity.Shops.csproj" />
+    <Project Path="modules/OpenCity.Touch/OpenCity.Touch.csproj" />
     <Project Path="modules/OpenCity.Traffic/OpenCity.Traffic.csproj" />
     <Project Path="modules/OpenCity.Transit/OpenCity.Transit.csproj" />
     <Project Path="modules/OpenCity.Travel/OpenCity.Travel.csproj" />
