@@ -391,4 +391,25 @@ public class ProtestTests
         Morning(w);
         Assert.Null(w.ProtestNow);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Garbage_IsStillFetched_BeyondTheClosedStreet(bool leaping)
+    {
+        var w = Town(plants: true);
+        List<Building> on = [], beyond = [];
+        for (var x = 41; x < 49; x++) on.Add(MallTown.Grow(w, new(x, Y - 1), ZoneType.Residential, 2));
+        for (var x = 51; x < 59; x++) beyond.Add(MallTown.Grow(w, new(x, Y - 1), ZoneType.Residential, 2));
+        w.Prebuild(40);
+        foreach (var b in on.Concat(beyond)) b.GarbageState.Garbage = 150;
+        on[0].TaxPaid = 100_000;
+        Feel(w, 0.3f);
+        Morning(w);
+        Assert.True(w.InProtest(on[0]) && !w.InProtest(beyond[0]));
+        if (leaping) w.Traffic.BeginLeap(w.Clock.PhysicsSeconds);
+        MallTown.RunTo(w, w.Clock.Day, 14);
+        Assert.Equal(0, beyond.Sum(b => b.GarbageState.Garbage));
+        Assert.Equal(8 * 150, on.Sum(b => b.GarbageState.Garbage));
+    }
 }
