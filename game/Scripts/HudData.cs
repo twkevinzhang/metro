@@ -9,6 +9,7 @@ namespace OpenCity.Game;
 public sealed class HudData
 {
     public long Money, Income, Expense;
+    public double UpkeepFactor = 1;
     public int Population, Jobs, Day, Loans;
     public double Hour;
     public float DemandR, DemandC, DemandCorner;
@@ -168,6 +169,7 @@ public sealed class HudData
         Money = w.Budget.Money;
         Income = w.Budget.LastIncome;
         Expense = w.Budget.LastExpense;
+        UpkeepFactor = w.UpkeepFactor;
         Population = w.Population;
         Jobs = w.Jobs;
         foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
@@ -261,7 +263,7 @@ public sealed class HudData
                 LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned,
                 Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
-                Upkeep = b.Kind == BuildingKind.Zoned ? 0 : Specs.UtilityUpkeep(b.Kind),
+                Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),
                 Use = UseOf(w, b, _school), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday,

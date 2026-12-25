@@ -3,9 +3,12 @@ namespace OpenCity.Sim;
 /// <summary>Midnight: every building settles its day, and the city its books.</summary>
 public sealed partial class SimWorld
 {
+    /// <summary>How many times the usual upkeep everything but metro and buses costs in a city of this size.</summary>
+    public double UpkeepFactor => FinanceSpecs.UpkeepFactor(Population);
+
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0;
+        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, upkeep = 0;
         // the event of the day that ends now
         var boost = Crowd.Running is { } held ? EventSpecs.ShopBoost(held.Kind, held.Size, Crowd.Admitted, Crowd.Planned) : 1;
         SafetyDaily();
@@ -26,7 +29,7 @@ public sealed partial class SimWorld
             if (b is null) continue;
             if (b.Kind != BuildingKind.Zoned)
             {
-                expense += Specs.UtilityUpkeep(b.Kind);
+                expense += Specs.UtilityUpkeep(b.Kind, UpkeepFactor);
                 if (Specs.IsPark(b.Kind)) tickets += CloseParkDay(b);
                 continue;
             }
@@ -83,13 +86,14 @@ public sealed partial class SimWorld
 
         for (var c = 0; c < Grid.CellCount; c++)
             if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c])
-                expense += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
+                upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
-        expense += DeckUpkeep();
-        foreach (var i in Roads.Interchanges) expense += Specs.InterchangeUpkeep(i.Kind);
+        upkeep += DeckUpkeep();
+        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Industry[c] != IndustryKind.None) expense += IndustrySpecs.CellUpkeep(Industry[c]);
+            if (Industry[c] != IndustryKind.None) upkeep += IndustrySpecs.CellUpkeep(Industry[c]);
+        expense += (long)Math.Round(upkeep * UpkeepFactor);
 
         if (outingsKnown) OutShare = allPeople > 0 ? outPeople / (float)allPeople : 1;
         Life.JoblessLeave();

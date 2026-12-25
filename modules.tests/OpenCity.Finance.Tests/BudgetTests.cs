@@ -3,6 +3,14 @@ namespace OpenCity.Sim.Tests;
 public class BudgetTests
 {
     [Fact]
+    public void Upkeep_GrowsWithTheCity()
+    {
+        Assert.Equal(1, FinanceSpecs.UpkeepFactor(0));
+        Assert.Equal(2, FinanceSpecs.UpkeepFactor(3_000));
+        Assert.Equal(11, FinanceSpecs.UpkeepFactor(30_000));
+    }
+
+    [Fact]
     public void DailySettle_AddsTaxMinusUpkeep()
     {
         var b = new Budget { Money = 1000 };

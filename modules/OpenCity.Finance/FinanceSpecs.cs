@@ -13,6 +13,13 @@ public static class FinanceSpecs
     public const double BondInterest = 0.15;
     /// <summary>All bonds together may owe at most this many times yesterday's income.</summary>
     public const int BondCapIncomeMultiple = 15;
+    /// <summary>
+    /// The larger the city, the dearer everything in it is to keep up: so many residents add once more what it costs in an empty one.
+    /// Metro and buses are left out, they cost plenty as it is.
+    /// </summary>
+    public const int UpkeepResidents = 3_000;
+    public static double UpkeepFactor(int residents) => 1 + residents / (double)UpkeepResidents;
+
     /// <summary>How many days back the cash history goes.</summary>
     public const int HistoryDays = 365;
 }

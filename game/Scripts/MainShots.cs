@@ -277,7 +277,7 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
-    /// <summary>The demand panel opened and closed from its bars, and the maps of industry, shops and events beside it (--wants=DIR).</summary>
+    /// <summary>The demand panel opened and closed from its bars, and the maps of industry, shops, events and money beside it (--wants=DIR).</summary>
     private async Task WantsShots(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -302,6 +302,10 @@ public partial class Main
         await Shoot("4-shops");
         await Button(_hud.ToolPoint(Tool.Event), MouseButton.Left);
         await Shoot("5-events");
+        Tools.Browse(Domain.Money);
+        await Shoot("6-money");
+        await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
+        await Shoot("7-cards");
         GetTree().Quit();
     }
 

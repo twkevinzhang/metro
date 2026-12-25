@@ -293,7 +293,7 @@ public partial class Domains : Node3D
                 // a mall that took nobody in still shows a red stump
                 "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Clamp(rate, 0.01f, CommerceSpecs.TopTrade), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
-                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind), IdleBar),
+                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor), IdleBar),
                 "people.now" when zoned => (_inside[b.Id], BarOf(b)),
                 "people.homes" when home => (b.Occupants, HomeBar),
                 "people.commute" when zoned => (b.CommuteYesterday, Grade(1 - b.CommuteYesterday / 80f)),
@@ -841,7 +841,7 @@ public partial class Domains : Node3D
                 foreach (var b in w.Buildings)
                 {
                     if (b is null) continue;
-                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind);
+                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor);
                     else if (b.Zone == ZoneType.Residential) homes += b.TaxPaid;
                     else if (b.Zone == ZoneType.Commercial) shops += b.TaxPaid;
                     else firms += b.TaxPaid;
@@ -850,6 +850,7 @@ public partial class Domains : Node3D
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
+                Add("people", "stat.upkeepFactor", $"×{w.UpkeepFactor:0.0}");
                 if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
                 break;
             }

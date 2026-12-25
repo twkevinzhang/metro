@@ -223,6 +223,11 @@ public static class Specs
         BuildingKind.BusDepot => BusDepotCost,
         _ => WaterPumpCost,
     };
+    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations and bus depots cost the same in any.</summary>
+    public static long UtilityUpkeep(BuildingKind k, double factor) =>
+        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+
+    /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
     {
         BuildingKind.ElementarySchool => ElementaryUpkeep,
