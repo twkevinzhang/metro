@@ -6,8 +6,8 @@ public static class TaxRules
     /// <summary>What everybody pays, in percent.</summary>
     public const int Rate = 9;
 
-    /// <summary>What one resident, and one member of staff who came to work, pays a day for each percent.</summary>
-    public const double PerResident = 0.25, PerStaff = 0.35;
+    /// <summary>What one resident, and one member of staff who came to work, pays a day for each percent. A full home pays less than a full shop or firm of its level, though more people fit in it.</summary>
+    public const double PerResident = 0.125, PerStaff = 0.35;
     /// <summary>Small buildings hold fewer, better-off households and shops: each pays more tax.</summary>
     public const float LowDensityFactor = 1.4f;
     /// <summary>Tax of a building on land worth $, $$ and $$$: its level says how many people it holds, its land what each of them is worth.</summary>
