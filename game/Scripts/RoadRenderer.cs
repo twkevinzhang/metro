@@ -344,6 +344,7 @@ public partial class RoadRenderer : Node3D
                 | (r.IsMerge(i) ? 1UL << 20 : 0) | (r.IsOverpass(i) ? 1UL << 21 : 0) | (ulong)(r.Climbs(i) + 1) << 22 | (r.IsUnder(i) ? 1UL << 25 : 0);
             for (var d = 0; d < 4; d++)
                 if (r.HasSlipLane(RoadNetwork.LinkId(i, d))) v |= 1UL << (26 + d);
+            v |= (r.IsSmallRoundabout(i) ? 1UL << 31 : 0) | (r.IsRing(i) ? 1UL << 32 : 0) | (r.IsIsland(i) ? 1UL << 33 : 0);
             if (crossings.Midway(i)) v |= 1UL << 30;
             if (Overlay && r.Lanes[i] > 0)
                 for (var d = 0; d < 4; d++)
@@ -395,7 +396,10 @@ public partial class RoadRenderer : Node3D
                 continue;
             }
             BuildWalk(w, x, y, i);
-            if (r.Lanes[i] > 0) BuildCell(w, x, y, i);
+            if (r.IsSmallRoundabout(i)) BuildSmallRoundabout(w, i);
+            else if (r.IsRing(i)) BuildRing(w, i);
+            else if (r.IsIsland(i)) BuildIsland(i);
+            else if (r.Lanes[i] > 0) BuildCell(w, x, y, i);
             if (r.IsCovered(i)) BuildCell(w, x, y, RoadNetwork.Deck(i));
         }
         _kit.ToMesh(_mat, mesh);
@@ -581,9 +585,11 @@ public partial class RoadRenderer : Node3D
         }
 
         if (oneWay >= 0 && !crossing) Arrow(cx, cz, oneWay);
+        for (var d = 0; d < 4; d++)
+            if (conn[d] && d != way && w.Crossings.LeadsToRoundabout(i, d)) Zebra(cx, cz, d, hw);
 
         // before a wide junction the crosswalk and the stop line reach into this cell
-        float LanesEnd(int d) => d != way && r.Neighbor(i, d) is >= 0 and var next && r.PaintedStopLine(next, (d + 2) & 3) is { } line
+        float LanesEnd(int d) => d != way && w.Crossings.LeadsToRoundabout(i, d) ? ZebraFrom - 0.35f : d != way && r.Neighbor(i, d) is >= 0 and var next && r.PaintedStopLine(next, (d + 2) & 3) is { } line
             ? Math.Min(H, Grid.CellMeters - line - RoadNetwork.LanesBeyondLine) : H;
     }
 

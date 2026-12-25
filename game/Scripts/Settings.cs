@@ -37,6 +37,9 @@ public static class Settings
     /// <summary>The frame rate is shown at the top right.</summary>
     public static bool ShowFps { get; private set; }
 
+    /// <summary>How much brighter the night is than it would be, 0 (not at all) to 1; days stay the same.</summary>
+    public static float NightLight { get; private set; }
+
     public static event Action? Changed;
 
     public static void Load()
@@ -56,6 +59,8 @@ public static class Settings
         AutoLink = link.VariantType != Variant.Type.Bool || link.AsBool();
         var fps = cfg.GetValue("video", "fps", false);
         ShowFps = fps.VariantType == Variant.Type.Bool && fps.AsBool();
+        var night = cfg.GetValue("video", "night_light", 0f);
+        NightLight = night.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)night.AsDouble(), 0, 1) : 0;
         var muted = cfg.GetValue("audio", "muted", false);
         Muted = muted.VariantType == Variant.Type.Bool && muted.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
@@ -78,6 +83,12 @@ public static class Settings
     public static void SetVolume(float v)
     {
         Volume = Mathf.Clamp(v, 0, 1);
+        Save();
+    }
+
+    public static void SetNightLight(float v)
+    {
+        NightLight = Mathf.Clamp(v, 0, 1);
         Save();
     }
 
@@ -123,6 +134,7 @@ public static class Settings
         cfg.SetValue("input", "pan", PanSensitivity);
         cfg.SetValue("video", "quality", Quality);
         cfg.SetValue("video", "fps", ShowFps);
+        cfg.SetValue("video", "night_light", NightLight);
         cfg.SetValue("audio", "volume", Volume);
         cfg.SetValue("audio", "muted", Muted);
         cfg.SetValue("ui", "language", Language);

@@ -337,7 +337,7 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Whether cars have the crossing: those along the arm have green, or without lights one is coming.</summary>
-    private bool Blocked(SimWorld w, Crossing c) => c.Midway ? _carOn[c.Cell] == _frame : w.Roads.HasLights(c.Cell) && w.Traffic.IsGreen(c.Cell, c.Arm);
+    private bool Blocked(SimWorld w, Crossing c) => w.Roads.HasLights(c.Cell) ? w.Traffic.IsGreen(c.Cell, c.Arm) : _carOn[c.Cell] == _frame;
 
     /// <summary>Streets have changed: whoever finds the way ahead gone has to look for another.</summary>
     private void Reconsider(Walker p)

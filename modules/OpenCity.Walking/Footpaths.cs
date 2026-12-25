@@ -12,6 +12,8 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
 {
     /// <summary>The same where pavements meet, turn, end or cross water: they are narrow there.</summary>
     private const float OutAtCorner = 1.5f;
+    /// <summary>Metres from the middle of a small roundabout to where people walk round it.</summary>
+    private const float RoundSmall = Roundabout.OuterRadius + OutAtCorner;
     /// <summary>How far from the kerb people wait for a bus.</summary>
     private const float OutAtStop = 0.75f;
     private const float H = Grid.CellMeters / 2;
@@ -57,7 +59,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     {
         var next = roads.Neighbor(cell, d);
         var on = roads.IsRoad(next);
-        var lanes = on && roads.IsOverpass(cell) ? roads.Lanes[next] : on && roads.IsIntersection(cell) && !roads.IsMerge(cell) ? roads.LinkLanes(cell, next) : roads.Lanes[cell];
+        var lanes = on && roads.IsOverpass(cell) ? roads.Lanes[next] : on && (roads.IsIntersection(cell) && !roads.IsMerge(cell) || roads.IsRingJoint(cell)) ? roads.LinkLanes(cell, next) : roads.Lanes[cell];
         var more = on && roads.HasSlipLane(side > 0 ? RoadNetwork.LinkId(cell, d) : RoadNetwork.LinkId(next, d ^ 2));
         return (lanes / 2f + (more ? 1 : 0)) * RoadNetwork.LaneWidth;
     }
@@ -68,6 +70,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <summary>Metres from the middle of a cell to where people walk on the side <paramref name="to"/> of the road that runs along <paramref name="axis"/>.</summary>
     private float Line(int cell, int axis, int to)
     {
+        if (roads.IsSmallRoundabout(cell)) return RoundSmall;
         foreach (var d in (ReadOnlySpan<int>)[axis, axis ^ 2])
             if (ArmOf(cell, d) != Arm.None) return Walk(cell, d, ((to - d) & 3) == 1 ? 1 : -1);
         // round the end of a road
@@ -120,6 +123,16 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
         for (var k = 0; k < turns; k++)
         {
             int e = (d + side * k) & 3, f = (d + side * (k + 1)) & 3;
+            if (roads.IsSmallRoundabout(cell))
+            {
+                if (k > 0) trail.Add(At(cell, e, RoundSmall, 0));
+                foreach (var part in (ReadOnlySpan<float>)[1 / 3f, 1 / 2f, 2 / 3f])
+                {
+                    var (sin, cos) = MathF.SinCos(part * MathF.PI / 2);
+                    trail.Add(At(cell, e, RoundSmall * cos, side * RoundSmall * sin));
+                }
+                continue;
+            }
             trail.Add(At(cell, e, Line(cell, f, e), side * Line(cell, e, f)));
         }
     }

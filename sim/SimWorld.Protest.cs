@@ -111,7 +111,7 @@ public sealed partial class SimWorld
     private bool LeaveLostRoads()
     {
         if (ProtestNow is not { } now) return false;
-        var left = Array.FindAll(now.Cells, c => Roads.Lanes[c] > 0 && !Roads.IsIntersection(c));
+        var left = Array.FindAll(now.Cells, c => Roads.Lanes[c] > 0 && !Roads.IsIntersection(c) && !Roads.IsRing(c));
         if (left.Length == now.Cells.Length) return false;
         foreach (var c in now.Cells) Roads.Closed[c] = false;
         foreach (var c in left) Roads.Closed[c] = true;

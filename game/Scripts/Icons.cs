@@ -25,6 +25,8 @@ public static class Icons
         ["diamond"] = $"<path {S} d='M10.500 2v20M13.500 2v20M2 12h6M16 12h6'/><path {S} stroke-width='1.6' d='M10 3C5 5 4 8 4 11.500M10 21c-5-2-6-5-6-8.500M14 3c5 2 6 5 6 8.500M14 21c5-2 6-5 6-8.500'/>",
         ["trumpet"] = $"<path {S} d='M12.500 2v20M15.500 2v20M18 12h4'/><path {S} stroke-width='1.6' d='M12 3C5 3 2 6 2 9.500S4 12 10 12M10 12C6 12 5.500 10.500 5.500 9S8 6 12 6M16 20c3 0 4.500-3 4.500-7M16 4c3 0 4.500 3 4.500 7'/>",
         ["roundabout"] = $"<path {S} d='M12 2v20M2 12h4.500M17.500 12H22'/><rect {S} stroke-width='1.600' x='6.500' y='7.500' width='11' height='9' rx='2.500'/>",
+        ["smallroundabout"] = $"<path {S} d='M12 2v5.500M12 16.500V22M2 12h5.500M16.500 12H22'/><circle {S} cx='12' cy='12' r='4.500'/>",
+        ["largeroundabout"] = $"<path {S} d='M12 1v3M12 20v3M1 12h3M20 12h3'/><circle {S} cx='12' cy='12' r='8'/><circle {S} cx='12' cy='12' r='3.500'/>",
         ["cloverleaf"] = $"<path {S} d='M10.500 2v20M13.500 2v20M2 12h6M16 12h6'/><path {S} stroke-width='1.600' d='M10 10C4 10.500 3.500 4.500 6.500 4.500S10 7 10 10zM14 10c6 .5 6.500-5.500 3.500-5.500S14 7 14 10zM10 14c-6-.5-6.500 5.500-3.500 5.500S10 17 10 14zM14 14c6-.5 6.500 5.500 3.500 5.500S14 17 14 14z'/>",
         ["turn"] = $"<path {S} d='M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500'/>",
         ["oneway"] = $"<path {S} d='M3 12h15M13 6l6 6-6 6'/>",

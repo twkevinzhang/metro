@@ -183,6 +183,7 @@ public sealed partial class RoadNetwork
         for (var c = 2 * Grid.CellCount; c < NodeCount; c++)
             if (Lanes[c] > 0) Lay(c, 0);
         WallRamps();
+        WallRings();
         for (var i = 0; i < _ramps.Count; i++)
         {
             if (_ramps[i].Side) continue;

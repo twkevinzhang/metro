@@ -151,7 +151,7 @@ public partial class Main
         async Task Point(Int2 at, bool? press = null)
         {
             var screen = Rig.Camera.UnprojectPosition(new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24));
-            Tools.Pointer = screen;
+            Tools.Held = screen;
             await Wait(0.15);
             if (press is not { } p) return;
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = p, Position = ToWindow(screen), GlobalPosition = ToWindow(screen) });

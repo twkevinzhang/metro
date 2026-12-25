@@ -52,9 +52,9 @@ public class LandTests
         var station = w.BuildingOn(new Int2(40, Y + 1))!;
         Assert.False(w.CanMove(station.Id, new(50, Y + 2)));
         Assert.True(w.CanMove(station.Id, new(50, Y + 1)));
-        // the highway is no street to open onto
-        Assert.True(w.CanPlace(new(SimWorld.HighwayX - 1, 20), BuildingKind.SmallPark));
-        Assert.False(w.CanPlace(new(SimWorld.HighwayX - 1, 20), BuildingKind.MetroStation));
+        // a cell away from it: the highway is no street to open onto
+        Assert.True(w.CanPlace(new(SimWorld.HighwayX - 2, 20), BuildingKind.SmallPark));
+        Assert.False(w.CanPlace(new(SimWorld.HighwayX - 2, 20), BuildingKind.MetroStation));
     }
 
     [Fact]

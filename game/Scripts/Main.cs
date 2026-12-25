@@ -144,6 +144,8 @@ public partial class Main : Node3D
         if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
         if (looks is not null) _ = Looks(looks["--looks=".Length..]);
+        var bright = Array.Find(args, a => a.StartsWith("--bright="));
+        if (bright is not null) _ = BrightShots(bright["--bright=".Length..]);
         var evening = Array.Find(args, a => a.StartsWith("--evening="));
         if (evening is not null) _ = EveningShots(evening["--evening=".Length..]);
         var malls = Array.Find(args, a => a.StartsWith("--malls="));
@@ -160,6 +162,10 @@ public partial class Main : Node3D
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
+        var lines = Array.Find(args, a => a.StartsWith("--busline="));
+        if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
+        var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
+        if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
@@ -431,7 +437,7 @@ public partial class Main : Node3D
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
-            _bus.Sync(w, Tools.PendingLine, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
+            _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             // a map is read by its colours alone

@@ -9,6 +9,8 @@ public sealed class Crossings(RoadNetwork roads)
     private const int TooClose = 3;
     /// <summary>Metres from the middle of the stop line back to the middle of the crosswalk before it.</summary>
     private const float BeforeLine = 1.95f;
+    /// <summary>Metres from the middle of the last cell of a street to the middle of the crosswalk before a roundabout.</summary>
+    public const float BeforeRoundabout = 9.3f;
 
     private readonly bool[] _midway = new bool[Grid.CellCount];
 
@@ -18,9 +20,15 @@ public sealed class Crossings(RoadNetwork roads)
     /// <summary>Whether a crossing lies across the middle of this stretch of street.</summary>
     public bool Midway(int cell) => _midway[cell];
 
-    /// <summary>Metres from the middle of a junction to the middle of the crosswalk over one of its arms, or null when there is none.</summary>
+    /// <summary>Whether a straight end of a street leads to a roundabout that way: people cross it there, not on the roundabout.</summary>
+    public bool LeadsToRoundabout(int cell, int arm) =>
+        !RoadNetwork.IsDeck(cell) && roads.IsRoad(cell) && !roads.IsRing(cell) && !roads.IsIntersection(cell) && !roads.IsBend(cell, out _, out _)
+        && roads.Neighbor(cell, arm) is >= 0 and var next && (roads.IsSmallRoundabout(next) || roads.IsRingJoint(next));
+
+    /// <summary>Metres from the middle of a junction, or of the last cell before a roundabout, to the middle of the crosswalk over one of its arms, or null when there is none.</summary>
     public float? OnArm(int cell, int arm) =>
-        roads.IsMerge(cell) || roads.Neighbor(cell, arm) is var next && (next < 0 || roads.Highway[next] || RoadNetwork.IsDeck(next)) ? null
+        LeadsToRoundabout(cell, arm) ? BeforeRoundabout
+        : roads.IsSmallRoundabout(cell) || roads.IsMerge(cell) || roads.Neighbor(cell, arm) is var next && (next < 0 || roads.Highway[next] || RoadNetwork.IsDeck(next)) ? null
             : roads.PaintedStopLine(cell, arm) - BeforeLine;
 
     /// <summary>Finds a place for the crossings between junctions; to be called again when a road or a stop has changed.</summary>
@@ -93,7 +101,7 @@ public sealed class Crossings(RoadNetwork roads)
         bool e = roads.IsRoad(roads.Neighbor(cell, 0)), s = roads.IsRoad(roads.Neighbor(cell, 1)), w = roads.IsRoad(roads.Neighbor(cell, 2)), n = roads.IsRoad(roads.Neighbor(cell, 3));
         if (!(e && w && !s && !n || s && n && !e && !w)) return false;
         for (var d = 0; d < 4; d++)
-            if (roads.Level(RoadNetwork.LinkId(cell, d)) != 0) return false;
+            if (roads.Level(RoadNetwork.LinkId(cell, d)) != 0 || LeadsToRoundabout(cell, d)) return false;
         return true;
     }
 }
