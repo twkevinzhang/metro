@@ -8,7 +8,7 @@ public sealed partial class SimWorld
     private float[] _homeEducation = [];
     private float[] _stationBonus => Transit.Metro.StationLift;
 
-    private CivicServices NewCivicServices() => new(View, new StateView<CivicState>(Buildings, b => b.CivicState), BuildingAt, Roads, _components, Traffic.Paths, Clock,
+    private CivicServices NewCivicServices() => new(View, new StateView<CivicState>(Buildings, b => b.CivicState), BuildingAt, Roads, _components, Traffic.EmergencyPaths, Clock,
         // streams of their own, so crimes and park trips do not reshuffle fires, nor any of them how the city grows
         streets: new Random(Seed * 31 + 7), emergencies: new Random(Seed * 31 + 11), Carry);
 

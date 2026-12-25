@@ -22,6 +22,12 @@ public sealed partial class RoadNetwork
     /// <summary>Part of the highway to the outside world: fast, free to keep, and not the city's to change.</summary>
     public readonly bool[] Highway = new bool[NodeCount];
 
+    /// <summary>Nobody may drive on to it for now but the ambulance and the fire engine; whoever is there already may leave.</summary>
+    public readonly bool[] Closed = new bool[NodeCount];
+
+    /// <summary>Whether a link leads from an open road on to a closed one.</summary>
+    public bool ShutsOut(int link) => LinkTo(link) is >= 0 and var to && Closed[to] && !Closed[link >> 2];
+
     public const float HighwaySpeed = 25f;
     /// <summary>Speed limits of the city's streets by how many lanes they have, in metres per second.</summary>
     private const float SixLaneSpeed = 17f, FourLaneSpeed = 14f, TwoLaneSpeed = 11f;

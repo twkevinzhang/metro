@@ -14,6 +14,7 @@ public sealed class Pathfinder : ITravelTimes
 
     private readonly RoadNetwork _roads;
     private readonly Func<int, float> _linkSpeed;
+    private readonly bool _passesClosed;
     private readonly Dictionary<int, Tree> _cache = new();
     /// <summary>A cell's node; where it depends on the way one comes from which ways lead on, the first of four, one for each direction of coming.</summary>
     private readonly int[] _cellToNode = new int[RoadNetwork.NodeCount];
@@ -35,8 +36,10 @@ public sealed class Pathfinder : ITravelTimes
         public long LastUse;
     }
 
-    public Pathfinder(RoadNetwork roads, Func<int, float> linkSpeed)
+    /// <param name="passesClosed">Whether it leads over closed roads as if they were open.</param>
+    public Pathfinder(RoadNetwork roads, Func<int, float> linkSpeed, bool passesClosed = false)
     {
+        _passesClosed = passesClosed;
         _roads = roads;
         _linkSpeed = linkSpeed;
     }
@@ -103,6 +106,7 @@ public sealed class Pathfinder : ITravelTimes
 
     public float LinkCost(int link)
     {
+        if (!_passesClosed && _roads.ShutsOut(link)) return float.PositiveInfinity;
         var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
         return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;

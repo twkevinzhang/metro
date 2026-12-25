@@ -28,7 +28,7 @@ public sealed partial class BusService
         return new(LinkRefusal.None, with.Stops, with.Loop, new(0, 0, 0));
     }
 
-    private bool Drives(int from, int to) => _paths.NextLink(from, to) >= 0;
+    private bool Drives(int from, int to) => _usualPaths.NextLink(from, to) >= 0;
 
     /// <summary>Makes a line of the plan; by now every stop stands.</summary>
     public void Link(int lineId, StopPlan plan, double now)
@@ -45,11 +45,10 @@ public sealed partial class BusService
         }
     }
 
-    /// <summary>The roads a planned line would drive, like <see cref="RoutePath"/>.</summary>
+    /// <summary>The roads a planned line would drive, like <see cref="RoutePath(BusLine, List{int})"/>.</summary>
     public void PlannedPath(StopPlan plan, List<int> cells)
     {
         var line = new BusLine { Stops = [.. plan.Stops], Loop = plan.Loop };
-        line.Rebuild();
-        RoutePath(line, cells);
+        RoutePath(line.Way(null, out _), _usualPaths, cells);
     }
 }

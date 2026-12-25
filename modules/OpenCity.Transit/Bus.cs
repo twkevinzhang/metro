@@ -21,7 +21,7 @@ public sealed class BusLine
     /// <summary>When a bus last left each route position; the next one holds back to keep the line evenly spaced.</summary>
     internal double[] LastDeparture = [];
 
-    /// <summary>Stop cells in driving order; a back-and-forth line repeats its inner stops on the way back.</summary>
+    /// <summary>Stop cells in driving order; a back-and-forth line repeats its inner stops on the way back. Stops on a closed road are passed by.</summary>
     public int[] Route = [];
     /// <summary>Measured physics seconds from Route[i] to Route[i+1] (moving average; 0 = not driven yet).</summary>
     public float[] SegSeconds = [];
@@ -29,16 +29,30 @@ public sealed class BusLine
 
     public bool Broken => Array.IndexOf(SegBroken, true) >= 0;
 
-    internal void Rebuild()
+    /// <summary>Whether too few of its stops can be reached for a bus to go anywhere.</summary>
+    internal bool Idle { get; private set; }
+
+    /// <param name="closed">Roads that no bus may call at, by cell.</param>
+    internal void Rebuild(bool[]? closed = null)
     {
-        var r = new List<int>(Stops);
-        if (!Loop)
-            for (var i = Stops.Count - 2; i >= 1; i--) r.Add(Stops[i]);
-        Route = r.ToArray();
+        Route = Way(closed, out var idle);
+        Idle = idle;
         SegSeconds = new float[Route.Length];
         SegBroken = new bool[Route.Length];
         LastDeparture = new double[Route.Length];
         Array.Fill(LastDeparture, double.NegativeInfinity);
+    }
+
+    /// <summary>What <see cref="Route"/> is to be. With fewer than two stops left it is that of the whole line, which then stands idle.</summary>
+    internal int[] Way(bool[]? closed, out bool idle)
+    {
+        var open = closed is null ? Stops : Stops.FindAll(c => !closed[c]);
+        idle = open.Count < 2 && Stops.Count >= 2;
+        if (idle) open = Stops;
+        var way = new List<int>(open);
+        if (!Loop)
+            for (var i = open.Count - 2; i >= 1; i--) way.Add(open[i]);
+        return [.. way];
     }
 }
 
