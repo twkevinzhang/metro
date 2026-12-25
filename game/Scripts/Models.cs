@@ -47,14 +47,15 @@ public static class Models
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));
                 break;
         }
+        var paint = KitMaterial(allNight: kind is BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic);
         var mesh = new ArrayMesh();
-        _k.AppendSurface(mesh, KitMaterial());
+        _k.AppendSurface(mesh, paint);
         _g.AppendSurface(mesh, GlowMaterial());
         Triangles[kind] = _k.Triangles + _g.Triangles;
         Lean[kind] = Array.ConvertAll(LeanSizes, size =>
         {
             var lean = new ArrayMesh();
-            _k.Without(size).AppendSurface(lean, KitMaterial());
+            _k.Without(size).AppendSurface(lean, paint);
             _g.Without(size).AppendSurface(lean, GlowMaterial());
             return lean;
         });

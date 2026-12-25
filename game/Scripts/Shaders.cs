@@ -4,7 +4,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>All materials in one place. "night" is a global shader uniform (0 day .. 1 night).</summary>
+/// <summary>All materials in one place. Global shader uniforms: "night" (0 day .. 1 night) and "clock" (hours, 12 noon .. 36 the next noon).</summary>
 public static class Shaders
 {
     private const string Noise = """
@@ -32,6 +32,19 @@ public static class Shaders
         """;
 
     /// <summary>
+    /// When lights go out: 1 while still lit, 0 after. <c>h</c> (0..1) is the lot drawn by a window, a floor or a whole shop;
+    /// by midnight every one of them is dark, and stays so until the next dusk. Work ends at 18:30, shops close at 22:00,
+    /// and that is about when people start going to bed.
+    /// </summary>
+    public const string LightsOut = """
+        global uniform float clock;
+        float lit_until(float t) { return 1.0 - smoothstep(t - 0.05, t, clock); }
+        float work_lit(float h) { return lit_until(18.55 + 5.45 * h); }
+        float shop_lit(float h) { return lit_until(22.05 + 1.95 * pow(h, 1.7)); }
+        float home_lit(float h) { return lit_until(21.8 + 2.2 * pow(h, 1.4)); }
+        """;
+
+    /// <summary>
     /// Zoned buildings. Per instance: COLOR.rgb tint, COLOR.a strength (signs), custom.x window style, custom.y building seed,
     /// custom.z = abandoned + 2 * material, custom.w = night accent (integer part: 1 crown band, 2 corner edges, 3 both; fraction: hue).
     /// Windows are fitted to each face in the box's own frame, so bays are whole and centred.
@@ -54,7 +67,7 @@ public static class Shaders
         varying vec3 lpos;
         varying vec3 lnrm;
         varying vec3 scl;
-        """ + Noise + Surface + """
+        """ + Noise + Surface + LightsOut + """
         vec3 hue_rgb(float h) {
             return clamp(abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
         }
@@ -121,6 +134,7 @@ public static class Shaders
             float rim = 1.0 - smoothstep(0.0, 0.3, edge);
 
             float nightOn = smoothstep(0.2, 0.5, night) * (1.0 - dead);
+            float shopOpen = shop_lit(hash(vec2(seed, 12.6)));   // a shop, its signs and the tower's accents go dark as one
             bool windows = (style > 0.5 && style < 9.5) || (style > 13.5 && style < 14.5) || style > 15.5;
             if (top) {
                 if (style > 14.5 && style < 15.5) {     // parking bays painted on the slab
@@ -207,7 +221,7 @@ public static class Shaders
                         vec3 shopc = shop_col(hash(vec2(seed, 4.4)));
                         float fascia = step(0.77, cf.y) * step(cf.y, 0.93) * step(margin, faceW * 0.5 - abs(u));
                         base = mix(base, mix(shopc, vec3(0.5), 0.55) * 0.42, fascia);
-                        emit += fascia * mix(shopc, vec3(1.0), 0.15) * nightOn * step(hash(vec2(seed, 9.9)), 0.8) * 0.7;
+                        emit += fascia * mix(shopc, vec3(1.0), 0.15) * nightOn * shopOpen * step(hash(vec2(seed, 9.9)), 0.8) * 0.7;
                         float door = step(abs(wf.x - 0.5), 0.02) * step(hash(vec2(id.x, seed + faceId)), 0.4);
                         mull = max(door, step(abs(wf.y - 0.78), 0.02));
                         framec = vec3(0.1); sill = 0.0;
@@ -227,13 +241,14 @@ public static class Shaders
                     // ---- night ----
                     vec3 warm = vec3(1.0, 0.55, 0.22); vec3 neutral = vec3(1.0, 0.78, 0.5);
                     vec3 cool = vec3(0.62, 0.82, 1.0); vec3 blue = vec3(0.3, 0.52, 1.0);
-                    vec3 lightc; float lit; float power = 1.7;
+                    vec3 lightc; float lit; float power = 1.7; float still;
                     if (office) {
                         lightc = ht < 0.18 ? warm : ht < 0.42 ? neutral : ht < 0.78 ? cool : blue;
                         float share = mix(0.04, 0.96, hb);
                         float fr = hash(vec2(id.y * 3.7, seed * 0.021));
                         float blk = hash(vec2(floor(id.x / 4.0) + faceId * 13.0, id.y + seed));
                         float floorOn = step(fr, share);
+                        still = work_lit(hash(vec2(id.y * 2.3, seed * 0.037 + 1.0)));   // floor by floor
                         lit = mix(step(0.94, blk), step(0.22, blk) * step(0.05, wr), floorOn);
                         power = 0.6 + 0.7 * hash(vec2(id.y, seed + 4.0));
                         lightc = mix(lightc, neutral, step(0.85, hash(vec2(id.y, seed + 8.0))) * 0.7);
@@ -241,19 +256,23 @@ public static class Shaders
                     } else if (style > 2.5 && style < 3.5) {
                         lightc = ht < 0.5 ? vec3(0.6, 0.95, 0.8) : neutral;
                         lit = step(hb, 0.55) * step(0.12, wr);
+                        still = work_lit(hash(id + vec2(seed * 0.43, faceId)));
                         power = 0.85;
                     } else if (style > 7.5 && style < 8.5) {
                         vec3 shopc = shop_col(hash(vec2(seed, 4.4)));
                         lightc = mix(neutral, shopc, 0.1 + 0.35 * hash(vec2(seed, id.x)));
                         lit = step(hash(vec2(seed, 9.9)), 0.8) * step(0.1, wr);
+                        still = shopOpen;
                         power = 1.25 * mix(1.1, 0.6, wf.y);
                     } else if (style > 15.5) {
                         lightc = ht < 0.5 ? neutral : cool;
                         lit = 1.0; power = 0.9;
+                        still = home_lit(hash(vec2(id.y, seed * 0.43)));
                     } else {
                         lightc = ht < 0.55 ? warm : ht < 0.85 ? neutral : cool;
                         float share = style < 1.5 ? 0.14 + 0.3 * hb : mix(0.1, 0.8, pow(hb, 1.4));
                         lit = step(wr, share);
+                        still = home_lit(hash(id + vec2(seed * 0.43, faceId)));
                         float wv = hash(id + vec2(seed * 0.7, 5.5));
                         lightc = wv < 0.12 ? vec3(0.45, 0.6, 1.0) : wv < 0.3 ? mix(warm, neutral, 0.5) : wv < 0.38 ? vec3(1.0, 0.45, 0.3) : lightc;
                         power = (0.5 + 0.7 * hash(id + vec2(3.3, seed))) * (wv < 0.12 ? 0.6 : 1.0);
@@ -262,7 +281,7 @@ public static class Shaders
                     // lights come on one by one through dusk
                     float thr = 0.22 + 0.5 * hash(id + vec2(seed * 0.31, 11.0));
                     float on = smoothstep(thr, thr + 0.1, night) * (1.0 - dead);
-                    emit += pane * lit * on * lightc * power;
+                    emit += pane * lit * on * still * lightc * power;
                 }
                 // accent lighting on some towers
                 if (accMode > 0.5) {
@@ -271,15 +290,15 @@ public static class Shaders
                     float a = max(crown, corner);
                     vec3 ac = mix(hue_rgb(accHue), vec3(1.0), 0.25);
                     base = mix(base, vec3(0.6), a * 0.6);
-                    emit = mix(emit, ac * 2.6 * nightOn, a);
+                    emit = mix(emit, ac * 2.6 * nightOn * shopOpen, a);
                 }
             }
-            if (style > 9.5 && style < 10.5) { emit = tint * (0.04 + nightOn * 2.4 * COLOR.a); rough = 0.4; base = tint * 0.8; }
+            if (style > 9.5 && style < 10.5) { emit = tint * (0.04 + nightOn * shopOpen * 2.4 * COLOR.a); rough = 0.4; base = tint * 0.8; }
             else if (style > 10.5 && style < 11.5) {
                 float blink = pow(max(sin(TIME * 2.2 + seed * 0.37), 0.0), 3.0);
                 base = vec3(0.35, 0.03, 0.02); emit = vec3(1.0, 0.07, 0.04) * (0.3 + 5.0 * night) * blink * (1.0 - dead);
             }
-            else if (style > 11.5 && style < 12.5) { base = vec3(0.8, 0.76, 0.62); emit = vec3(1.0, 0.72, 0.4) * nightOn * 3.0; }
+            else if (style > 11.5 && style < 12.5) { base = vec3(0.8, 0.76, 0.62); emit = vec3(1.0, 0.72, 0.4) * nightOn * home_lit(hash(vec2(seed, 13.1))) * 3.0; }
 
             if (!top) base *= mix(0.68, 1.0, smoothstep(0.0, 3.0, wpos.y));   // contact shadow at the foot
             base *= 1.0 + 0.3 * rim * (1.0 - night * 0.8);

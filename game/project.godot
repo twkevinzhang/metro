@@ -34,6 +34,10 @@ night={
 "type": "float",
 "value": 0.0
 }
+clock={
+"type": "float",
+"value": 12.0
+}
 clay={
 "type": "float",
 "value": 0.0
