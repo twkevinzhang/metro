@@ -154,6 +154,8 @@ public partial class Main : Node3D
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
         var lines = Array.Find(args, a => a.StartsWith("--busline="));
         if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
+        var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
+        if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));

@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -237,7 +237,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Circle(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (_dragStart is not null) Commit();
@@ -446,6 +446,14 @@ public partial class ToolController : Node3D
         _ => null,
     };
 
+    /// <summary>The size of roundabout a tool builds, or null.</summary>
+    public static RoundaboutSize? Circle(Tool t) => t switch
+    {
+        Tool.SmallRoundabout => RoundaboutSize.Small,
+        Tool.LargeRoundabout => RoundaboutSize.Large,
+        _ => null,
+    };
+
     /// <summary>Whether an interchange lifts the road that runs east–west over the other, not the one that runs north–south.</summary>
     public bool Across { get; private set; }
 
@@ -453,6 +461,12 @@ public partial class ToolController : Node3D
     private Int2 JunctionNear(Int2 h, InterchangeKind kind)
     {
         _main.Host.ReadLocked(w => h = w.JunctionNear(h, kind, Across) ?? h);
+        return h;
+    }
+
+    private Int2 CrossingNear(Int2 h, RoundaboutSize size)
+    {
+        _main.Host.ReadLocked(w => h = w.RoundaboutCentre(h, size));
         return h;
     }
 
@@ -507,6 +521,7 @@ public partial class ToolController : Node3D
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape, Across),
+            _ when Circle(Tool) is { } size => new PlaceRoundabout(CrossingNear(h, size), size),
             Tool.BusStop => new ToggleBusStop(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
@@ -543,6 +558,12 @@ public partial class ToolController : Node3D
                 {
                     worth += Specs.InterchangeCost(it.Kind);
                     names.Add(L10n.T(it.Kind.ToString()));
+                }
+                foreach (var r in gone.Roundabouts)
+                {
+                    if (Specs.RoundaboutCost(r.Size) < DearFrom) continue;
+                    worth += Specs.RoundaboutCost(r.Size);
+                    names.Add(L10n.T(r.Size == RoundaboutSize.Large ? nameof(Tool.LargeRoundabout) : nameof(Tool.SmallRoundabout)));
                 }
             });
             if (worth > 0)
@@ -668,10 +689,13 @@ public partial class ToolController : Node3D
         RenderingServer.GlobalShaderParameterSet("reach_at", Vector4.Zero);
     }
 
+    /// <summary>Where development checks hold the pointer, so that they leave the real one alone.</summary>
+    internal Vector2? Held;
+    internal Vector2 Pointer => Held ?? GetViewport().GetMousePosition();
+
     public override void _Process(double delta)
     {
-        var mouse = GetViewport().GetMousePosition();
-        Hover = CellUnder(mouse);
+        Hover = CellUnder(Pointer);
         UpdatePreview();
     }
 
@@ -704,7 +728,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -822,6 +846,29 @@ public partial class ToolController : Node3D
                     foreach (var site in w.InterchangeSites(shape, Across))
                     {
                         if (site == here) continue;
+                        cells.Add(site);
+                        tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
+                    }
+                });
+                break;
+            }
+            case Tool.SmallRoundabout or Tool.LargeRoundabout:
+            {
+                var size = Circle(Tool)!.Value;
+                col = Colors.White;
+                tints = [];
+                _main.Host.ReadLocked(w =>
+                {
+                    var centre = w.RoundaboutCentre(h, size);
+                    PreviewWhy = w.WhyNoRoundabout(centre, size);
+                    var fits = PreviewWhy == Obstacle.None;
+                    // away from any crossing only the cell itself, not ground that nothing would take
+                    cells.AddRange(PreviewWhy == Obstacle.NoLights ? [h] : new Roundabout(centre, size).Cells.Where(Grid.InBounds));
+                    tints.AddRange(cells.Select(_ => fits ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.55f)));
+                    if (fits) cost = w.QuoteRoundabout(centre, size);
+                    foreach (var site in w.RoundaboutSites(size))
+                    {
+                        if (site == centre) continue;
                         cells.Add(site);
                         tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
                     }

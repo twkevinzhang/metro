@@ -711,6 +711,117 @@ public partial class Main
         GetTree().Quit();
     }
 
+    /// <summary>Points at a cell, and clicks there, without moving the real pointer.</summary>
+    private async Task Hold(Int2 cell, bool click)
+    {
+        var at = Rig.Camera.UnprojectPosition(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters));
+        Tools.Held = at;
+        await Wait(0.4);
+        if (!click) return;
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = ToWindow(at), GlobalPosition = ToWindow(at) });
+            await Wait(0.12);
+        }
+        await Wait(0.3);
+    }
+
+    private void Snap(string dir, string name)
+    {
+        RenderingServer.ForceDraw();
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+    }
+
+    /// <summary>Roundabouts of both sizes: on roads of every width by themselves, then built by hand in a city with traffic, by day, by night and on the traffic map.</summary>
+    private async Task RoundaboutShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        async Task Look(string name, Int2 at, float dist, float pitch, float yaw = 20)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f) * Grid.CellMeters, 0, (at.Y + 0.5f) * Grid.CellMeters);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.6);
+            if (name.Length > 0) Snap(dir, name);
+        }
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        var language = Settings.Language;
+        (Int2 At, byte Across, byte Down, bool North, RoundaboutSize Size)[] all =
+        [
+            (new(50, 40), 2, 2, true, RoundaboutSize.Small), (new(62, 40), 2, 2, false, RoundaboutSize.Small),
+            (new(50, 54), 2, 2, true, RoundaboutSize.Large), (new(64, 54), 4, 6, true, RoundaboutSize.Large), (new(78, 54), 6, 4, false, RoundaboutSize.Large),
+        ];
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 1_000_000;
+            foreach (var (at, across, down, north, size) in all)
+            {
+                w.PlaceRoad(new(at.X - 5, at.Y), new(at.X + 5, at.Y), across);
+                if (north) w.PlaceRoad(new(at.X, at.Y - 5), new(at.X, at.Y - 1), down);
+                w.PlaceRoad(new(at.X, at.Y + 1), new(at.X, at.Y + 5), down);
+                if (at.X != 78) GD.Print($"ROUNDABOUT {at} {size} {w.PlaceRoundabout(at, size)}");
+            }
+        });
+        for (var k = 0; k < 4; k++) await Look($"0{k}-plain", all[k].At, all[k].Size == RoundaboutSize.Small ? 90 : 170, 60);
+        await Look("", new(70, 50), 620, 65, 0);
+        foreach (var (tool, tag) in new[] { (Tool.SmallRoundabout, "small"), (Tool.LargeRoundabout, "large") })
+            for (var english = 0; english < 2; english++)
+            {
+                Settings.SetLanguage(english);
+                _hud.PressTool(tool);
+                await Hold(new(78, 54), false);
+                Snap(dir, $"1-{tag}-{english}-site");
+                GD.Print($"ROUNDABOUT {tag} why={Tools.PreviewWhy} cost={Tools.PreviewCost}");
+                await Hold(new(70, 45), false);
+                Snap(dir, $"1-{tag}-{english}-nowhere");
+                GD.Print($"ROUNDABOUT {tag} why={Tools.PreviewWhy}");
+            }
+        _hud.PressTool(Tool.Roundabout);
+        await Hold(new(70, 45), false);
+        Snap(dir, "1-interchanges-1");
+        _hud.PressTool(Tool.LargeRoundabout);
+        Settings.SetLanguage(language);
+        await Hold(new(77, 55), true);
+        Host.ReadLocked(w => GD.Print($"ROUNDABOUT built {w.Roads.RoundaboutAt(new(78, 54))}"));
+        Tools.SetTool(Tool.Bulldoze);
+        await Hold(new(65, 55), false);
+        Snap(dir, "2-bulldoze");
+        Tools.SetTool(Tool.Inspect);
+
+        PlayDemo(DemoSize.Small);
+        await Wait(3);
+        Int2 small = default, large = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 100_000;
+            float Busy(Int2 c) => Enumerable.Range(0, 4).Sum(d => w.Traffic.Congestion(RoadNetwork.LinkId(Grid.Index(c), d)));
+            large = w.RoundaboutSites(RoundaboutSize.Large).OrderByDescending(Busy).FirstOrDefault();
+            w.PlaceRoundabout(large, RoundaboutSize.Large);
+            small = w.RoundaboutSites(RoundaboutSize.Small).OrderByDescending(Busy).FirstOrDefault();
+            w.PlaceRoundabout(small, RoundaboutSize.Small);
+            GD.Print($"ROUNDABOUT city small={small} large={large} all={w.Roads.Roundabouts.Count}");
+        });
+        JumpToHour(8.2);
+        SetSpeed(GameSpeed.Normal);
+        await Wait(12);
+        foreach (var (name, at, dist) in new[] { ("small", small, 90f), ("large", large, 170f) })
+        {
+            await Look($"3-{name}-day", at, dist, 85, 0);
+            await Wait(1.5);
+            Snap(dir, $"3-{name}-day2");
+            await Wait(1.5);
+            Snap(dir, $"3-{name}-day3");
+            SetOverlay(true);
+            await Look($"3-{name}-traffic", at, dist, 85, 0);
+            SetOverlay(false);
+        }
+        JumpToHour(22);
+        foreach (var (name, at, dist) in new[] { ("small", small, 90f), ("large", large, 170f) }) await Look($"4-{name}-night", at, dist, 85, 0);
+        GetTree().Quit();
+    }
+
     /// <summary>Draws a bus line stop by stop: round a one-way block, back to the first stop, and to one no road leads to.</summary>
     private async Task BusLineShots(string dir)
     {
@@ -736,14 +847,10 @@ public partial class Main
         _hud.PressTool(Tool.BusLine);
         async Task Shot(string name, Int2 at, bool click)
         {
-            await Mouse(at, null);
-            await Wait(0.4);
-            RenderingServer.ForceDraw();
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            await Hold(at, false);
+            Snap(dir, name);
             GD.Print($"BUSLINE {name} stops={Tools.PendingLine.Count} next={Tools.NextStop}");
-            if (!click) return;
-            await Mouse(at, true);
-            await Mouse(at, false);
+            if (click) await Hold(at, true);
         }
         await Shot("1-first", a, true);
         await Shot("2-second-hovered", b, true);

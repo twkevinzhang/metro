@@ -42,7 +42,7 @@ public readonly record struct Roundabout(Int2 Centre, RoundaboutSize Size)
 
 public sealed partial class RoadNetwork
 {
-    private enum Round : byte { No, Small, Corner, Joint }
+    private enum Round : byte { No, Small, Island, Corner, Joint }
 
     private readonly List<Roundabout> _roundabouts = [];
     /// <summary>What a cell is to a roundabout.</summary>
@@ -58,6 +58,8 @@ public sealed partial class RoadNetwork
         return null;
     }
 
+    /// <summary>Whether a cell is the island in the middle of a large roundabout.</summary>
+    public bool IsIsland(int cell) => _round[cell] == Round.Island;
     public bool IsSmallRoundabout(int cell) => _round[cell] == Round.Small;
     /// <summary>Whether a cell is part of the ring of a large roundabout.</summary>
     public bool IsRing(int cell) => _round[cell] >= Round.Corner;
@@ -75,6 +77,7 @@ public sealed partial class RoadNetwork
         {
             // what was special about the roads there goes with them
             foreach (var c in r.Cells) Set(Grid.Index(c), 0);
+            _round[Grid.Index(r.Centre)] = Round.Island;
             foreach (var (c, way) in r.Ring())
             {
                 var cell = Grid.Index(c);
