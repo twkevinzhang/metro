@@ -73,7 +73,7 @@ public partial class Hud
     }
 
     /// <summary>For the automated playtest.</summary>
-    internal void ShowJump() => _jump.Visible = true;
+    internal void ShowJump(bool on = true) => _jump.Visible = on;
     internal bool JumpOpen => _jump.Visible;
     internal bool Jumping => _curtain.Visible;
     internal Vector2 JumpGoPoint => _jumpGo.GetGlobalRect().GetCenter();

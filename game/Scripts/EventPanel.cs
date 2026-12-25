@@ -43,6 +43,8 @@ public partial class EventPanel : VBoxContainer
 
     /// <summary>The building picked to hold the event at, -1 for none.</summary>
     public int Venue => _venue;
+    /// <summary>The map is wanted: an event is in hand and nothing has been clicked yet to hold it at.</summary>
+    public bool Searching => _kind is not (null or EventKind.Election) && _venue < 0 && _venueNote is null;
     /// <summary>The first day that can be booked, as the clock counts them.</summary>
     private int _firstDay;
     private string _listed = "";
@@ -144,9 +146,12 @@ public partial class EventPanel : VBoxContainer
         return row;
     }
 
+    /// <summary>Takes a kind of event in hand (development checks).</summary>
+    internal void Take(EventKind k) => Pick(k, EventSize.Small);
+
     private void Pick(EventKind k, EventSize s)
     {
-        if (_kind != k) (_venue, _venueNote) = (-1, null);
+        if (_kind != k || TouchMode.On && _venue < 0) (_venue, _venueNote) = (-1, null);
         _kind = k;
         var row = _rows[(int)k];
         row.Size = s;

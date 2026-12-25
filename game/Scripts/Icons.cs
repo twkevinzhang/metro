@@ -75,6 +75,8 @@ public static class Icons
         ["sewage"] = $"<path fill='#fff' d='M12 2C9.5 6 7 8.5 7 12a5 5 0 0010 0c0-3.5-2.5-6-5-10z'/><path {S} d='M2 20c2-1.5 3-1.5 5 0s3 1.5 5 0 3-1.5 5 0 3 1.5 5 0'/>",
         ["garbage"] = $"<path {S} d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/>",
         ["underground"] = $"<path {S} d='M2 8l10-5 10 5-10 5z'/><path {S} stroke-dasharray='2 2' d='M2 13l10 5 10-5'/><path {S} d='M12 13v8M9 18l3 3 3-3'/>",
+        ["check"] = $"<path {S} stroke-width='3' d='M4.500 12.500l5 5L19.500 7'/>",
+        ["level"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3' fill='#fff'/>",
         ["cross"] = $"<circle cx='12' cy='12' r='10' fill='#e0483e'/><path {S} stroke-width='3' d='M8 8l8 8M16 8l-8 8'/>",
         ["density"] = $"<path {S} d='M3 21h18M5 21v-6l4-3 4 3v6'/><path {S} stroke-dasharray='2 2.4' d='M13 21V5h7v16M16 9h1M16 13h1M16 17h1'/>",
         ["sound"] = $"<path {S} d='M4 9.5h3.5L12 6v12l-4.5-3.5H4z'/><path {S} d='M15.5 9.5c1.3 1.4 1.3 3.6 0 5M18 7c2.7 2.8 2.7 7.2 0 10'/>",

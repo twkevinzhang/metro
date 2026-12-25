@@ -19,6 +19,7 @@ public partial class Main : Node3D
     private RoadRenderer _roads = null!;
     private SignalRenderer _signals = null!;
     private BuildingRenderer _buildings = null!;
+    internal bool PanelAt(Vector2 at) => _hud.Covers(at);
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
 
     /// <summary>A cell was clicked while an event is in hand: the building on it may be where it is held.</summary>
@@ -46,6 +47,7 @@ public partial class Main : Node3D
     private long _lastMoney;
     private int _lastDay = -1;
     private Hud _hud = null!;
+    private TouchInput? _touch;
 
     private readonly List<VehicleView> _views = new();
     private readonly HudData _data = new();
@@ -93,6 +95,7 @@ public partial class Main : Node3D
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
         _hud = Add(new Hud());
+        if (TouchMode.On) _touch = Add(new TouchInput());
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
         Tools.ToolChanged += _ =>
         {
@@ -155,6 +158,7 @@ public partial class Main : Node3D
         if (rules is not null) _ = RuleShots(rules["--rules=".Length..]);
         var panels = Array.Find(args, a => a.StartsWith("--panels="));
         if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
+        if (Array.IndexOf(args, "--touchtest") >= 0) _ = TouchTest();
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));

@@ -221,13 +221,14 @@ public partial class ToolController : Node3D
         ClearLine();
         _dragStart = null;
         _lastPreviewEnd = null;
+        Draft.Take(WayOf(t));
         ToolChanged?.Invoke(t);
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
-        // a question on screen wants its answer first
-        if (_main.Asking) return;
+        // a question on screen wants its answer first; fingers come in by TouchInput
+        if (_main.Asking || TouchMode.On) return;
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:
@@ -662,8 +663,8 @@ public partial class ToolController : Node3D
 
     public override void _Process(double delta)
     {
-        var mouse = GetViewport().GetMousePosition();
-        Hover = CellUnder(mouse);
+        if (TouchMode.On) Follow();
+        else Hover = CellUnder(GetViewport().GetMousePosition());
         UpdatePreview();
     }
 

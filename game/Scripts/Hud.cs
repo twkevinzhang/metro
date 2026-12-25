@@ -73,6 +73,7 @@ public partial class Hud : CanvasLayer
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
         Settings.Changed += ApplyTexts;
+        if (TouchMode.On) BuildTouch(root);
 
         BuildTopLeft(root);
         BuildTopRight(root);
@@ -457,6 +458,7 @@ public partial class Hud : CanvasLayer
         Localized(() => turn.Text = L10n.T("Turn"));
         void Usable()
         {
+            turn.Visible = !TouchMode.On;
             turn.Disabled = _main.Tools.Tool != Tool.Ramp;
             turn.Modulate = new Color(1, 1, 1, turn.Disabled ? 0.35f : 1);
         }
@@ -495,6 +497,7 @@ public partial class Hud : CanvasLayer
     private Button _turn = null!;
 
     private EventPanel _events = null!;
+    private PanelContainer _eventTray = null!;
     private PanelContainer _eventChip = null!;
     private Label _eventChipText = null!;
     private TextureRect _eventChipIcon = null!;
@@ -511,6 +514,7 @@ public partial class Hud : CanvasLayer
             picked: () => _main.Tools.SetTool(Tool.Event),
             dropped: () => _main.Tools.Browse(Domain.Events),
             send: command => _main.Host.Enqueue(command));
+        _eventTray = fly;
         fly.AddChild(_events);
         Fold(fly);
         _toolButtons[(Tool.Event, false)] = open;
@@ -692,7 +696,7 @@ public partial class Hud : CanvasLayer
         foreach (var other in _cards.Values) other.ButtonPressed = false;
         if (_cards.TryGetValue((t, _main.Tools.Variant), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
-            panel.Visible = _main.Tools.Choosing && button == b;
+            panel.Visible = _main.Tools.Choosing && button == b && !(TouchMode.On && t is not (Tool.Inspect or Tool.Event));
     }
 
     /// <summary>The panel of the domain map in hand: what it is, its figures, the ways of looking at it, what the colours mean.</summary>
@@ -1433,7 +1437,9 @@ public partial class Hud : CanvasLayer
 
         var tools = _main.Tools;
         _cost.RemoveThemeStyleboxOverride("normal");
-        if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
+        var pointer = GetViewport().GetMousePosition() + new Vector2(18, 12);
+        var onMap = TouchMode.On || GetViewport().GuiGetHoveredControl() is null;
+        if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && onMap)
         {
             _cost.Visible = true;
             _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
@@ -1443,7 +1449,7 @@ public partial class Hud : CanvasLayer
             // a sentence needs a ground of its own to be read over the city
             _cost.AddThemeStyleboxOverride("normal", _whyBack);
             _cost.ResetSize();
-            _cost.Position = (GetViewport().GetMousePosition() + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
+            _cost.Position = pointer.Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
         else if (tools.PreviewCost > 0 && tools.Hover is not null && !Asking)
@@ -1451,16 +1457,17 @@ public partial class Hud : CanvasLayer
             _cost.Visible = true;
             _cost.Text = "-" + Fmt(tools.PreviewCost);
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
-            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+            _cost.Position = pointer;
         }
-        else if (_main.Domains.PointedBlock is var block and not IndustryBlock.None && GetViewport().GuiGetHoveredControl() is null)
+        else if (_main.Domains.PointedBlock is var block and not IndustryBlock.None && onMap)
         {
             _cost.Visible = true;
             _cost.Text = L10n.T("block." + block);
             _cost.AddThemeColorOverride("font_color", Palette.Bad.Lightened(0.3f));
-            _cost.Position = GetViewport().GetMousePosition() + new Vector2(18, 12);
+            _cost.Position = pointer;
         }
         else _cost.Visible = false;
+        if (TouchMode.On) RefreshTouch();
     }
 
     private void Layout()
@@ -1517,6 +1524,7 @@ public partial class Hud : CanvasLayer
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, t);
         _start.Position = center - _start.Size / 2;
         _saves.Position = center - _saves.Size / 2;
+        if (TouchMode.On) LayoutTouch(free, _toolbar.Position.Y - 8);
     }
 
     public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;

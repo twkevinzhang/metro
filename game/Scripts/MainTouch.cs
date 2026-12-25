@@ -87,7 +87,408 @@ public partial class Main
         for (var i = 0; i < 4; i++) Host.ReadLocked(w => Saves.Add(w, new DateTime(2026, 1, 1 + i)));
         _hud.OpenSaves();
         await Shot("43-saves");
+        if (TouchMode.On)
+        {
+            LeaveCity();
+            _hud.HideStart();
+            _hud.ShowJump(false);
+            await Wait(0.3);
+            foreach (var (tool, a, b) in new[] { (Tool.Road4, new Int2(30, 90), new Int2(38, 84)), (Tool.School1, new Int2(36, 84), new Int2(36, 84)), (Tool.Cloverleaf, new Int2(36, 84), new Int2(36, 84)) })
+            {
+                Tools.SetTool(tool);
+                Tools.Draft.DragStart(a);
+                Tools.Draft.DragMove(b);
+                Tools.Draft.DragEnd();
+                await Shot("50-draft-" + tool);
+            }
+        }
         GD.Print("PANELS done");
         GetTree().Quit();
+    }
+
+    // ---------- playing with fingers ----------
+    private void Finger(int finger, Vector2 at, bool down) =>
+        Input.ParseInputEvent(new InputEventScreenTouch { Index = finger, Position = ToWindow(at), Pressed = down });
+
+    private async Task Pull(int finger, Vector2 from, Vector2 to)
+    {
+        const int steps = 5;
+        for (var i = 1; i <= steps; i++)
+        {
+            Input.ParseInputEvent(new InputEventScreenDrag { Index = finger, Position = ToWindow(from.Lerp(to, i / (float)steps)), Relative = ToWindow((to - from) / steps) - ToWindow(Vector2.Zero) });
+            await Frames(1);
+        }
+    }
+
+    private async Task Frames(int n)
+    {
+        for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    private async Task Tap(Vector2 at)
+    {
+        Finger(0, at, true);
+        await Frames(2);
+        Finger(0, at, false);
+        await Wait(0.15);
+    }
+
+    private Vector2 OnScreen(Int2 c) => Rig.Camera.UnprojectPosition(new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters));
+
+    /// <summary>Looks straight down with the cells between two corners where no panel is.</summary>
+    private async Task Aim(Int2 a, Int2 b)
+    {
+        (Rig.Yaw, Rig.Pitch, Rig.Distance) = (0, Mathf.DegToRad(86), Math.Max(520, 60 * Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y) * 2)));
+        var metres = Rig.Distance * 2 * Mathf.Tan(Mathf.DegToRad(20)) / GetViewport().GetVisibleRect().Size.Y;
+        Rig.Target = new Vector3((a.X + b.X + 1) * Grid.CellMeters / 2f - 120 * metres, 0, (a.Y + b.Y + 1) * Grid.CellMeters / 2f - 25 * metres);
+        Rig.Snap();
+        await Frames(3);
+    }
+
+    /// <summary>Everything a player does with fingers, on a bare map (--touch --touchtest); needs no screen.</summary>
+    private async Task TouchTest()
+    {
+        GetWindow().Size = new Vector2I(1212, 540);
+        _hud.HideStart();
+        Enter(SimWorld.CreateNew(3), built: false);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(1);
+        GD.Print($"TOUCHTEST view={GetViewport().GetVisibleRect().Size}");
+        T Ask<T>(Func<SimWorld, T> f) { T r = default!; Host.ReadLocked(w => r = f(w)); return r; }
+        void Check(string name, bool ok, object? seen = null) => GD.Print($"TOUCHTEST {name} {(ok ? "ok" : "FAIL " + seen)}");
+        int Roads() => Ask(w => w.Roads.RoadCellCount);
+        long Money() => Ask(w => w.Budget.Money);
+        async Task Settle() => await Wait(0.25);
+        async Task Drag(Int2 a, Int2 b)
+        {
+            await Aim(a, b);
+            Finger(0, OnScreen(a), true);
+            await Frames(1);
+            await Pull(0, OnScreen(a), OnScreen(b));
+            Finger(0, OnScreen(b), false);
+            await Wait(0.15);
+        }
+        async Task Ok()
+        {
+            await Tap(_hud.OkPoint);
+            await Settle();
+        }
+        async Task TapCell(Int2 c)
+        {
+            await Aim(c, c);
+            await Tap(OnScreen(c));
+        }
+        Host.ReadLocked(w =>
+        {
+            w.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4);
+            w.Budget.Money = 5_000_000;
+        });
+
+        // a range waits for its yes
+        Tools.SetTool(Tool.Road4);
+        var (roads, money) = (Roads(), Money());
+        await Drag(new(28, 80), new(45, 80));
+        Check("road-waits", Roads() == roads && Tools.Draft.End == new Int2(45, 80) && _hud.OkShown, $"{Roads() - roads} {Tools.Draft.Start} {Tools.Draft.End} ok={_hud.OkShown}");
+        await Ok();
+        Check("road-built", Roads() > roads && Tools.Draft.End is null && Tools.Tool == Tool.Road4, $"{Roads() - roads} {Tools.Draft.End}");
+
+        (roads, money) = (Roads(), Money());
+        await Drag(new(30, 84), new(40, 84));
+        await Tap(_hud.BackPoint);
+        var once = Tools.Draft.End is null && Tools.Tool == Tool.Road4;
+        await Tap(_hud.BackPoint);
+        await Settle();
+        Check("cancel", once && Tools.Tool == Tool.Inspect && Roads() == roads && Money() == money, $"{once} {Tools.Tool}");
+
+        Tools.SetTool(Tool.Road2);
+        await Aim(new(30, 84), new(40, 84));
+        Vector2 from = OnScreen(new(32, 84)), bar = _hud.ToolPoint(Tool.Power);
+        Finger(0, from, true);
+        await Pull(0, from, bar);
+        Finger(0, bar, false);
+        await Settle();
+        var left = Tools.Draft.End is not null && Tools.Tool == Tool.Road2;
+        await TapCell(new(36, 84));
+        Check("release-on-toolbar", left && Tools.Draft.Start == new Int2(36, 84) && Tools.Draft.End == new Int2(36, 84), $"{left} {Tools.Draft.Start} {Tools.Draft.End}");
+        await Tap(_hud.BackPoint);
+
+        // a second finger takes the drag back and moves the map
+        roads = Roads();
+        await Aim(new(30, 84), new(40, 84));
+        Vector2 one = OnScreen(new(33, 84)), two = one + new Vector2(150, 0);
+        Finger(0, one, true);
+        await Pull(0, one, one + new Vector2(60, 0));
+        Finger(1, two, true);
+        var at = Rig.Target;
+        await Pull(0, one + new Vector2(60, 0), one + new Vector2(60, 50));
+        await Pull(1, two, two + new Vector2(0, 50));
+        Finger(0, one, false);
+        Finger(1, two, false);
+        await Settle();
+        Check("two-fingers", Tools.Draft.End is null && Roads() == roads && Rig.Target.Z < at.Z - 10, $"{Tools.Draft.End} {at} {Rig.Target}");
+        LeaveCity();
+
+        // the camera
+        async Task<(float, float, float, Vector3)> Fingers(Vector2 a, Vector2 b, Vector2 a2, Vector2 b2)
+        {
+            await Aim(new(30, 80), new(40, 80));
+            Finger(0, a, true);
+            Finger(1, b, true);
+            await Frames(1);
+            var before = Rig.GroundHit((a + b) / 2)!.Value;
+            var start = (Rig.Yaw, Rig.Distance);
+            await Pull(0, a, a2);
+            await Pull(1, b, b2);
+            await Frames(2);
+            var drift = Rig.GroundHit((a2 + b2) / 2)!.Value - before;
+            Finger(0, a2, false);
+            Finger(1, b2, false);
+            await Settle();
+            return (Rig.Yaw - start.Yaw, Rig.Distance / start.Distance, Rig.Pitch, drift);
+        }
+        var mid = new Vector2(600, 280);
+        Vector2 x = new(60, 0), y = new(0, 60);
+        var (yaw, zoom, _, slip) = await Fingers(mid - x, mid + x, mid - 2 * x, mid + 2 * x);
+        Check("pinch", Math.Abs(zoom - 0.5f) < 0.02f && Math.Abs(yaw) < 0.01f && slip.Length() < 12, $"{zoom} {yaw} {slip}");
+        (yaw, zoom, _, slip) = await Fingers(mid - x, mid + x, mid - y, mid + y);
+        Check("twist", Math.Abs(yaw - Mathf.Pi / 2) < 0.02f && slip.Length() < 12, $"{yaw} {zoom} {slip}");
+        (Rig.Yaw, Rig.Pitch) = (2, Mathf.DegToRad(30));
+        var pitch = Rig.Pitch;
+        Finger(0, _hud.LevelPoint, true);
+        await Frames(1);
+        await Pull(0, _hud.LevelPoint, _hud.LevelPoint + new Vector2(0, 100));
+        Finger(0, _hud.LevelPoint + new Vector2(0, 100), false);
+        await Settle();
+        Check("tilt", Rig.Pitch > pitch + 0.2f && Math.Abs(Rig.Yaw - 2) < 0.001f, $"{pitch} {Rig.Pitch} {Rig.Yaw}");
+        await Tap(_hud.LevelPoint);
+        Check("level", Math.Abs(Mathf.RadToDeg(Rig.Yaw) + 35) < 0.1f && Math.Abs(Mathf.RadToDeg(Rig.Pitch) - 48) < 0.1f, $"{Rig.Yaw} {Rig.Pitch}");
+        // with nothing in hand one finger moves the map
+        await Aim(new(30, 80), new(40, 80));
+        var ground = Rig.GroundHit(mid)!.Value;
+        Finger(0, mid, true);
+        await Pull(0, mid, mid + new Vector2(80, 40));
+        await Frames(2);
+        slip = Rig.GroundHit(mid + new Vector2(80, 40))!.Value - ground;
+        Finger(0, mid + new Vector2(80, 40), false);
+        await Settle();
+        Check("pan", slip.Length() < 5 && _selected is null, slip);
+
+        // at the border of the screen the map goes along
+        Tools.SetTool(Tool.Road2);
+        await Aim(new(30, 88), new(40, 88));
+        var edge = new Vector2(GetViewport().GetVisibleRect().Size.X - 15, OnScreen(new(33, 88)).Y);
+        Finger(0, OnScreen(new(33, 88)), true);
+        await Pull(0, OnScreen(new(33, 88)), edge);
+        var (cam, end) = (Rig.Target.X, Tools.Draft.End);
+        await Wait(1);
+        Check("edge", Rig.Target.X > cam + 50 && Tools.Draft.End!.Value.X > end!.Value.X + 2, $"{cam} {Rig.Target.X} {end} {Tools.Draft.End}");
+        Finger(0, edge, false);
+        await Settle();
+        LeaveCity();
+
+        // the city changes under what is laid out
+        Tools.SetTool(Tool.ParkS);
+        var plot = new Int2(38, 78);
+        await TapCell(plot);
+        var fitted = Tools.Fits;
+        Host.Enqueue(new PlaceUtility(plot, BuildingKind.SmallPark));
+        await Settle();
+        money = Money();
+        await Ok();
+        Check("stale", fitted && !Tools.Fits && Money() == money && Tools.Draft.End == plot, $"{fitted} {Tools.Fits} {Money() - money} {Tools.Draft.End}");
+        plot = new(42, 78);
+        await TapCell(plot);
+        Host.ReadLocked(w => w.Budget.Money = 0);
+        await Ok();
+        Check("poor", Ask(w => w.BuildingOn(plot)) is null && Money() == 0 && Tools.Draft.End == plot, $"{Money()} {Tools.Draft.End}");
+        Host.ReadLocked(w => w.Budget.Money = 5_000_000);
+        LeaveCity();
+
+        await EachTool(Drag, TapCell, Ok, Check);
+        LeaveCity();
+        GD.Print("TOUCHTEST done");
+        GetTree().Quit();
+    }
+
+    /// <summary>One thing built, painted or torn down with every tool.</summary>
+    private async Task EachTool(Func<Int2, Int2, Task> drag, Func<Int2, Task> tapCell, Func<Task> ok, Action<string, bool, object?> check)
+    {
+        T Ask<T>(Func<SimWorld, T> f) { T r = default!; Host.ReadLocked(w => r = f(w)); return r; }
+        var count = 0;
+        async Task Span(Tool tool, Int2 a, Int2 b, Func<SimWorld, bool> done, bool raised = false)
+        {
+            Tools.SetRaised(raised);
+            Tools.SetTool(tool);
+            await drag(a, b);
+            var early = Ask(done);
+            await ok();
+            count++;
+            check($"tool-{tool}{(raised ? "-raised" : "")}", !early && Ask(done), $"early={early} why={Tools.PreviewWhy} draft={Tools.Draft.Start}-{Tools.Draft.End}");
+        }
+        static int At(int cx, int cy) => Grid.Index(cx, cy);
+        await Span(Tool.Road2, new(35, 74), new(35, 86), w => w.Roads.IsRoad(new Int2(35, 85)));
+        await Span(Tool.OneWay, new(35, 76), new(35, 77), w => w.Roads.OneWay[At(35, 76)] >= 0);
+        await Span(Tool.Road6, new(45, 80), new(56, 80), w => w.Roads.IsRoad(new Int2(55, 80)));
+        await Span(Tool.ZoneR, new(29, 78), new(33, 79), w => w.Zones[At(30, 78)] == ZoneType.Residential);
+        await Span(Tool.ZoneC, new(46, 78), new(49, 79), w => w.Zones[At(47, 79)] == ZoneType.Commercial);
+        foreach (var (tool, i) in new[] { (Tool.IndM, 0), (Tool.IndL, 1), (Tool.IndE, 2), (Tool.IndH, 3) })
+            await Span(tool, new(37 + 4 * i, 82), new(39 + 4 * i, 83), w => w.Industry[At(38 + 4 * i, 83)] == ToolController.Kind(tool));
+        await Span(Tool.BusLane, new(37, 80), new(44, 80), w => w.Roads.BusLane[At(40, 80)]);
+        await Span(Tool.Road4, new(60, 60), new(75, 60), w => w.Roads.IsCovered(At(70, 60)), raised: true);
+        await Span(Tool.Bulldoze, new(35, 85), new(35, 86), w => !w.Roads.IsRoad(new Int2(35, 86)));
+
+        // everything that is placed: the first plot by the street where it fits
+        async Task Spot(Tool tool, Int2 c, Func<SimWorld, bool> done, Func<Task>? then = null)
+        {
+            await tapCell(c);
+            var early = Ask(done);
+            await ok();
+            if (then is not null) await then();
+            count++;
+            check($"tool-{tool}", !early && Ask(done), $"at={c} early={early} why={Tools.PreviewWhy} tool={Tools.Tool} draft={Tools.Draft.End}");
+        }
+        Host.ReadLocked(w =>
+        {
+            // a long street with nothing on it
+            w.PlaceRoad(new(56, 80), new(100, 80), 4);
+            w.PlaceRoad(new(70, 80), new(70, 110), 4);
+        });
+        async Task Yes()
+        {
+            check("asks", Asking, null);
+            _hud.AnswerPay(true);
+            await Wait(0.25);
+        }
+        foreach (var tool in Enum.GetValues<Tool>())
+        {
+            if (ToolController.Placed(tool) is not { } kind) continue;
+            int Standing(SimWorld w) { var n = 0; foreach (var b in w.Buildings) if (b?.Kind == kind) n++; return n; }
+            var before = Ask(Standing);
+            var size = Specs.Size(kind);
+            var c = Ask(w =>
+            {
+                for (var cy = 81; cy < 108; cy++)
+                for (var cx = 57; cx < 98; cx++)
+                    if (w.CanPlace(new(cx, cy), kind) && w.AccessFor(new(cx, cy), size) >= 0) return new Int2(cx, cy);
+                return new Int2(-1, -1);
+            });
+            Tools.SetTool(tool);
+            await Spot(tool, c, w => Standing(w) == before + 1, tool == Tool.Station ? Yes : null);
+        }
+        Tools.SetTool(Tool.BusStop);
+        await Spot(Tool.BusStop, new(31, 80), w => w.Buses.Stops.ContainsKey(At(31, 80)));
+        await tapCell(new(42, 80));
+        await ok();
+
+        // lines: a tap adds a stop, the cross takes the last one off, the tick sends it
+        Tools.SetTool(Tool.BusLine);
+        await tapCell(new(31, 80));
+        var single = !Tools.Confirmable;
+        await tapCell(new(42, 80));
+        await Tap(_hud.BackPoint);
+        var fewer = Tools.PendingLine.Count;
+        await tapCell(new(42, 80));
+        await ok();
+        check("tool-BusLine", single && fewer == 1 && Ask(w => w.Buses.Lines.Count) == 1 && Tools.PendingLine.Count == 0, $"{single} {fewer} {Ask(w => w.Buses.Lines.Count)}");
+
+        Int2[] stations = Ask(w =>
+        {
+            var got = new System.Collections.Generic.List<Int2>();
+            foreach (var b in w.Buildings) if (b is { Kind: BuildingKind.MetroStation }) got.Add(b.Cell);
+            return got.ToArray();
+        });
+        var second = new Int2(47, 81);
+        Host.ReadLocked(w =>
+        {
+            for (var cx = 80; cx < 98; cx++)
+                if (w.CanPlaceStation(new(cx, 78))) { second = new(cx, 78); break; }
+        });
+        Tools.SetTool(Tool.Station);
+        await tapCell(second);
+        await ok();
+        _hud.AnswerPay(true);
+        await Wait(0.25);
+        Tools.SetTool(Tool.MetroLine);
+        await tapCell(stations[0]);
+        await tapCell(second);
+        await Tap(_hud.BackPoint);
+        fewer = Tools.PendingMetro.Count;
+        await tapCell(second);
+        var price = Tools.PreviewCost;
+        await ok();
+        var asked = Asking;
+        _hud.AnswerPay(true);
+        await Wait(0.25);
+        check("metro", fewer == 1 && price > 0 && asked && Ask(w => w.Metro.Lines.Count) == 1, $"{fewer} {price} {asked} {Ask(w => w.Metro.Lines.Count)}");
+
+        // zones are lifted by the drag itself, turned, and laid down
+        Tools.SetTool(Tool.CopyZones);
+        await drag(new(29, 78), new(33, 79));
+        var lifted = Tools.HoldingZones && Tools.Draft.End is null && Tools.CanTurn;
+        await Tap(_hud.TurnItPoint);
+        await tapCell(new(32, 83));
+        var empty = Ask(w => w.Zones[At(32, 83)]) == ZoneType.None;
+        await ok();
+        check("copy", lifted && empty && Ask(w => w.Zones[At(32, 83)]) == ZoneType.Residential && Ask(w => w.Zones[At(32, 85)]) == ZoneType.Residential, $"{lifted} {empty} {Ask(w => w.Zones[At(32, 83)])}");
+        await Tap(_hud.BackPoint);
+        check("copy-dropped", !Tools.HoldingZones && Tools.Tool == Tool.CopyZones, Tools.Tool);
+
+        // ramps on the elevated road, interchanges on crossings of their own
+        Tools.SetRaised(false);
+        Tools.SetTool(Tool.Ramp);
+        Host.ReadLocked(w => w.PlaceRoad(new(56, 60), new(95, 60), 4));
+        var foot = Ask(w =>
+        {
+            for (var cx = 56; cx < 95; cx++)
+                if (w.RampOver(new(cx, 60), false, false) is { } r && w.WhyNoRamp(r) == Obstacle.None) return new Int2(cx, 60);
+            return new Int2(-1, -1);
+        });
+        await Spot(Tool.Ramp, foot, w => w.Roads.Ramps.Count > 0);
+        foreach (var tool in new[] { Tool.Diamond, Tool.Roundabout, Tool.Trumpet, Tool.Cloverleaf })
+        {
+            var shape = ToolController.Shape(tool)!.Value;
+            var cross = new Int2(125, 30);
+            Host.ReadLocked(w =>
+            {
+                w.Bulldoze(cross + new Int2(-30, -28), cross + new Int2(30, 28));
+                w.PlaceRoad(cross + new Int2(-24, 0), cross + new Int2(24, 0), 4);
+                w.PlaceRoad(cross + new Int2(0, -21), cross + new Int2(0, tool == Tool.Trumpet ? 0 : 21), 4);
+            });
+            await Wait(0.2);
+            Tools.SetTool(tool);
+            await tapCell(cross);
+            // a trumpet fits one way round only
+            await Tap(_hud.TurnItPoint);
+            if (!Tools.Fits) await Tap(_hud.TurnItPoint);
+            await Spot(tool, cross, w =>
+            {
+                foreach (var it in w.Roads.Interchanges) if (it.Kind == shape) return true;
+                return false;
+            });
+        }
+
+        // looking, moving and holding an event
+        var school = Ask(w => w.Buildings.Find(b => b is { Kind: BuildingKind.ElementarySchool })!);
+        LeaveCity();
+        await tapCell(school.Cell);
+        await Wait(0.2);
+        check("look", _data.Selected?.Id == school.Id, _data.Selected?.Id);
+        var to = Ask(w =>
+        {
+            for (var d = 3; d < 40; d++)
+            for (var k = -d; k <= d; k++)
+                if (w.CanMove(school.Id, school.Cell + new Int2(k, d))) return school.Cell + new Int2(k, d);
+            return school.Cell;
+        });
+        Tools.StartMove(school.Id);
+        await Spot(Tool.Move, to, w => w.Buildings[school.Id]!.Cell == to);
+        LeaveCity();
+        _hud.PressTool(Tool.Event);
+        _hud.PickEvent(EventKind.Sports);
+        await Frames(2);
+        var tray = _hud.EventsShown;
+        await tapCell(Ask(w => w.Buildings.Find(b => b is { Kind: BuildingKind.SportsPark })!.Cell));
+        check("tool-Event", !tray && _hud.EventVenue >= 0 && _hud.EventsShown && !_hud.OkShown, $"{tray} {_hud.EventVenue}");
+        GD.Print($"TOUCHTEST tools={count}");
     }
 }

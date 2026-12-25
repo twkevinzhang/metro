@@ -7,8 +7,9 @@ public partial class CameraRig : Node3D
 {
     public Camera3D Camera { get; private set; } = null!;
     public Vector3 Target = new(700, 0, 1920);
-    public float Yaw = Mathf.DegToRad(-35);
-    public float Pitch = Mathf.DegToRad(48);
+    private static readonly float HomeYaw = Mathf.DegToRad(-35), HomePitch = Mathf.DegToRad(48);
+    public float Yaw = HomeYaw;
+    public float Pitch = HomePitch;
     public float Distance = 520;
     /// <summary>Low enough to look at the street below an elevated road.</summary>
     private static readonly float MinPitch = Mathf.DegToRad(3);
@@ -39,27 +40,29 @@ public partial class CameraRig : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // fingers come in by TouchInput; the mouse they pretend to be is for the buttons
+        if (TouchMode.On) return;
         switch (e)
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }:
-                Distance = Mathf.Clamp(Distance * 0.88f, 40, 3200);
+                ZoomBy(1 / 0.88f);
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown }:
-                Distance = Mathf.Clamp(Distance / 0.88f, 40, 3200);
+                ZoomBy(0.88f);
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }:
                 RotatedThisDrag = false;
                 _dragAccum = 0;
                 break;
             case InputEventMagnifyGesture mg:
-                Distance = Mathf.Clamp(Distance / mg.Factor, 40, 3200);
+                ZoomBy(mg.Factor);
                 break;
             case InputEventPanGesture pg:
                 Pan(pg.Delta.X * 0.02f * Settings.PanSensitivity, pg.Delta.Y * 0.02f * Settings.PanSensitivity);
                 break;
             case InputEventMouseMotion mm when (mm.ButtonMask & MouseButtonMask.Right) != 0:
-                Yaw -= mm.Relative.X * 0.006f;
-                Pitch = Mathf.Clamp(Pitch + mm.Relative.Y * 0.004f, MinPitch, Mathf.DegToRad(86));
+                TurnBy(-mm.Relative.X * 0.006f);
+                TiltBy(mm.Relative.Y);
                 _dragAccum += mm.Relative.Length();
                 if (_dragAccum > 4) RotatedThisDrag = true;
                 break;
@@ -74,8 +77,61 @@ public partial class CameraRig : Node3D
         var fwd = new Vector3(-Mathf.Sin(Yaw), 0, -Mathf.Cos(Yaw));
         var rgt = new Vector3(Mathf.Cos(Yaw), 0, -Mathf.Sin(Yaw));
         Target += (rgt * right + fwd * -forward) * Distance;
+        KeepInside();
+    }
+
+    private void KeepInside()
+    {
         Target.X = Mathf.Clamp(Target.X, -200, 4040);
         Target.Z = Mathf.Clamp(Target.Z, -200, 4040);
+    }
+
+    /// <summary>Moves the map along steadily, as the keys do: 1 to the right or away, -1 back.</summary>
+    public void Drift(float right, float away, float seconds) => Pan(right * seconds * 0.9f, -away * seconds * 0.9f);
+
+    /// <summary>Closer by this factor.</summary>
+    public void ZoomBy(float factor) => Distance = Mathf.Clamp(Distance / factor, 40, 3200);
+
+    public void TurnBy(float radians) => Yaw += radians;
+
+    public void TiltBy(float pixels) => Pitch = Mathf.Clamp(Pitch + pixels * 0.004f, MinPitch, Mathf.DegToRad(86));
+
+    /// <summary>The ground that was under one point of the screen comes to lie under the other.</summary>
+    public void Slide(Vector2 from, Vector2 to)
+    {
+        if (GroundHit(from) is { } a && GroundHit(to) is { } b && a.DistanceTo(b) <= Distance)
+        {
+            Target += a - b;
+            KeepInside();
+        }
+        else Pan((from.X - to.X) * 0.0025f, (from.Y - to.Y) * 0.0025f);
+    }
+
+    /// <summary>Fingers have hold of the map: it slides, grows and turns under them, at once and around the ground they are on.</summary>
+    public void Hold(Vector2 from, Vector2 to, float zoom = 1, float turn = 0)
+    {
+        var held = GroundHit(from);
+        Slide(from, to);
+        var before = Distance;
+        ZoomBy(zoom);
+        TurnBy(turn);
+        if (held is { } g && g.DistanceTo(Target) <= before * 2)
+        {
+            Target = g + (Target - g).Rotated(Vector3.Up, turn) * (Distance / before);
+            Target.Y = 0;
+            KeepInside();
+        }
+        Snap();
+    }
+
+    /// <summary>There at once, without gliding.</summary>
+    internal void Snap() => (_target, _yaw, _pitch, _distance) = (Target, Yaw, Pitch, Distance);
+
+    /// <summary>Back to the tilt and direction a city is first seen from, by the shorter way round.</summary>
+    public void Level()
+    {
+        Yaw = HomeYaw + Mathf.Round((Yaw - HomeYaw) / Mathf.Tau) * Mathf.Tau;
+        Pitch = HomePitch;
     }
 
     public override void _Process(double delta)
@@ -88,7 +144,7 @@ public partial class CameraRig : Node3D
         if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left)) px -= 1;
         if (Input.IsPhysicalKeyPressed(Key.Q)) Yaw += dt * 1.4f;
         if (Input.IsPhysicalKeyPressed(Key.E)) Yaw -= dt * 1.4f;
-        if (px != 0 || pz != 0) Pan(px * dt * 0.9f, -pz * dt * 0.9f);
+        if (px != 0 || pz != 0) Drift(px, pz, dt);
 
         var k = 1 - Mathf.Exp(-dt * 10);
         _target = _target.Lerp(Target, k);
