@@ -51,7 +51,25 @@ public static class Models
         _k.AppendSurface(mesh, KitMaterial());
         _g.AppendSurface(mesh, GlowMaterial());
         Triangles[kind] = _k.Triangles + _g.Triangles;
+        Lean[kind] = Array.ConvertAll(LeanSizes, size =>
+        {
+            var lean = new ArrayMesh();
+            _k.Without(size).AppendSurface(lean, KitMaterial());
+            _g.Without(size).AppendSurface(lean, GlowMaterial());
+            return lean;
+        });
         return Cache[kind] = mesh;
+    }
+
+    /// <summary>Parts thinner than this many metres are left off the models seen from the middle distance and from far away.</summary>
+    private static readonly float[] LeanSizes = { 0.7f, 1.8f };
+    private static readonly Dictionary<BuildingKind, ArrayMesh[]> Lean = new();
+
+    /// <summary>The model without its small parts: 0 for the middle distance, 1 for far away.</summary>
+    public static ArrayMesh BuildLean(BuildingKind kind, int level)
+    {
+        Build(kind);
+        return Lean[kind][level];
     }
 
     /// <summary>Triangle count of each model built so far.</summary>
