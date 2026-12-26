@@ -167,7 +167,11 @@ public class MetroRideTests
         var line = t.Line(false, t.Stations(A, B, C));
         var two = t.Metro.Network.HeadwayMinutes(line);
         t.Metro.SetTrains(line.Id, 4, t.Now);
-        Assert.Equal((4, 4), (t.Metro.Network.TotalTrains, t.Metro.TrainsOut));
+        Assert.Equal((4, 2), (t.Metro.Network.TotalTrains, t.Metro.TrainsOut));
+        t.Run(Town.Minute);
+        Assert.Equal(3, t.Metro.TrainsOut);
+        t.Run(2 * Town.Minute);
+        Assert.Equal(4, t.Metro.TrainsOut);
         Assert.Equal(two / 2, t.Metro.Network.HeadwayMinutes(line), 3);
         t.Metro.SetTrains(line.Id, 99, t.Now);
         Assert.Equal(MetroNetwork.MaxTrains, line.Trains);

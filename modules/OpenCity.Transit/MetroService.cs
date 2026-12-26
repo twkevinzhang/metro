@@ -81,7 +81,7 @@ public sealed partial class MetroService
             }
             if (line.Stations.Count == 2) line.Loop = false;
             line.Rebuild(_buildings);
-            SpawnTrains(line, 0, now);
+            SpawnTrains(line, now);
         }
         Network.Platforms.Remove(id, out var platform);
         NetworkChanged();
@@ -97,7 +97,7 @@ public sealed partial class MetroService
         {
             stranded.AddRange(ScrapTrains(line));
             line.Rebuild(_buildings);
-            SpawnTrains(line, 0, now);
+            SpawnTrains(line, now);
         }
         Network.Platforms.Remove(id, out var platform);
         NetworkChanged();
@@ -138,7 +138,7 @@ public sealed partial class MetroService
             stranded.AddRange(ScrapTrains(line));
             line.Stations.Insert(hop + 1, station);
             line.Rebuild(_buildings);
-            SpawnTrains(line, 0, now);
+            SpawnTrains(line, now);
         }
         NetworkChanged();
         ResettleRiders(stranded, now);
@@ -264,7 +264,7 @@ public sealed partial class MetroService
         var stranded = ScrapTrains(line);
         (line.Stations, line.Loop) = (plan.Stops, plan.Loop);
         line.Rebuild(_buildings);
-        SpawnTrains(line, 0, now);
+        SpawnTrains(line, now);
         NetworkChanged();
         ResettleRiders(stranded, now);
     }
@@ -276,15 +276,14 @@ public sealed partial class MetroService
         var active = 0;
         foreach (var t in _trains.Values)
             if (t.Line == lineId && !t.Retire) active++;
-        if (active < line.Trains) SpawnTrains(line, active, now);
-        else
-            foreach (var t in _trains.Values)
-            {
-                if (active <= line.Trains) break;
-                if (t.Line != lineId || t.Retire) continue;
-                t.Retire = true;
-                active--;
-            }
+        // more trains come one by one, see FillLines
+        foreach (var t in _trains.Values)
+        {
+            if (active <= line.Trains) break;
+            if (t.Line != lineId || t.Retire) continue;
+            t.Retire = true;
+            active--;
+        }
         NetworkChanged();
     }
 
@@ -321,13 +320,36 @@ public sealed partial class MetroService
         var line = new MetroLine { Id = _nextLineId++, Color = color, Stations = ids, Loop = loop, Trains = Math.Clamp(trains, MetroNetwork.MinTrains, MetroNetwork.MaxTrains) };
         line.Rebuild(_buildings);
         Network.Lines.Add(line);
-        SpawnTrains(line, 0, now);
+        SpawnTrains(line, now);
     }
 
-    private void SpawnTrains(MetroLine line, int from, double now)
+    /// <summary>Lines whose player wants more trains get one a minute.</summary>
+    private void FillLines(double now)
+    {
+        foreach (var line in Network.Lines)
+            if (_trains.Values.Count(t => t.Line == line.Id && !t.Retire) < line.Trains) AddTrain(line, now);
+    }
+
+    /// <summary>One more train for a line that is running, at the station where the gap is widest; it takes on who waits there.</summary>
+    private void AddTrain(MetroLine line, double now)
     {
         var len = line.Route.Length;
-        for (var i = from; i < line.Trains; i++)
+        var running = new List<double>();
+        foreach (var t in _trains.Values)
+            if (t.Line == line.Id && !t.Retire) running.Add(line.Arrives[t.Pos] + (t.Away ? now - t.DepartedAt : t.Dwelling ? 0 : now - t.ArrivesAt));
+        var waiting = new int[len];
+        for (var i = 0; i < len; i++)
+            if (Network.Platforms.TryGetValue(line.Route[i], out var q)) waiting[i] = q.Count(r => r.Line == line.Id && r.BoardPos == i);
+        var train = new MetroTrain { Id = _nextTrainId++, Line = line.Id, Pos = WidestGap.Find(line.Arrives, waiting, running, line.CycleSeconds) };
+        _trains[train.Id] = train;
+        TrainBoard(train, now);
+    }
+
+    /// <summary>All the trains of a line that has none, spread evenly.</summary>
+    private void SpawnTrains(MetroLine line, double now)
+    {
+        var len = line.Route.Length;
+        for (var i = 0; i < line.Trains; i++)
         {
             var along = i * len / (float)line.Trains;
             var pos = (int)along % len;
@@ -623,6 +645,7 @@ public sealed partial class MetroService
 
     public void Minute(double now)
     {
+        FillLines(now);
         if (Network.Platforms.Count == 0) return;
         foreach (var (station, q) in Network.Platforms)
         {
