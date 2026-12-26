@@ -247,7 +247,8 @@ public class DeckTests
 
         w = Stacked();
         Assert.True(w.ToggleOneWay(At(45)));
-        Assert.Equal(Obstacle.OneWay, Why(43));
+        Assert.Equal(Obstacle.None, Why(43));
+        Assert.Equal(Obstacle.OneWay, Why(46, Dir4.W));
 
         w = New();
         Assert.True(w.PlaceDeck(At(40), At(50), 6));
@@ -287,7 +288,9 @@ public class DeckTests
         Assert.Equal(Obstacle.NoRoad, w.WhyNoBusStop(At(33, Y + 2)));
         Assert.Equal(Obstacle.None, w.WhyNoOneWay(At(32)));
         Assert.Equal(Obstacle.Junction, w.WhyNoOneWay(At(35)));
-        Assert.Equal(Obstacle.Ramp, w.WhyNoOneWay(At(44)));
+        Assert.Equal(Obstacle.None, w.WhyNoOneWay(At(44)));
+        Assert.True(w.PlaceRamp(w.RampFor(At(46), Dir4.W, down: true)));
+        Assert.Equal(Obstacle.AgainstRamp, w.WhyNoOneWay(At(44)));
         Assert.Equal(Obstacle.None, w.WhyNoLot(At(33, Y + 1), BuildingKind.Clinic));
         Assert.Equal(Obstacle.Road, w.WhyNoLot(At(33), BuildingKind.Clinic));
         Assert.Equal(Obstacle.NoStreet, w.WhyNoLot(At(33, Y + 20), BuildingKind.Clinic));
@@ -328,7 +331,7 @@ public class DeckTests
     }
 
     [Fact]
-    public void AStreetOneWay_HasNoRamps_AndADeckOfSixLanesHas()
+    public void AStreetOneWay_HasRampsThatWayOnly_AndADeckOfSixLanesHasThem()
     {
         var w = New();
         Assert.True(w.PlaceDeck(At(40), At(50), 6));
@@ -336,7 +339,8 @@ public class DeckTests
         Assert.True(w.CanPlaceRamp(w.RampFor(At(50), Dir4.E, down: true)));
         w = Stacked();
         Assert.True(w.ToggleOneWay(At(45)));
-        Assert.False(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.True(w.CanPlaceRamp(w.RampFor(At(43), Dir4.E, down: true)));
+        Assert.False(w.CanPlaceRamp(w.RampFor(At(46), Dir4.W, down: true)));
     }
 
     /// <summary>The road beside a ramp may be widened, and so may the deck, but nothing crosses it.</summary>
@@ -351,7 +355,6 @@ public class DeckTests
         Assert.True(w.PlaceDeck(At(40), At(50), 2));
         Assert.True(w.PlaceRoad(At(30), At(60), 2));
         Assert.True(w.PlaceRoad(At(30), At(60), 6));
-        Assert.False(w.ToggleOneWay(At(44)));
         for (var x = 43; x <= 46; x++) Assert.False(w.ToggleBusStop(At(x)));
         Assert.Single(w.Roads.Ramps);
 

@@ -117,11 +117,11 @@ public partial class RoadRenderer
                     var (e0, e1) = ahead ? (stop, stop + Walk) : (-stop - Walk, -stop);
                     Band(way, e0, e1, _ => 0, a => stop + Walk, a => lift(a) + 0.06f, Sidewalk);
                 }
-                Band(way, from, to, _ => 0, Kerb, a => lift(a) + 0.02f, Overlay && !ends ? Heat(w.Traffic.Congestion(link)) : Asphalt);
+                Band(way, from, to, _ => 0, Kerb, a => lift(a) + 0.02f, Overlay && !ends ? Heat(w.Traffic.Congestion(Driven(link, cell, ahead))) : Asphalt);
                 Band(way, from, to, Kerb, a => Math.Max(Kerb(a) + 1, Math.Min(Kerb(a) + Walk, H)), a => lift(a) + 0.06f, Sidewalk);
                 if (Overlay) return;
                 if (w.Water[cell]) Wall(way, from, to, a => Math.Min(Kerb(a) + Walk, H) - 0.3f, 0.3f, lift, 1.1f, _ => true);
-                Band(way, from, to, _ => 0, _ => 0.12f, a => lift(a) + 0.04f, Yellow, a => !on || !h.Middle || h.Top(a) < 0.35f);
+                Middle(cell, from, to, lift, a => !on || !h.Middle || h.Top(a) < 0.35f);
                 if (ends) return;
                 var lanes = h.Lanes(ahead);
                 for (var k = 1; k < lanes; k++)
@@ -153,13 +153,13 @@ public partial class RoadRenderer
                 }
                 float Edge(float a) => h.Deck(a, ahead).Edge;
                 float Outer(float a) => Edge(a) + h.Deck(a, ahead).Verge;
-                Band(way, from, to, _ => 0, Edge, _ => top + 0.02f, Overlay ? Heat(w.Traffic.Congestion(link)) : HighwayAsphalt);
+                Band(way, from, to, _ => 0, Edge, _ => top + 0.02f, Overlay ? Heat(w.Traffic.Congestion(Driven(link, node, ahead))) : HighwayAsphalt);
                 Band(way, from, to, Edge, Outer, _ => top + 0.015f, Shoulder);
                 if (Overlay) return;
                 bool Closed(float a) => !on || !h.Open(a);
                 Wall(way, from, to, a => Outer(a) - Rail, Rail, _ => top, RailHeight, Closed);
                 Band(way, from, to, a => Edge(a) - 0.3f, a => Edge(a) - 0.12f, _ => top + 0.04f, White, a => Closed(a) || Dash(a));
-                Band(way, from, to, _ => 0, _ => 0.12f, _ => top + 0.04f, Yellow);
+                Middle(node, from, to, _ => top, _ => true);
                 for (var k = 1; k < (on ? h.Kept : r.Lanes[node] / 2); k++)
                 {
                     var at = k * Lane;
@@ -183,6 +183,17 @@ public partial class RoadRenderer
                 Band(way, from, to, a => Lo(a) + 0.3f, a => Lo(a) + 0.42f, a => h.Top(a) + 0.045f, White, a => Up(a) && (h.Middle || !h.Open(a)));
                 Band(way, from, to, a => Hi(a) - 0.3f, a => Hi(a) - 0.18f, a => h.Top(a) + 0.045f, White, Up);
             }
+
+            // one direction from the other, or on a one-way road just a lane from the next
+            void Middle(int road, float from, float to, Func<float, float> y, Func<float, bool> where)
+            {
+                if (r.OneWay[road] < 0) Band(way, from, to, _ => 0, _ => 0.12f, a => y(a) + 0.04f, Yellow, where);
+                else Band(way, from, to, _ => 0, _ => 0.08f, a => y(a) + 0.04f, White, a => where(a) && Dash(a));
+            }
+
+            // on a one-way road both halves are driven the same way
+            int Driven(int link, int road, bool ahead) =>
+                r.LinkExists(link) || r.OneWay[road] < 0 ? link : ahead ? RoadNetwork.LinkId(r.Neighbor(road, way), way ^ 2) : RoadNetwork.LinkId(road, way ^ 2);
 
             // the same places as on the roads that lead here
             bool Dash(float a) => ((Dirs.Offsets[way].X + Dirs.Offsets[way].Y) * a % 6 + 6) % 6 < 3;

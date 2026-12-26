@@ -82,7 +82,10 @@ public sealed partial class SimWorld
         foreach (var r in fitting)
             if (MissingDeck(r).Count == 0) return r;
         if (fitting.Length > 0) return fitting[0];
-        // none fits: the one between the streets shows what is in the way
+        // none fits: where it is only the direction, that is what to say
+        foreach (var r in others.Prepend(asked))
+            if (WhyNoRamp(r) == Obstacle.OneWay) return r;
+        // else the one between the streets shows what is in the way
         foreach (var r in others)
             if (WhyNoRamp(r) is not (Obstacle.Junction or Obstacle.NoRoad)) return r;
         return asked;
@@ -160,7 +163,14 @@ public sealed partial class SimWorld
         if (MissingDeck(ramp) is { Count: > 0 } missing)
         {
             var lanes = DeckBefore(ramp);
-            foreach (var c in missing) Roads.Set(RoadNetwork.Deck(Grid.Index(c)), lanes);
+            // it goes on the way the deck does
+            var (_, next, beyond) = Upwards(ramp);
+            var way = Roads.OneWay[RoadNetwork.Deck(Grid.Index(IsDeck(beyond) ? beyond : next))];
+            foreach (var node in missing.Select(c => RoadNetwork.Deck(Grid.Index(c))))
+            {
+                Roads.Set(node, lanes);
+                if (way == (sbyte)ramp.Way) Roads.SetOneWay(node, way);
+            }
         }
         Roads.AddRamp(ramp);
         AfterRoadsChanged();
