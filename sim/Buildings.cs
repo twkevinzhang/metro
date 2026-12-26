@@ -80,6 +80,9 @@ public sealed class Building
     public int LoadsWaiting { get => FirmState.Waiting; set => FirmState.Waiting = value; }
     public int DeliveriesToday { get => FirmState.DeliveriesToday; set => FirmState.DeliveriesToday = value; }
     public float LastDeliveryRatio { get => FirmState.LastDeliveryRatio; set => FirmState.LastDeliveryRatio = value; }
+    /// <inheritdoc cref="FirmState.ExportsToday"/>
+    public int ExportsToday { get => FirmState.ExportsToday; set => FirmState.ExportsToday = value; }
+    public int ExportsYesterday { get => FirmState.ExportsYesterday; set => FirmState.ExportsYesterday = value; }
     public HashSet<int> ServedMalls => FirmState.ServedMalls;
 
     public MallState MallState { get; } = new();

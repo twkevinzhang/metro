@@ -136,8 +136,8 @@ public sealed class HudData
         public float OutsideShare;
         /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
         public bool HasLoads;
-        /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, and how many malls they went to today.</summary>
-        public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls;
+        /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, how many malls they went to today, and loads that left town yesterday.</summary>
+        public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls, Exports;
     }
 
     /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
@@ -334,6 +334,7 @@ public sealed class HudData
                 Selected.WaitingCap = b.Level * IndustrySpecs.LoadsPerLevel;
                 (Selected.LorriesBusy, Selected.Lorries) = w.FleetOf(b);
                 Selected.ServedMalls = b.ServedMalls.Count;
+                Selected.Exports = b.ExportsYesterday;
             }
             if (b.IsMall)
             {

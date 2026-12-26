@@ -32,7 +32,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _customers = null!, _stock = null!, _empty = null!;
     private SplitRow _customerWays = null!, _suppliers = null!;
     // firms with lorries
-    private FactRow _freight = null!, _waiting = null!, _fleet = null!, _served = null!;
+    private FactRow _freight = null!, _waiting = null!, _fleet = null!, _served = null!, _exports = null!;
     // wherever people work
     private FactRow _staff = null!, _attendance = null!, _staffCommute = null!, _short = null!, _campus = null!;
     private SplitRow _staffWays = null!, _staffFrom = null!;
@@ -160,6 +160,7 @@ public partial class StatusCard : PanelContainer
         _waiting = new FactRow(goods, "row.waiting");
         _fleet = new FactRow(goods, "row.fleet");
         _served = new FactRow(goods, "row.served", meter: false);
+        _exports = new FactRow(goods, "row.exports", meter: false);
 
         var work = Group();
         _staff = new FactRow(work, "row.staff");
@@ -462,6 +463,7 @@ public partial class StatusCard : PanelContainer
         _waiting.Show(s.Waiting.ToString(), s.WaitingCap > 0 ? s.Waiting / (float)s.WaitingCap : 0, s.Waiting >= s.WaitingCap ? Palette.Power : Palette.Good, of: $" / {string.Format(L10n.T("loads.n"), s.WaitingCap)}");
         _fleet.Show(s.LorriesBusy.ToString(), s.Lorries > 0 ? s.LorriesBusy / (float)s.Lorries : 0, Palette.Good, cells: s.Lorries, of: $" / {string.Format(L10n.T("lorries.out"), s.Lorries)}");
         _served.Show(string.Format(L10n.T("malls.n"), s.ServedMalls));
+        _exports.Show(string.Format(L10n.T("exports.n"), s.Exports.ToString("#,0"), (s.Exports * FirmSpecs.ExportPay).ToString("#,0")));
     }
 
     private void Work(HudData.BuildingInfo s, bool firm)

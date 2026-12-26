@@ -904,6 +904,7 @@ public partial class Domains : Node3D
                 Add("zoneR", "stat.taxHomes", homes.ToString("#,0"));
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
+                if (w.Budget.LastExports > 0) Add("truck", "stat.exports", w.Budget.LastExports.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
                 Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
                 Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");

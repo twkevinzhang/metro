@@ -66,6 +66,11 @@ public static class SaveGame
         public long LastExpense { get; set; }
         /// <summary>Tax lost to thieves yesterday; 0 in older saves.</summary>
         public long TheftLoss { get; set; }
+        /// <summary>Loads that left town since midnight, and what those of the last full day brought in; 0 in saves made before they paid.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsToday { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastExports { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
         /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
@@ -179,6 +184,11 @@ public static class SaveGame
         /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Deliveries { get; set; }
+        /// <summary>Logistics parks: loads that left town today and yesterday.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Exports { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsYesterday { get; set; }
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
@@ -293,6 +303,8 @@ public static class SaveGame
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
             TheftLoss = w.TheftLossYesterday,
+            ExportsToday = w.ExportsToday,
+            LastExports = w.Budget.LastExports,
             PaidToday = w.Budget.PaidToday,
             EventsToday = w.Budget.EventsToday,
             LastEvents = w.Budget.LastEvents,
@@ -317,6 +329,7 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,

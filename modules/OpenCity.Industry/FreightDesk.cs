@@ -40,6 +40,9 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>The number the next lorry sent gets, the one <see cref="Arrived"/> is told.</summary>
     public int NextRound => _nextRound;
 
+    /// <summary>Loads that left town today, those of parks since pulled down included.</summary>
+    public int ExportsToday { get; set; }
+
     /// <summary>Lorries on the road.</summary>
     public int LorriesOut(int firm) => _lorryOut.GetValueOrDefault(firm);
 
@@ -194,7 +197,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     }
 
     /// <summary>What becomes of the goods. The firm they came from may be gone by now, and so may the park.</summary>
-    private static void Unload(Round round, bool failed)
+    private void Unload(Round round, bool failed)
     {
         if (round.ParkState is { } park)
         {
@@ -203,7 +206,25 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         }
         if (!round.FromYard) return;
         round.State.Leaving--;
-        if (failed) round.State.Waiting++;
+        if (failed)
+        {
+            round.State.Waiting++;
+            return;
+        }
+        // a park sends its own rounds nowhere but out of town
+        round.State.ExportsToday++;
+        ExportsToday++;
+    }
+
+    /// <summary>Ends the day for what left town.</summary>
+    /// <returns>How many loads that was.</returns>
+    public int CloseExports()
+    {
+        foreach (var firm in firms)
+            if (firm is not null) (firm.ExportsYesterday, firm.ExportsToday) = (firm.ExportsToday, 0);
+        var loads = ExportsToday;
+        ExportsToday = 0;
+        return loads;
     }
 
     /// <summary>A lorry stuck out there since long ago counts against its firm every day. Due before the day's figures are drawn up.</summary>
