@@ -123,6 +123,7 @@ public partial class Hud
         (_adviserFigure.Text, _adviserAside.Text) = d.Wants.Count > 0 ? ("", figure) : (figure, "");
         _adviserFigure.Visible = _adviserFigure.Text != "";
         ShowDemand(who.Value, d.Wants, d.Tip);
+        ShowRoadTip(d.Advice.Tip);
         _adviser.Visible = true;
     }
 
@@ -149,6 +150,14 @@ public partial class Hud
             row.Why.Text = AdviserLines.Why(n);
         }
         _adviserTip.Text = wants.Count > 0 ? "→ " + AdviserLines.Tip(who, tip) : "";
+    }
+
+    /// <summary>The traffic officer has no demand to explain, only something to do.</summary>
+    private void ShowRoadTip(RoadTip tip)
+    {
+        if (tip == RoadTip.None) return;
+        _adviserTip.Text = "→ " + AdviserLines.Tip(tip);
+        _adviserTip.Visible = true;
     }
 
     /// <summary>Pops up from below; whoever is beside themselves shakes with it.</summary>
@@ -226,7 +235,7 @@ public partial class Hud
 
     /// <summary>For the automated playtest.</summary>
     internal (Rect2 adviser, Rect2 tray) AdviserPlace => (_adviser.GetGlobalRect(), _adviserTray.GetGlobalRect());
-    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}{_adviserAside.Text}{DemandSaid()}" : "";
+    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}{_adviserAside.Text}{(_adviserTip.Visible && !_adviserWants.Visible ? $" | {_adviserTip.Text}" : "")}{DemandSaid()}" : "";
 
     private string DemandSaid()
     {

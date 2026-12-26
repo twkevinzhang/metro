@@ -107,6 +107,9 @@ public sealed partial class Traffic
         return e > 0 ? e : _roads.SpeedLimit(link);
     }
 
+    /// <summary>For tests: how fast cars have been going here of late, in metres per second.</summary>
+    internal void SetLinkSpeed(int link, float speed) => _linkSpeedEma[link] = speed;
+
     /// <summary>0 = free flow, 1 = standstill.</summary>
     public float Congestion(int link)
     {
