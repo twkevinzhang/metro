@@ -188,7 +188,9 @@ public sealed partial class SimWorld
     {
         // one at the side has no road of its own
         long sum = Specs.RoadUpkeepPer2Lanes * DeckUpkeepFactor * Ramp.Length * Roads.Ramps.Count(r => r.Side);
-        for (var c = 0; c < Grid.CellCount; c++) sum += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[RoadNetwork.Deck(c)] / 2) * DeckUpkeepFactor;
+        // the ramps of an interchange are kept with it
+        for (var c = 0; c < Grid.CellCount; c++)
+            if (Roads.SlopeAt(RoadNetwork.Deck(c)) is null) sum += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[RoadNetwork.Deck(c)] / 2) * DeckUpkeepFactor;
         return sum;
     }
 }

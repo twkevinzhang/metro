@@ -103,10 +103,17 @@ public sealed partial class SimWorld
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
+        var elevated = new List<Interchange>();
         for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
         {
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
-            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1);
+            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1, kind.Length > 6 ? (Aloft)kind[6] : Aloft.None);
+            if (it.Aloft != Aloft.None)
+            {
+                // once there are elevated roads
+                elevated.Add(it);
+                continue;
+            }
             // a save from when the cloverleaf was longer or wider has its ramps where they were
             var shape = kind.Length > SaveGame.Shortened ? kind[SaveGame.Shortened] : 0;
             foreach (var c in it.FormerRamps(shape)) w.Roads.Set(Grid.Index(c), 0);
@@ -137,6 +144,7 @@ public sealed partial class SimWorld
             w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
             if (deck.Length > 2) w.Roads.SetOneWay(RoadNetwork.Deck(deck[0]), (sbyte)deck[2]);
         }
+        foreach (var it in elevated) w.Roads.AddInterchange(it);
         foreach (var r in d.Ramps ?? [])
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])

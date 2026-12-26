@@ -1675,6 +1675,8 @@ public partial class Hud : CanvasLayer
         {
             _cost.Visible = true;
             _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
+                : tools.PreviewAloft && tools.PreviewWhy is (Obstacle.NoThrough or Obstacle.OneWay) ? $"why.{tools.PreviewWhy}.elevated"
+                : tools.Tool is Tool.Trumpet or Tool.Cloverleaf && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.elevated"
                 : ToolController.Shape(tools.Tool) is not null && tools.PreviewWhy is (Obstacle.OneWay or Obstacle.BusStop or Obstacle.Highway) ? $"why.{tools.PreviewWhy}.interchange"
                 : ToolController.Circle(tools.Tool) is not null && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.roundabout"
                 : "why." + tools.PreviewWhy);

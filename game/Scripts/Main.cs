@@ -169,6 +169,8 @@ public partial class Main : Node3D
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
         if (ramps is not null) _ = InterchangeShots(ramps["--interchange=".Length..]);
+        var elevated = Array.Find(args, a => a.StartsWith("--elevated="));
+        if (elevated is not null) _ = ElevatedShots(elevated["--elevated=".Length..]);
         var lines = Array.Find(args, a => a.StartsWith("--busline="));
         if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
         var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));

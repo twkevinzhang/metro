@@ -37,6 +37,11 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (only is null or { Roads: true })
             {
+                if (InterchangeAt(c) is { Aloft: not Aloft.None } up)
+                {
+                    d.Interchanges.Add(up);
+                    continue;
+                }
                 // what is on top goes first, and hides what is below it
                 if (Roads.IsBeside(i))
                 {

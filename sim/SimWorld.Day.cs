@@ -121,7 +121,7 @@ public sealed partial class SimWorld
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
-        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
+        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind, i.Aloft);
         foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)

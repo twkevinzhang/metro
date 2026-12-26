@@ -7,13 +7,17 @@ namespace OpenCity.Sim;
 /// </summary>
 public enum InterchangeKind : byte { Diamond, Trumpet, Cloverleaf, Roundabout }
 
+/// <summary>Which of the two roads of an interchange is an elevated road, if one is: the one its longer side runs along, or the other.</summary>
+public enum Aloft : byte { None, Long, Short }
+
 /// <summary>
 /// An interchange, by the cell where two roads cross. One of them, the highway if it is one, rises onto a deck over the other, the
 /// street; ramps leave and join it on the right. It runs north–south, or east–west if the interchange lies Across. Turned: half a
 /// turn round, for a trumpet whose street comes from the other side. LaidWest and LaidEast: how many cells of the street, from its
-/// western or northern end and from the other inwards, were laid with it to reach the ramps.
+/// western or northern end and from the other inwards, were laid with it to reach the ramps. Aloft: one of the two is an elevated
+/// road already. Then neither is lifted; the ramps climb from the one to the other, and only trumpets and cloverleaves are built.
 /// </summary>
-public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, bool Turned = false, int LaidWest = 0, int LaidEast = 0, bool Across = false)
+public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, bool Turned = false, int LaidWest = 0, int LaidEast = 0, bool Across = false, Aloft Aloft = Aloft.None)
 {
     /// <summary>Cells from the crossing over which the highway is not on the ground; no ramp meets it nearer than that.</summary>
     public const int Half = 8;
@@ -76,6 +80,12 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
     public Dir4 Below => Across ? Dir4.S : Dir4.E;
     public bool IsAbove(Int2 c) => Across ? c.Y == Centre.Y : c.X == Centre.X;
     public bool IsBelow(Int2 c) => Across ? c.X == Centre.X : c.Y == Centre.Y;
+    /// <summary>The road a cell of the one or the other is, on the level that one runs on; and that of a ramp, which hangs from the deck where there is one.</summary>
+    public int AboveNode(Int2 c) => Aloft == Aloft.Long ? RoadNetwork.Deck(Grid.Index(c)) : Grid.Index(c);
+    public int BelowNode(Int2 c) => Aloft == Aloft.Short ? RoadNetwork.Deck(Grid.Index(c)) : Grid.Index(c);
+    public int RampNode(Int2 c) => Aloft != Aloft.None ? RoadNetwork.Deck(Grid.Index(c)) : Grid.Index(c);
+    /// <summary>The road a ramp meets where it ends.</summary>
+    public int JointNode(Int2 c) => IsAbove(c) ? AboveNode(c) : BelowNode(c);
     /// <summary>Cells from the crossing along the road above; along the street.</summary>
     public int Up(Int2 c) => Across ? c.X - Centre.X : c.Y - Centre.Y;
     public int Out(Int2 c) => Across ? c.Y - Centre.Y : c.X - Centre.X;
@@ -148,6 +158,17 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
         }
     }
 
+    /// <summary>The cells of its ramps where they climb from a street to an elevated road, or come down; none where one road is lifted.</summary>
+    public IEnumerable<Slope> Slopes()
+    {
+        if (Aloft == Aloft.None) yield break;
+        foreach (var path in Paths())
+        {
+            var up = RoadNetwork.IsDeck(JointNode(path[^1]));
+            for (var k = 1; k < path.Length - 1; k++) yield return new(path[k], Toward(path[k - 1], path[k]), Toward(path[k], path[k + 1]), k, path.Length - 1, up);
+        }
+    }
+
     private IEnumerable<(Int2 Cell, Dir4 Way)> Along((int X, int Y)[][] ways)
     {
         foreach (var way in ways)
@@ -169,6 +190,30 @@ public readonly record struct Interchange(Int2 Centre, InterchangeKind Kind, boo
         // it is down again a cell before the ramps
         var t = Math.Clamp((Math.Abs(metres) / Grid.CellMeters - level) / (raised - 1 - level), 0, 1);
         return DeckHeight * (1 - t * t * (3 - 2 * t));
+    }
+}
+
+/// <summary>A cell of a ramp that climbs from a street to an elevated road or comes down from it, by where it lies along the ramp.</summary>
+/// <param name="In">The way it is driven into, and <paramref name="Out"/> out of.</param>
+/// <param name="K">Cells from the road the ramp leaves, of <paramref name="Links"/> to the one it joins.</param>
+public sealed record Slope(Int2 Cell, Dir4 In, Dir4 Out, int K, int Links, bool Up)
+{
+    /// <summary>Height above the ground at a place in the cell. Up to the edge of the roads at its ends it is level with them.</summary>
+    public float Height(float x, float z)
+    {
+        const float half = Grid.CellMeters / 2f;
+        Int2 i = Dirs.Offsets[(int)In], o = Dirs.Offsets[(int)Out];
+        float dx = x - (Cell.X + 0.5f) * Grid.CellMeters, dz = z - (Cell.Y + 0.5f) * Grid.CellMeters, along;
+        if (In == Out) along = dx * i.X + dz * i.Y;
+        else
+        {
+            // round the corner between the side driven in through and the one driven out through
+            float vx = dx - (o.X - i.X) * half, vz = dz - (o.Y - i.Y) * half;
+            along = Math.Clamp(MathF.Atan2(vx * i.X + vz * i.Y, -vx * o.X - vz * o.Y) / (MathF.PI / 2), 0, 1) * Grid.CellMeters - half;
+        }
+        var t = Math.Clamp((K * Grid.CellMeters + along - half) / ((Links - 1) * Grid.CellMeters), 0, 1);
+        if (!Up) t = 1 - t;
+        return Interchange.DeckHeight * t * t * (3 - 2 * t);
     }
 }
 
@@ -215,21 +260,21 @@ public sealed partial class RoadNetwork
         {
             var (west, east) = i.Street;
             var (low, high) = i.Span;
-            for (var x = west; x <= east; x++) bound[Grid.Index(i.OnBelow(x))] = true;
-            for (var y = low; y <= high; y++) bound[Grid.Index(i.OnAbove(y))] = true;
+            for (var x = west; x <= east; x++) bound[i.BelowNode(i.OnBelow(x))] = true;
+            for (var y = low; y <= high; y++) bound[i.AboveNode(i.OnAbove(y))] = true;
             // round the ring it depends on where one comes from at every joint
             if (i.Hollow > 0)
                 foreach (var (c, _) in i.Ramps()) bound[Grid.Index(c)] = true;
-            Along(i.OnBelow(west), i.Below.Opposite());
-            Along(i.OnBelow(east), i.Below);
-            Along(i.OnAbove(low), i.Above.Opposite());
-            Along(i.OnAbove(high), i.Above);
+            Along(i.BelowNode(i.OnBelow(west)), i.Below.Opposite());
+            Along(i.BelowNode(i.OnBelow(east)), i.Below);
+            Along(i.AboveNode(i.OnAbove(low)), i.Above.Opposite());
+            Along(i.AboveNode(i.OnAbove(high)), i.Above);
         }
         foreach (var r in _roundabouts)
         {
             // one may turn back at a small one, but only round the ring of a large one
             foreach (var (c, _) in r.Ring()) bound[Grid.Index(c)] = true;
-            for (var side = 0; side < 4 && r.Size == RoundaboutSize.Large; side++) Along(r.Joint(side), (Dir4)side);
+            for (var side = 0; side < 4 && r.Size == RoundaboutSize.Large; side++) Along(Grid.Index(r.Joint(side)), (Dir4)side);
         }
         foreach (var r in _ramps)
         {
@@ -245,7 +290,7 @@ public sealed partial class RoadNetwork
             for (var node = Grid.Index(r.End); node < 2 * Grid.CellCount; node += Grid.CellCount) Follow(LinkId(node, (int)r.Way));
         }
 
-        void Along(Int2 from, Dir4 way) => Follow(LinkId(Grid.Index(from), (int)way));
+        void Along(int from, Dir4 way) => Follow(LinkId(from, (int)way));
 
         void Follow(int link)
         {
@@ -320,7 +365,7 @@ public sealed partial class RoadNetwork
     {
         foreach (var (c, way) in i.Ramps())
         {
-            var cell = Grid.Index(c);
+            var cell = i.RampNode(c);
             Set(cell, Interchange.RampLanes);
             (OneWay[cell], Highway[cell]) = ((sbyte)way, true);
         }
@@ -336,12 +381,11 @@ public sealed partial class RoadNetwork
         if (at < 0) return;
         var gone = _interchanges[at];
         _interchanges.RemoveAt(at);
-        foreach (var (c, _) in gone.Ramps()) Set(Grid.Index(c), 0);
+        foreach (var (c, _) in gone.Ramps()) Set(gone.RampNode(c), 0);
         Mark(gone, false);
         Wire();
     }
 
-    /// <summary>Closes the ramps of the interchanges off from whatever lies beside them: a street may run right past one.</summary>
     /// <summary>Links an extra lane runs along before a ramp leaves a road to the right, and after one has joined it.</summary>
     public const int SlipLinks = 4;
     /// <summary>A ramp that leaves no more links than this after one has joined: the extra lane runs through from one to the other.</summary>
@@ -354,7 +398,7 @@ public sealed partial class RoadNetwork
     /// <summary>Whether a road is a lane wider somewhere in a cell.</summary>
     public bool IsWidened(int cell)
     {
-        if (cell >= Grid.CellCount) return false;
+        if (IsAside(cell)) return false;
         for (var d = 0; d < 4; d++)
             if (_slip[LinkId(cell, d)] || Neighbor(cell, d) is >= 0 and var from && _slip[LinkId(from, d ^ 2)]) return true;
         return false;
@@ -364,7 +408,8 @@ public sealed partial class RoadNetwork
     private bool NearSlip(int cell)
     {
         var c = Grid.FromIndex(cell);
-        return _interchanges.Exists(i => Math.Abs(c.X - i.Centre.X) + Math.Abs(c.Y - i.Centre.Y) <= Interchange.Half + 3 + SlipLinks + WeaveLinks);
+        var deck = IsDeck(cell);
+        return _interchanges.Exists(i => (!deck || i.Aloft != Aloft.None) && Math.Abs(c.X - i.Centre.X) + Math.Abs(c.Y - i.Centre.Y) <= Interchange.Half + 3 + SlipLinks + WeaveLinks);
     }
 
     /// <summary>
@@ -386,8 +431,8 @@ public sealed partial class RoadNetwork
         {
             var way = joint & 3;
             var c = Grid.FromIndex(joint >> 2) + Dirs.Offsets[way ^ 2];
-            for (var k = 0; k < SlipLinks && Grid.InBounds(c) && !IsIntersection(Grid.Index(c)) && Free(LinkId(Grid.Index(c), way)); k++, c += Dirs.Offsets[way ^ 2])
-                marked.Add(LinkId(Grid.Index(c), way));
+            for (var k = 0; k < SlipLinks && Grid.InBounds(c) && !IsIntersection(Level(joint, c)) && Free(LinkId(Level(joint, c), way)); k++, c += Dirs.Offsets[way ^ 2])
+                marked.Add(LinkId(Level(joint, c), way));
         }
         foreach (var joint in joins)
         {
@@ -396,9 +441,9 @@ public sealed partial class RoadNetwork
             var through = false;
             for (var c = Grid.FromIndex(joint >> 2); run.Count < SlipLinks + WeaveLinks && Grid.InBounds(c); c += Dirs.Offsets[way])
             {
-                var link = LinkId(Grid.Index(c), way);
+                var link = LinkId(Level(joint, c), way);
                 through = run.Count > 0 && leaves.Contains(link);
-                if (through || !Free(link) || run.Count > 0 && IsIntersection(Grid.Index(c))) break;
+                if (through || !Free(link) || run.Count > 0 && IsIntersection(Level(joint, c))) break;
                 run.Add(link);
             }
             if (!through)
@@ -416,7 +461,7 @@ public sealed partial class RoadNetwork
             for (var lane = 0; lane < lanes; lane++) tracks[lane] = (Lateral(link, lane), Lateral(link, lane));
             float inner = Lateral(link, lanes - 1), outer = inner + LaneWidth;
             // it opens out of the outer lane and closes into it, but for where a ramp begins or ends it
-            var opens = !joins.Contains(link) && !marked.Contains(LinkId(Grid.Index(Grid.FromIndex(link >> 2) + Dirs.Offsets[(link & 3) ^ 2]), link & 3));
+            var opens = !joins.Contains(link) && !marked.Contains(LinkId(Level(link, Grid.FromIndex(link >> 2) + Dirs.Offsets[(link & 3) ^ 2]), link & 3));
             var closes = !leaves.Contains(LinkId(LinkTo(link), link & 3)) && !marked.Contains(LinkId(LinkTo(link), link & 3));
             tracks[lanes] = (opens ? inner : outer, closes ? inner : outer);
             _tracks[link] = tracks;
@@ -425,35 +470,66 @@ public sealed partial class RoadNetwork
 
         void Joint(Interchange i, Int2 cell, int way, HashSet<int> to)
         {
-            var link = LinkId(Grid.Index(cell), way);
-            if (!i.IsAbove(cell) && !i.IsBelow(cell) || _meetings[Grid.Index(cell)] is not (Meeting.Merge or Meeting.StreetMerge)) return;
+            var link = LinkId(i.JointNode(cell), way);
+            if (!i.IsAbove(cell) && !i.IsBelow(cell) || _meetings[link >> 2] is not (Meeting.Merge or Meeting.StreetMerge)) return;
             // only where the road goes on past the ramp
-            if (Grid.InBounds(cell + Dirs.Offsets[way ^ 2]) && LinkExists(link) && LinkExists(LinkId(Grid.Index(cell + Dirs.Offsets[way ^ 2]), way))) to.Add(link);
+            if (Grid.InBounds(cell + Dirs.Offsets[way ^ 2]) && LinkExists(link) && LinkExists(LinkId(Level(link, cell + Dirs.Offsets[way ^ 2]), way))) to.Add(link);
         }
+
+        // the road over or on a cell, on the level of a link
+        static int Level(int link, Int2 c) => IsDeck(link >> 2) ? Deck(Grid.Index(c)) : Grid.Index(c);
 
         bool Free(int link) => LinkExists(link) && _tracks[link] is null && (!Highway[link >> 2] || OneWay[link >> 2] < 0) && LanesForward(link) <= MaxLanes / 2;
     }
 
+    /// <summary>Closes the ramps of the interchanges off from whatever lies beside them: a street may run right past one. Those that climb are joined to the road on the ground.</summary>
     private void WallRamps()
     {
+        Array.Clear(_slopes);
+        foreach (var i in _interchanges)
+        foreach (var slope in i.Slopes()) _slopes[i.RampNode(slope.Cell)] = slope;
         foreach (var i in _interchanges)
         foreach (var path in i.Paths())
+        {
             for (var k = 1; k < path.Length - 1; k++)
                 for (var d = 0; d < 4; d++)
-                    if (path[k] + Dirs.Offsets[d] is var beside && beside != path[k - 1] && beside != path[k + 1]) Close(Grid.Index(path[k]), d);
+                    if (path[k] + Dirs.Offsets[d] is var beside && beside != path[k - 1] && beside != path[k + 1]) Close(i.RampNode(path[k]), d);
+            if (i.Aloft == Aloft.None) continue;
+            // at one of its ends it comes down to the road on the ground
+            Meet(i.JointNode(path[0]), path[0], path[1]);
+            Meet(i.JointNode(path[^1]), path[^1], path[^2]);
+        }
+
+        void Meet(int road, Int2 at, Int2 ramp)
+        {
+            var d = (int)Interchange.Toward(at, ramp);
+            _wired[LinkId(road, d)] = Deck(Grid.Index(ramp)) + 1;
+            _wired[LinkId(Deck(Grid.Index(ramp)), d ^ 2)] = road + 1;
+        }
     }
+
+    private readonly Slope?[] _slopes = new Slope?[NodeCount];
+
+    /// <summary>The piece of a ramp between a street and an elevated road that a road is; null for all others.</summary>
+    public Slope? SlopeAt(int node) => node >= 0 ? _slopes[node] : null;
 
     private void Mark(Interchange i, bool there)
     {
         var centre = i.Centre;
         var overs = i.Overs().ToHashSet();
         foreach (var c in i.Meetings())
-            _meetings[Grid.Index(c)] = !there ? Meeting.Junction
+            _meetings[i.JointNode(c)] = !there ? Meeting.Junction
                 : overs.Contains(c) ? Meeting.Over
                 : i.IsAbove(c) ? i.Across ? Meeting.StreetMerge : Meeting.Merge
                 : i.Kind == InterchangeKind.Diamond ? Meeting.Junction
                 // the ring runs along the road above where the street meets it, and along the street where the ramps do
                 : i.Across != (i.Kind == InterchangeKind.Roundabout && i.IsBelow(c)) ? Meeting.Merge : Meeting.StreetMerge;
+        if (i.Aloft != Aloft.None)
+        {
+            // the one passes over the other as elevated roads do anywhere
+            Version++;
+            return;
+        }
         foreach (var c in overs) _meetings[Grid.Index(c)] = there ? Meeting.Over : Meeting.Junction;
         for (var k = -i.Raised; k < i.Raised; k++) Both(i.OnAbove(k), i.Above, 1);
         if (i.Hollow > 0)
