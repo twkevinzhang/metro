@@ -39,6 +39,9 @@ public partial class StatusCard : PanelContainer
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _grow = null!, _tax = null!;
+    // coach terminals
+    private SliderRow _coaches = null!;
+    private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>The groups of rows, each with a line above it once something stands before it.</summary>
     private readonly System.Collections.Generic.List<(Control Rule, VBoxContainer Rows)> _groups = [];
@@ -57,6 +60,8 @@ public partial class StatusCard : PanelContainer
     public event Action<Domain>? OpenMap;
     /// <summary>The player asked how the staff of the building shown come in.</summary>
     public event Action? OpenCommutes;
+    /// <summary>The player chose how many coaches the terminal shown runs.</summary>
+    public event Action<int, int>? SetCoaches;
     /// <summary>The player wants to carry the building shown somewhere else.</summary>
     public event Action<int>? Move;
     internal Vector2 ClosePoint => _close.GetGlobalRect().GetCenter();
@@ -169,6 +174,14 @@ public partial class StatusCard : PanelContainer
         _staffWays = new SplitRow(work, "row.staffWays", SplitRow.Ways);
         _staffFrom = new SplitRow(work, "row.staffFrom", SplitRow.Origins);
 
+        var coaches = Group();
+        _coaches = new SliderRow(coaches, "row.coaches", BusNetwork.MinBuses, BusNetwork.MaxBuses);
+        _coaches.Changed += count => SetCoaches?.Invoke(_id, count);
+        _coachRiders = new FactRow(coaches, "row.coachRiders", meter: false);
+        _coachOutside = new FactRow(coaches, "row.coachOutside", meter: false);
+        _coachHere = new FactRow(coaches, "row.coachHere", meter: false);
+        _coachBalance = new FactRow(coaches, "row.coachBalance", meter: false);
+
         var civic = Group();
         _use = new FactRow(civic, "row.use");
         _queue = new FactRow(civic, "row.queue", meter: false);
@@ -217,6 +230,7 @@ public partial class StatusCard : PanelContainer
         static (string, Color) Say(string key, Color tone, string about = "") => (string.Format(L10n.T("hint." + key), about), tone);
         if (s.Kind != BuildingKind.Zoned)
         {
+            if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
             if (s.Use < 0) return null;
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
@@ -354,6 +368,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
             BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
             BuildingKind.BusDepot => ("bus", Palette.Bus),
+            BuildingKind.CoachTerminal => ("bus", Palette.Coach.Lightened(0.45f)),
             BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),
@@ -492,6 +507,17 @@ public partial class StatusCard : PanelContainer
 
     private void Civic(HudData.BuildingInfo s)
     {
+        if (s.Coaches is { } c)
+        {
+            string People(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
+            _coaches.Show(c.Coaches, string.Format(L10n.T("line.count.bus"), c.Coaches));
+            _coachRiders.Show(People(c.RidersYesterday));
+            _coachOutside.Show(People(c.WaitingOutside));
+            _coachHere.Show(People(c.WaitingHere));
+            // the terminal's own upkeep is in it
+            if (c.Balance is { } balance) _coachBalance.Show((balance < 0 ? "−$" : "+$") + Math.Abs(balance).ToString("#,0"), balance < 0 ? Urgent : Palette.Good.Lightened(0.25f));
+            return;
+        }
         if (s.Use >= 0)
         {
             // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm

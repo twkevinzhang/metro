@@ -138,6 +138,8 @@ public sealed class HudData
         public bool HasLoads;
         /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, and how many malls they went to today.</summary>
         public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls;
+        /// <summary>Coach terminals: how their coaches do.</summary>
+        public CoachReport? Coaches;
     }
 
     /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
@@ -316,7 +318,7 @@ public sealed class HudData
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
                 Schooled = _schooled, HasWorkers = _hasWorkers,
-                Wanted = Shared.SchoolingNeeded(b.Industry),
+                Wanted = Shared.SchoolingNeeded(b.Industry), Coaches = w.CoachesOf(b.Id),
             };
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
             {

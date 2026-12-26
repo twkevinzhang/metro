@@ -95,7 +95,7 @@ public partial class Domains : Node3D
         Tool.Fire => Domain.Fire,
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
-        Tool.BusDepot or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        Tool.BusDepot or Tool.CoachTerminal or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
         Tool.Event => Domain.Events,
         _ => Domain.None,
     };
@@ -107,7 +107,7 @@ public partial class Domains : Node3D
         BuildingKind.WaterPump => Domain.Water,
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
-        BuildingKind.BusDepot => Domain.Bus,
+        BuildingKind.BusDepot or BuildingKind.CoachTerminal => Domain.Bus,
         BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,
@@ -504,7 +504,7 @@ public partial class Domains : Node3D
                     if (st is { Kind: BuildingKind.MetroStation }) Stamp(st.Cell, st.Size, MetroNetwork.WalkRadiusCells);
             }
             else
-                foreach (var stop in w.Buses.Stops.Keys) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
+                foreach (var stop in w.Buses.Stops.Keys) if (!w.Buses.IsOutside(stop)) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
         }
 
         if (key == "shops.footfall") Array.Clear(FootfallCells);
@@ -738,9 +738,10 @@ public partial class Domains : Node3D
         if (key == "bus.waiting")
         {
             var busiest = 8;
-            foreach (var stop in w.Buses.Stops.Values) busiest = Math.Max(busiest, stop.Waiting);
+            foreach (var stop in w.Buses.Stops.Values) if (!w.Buses.IsOutside(stop.Cell)) busiest = Math.Max(busiest, stop.Waiting);
             foreach (var stop in w.Buses.Stops.Values)
             {
+                if (w.Buses.IsOutside(stop.Cell)) continue;
                 var c = Grid.FromIndex(stop.Cell);
                 // orange up to a busload, red when more wait than one bus can take
                 Bar(new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters), 9, BarTop * stop.Waiting / busiest, stop.Waiting > BusNetwork.Capacity ? CrowdBar : BusBar);

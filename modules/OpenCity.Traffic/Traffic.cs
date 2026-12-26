@@ -120,16 +120,16 @@ public sealed partial class Traffic
     /// </summary>
     public void Send(in TripRequest trip, double now)
     {
-        if (trip.FromOutside) EnterCity(trip.From, trip.To, trip.Owner.Number, trip.Kind, now);
-        else Spawn(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, depotCell: trip.DepotCell);
+        if (trip.FromOutside) EnterCity(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, trip.DepotCell);
+        else Spawn(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, depotCell: trip.DepotCell, leaves: trip.ToOutside);
     }
 
     /// <summary>Puts a vehicle on the road as soon as there is room. Its trip is timed from <paramref name="start"/>, which may lie in the past; <paramref name="seed"/> keeps the looks of a car already seen.</summary>
-    internal void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0, int depotCell = -1)
+    internal void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0, int depotCell = -1, bool leaves = false)
     {
         if (originCell == destCell) Report(owner, TripOutcome.Arrived, 0);
-        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed, depotCell), _now);
-        else _streets.Send(originCell, destCell, kind, owner, start, seed, depotCell);
+        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed, depotCell, leaves), _now);
+        else _streets.Send(originCell, destCell, kind, owner, start, seed, depotCell, leaves);
     }
 
     private void Report(int owner, TripOutcome outcome, float seconds)

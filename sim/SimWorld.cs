@@ -54,7 +54,7 @@ public sealed partial class SimWorld
         _landStates = new StateView<LandState>(Buildings, b => b.LandState);
         _crossings = new Crossings(Roads);
         _onFootTo = new WalkingDistance(Roads, () => Crossings, new Footpaths(Roads, _crossings, (cell, side) => StreetLife.OutFrom(this, cell, side)), (cell, across) => Traffic!.LetAcross(cell, Clock.PhysicsSeconds, across));
-        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo);
+        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo, () => Traffic!.Gates);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
@@ -176,6 +176,7 @@ public sealed partial class SimWorld
             if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
             w.Buildings[b.Id] = b;
+            if (b.Kind == BuildingKind.CoachTerminal) b.AccessCell = bd.Door ?? -1;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)

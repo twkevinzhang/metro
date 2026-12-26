@@ -53,8 +53,11 @@ public partial class RoadRenderer
         };
     }
 
+    /// <summary>Not where buses leave the map: nobody waits there.</summary>
+    private static bool HasBusStop(SimWorld w, int cell) => w.Buses.Stops.ContainsKey(cell) && !w.Buses.IsOutside(cell);
+
     /// <summary>All of a cell that the pavements beside it are drawn from.</summary>
-    private static ulong WalkCode(SimWorld w, int cell) => w.Roads.Lanes[cell] > 0 ? w.Buses.Stops.ContainsKey(cell) ? 8UL : 0 : (ulong)WalkOf(w, cell);
+    private static ulong WalkCode(SimWorld w, int cell) => w.Roads.Lanes[cell] > 0 ? HasBusStop(w, cell) ? 8UL : 0 : (ulong)WalkOf(w, cell);
 
     /// <summary>What a paved style lays under the pavement of a junction, out to the edge of the cell.</summary>
     private static Color? Under(Pavement p) => p switch
@@ -95,7 +98,7 @@ public partial class RoadRenderer
             }
             return;
         }
-        (_sideX, _sideZ, _axis, _kerb, _stop) = (cx, cz, conn[0] ? 0 : 1, r.Lanes[i] * 3.5f / 2, w.Buses.Stops.ContainsKey(i) || w.Crossings.Midway(i) || Array.Exists(Sides, d => w.Crossings.LeadsToRoundabout(i, d)));
+        (_sideX, _sideZ, _axis, _kerb, _stop) = (cx, cz, conn[0] ? 0 : 1, r.Lanes[i] * 3.5f / 2, HasBusStop(w, i) || w.Crossings.Midway(i) || Array.Exists(Sides, d => w.Crossings.LeadsToRoundabout(i, d)));
         var room = H - _kerb;
         var odd = (x + y) % 2 != 0;
         foreach (var side in new[] { 1, -1 })

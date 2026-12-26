@@ -13,6 +13,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
 
     public bool IsInterchange(Int2 stop)
     {
+        if (buses.IsOutside(Grid.Index(stop))) return false;
         foreach (var id in metro.Served)
             if (stations.Station(id) is { } s && s.Cell.ManhattanTo(stop) <= TransitSystem.TransferCells) return true;
         return false;
@@ -22,7 +23,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     public float Seconds(Footing from, Footing to, out RidePlan plan)
     {
         plan = default;
-        if (metro.Lines.Count == 0 || buses.Lines.Count == 0) return float.PositiveInfinity;
+        if (metro.Lines.Count == 0 || buses.Lines.Count + buses.Coaches.Count == 0) return float.PositiveInfinity;
         RefreshInterchanges();
         if (_interchanges.Count == 0) return float.PositiveInfinity;
         buses.StopsNear(from.Cell, _nearFrom);
@@ -73,7 +74,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
         foreach (var id in metro.Served)
         {
             if (stations.Station(id) is not { } s) continue;
-            var stops = buses.Stops.Keys.Where(c => Grid.FromIndex(c).ManhattanTo(s.Cell) <= TransitSystem.TransferCells).ToList();
+            var stops = buses.Stops.Keys.Where(c => !buses.IsOutside(c) && Grid.FromIndex(c).ManhattanTo(s.Cell) <= TransitSystem.TransferCells).ToList();
             if (stops.Count > 0) _interchanges.Add((id, stops));
         }
     }

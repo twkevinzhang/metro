@@ -931,6 +931,102 @@ public partial class Main
         GetTree().Quit();
     }
 
+    /// <summary>Holds a coach terminal over good and bad ground, places it by hand, looks at its card, its coaches and its trouble.</summary>
+    private async Task CoachShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        var y = Grid.Size / 2;
+        Int2 spot = new(130, y + 1), door = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 500_000;
+            Array.Clear(w.Water);
+            w.PlaceRoad(new(SimWorld.StreetEndX, y), new(Grid.Size - 1, y), 4);
+        });
+        void Aim(Int2 at, float distance, float pitch = 55, float yaw = 0)
+        {
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (distance, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
+        }
+        async Task Shot(string name, Int2 at, bool click, float distance = 420)
+        {
+            Aim(at, distance);
+            await Wait(0.6);
+            await Hold(at, false);
+            Snap(dir, name);
+            GD.Print($"COACH {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} door={Tools.CoachDoor}");
+            if (click) await Hold(at, true);
+        }
+        _hud.PressTool(Tool.CoachTerminal);
+        await Wait(0.4);
+        await Shot("1-no-street", new(130, y + 12), false);
+        await Shot("2-in-hand", spot, false, 700);
+        await Shot("3-placed", spot, true);
+        Tools.PutAway();
+        Host.ReadLocked(w =>
+        {
+            var b = w.BuildingOn(spot);
+            if (b is not null) door = Grid.FromIndex(b.AccessCell);
+            GD.Print($"COACH terminal={b?.Kind} door={door} stops={string.Join(' ', w.Buses.Coaches.SelectMany(l => l.Stops).Select(c => Grid.FromIndex(c)))} money={w.Budget.Money}");
+        });
+        _hud.PressTool(Tool.Bulldoze);
+        await Shot("4-stop-stays", door, false);
+        Tools.PutAway();
+        Domains.Set(Domain.None);
+        Tools.Held = new Vector2(5, 300);
+        _selected = spot;
+        Aim(spot, 90, 34, 25);
+        await Wait(1.2);
+        Snap(dir, "5-model");
+        Aim(spot, 420);
+        await Wait(0.8);
+        Snap(dir, "6-card");
+        SetSpeed(GameSpeed.Normal);
+        Aim(new(Grid.Size - 3, y), 150, 38);
+        for (var i = 0; i < 240; i++)
+        {
+            await Wait(0.25);
+            var seen = false;
+            Host.ReadLocked(w =>
+            {
+                var views = new List<VehicleView>();
+                w.SnapshotVehicles(views);
+                seen = views.Exists(v => v.Kind == SimWorld.KindBus && v.X > (Grid.Size - 4) * 24 && v.X < Grid.Size * 24);
+            });
+            if (seen) break;
+        }
+        Snap(dir, "7-coach");
+        SetSpeed(GameSpeed.Fastest);
+        Aim(spot, 420);
+        for (var i = 0; i < 240; i++)
+        {
+            await Wait(0.25);
+            var day = false;
+            Host.ReadLocked(w => day = w.CoachesOf(w.BuildingOn(spot)!.Id) is { Balance: not null });
+            if (day) break;
+        }
+        await Wait(0.4);
+        Snap(dir, "8-second-day");
+        Host.ReadLocked(w =>
+        {
+            foreach (var x in new[] { door.X - 4, door.X + 4 }) w.Bulldoze(new(x, y), new(x, y), new Scope(Roads: true));
+        });
+        Aim(spot, 260, 45);
+        await Wait(1.2);
+        Snap(dir, "9-no-way-out");
+        Host.ReadLocked(w => GD.Print($"COACH trouble={w.CoachesOf(w.BuildingOn(spot)!.Id)?.Trouble}"));
+        var language = Settings.Language;
+        Settings.SetLanguage(1 - language);
+        await Wait(0.6);
+        Snap(dir, "10-other-language");
+        Settings.SetLanguage(language);
+        GetTree().Quit();
+    }
+
     /// <summary>Builds an interchange at the entrance of the sample city by hand, looks at it from all sides with traffic on it, and tears it down again.</summary>
     private async Task InterchangeShots(string dir)
     {

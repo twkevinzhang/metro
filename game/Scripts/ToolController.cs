@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, CoachTerminal }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -52,6 +52,7 @@ public partial class ToolController : Node3D
         Tool.Sewage => BuildingKind.SewagePlant,
         Tool.Dump => BuildingKind.GarbageDump,
         Tool.BusDepot => BuildingKind.BusDepot,
+        Tool.CoachTerminal => BuildingKind.CoachTerminal,
         Tool.Station => BuildingKind.MetroStation,
         Tool.School1 => BuildingKind.ElementarySchool,
         Tool.School2 => BuildingKind.HighSchool,
@@ -85,6 +86,8 @@ public partial class ToolController : Node3D
     public bool PreviewAffordable { get; private set; } = true;
     /// <summary>What keeps the thing in hand from being built under the mouse.</summary>
     public Obstacle PreviewWhy { get; private set; }
+    /// <summary>The road cell where the coach terminal in hand would have its stop, -1 without one.</summary>
+    public int CoachDoor { get; private set; } = -1;
 
     /// <summary>Whether some of the land being zoned is left out for lying beside the highway without a street.</summary>
     public bool PreviewSkipsVerge { get; private set; }
@@ -301,6 +304,7 @@ public partial class ToolController : Node3D
         var best = 2;
         foreach (var cell in w.Buses.Stops.Keys)
         {
+            if (w.Buses.IsOutside(cell)) continue;
             var d = Grid.FromIndex(cell).ManhattanTo(at);
             if (d < best) { best = d; stop = Grid.FromIndex(cell); }
         }
@@ -728,6 +732,8 @@ public partial class ToolController : Node3D
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
+        var door = CoachDoor;
+        CoachDoor = -1;
         if (PreviewPull()) return;
         if ((Tool is not (Tool.MetroLine or Tool.BusLine) || Hover is null) && NextStop is not null)
         {
@@ -769,7 +775,11 @@ public partial class ToolController : Node3D
         }
         if (_lastDomain != _main.Domains.Current) _lastPreviewEnd = null;
         _lastDomain = _main.Domains.Current;
-        if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
+        if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool)
+        {
+            CoachDoor = door;
+            return;
+        }
         _model.Visible = _arrow.Visible = false;
         HideReach();
         _lastPreviewEnd = h;
@@ -917,6 +927,7 @@ public partial class ToolController : Node3D
                 _main.Host.ReadLocked(w =>
                 {
                     gone = w.Doomed(a, h, Only, byHand: true).Cells;
+                    if (gone.Count == 0 && a == h && Only is null or { Buses: true }) PreviewWhy = w.WhyBusStopStays(h);
                     if (Only is null or { Roads: true }) above = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
                 });
                 lift = c => above.Contains(c) ? Interchange.DeckHeight : 0;
@@ -971,7 +982,8 @@ public partial class ToolController : Node3D
                     if (Tool == Tool.Move) (free, cost) = (w.CanMove(_moving, h), w.QuoteMove(_moving, h));
                     else free = w.CanPlace(h, kind);
                     if (!free && !(Tool == Tool.Move && w.BuildingOn(h) is { } here && here.Id == _moving && here.Cell == h)) PreviewWhy = w.WhyNoLot(h, kind, Tool == Tool.Move ? _moving : -1);
-                    access = w.AccessFor(h, size);
+                    access = w.AccessFor(h, kind, Tool == Tool.Move ? _moving : -1);
+                    if (kind == BuildingKind.CoachTerminal && PreviewWhy == Obstacle.None) CoachDoor = access;
                     if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
                 blocked = !free;
@@ -1032,7 +1044,12 @@ public partial class ToolController : Node3D
                         blocked = PreviewWhy != Obstacle.None;
                         return;
                     }
-                    if (w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
+                    if (w.Buses.Stops.ContainsKey(Grid.Index(h)))
+                    {
+                        PreviewWhy = w.WhyBusStopStays(h);
+                        blocked = PreviewWhy != Obstacle.None;
+                        return;
+                    }
                     PreviewWhy = w.WhyNoBusStop(h);
                     blocked = PreviewWhy != Obstacle.None;
                     if (blocked) return;

@@ -145,6 +145,12 @@ public sealed record SetLineBuses(int Line, int Buses) : ISimCommand
     public void Apply(SimWorld w) => w.SetLineBuses(Line, Buses);
 }
 
+/// <inheritdoc cref="SimWorld.SetCoaches"/>
+public sealed record SetCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetCoaches(Terminal, Count);
+}
+
 public sealed record DeleteBusLine(int Line) : ISimCommand
 {
     public void Apply(SimWorld w) => w.DeleteBusLine(Line);

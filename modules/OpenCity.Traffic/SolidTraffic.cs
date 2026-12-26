@@ -12,6 +12,8 @@ public sealed class Car : RigidBody
     public double Started;
     /// <summary>For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</summary>
     internal int DepotCell = -1;
+    /// <summary>A bus that drives off the map where it is going.</summary>
+    internal bool Leaves;
     /// <summary>Why its trip is lost, once it is.</summary>
     internal TripOutcome Lost;
     /// <summary>Seconds since it last got on.</summary>
@@ -211,11 +213,11 @@ public sealed class SolidTraffic
     public int Overlaps(float scrape) => _bodies.Overlaps(scrape);
 
     /// <summary>A trip is timed from <paramref name="start"/>; <paramref name="seed"/> keeps the looks of a vehicle already seen.</summary>
-    public void Send(int origin, int dest, byte kind, int owner, double start, int seed = 0, int depotCell = -1)
+    public void Send(int origin, int dest, byte kind, int owner, double start, int seed = 0, int depotCell = -1, bool leaves = false)
     {
         if (_standing.Remove(owner, out var there))
         {
-            (there.Standing, there.Origin, there.Dest, there.Started, there.TurnedBack, there.DepotCell) = (false, origin, dest, start, false, depotCell);
+            (there.Standing, there.Origin, there.Dest, there.Started, there.TurnedBack, there.DepotCell, there.Leaves) = (false, origin, dest, start, false, depotCell, leaves);
             var on = _paths(kind).NextLink(origin, dest);
             if (on < 0)
             {
@@ -232,7 +234,7 @@ public sealed class SolidTraffic
             if (!_roads.IsIntersection(origin) && !_roads.IsBeside(origin) && Turn(LinkOf(there), on) == 2 && (there.Left > RoundTheBlock || Exits[there.Leg.Cell])) (there.Around, there.Arrive) = (on, there.Along);
             return;
         }
-        var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell };
+        var c = new Car { Seed = seed != 0 ? seed : ++_seeds, Owner = owner, Origin = origin, Dest = dest, Kind = kind, Started = start, DepotCell = depotCell, Leaves = leaves };
         c.Shape(LengthOf(kind), WidthOf(kind));
         if (_paths(kind).NextLink(origin, dest) < 0)
         {
@@ -288,7 +290,7 @@ public sealed class SolidTraffic
                 if (_steps % TurnSteps == 0) TurnRound(c);
                 continue;
             }
-            if (c.Kind == VehicleKinds.Bus && c.Side == 0)
+            if (c.Kind == VehicleKinds.Bus && c.Side == 0 && !c.Leaves)
             {
                 c.Standing = true;
                 _standing[c.Owner] = c;

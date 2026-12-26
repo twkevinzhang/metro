@@ -189,6 +189,8 @@ public partial class Main : Node3D
         if (derelict is not null) _ = DerelictShots(derelict["--derelict=".Length..]);
         var advice = Array.Find(args, a => a.StartsWith("--advisers="));
         if (advice is not null) _ = AdviserShots(advice["--advisers=".Length..]);
+        var coach = Array.Find(args, a => a.StartsWith("--coach="));
+        if (coach is not null) _ = CoachShots(coach["--coach=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
         if (copy is not null) _ = CopyOnly(copy["--copytest=".Length..]);
         var play = Array.Find(args, a => a.StartsWith("--playtest="));
@@ -373,7 +375,8 @@ public partial class Main : Node3D
             if (!_metro.Visible && w.BuildingOn(cell) is not { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) rail = -1;
             // a bus line: click its route, one of its buses, or (generously) right beside one of its stops
             if (road >= 0) line = _bus.LineAt(road, previousLine);
-            for (var d = 0; d < 4 && line < 0; d++)
+            // a coach terminal always has a stop beside it, and is meant itself
+            for (var d = 0; d < 4 && line < 0 && w.BuildingOn(cell) is not { Kind: BuildingKind.CoachTerminal }; d++)
             {
                 var n = Grid.Neighbor(Grid.Index(cell), d);
                 if (n >= 0 && w.Buses.Stops.ContainsKey(n)) line = _bus.LineAt(n, previousLine);
@@ -455,6 +458,8 @@ public partial class Main : Node3D
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
+            _bus.Door = Tools.CoachDoor;
+            _bus.Terminal = _selected is { } chosen && w.BuildingOn(chosen) is { Kind: BuildingKind.CoachTerminal } terminal ? terminal.Id : -1;
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
@@ -1648,6 +1653,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Theft => d == Domain.Police,
             Bubbles.Problem.Protest => d is Domain.Homes or Domain.Roads or Domain.Money,
             Bubbles.Problem.Fire => d == Domain.Fire,
+            Bubbles.Problem.Coaches => d is Domain.Bus or Domain.Roads,
             Bubbles.Problem.Abandoned => d is Domain.Homes or Domain.Shops or Domain.Industry,
             Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Shops,
             Bubbles.Problem.Unvisited => view?.Key == "shops.use",

@@ -201,6 +201,7 @@ public sealed partial class SimWorld
         var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
         b.AccessCell = FindAccess(b);
+        if (kind == BuildingKind.CoachTerminal) OpenTerminal(b);
         RecomputeUtilities();
         RecomputeCivic();
         Emit(SimEvent.Built);
@@ -239,6 +240,7 @@ public sealed partial class SimWorld
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
         if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) Transit.Metro.RemoveStation(id, b.AccessCell, Clock.PhysicsSeconds);
+        if (b.Kind == BuildingKind.CoachTerminal) Transit.Buses.RemoveTerminal(id, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);

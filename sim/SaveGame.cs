@@ -199,6 +199,11 @@ public static class SaveGame
         /// <summary>Logistics parks: lorry loads waiting to go out of town, those just on their way there included, as lorries on the road are not saved.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Waiting { get; set; }
+        /// <summary>Coach terminals: how many coaches it runs, and the road cell its stop is on. Null elsewhere.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Coaches { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Door { get; set; }
     }
 
     public sealed class MallData
@@ -273,7 +278,7 @@ public static class SaveGame
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
-            BusStops = [.. w.Buses.Stops.Keys],
+            BusStops = [.. w.Buses.Stops.Keys.Where(c => !w.Buses.IsOutside(c))],
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
@@ -317,6 +322,7 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal ? b.AccessCell : null,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,

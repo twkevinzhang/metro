@@ -197,4 +197,30 @@ public class GateTests
         s.Traffic.PassThrough(8 * 60, s.Now);
         Assert.Equal(0, s.Traffic.ThroughToday);
     }
+
+    /// <summary>From its terminal south of the street off the map by a gate of the player's own, back in behind the cars that wait there, and into the terminal.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACoachDrivesOffTheMap_QueuesToComeBack_AndGoesInside(bool leaping)
+    {
+        int gate = At(East, Y), door = At(East - 20, Y);
+        var s = new Streets().Lay(East - 30, Y, East, Y, 2);
+        s.Traffic.SetLot(At(East - 20, Y + 1), LotKind.BusDepot);
+        if (leaping) s.Traffic.BeginLeap(s.Now);
+        var coach = new TripOwner(TripPurpose.Bus, 0);
+        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, door, gate, DepotCell: door, ToOutside: true), s.Now);
+        s.RunUntil(() => s.Results.Count == 1);
+        Assert.Equal((0, false), (s.Traffic.Count, s.Traffic.Stands(coach.Number)));
+
+        for (var i = 1; i <= 6; i++) s.Enter(gate, At(East - 28, Y), i);
+        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, gate, door, FromOutside: true, DepotCell: door), s.Now);
+        s.Run(Approach);
+        Assert.True(s.Traffic.QueuedOutside(s.Now) >= 5);
+        s.RunUntil(() => s.Traffic.QueuedOutside(s.Now) == 1);
+        Assert.DoesNotContain(s.Results.Skip(1), r => r.Owner == coach);
+        s.RunUntil(() => s.Results.Count == 8);
+        Assert.Equal((0, false), (s.Traffic.Count, s.Traffic.Stands(coach.Number)));
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+    }
 }

@@ -64,7 +64,8 @@ public readonly record struct TripOwner(TripPurpose Purpose, int Id)
 /// <param name="Kind">One of <see cref="VehicleKinds"/>.</param>
 /// <param name="FromOutside">It drives up from beyond the edge of the map and enters through the gate <paramref name="From"/>.</param>
 /// <param name="DepotCell">For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</param>
-public readonly record struct TripRequest(TripOwner Owner, byte Kind, int From, int To, bool FromOutside = false, int DepotCell = -1);
+/// <param name="ToOutside">A bus that drives on off the map at <paramref name="To"/>, a gate, in place of standing there.</param>
+public readonly record struct TripRequest(TripOwner Owner, byte Kind, int From, int To, bool FromOutside = false, int DepotCell = -1, bool ToOutside = false);
 
 public enum TripOutcome : byte { Arrived, NoRoute, RoadGone, TurnedBack, GaveUp, GateClosed }
 

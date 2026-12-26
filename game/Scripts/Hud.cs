@@ -501,7 +501,7 @@ public partial class Hud : CanvasLayer
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
-        var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
+        var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
         bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true));
         Localized(LinkTips);
@@ -1351,6 +1351,7 @@ public partial class Hud : CanvasLayer
         _card.OpenMap += d => _main.Domains.Set(d);
         _card.OpenCommutes += _main.ShowCommutes;
         _card.Close += _main.ClearSelection;
+        _card.SetCoaches += (id, count) => _main.Host.Enqueue(new SetCoaches(id, count));
         _card.Move += id => _main.Tools.StartMove(id);
     }
 
