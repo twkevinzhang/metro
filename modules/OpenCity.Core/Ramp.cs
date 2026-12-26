@@ -158,6 +158,48 @@ public sealed partial class RoadNetwork
     /// </summary>
     public bool InTheMiddle(Ramp r) => r.Side && !IsCovered(Grid.Index(r.Cell(1))) && !IsCovered(Grid.Index(r.Cell(2)));
 
+    /// <summary>
+    /// Whether cars can drive along a ramp in its own direction, and back: neither against a one-way road at either end or beside it.
+    /// Nobody ever drives back along one at the side.
+    /// </summary>
+    /// <param name="ways">Which way each road would be driven, -1 for both; as it is when left out.</param>
+    public (bool On, bool Back) Runs(Ramp r, Func<int, sbyte>? ways = null)
+    {
+        ways ??= node => OneWay[node];
+        sbyte way = (sbyte)r.Way, against = (sbyte)r.Way.Opposite();
+        if (r.Side)
+        {
+            var roads = r.Cells.SelectMany(c => new[] { Grid.Index(c), Deck(Grid.Index(c)) });
+            // where it comes from, and where it leads on to
+            var beyond = new[] { Neighbor(r.From, against), Neighbor(r.To, way) }.Where(node => node >= 0);
+            return (roads.Concat(beyond).All(node => ways(node) != against), false);
+        }
+        var (intoFrom, outOfFrom) = Ends(r.From, way);
+        var (intoTo, outOfTo) = Ends(r.To, against);
+        return (intoFrom && outOfTo && ways(r.From) != against && ways(r.To) != against, intoTo && outOfFrom && ways(r.From) != way && ways(r.To) != way);
+
+        // whether one gets to a road, and away from it, other than by the ramp; a road by itself is as good as both
+        (bool In, bool Out) Ends(int node, int ramp)
+        {
+            bool alone = true, into = false, away = false;
+            for (var d = 0; d < 4; d++)
+            {
+                if (d == ramp || Neighbor(node, d) is not (>= 0 and var next) || Lanes[next] == 0 && ways(next) < 0) continue;
+                var back = (d + 2) & 3;
+                alone = false;
+                into |= ways(node) != d && ways(next) != d;
+                away |= ways(node) != back && ways(next) != back;
+            }
+            return (alone || into, alone || away);
+        }
+    }
+
+    /// <summary>To be told when roads have been turned: lanes begin or end beside a ramp then, and a straight one is driven as the roads it joins are.</summary>
+    internal void RampsFollow()
+    {
+        if (_ramps.Count > 0) Wire();
+    }
+
     /// <summary>Lanes each way that a deck keeps beside a ramp: one of three makes way for it, else all but the innermost.</summary>
     public int KeptBeside(Ramp r) => !InTheMiddle(r) && Narrowest(r, true) > 2 ? 2 : 1;
 
@@ -234,7 +276,15 @@ public sealed partial class RoadNetwork
             for (var k = 0; k < Ramp.Length - 1; k++) _sideOn[RampLink(r, k)] = i + 1;
         }
         foreach (var r in _ramps)
-            if (r.Side) Track(r);
+        {
+            if (r.Side)
+            {
+                Track(r);
+                continue;
+            }
+            var way = Runs(r) switch { (true, false) => (sbyte)r.Way, (false, true) => (sbyte)r.Way.Opposite(), _ => (sbyte)-1 };
+            foreach (var c in r.Cells) OneWay[Deck(Grid.Index(c))] = way;
+        }
         Widen();
         Version++;
         _rewiring = false;

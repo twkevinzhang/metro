@@ -6,6 +6,7 @@ public sealed partial class SimWorld
     internal void AfterRoadsChanged()
     {
         Roads.ForgetArterials();
+        Roads.RampsFollow();
         var opened = LeaveLostRoads();
         ForgetCrosswalks();
         _industryLand.RoadsChanged();
