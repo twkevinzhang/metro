@@ -13,7 +13,7 @@ public sealed partial class SimWorld
     private void Occupy(int cell, int id)
     {
         BuildingAt[cell] = id;
-        Traffic.SetLot(cell, id < 0 ? LotKind.None : Buildings[id]!.Kind == BuildingKind.BusDepot ? LotKind.BusDepot : LotKind.Building);
+        Traffic.SetLot(cell, id < 0 ? LotKind.None : Buildings[id]!.Kind is BuildingKind.BusDepot or BuildingKind.CoachTerminal ? LotKind.BusDepot : LotKind.Building);
     }
 
     private void OnTripEnd(TripResult trip)

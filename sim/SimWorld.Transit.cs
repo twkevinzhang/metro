@@ -34,6 +34,10 @@ public sealed partial class SimWorld
         Transit.Metro.Restore(lines, pairs: d.Metro is null, Clock.PhysicsSeconds);
     }
 
-    private void RestoreBuses(SaveGame.Data d) =>
+    private void RestoreBuses(SaveGame.Data d)
+    {
         Transit.Buses.Restore(d.BusStops ?? [], (d.BusLines ?? []).Select(l => new SavedLine(l.Stops, l.Loop, l.Buses, l.Color)), Clock.PhysicsSeconds);
+        foreach (var b in d.Buildings)
+            if (b.Kind == (byte)BuildingKind.CoachTerminal) Transit.Buses.AddTerminal(b.Id, b.Coaches ?? BusNetwork.DefaultBuses, Clock.PhysicsSeconds);
+    }
 }

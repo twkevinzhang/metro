@@ -18,10 +18,13 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>The bus stops in the city; not where coaches leave the map.</summary>
+    private ICollection<int> StopCells => Buses.Coaches.Count == 0 ? Buses.Stops.Keys : [.. Buses.Stops.Keys.Where(c => !Buses.IsOutside(c))];
+
     private void LayCrossings()
     {
         _crossingsOf = (Roads.Version, Buses.StopsVersion);
-        _crossings.Lay(Buses.Stops.Keys);
+        _crossings.Lay(StopCells);
     }
 
     /// <summary>Why no crosswalk can be laid here; none where there is one already.</summary>
@@ -66,7 +69,7 @@ public sealed partial class SimWorld
 
     private bool TakeCrosswalk(int cell)
     {
-        _crossings.Take(cell, Buses.Stops.Keys);
+        _crossings.Take(cell, StopCells);
         CrosswalksChanged();
         return true;
     }
@@ -77,7 +80,7 @@ public sealed partial class SimWorld
         CityVersion++;
     }
 
-    private void ForgetCrosswalks() => _crossings.Forget(Buses.Stops.Keys);
+    private void ForgetCrosswalks() => _crossings.Forget(StopCells);
 
     private void RestoreCrosswalks(SaveGame.Data d)
     {

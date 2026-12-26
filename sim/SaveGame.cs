@@ -37,6 +37,9 @@ public static class SaveGame
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
         public List<int>? BusLanes { get; set; }
+        /// <summary>Junctions where a street has priority: four times the cell, and 1 for the street from east to west, 2 for the one from north to south, 3 for both. Null where there are none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<int>? Arterials { get; set; }
         /// <summary>Cells where the player laid a crosswalk, and where one that came by itself was taken away.</summary>
         public List<int>? Crosswalks { get; set; }
         public List<int>? NoCrosswalks { get; set; }
@@ -217,6 +220,11 @@ public static class SaveGame
         /// <summary>Logistics parks: lorry loads waiting to go out of town, those just on their way there included, as lorries on the road are not saved.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Waiting { get; set; }
+        /// <summary>Coach terminals: how many coaches it runs, and the road cell its stop is on. Null elsewhere.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Coaches { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Door { get; set; }
     }
 
     public sealed class MallData
@@ -292,11 +300,12 @@ public static class SaveGame
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
-            BusStops = [.. w.Buses.Stops.Keys],
+            BusStops = [.. w.Buses.Stops.Keys.Where(c => !w.Buses.IsOutside(c))],
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
+            Arterials = w.CaptureArterials(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
@@ -340,6 +349,7 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal ? b.AccessCell : null,
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,

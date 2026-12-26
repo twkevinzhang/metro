@@ -96,6 +96,8 @@ public sealed partial class SimWorld
     public LinkQuote QuoteLinkStop(Int2 cell, int line, Int2? from)
     {
         if (!Grid.InBounds(cell)) return No(Obstacle.Edge);
+        // where coaches leave the map is no place for the city's own buses
+        if (Buses.IsOutside(Grid.Index(cell))) return No(Obstacle.Edge);
         var builds = !Buses.Stops.ContainsKey(Grid.Index(cell));
         if (builds && WhyNoBusStop(cell) is var why and not Obstacle.None) return No(why);
         var plan = PlanStop(cell, line, from);

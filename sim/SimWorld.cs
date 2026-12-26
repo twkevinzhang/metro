@@ -54,7 +54,7 @@ public sealed partial class SimWorld
         _landStates = new StateView<LandState>(Buildings, b => b.LandState);
         _crossings = new Crossings(Roads);
         _onFootTo = new WalkingDistance(Roads, () => Crossings, new Footpaths(Roads, _crossings, (cell, side) => StreetLife.OutFrom(this, cell, side)), (cell, across) => Traffic!.LetAcross(cell, Clock.PhysicsSeconds, across));
-        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo);
+        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo, () => Traffic!.Gates);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
@@ -149,6 +149,7 @@ public sealed partial class SimWorld
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
+        w.RestoreArterials(d.Arterials);
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
         for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
         foreach (var bd in d.Buildings)
@@ -186,6 +187,7 @@ public sealed partial class SimWorld
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
             PastDay.Restore(bd.Past, b.Past);
             w.Buildings[b.Id] = b;
+            if (b.Kind == BuildingKind.CoachTerminal) b.AccessCell = bd.Door ?? -1;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)

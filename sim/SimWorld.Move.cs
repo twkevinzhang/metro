@@ -74,6 +74,7 @@ public sealed partial class SimWorld
         if (b.IsMall) VoidDeliveries(id);
         b.Cell = to;
         b.AccessCell = FindAccess(b);
+        if (b.Kind == BuildingKind.CoachTerminal) CoachesAfterChange();
         if (station) Transit.Metro.MoveStation(id, oldAccess, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);

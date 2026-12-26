@@ -121,6 +121,10 @@ public sealed partial class SimWorld
         }
         // the street reaches the outermost ramps on both sides
         var meetings = it.Meetings().ToHashSet();
+        // the lights where the ramps meet it are new ones, though a junction with priority may have stood there
+        foreach (var c in meetings)
+            for (var axis = 0; axis < 2; axis++)
+                if (it.BelowNode(c) is < Grid.CellCount and var i) Roads.SetArterial(i, axis, false);
         for (var x = it.Street.West; x <= it.Street.East; x++)
         {
             var c = it.OnBelow(x);

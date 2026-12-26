@@ -17,10 +17,15 @@ public partial class BusRenderer : Node3D
     private readonly List<int> _path = new();
     private readonly Dictionary<int, List<int>> _lineCells = new();
     private int _version = -1, _roadVersion = -1, _pendingVersion = -1, _shownLine = -2, _waitingSig = -1;
+    private int _shownTerminal = -1, _shownDoor = -1;
     private bool _shownRoutes;
 
     /// <summary>Draw the route ribbons (a bus tool is in hand, or a line is selected).</summary>
     public bool ShowRoutes;
+    /// <summary>The coach terminal selected, whose coaches' way is shown; -1 for none.</summary>
+    public int Terminal = -1;
+    /// <summary>Where the terminal in hand would have its stop, to show the way its coaches would take; -1 for none.</summary>
+    public int Door = -1;
     public int SelectedLine = -1;
 
     /// <summary>They look down the road's edge at the traffic: a quarter turn from the way a person's model faces.</summary>
@@ -126,6 +131,7 @@ public partial class BusRenderer : Node3D
             _stops.Clear();
             foreach (var cell in w.Buses.Stops.Keys)
             {
+                if (w.Buses.IsOutside(cell)) continue;
                 var horizontal = w.Roads.IsRoad(Grid.Neighbor(cell, 0)) || w.Roads.IsRoad(Grid.Neighbor(cell, 2));
                 _stops.Add((cell, Center(cell), horizontal, w.Roads.Lanes[cell] * 3.5f / 2));
             }
@@ -176,10 +182,11 @@ public partial class BusRenderer : Node3D
             }
         }
 
-        if (!changed && _pendingVersion == pendingVersion && _shownLine == SelectedLine && _shownRoutes == ShowRoutes) return;
+        if (!changed && _pendingVersion == pendingVersion && _shownLine == SelectedLine && _shownRoutes == ShowRoutes && _shownTerminal == Terminal && _shownDoor == Door) return;
         _pendingVersion = pendingVersion;
         _shownLine = SelectedLine;
         _shownRoutes = ShowRoutes;
+        (_shownTerminal, _shownDoor) = (Terminal, Door);
         _kit.Clear();
         if (ShowRoutes)
         {
@@ -207,7 +214,50 @@ public partial class BusRenderer : Node3D
             if (pending.Count > 0) Pending(w, pending, nextStop, w.Buses.FreeColorOrDefault());
             if (link is { Stops.Count: > 1 }) Planned(w, link, w.Buses.Line(linkTo));
         }
+        foreach (var line in w.Buses.Coaches)
+            if (ShowRoutes || line.Terminal == Terminal)
+            {
+                w.BusRoutePath(line, _path);
+                Coaches(w, _path, SelectedLine >= 0);
+            }
+        if (Door >= 0) Coaches(w, w.CoachPath(Door), false);
+        if (Door >= 0) Walk(Door);
+        else if (w.Buses.CoachesOf(Terminal) is { Stops: [var door, ..] }) Walk(door);
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
+    }
+
+    /// <summary>The way of a terminal's coaches, edged in white to stand out from the lines of the city.</summary>
+    private void Coaches(SimWorld w, List<int> cells, bool dim)
+    {
+        foreach (var node in cells)
+            if (node >= 0 && RoadNetwork.IsDeck(node)) _heights[node] = (w.Roads.HeightOf(node), w.Roads.AsideBy(node));
+        var alpha = dim ? 0.25f : 1;
+        Ribbon(cells, 0.4f, 3f, new Color(1, 1, 1, alpha));
+        Ribbon(cells, 0.9f, 2f, new Color(Palette.BusLine3D(BusNetwork.CoachColor), alpha), 0.03f);
+    }
+
+    /// <summary>The land within a walk of a stop, edged.</summary>
+    private void Walk(int stop)
+    {
+        const float half = Grid.CellMeters / 2f, wide = 1.6f;
+        var col = Palette.BusLine3D(BusNetwork.CoachColor);
+        var at = Grid.FromIndex(stop);
+        for (var y = at.Y - BusNetwork.WalkRadiusCells; y <= at.Y + BusNetwork.WalkRadiusCells; y++)
+        for (var x = at.X - BusNetwork.WalkRadiusCells; x <= at.X + BusNetwork.WalkRadiusCells; x++)
+        {
+            var cell = new Int2(x, y);
+            if (!Grid.InBounds(cell) || cell.ManhattanTo(at) > BusNetwork.WalkRadiusCells) continue;
+            var c = Center(Grid.Index(cell), 0.1f);
+            _kit.Quad(c + new Vector3(-half, 0, -half), c + new Vector3(half, 0, -half), c + new Vector3(half, 0, half), c + new Vector3(-half, 0, half), Vector3.Up, new Color(col, 0.22f));
+            foreach (var o in Dirs.Offsets)
+            {
+                if ((cell + o).ManhattanTo(at) <= BusNetwork.WalkRadiusCells) continue;
+                var way = new Vector3(o.X, 0, o.Y);
+                var side = new Vector3(-way.Z, 0, way.X) * half;
+                var edge = c + way * (half - wide / 2) + Vector3.Up * 0.04f;
+                Strip(edge - side, edge + side, wide, new Color(col, 0.95f));
+            }
+        }
     }
 
     /// <summary>The way the buses would drive if the line being drawn were finished at the stop under the pointer.</summary>
@@ -249,14 +299,14 @@ public partial class BusRenderer : Node3D
     }
 
     /// <summary>A band along consecutive cells, shifted to the right of travel so both directions of a line show side by side.</summary>
-    private void Ribbon(List<int> cells, float offset, float width, Color col)
+    private void Ribbon(List<int> cells, float offset, float width, Color col, float up = 0)
     {
         for (var i = 1; i < cells.Count; i++)
         {
             int a = cells[i - 1], b = cells[i];
             if (a < 0 || b < 0) continue;
             var (from, to) = (_heights.GetValueOrDefault(a), _heights.GetValueOrDefault(b));
-            Vector3 pa = Center(a, 0.11f + from.Up), pb = Center(b, 0.11f + to.Up);
+            Vector3 pa = Center(a, 0.11f + up + from.Up), pb = Center(b, 0.11f + up + to.Up);
             var dir = (pb - pa).Normalized();
             var right = new Vector3(-dir.Z, 0, dir.X).Normalized();
             // overlap a little so corners close up

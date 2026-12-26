@@ -5,6 +5,7 @@ public sealed partial class SimWorld
 {
     internal void AfterRoadsChanged()
     {
+        Roads.ForgetArterials();
         var opened = LeaveLostRoads();
         ForgetCrosswalks();
         _industryLand.RoadsChanged();
@@ -15,6 +16,8 @@ public sealed partial class SimWorld
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();
+        // a terminal may have its stop at another door now
+        if (Buses.Coaches.Count > 0) ForgetCrosswalks();
         if (opened) Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
         CityVersion++;
     }

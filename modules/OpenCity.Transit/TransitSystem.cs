@@ -18,13 +18,14 @@ public sealed partial class TransitSystem
     private readonly Action<TransitEvent> _report;
 
     /// <param name="feet">How long people take to the stops and from there; null for as the crow flies.</param>
-    public TransitSystem(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report, IFootways? feet = null)
+    /// <param name="gates">The road cells that lead out of the map; null where there are none.</param>
+    public TransitSystem(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report, IFootways? feet = null, Func<IReadOnlyList<int>>? gates = null)
     {
         _onFoot = new Walk(feet);
         _report = report;
         _stations = new StationMap(buildings);
         Metro = new MetroService(roads, buildings, _stations, _onFoot, Pass);
-        Buses = new BusService(roads, buildings, _onFoot, Pass);
+        Buses = new BusService(roads, buildings, _onFoot, Pass, gates);
         _transfers = new TransferPlanner(_stations, Metro.Network, Buses.Network, _onFoot);
     }
 

@@ -38,6 +38,20 @@ public class LastDayTests
         Assert.Equal(1f, b.LastDay.FreightRatio!.Value, 3);
     }
 
+    [Theory]
+    [InlineData(40, 60, 0, false)] // lorries in a jam
+    [InlineData(20, 60, 60, true)] // nobody took a load
+    [InlineData(22, 60, 15, true)] // taken since a warehouse opened, on roads that were clear all along
+    [InlineData(55, 60, 6, false)] // hardly ever stuck in the yard, but long on the road
+    [InlineData(20, 60, 0, false)] // nothing wrong
+    public void ItKnowsWhetherTheGoodsHadNowhereToGo_OrTheRoadsWereFull(int took, int steps, int stranded, bool unshipped)
+    {
+        var b = Factory();
+        (b.FreightTripsToday, b.FreightActualToday, b.FirmState.FreightSteps, b.FirmState.StrandedSteps) = (1, took, steps, stranded);
+        b.LastDay.Read(b, 9);
+        Assert.Equal(unshipped, b.LastDay.Unshipped);
+    }
+
     [Fact]
     public void WhoeverIsStillOnTheWay_IsNotAbsentUntilTheDayIsOver()
     {
