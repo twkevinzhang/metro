@@ -43,6 +43,7 @@ public partial class Hud
         }
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         var close = NewButton(head, "cross", px: 22);
+        Tip(close, "close");
         close.Pressed += CloseSaves;
 
         // starting over throws away whatever has not been saved: say so and wait for a yes

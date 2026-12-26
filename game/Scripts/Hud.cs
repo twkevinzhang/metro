@@ -368,6 +368,7 @@ public partial class Hud : CanvasLayer
         _fps.CustomMinimumSize = new Vector2(64, 0);
         _fps.HorizontalAlignment = HorizontalAlignment.Center;
         _fps.Visible = Settings.ShowFps;
+        Tip(_fps, "fps");
         var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
         {
@@ -864,6 +865,7 @@ public partial class Hud : CanvasLayer
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _main.Tools.SetTool(Tool.Inspect);
+        close.TooltipText = L10n.T("close");
         _leaveMap = close;
 
         var views = Domains.Views[maps.Current];
@@ -933,10 +935,10 @@ public partial class Hud : CanvasLayer
         foreach (var (color, key) in Domains.Legend(view.Key))
         {
             if (keys.GetParent() is null) _domainBody.AddChild(keys);
-            var row = new HBoxContainer();
+            var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip(key) };
             row.AddThemeConstantOverride("separation", 6);
             keys.AddChild(row);
-            row.AddChild(new ColorRect { Color = color, CustomMinimumSize = new Vector2(14, 14), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            row.AddChild(new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore, Color = color, CustomMinimumSize = new Vector2(14, 14), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
             NewLabel(row, 13, new Color(0.8f, 0.85f, 0.92f)).Text = L10n.T(key);
         }
         if (keys.GetParent() is null) keys.Free();
@@ -947,15 +949,15 @@ public partial class Hud : CanvasLayer
         if (_gauge is not null) _domainBody.AddChild(_gauge);
         else if (view.Ramp != 0)
         {
-            var legend = _ramp = new VBoxContainer();
+            var legend = _ramp = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip("view." + view.Key) };
             legend.AddThemeConstantOverride("separation", 2);
             _domainBody.AddChild(legend);
             var graded = view.Ramp != 2;
             var from = view.Ramp switch { 1 => Domains.Bad, 3 => Domains.Good, _ => Domains.Boon.Lightened(0.6f) };
             var to = view.Ramp switch { 1 => Domains.Good, 3 => Domains.Bad, _ => Domains.Boon.Darkened(0.3f) };
             var ramp = new Gradient { Offsets = graded ? [0f, 0.5f, 1f] : [0f, 1f], Colors = graded ? [from, Domains.Mid, to] : [from, to] };
-            legend.AddChild(new TextureRect { Texture = new GradientTexture1D { Gradient = ramp, Width = 64 }, CustomMinimumSize = new Vector2(0, 10), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale });
-            var ends = new HBoxContainer();
+            legend.AddChild(new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, Texture = new GradientTexture1D { Gradient = ramp, Width = 64 }, CustomMinimumSize = new Vector2(0, 10), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale });
+            var ends = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             legend.AddChild(ends);
             var lo = NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f));
             lo.Text = L10n.T("view." + view.Key + ".lo");
@@ -1010,7 +1012,7 @@ public partial class Hud : CanvasLayer
             _domainValues.Clear();
             foreach (var (icon, key, _) in maps.Stats)
             {
-                var row = new HBoxContainer();
+                var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip(key) };
                 row.AddThemeConstantOverride("separation", 8);
                 stats.AddChild(row);
                 NewIcon(row, icon, 18, new Color(0.8f, 0.85f, 0.92f));
@@ -1037,15 +1039,18 @@ public partial class Hud : CanvasLayer
 
         _graph = new MoneyGraph { CustomMinimumSize = new Vector2(310, 96) };
         col.AddChild(_graph);
+        Hint(_graph, "money.graph");
 
         var io = new HBoxContainer();
         io.AddThemeConstantOverride("separation", 8);
         col.AddChild(io);
-        NewIcon(io, "arrowUp", 14, Palette.Good);
+        Hint(NewIcon(io, "arrowUp", 14, Palette.Good), "money.in");
         _income = NewLabel(io, 18, Palette.Good);
+        Hint(_income, "money.in");
         io.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        NewIcon(io, "arrowDown", 14, Palette.Bad);
+        Hint(NewIcon(io, "arrowDown", 14, Palette.Bad), "money.out");
         _expense = NewLabel(io, 18, Palette.Bad);
+        Hint(_expense, "money.out");
 
         _eventRow = new HBoxContainer();
         _eventRow.AddThemeConstantOverride("separation", 8);
@@ -1053,6 +1058,7 @@ public partial class Hud : CanvasLayer
         Hint(NewIcon(_eventRow, "event", 18, EventPanel.Tint), "event.takings");
         _eventRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _eventTakings = NewLabel(_eventRow, 18, Palette.Good);
+        Hint(_eventTakings, "event.takings");
 
         _bonds = new HBoxContainer();
         _bonds.AddThemeConstantOverride("separation", 10);
@@ -1492,6 +1498,7 @@ public partial class Hud : CanvasLayer
         icon.CustomMinimumSize = new Vector2(220, 110);
         var again = NewButton(col, "restart", px: 40);
         again.Pressed += () => _main.NewCity(false);
+        Tip(again, "restart");
     }
 
     private void BuildStart(Control root)

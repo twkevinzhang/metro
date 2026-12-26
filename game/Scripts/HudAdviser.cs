@@ -36,6 +36,9 @@ public partial class Hud
         _adviserRole = NewLabel(col, 13, new Color(1, 1, 1, 0.55f));
         _adviserLine = NewLabel(col, 17);
         _adviserFigure = NewLabel(col, 14);
+        Tip(_adviserRole, "adviser");
+        Tip(_adviserLine, "adviser");
+        Tip(_adviserFigure, "adviser.figure");
         foreach (var l in new[] { _adviserLine, _adviserFigure })
         {
             l.AutowrapMode = TextServer.AutowrapMode.WordSmart;

@@ -123,7 +123,7 @@ public partial class CommutePanel : VBoxContainer
         {
             var tint = CommuteRenderer.Tint[(int)mode];
             var row = Row(CommuteRenderer.Icon[(int)mode], tint.Lightened(0.25f), "commute." + mode, out _count[(int)mode]);
-            var band = new ColorRect { Color = tint, CustomMinimumSize = new Vector2(22, 6), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            var band = new ColorRect { MouseFilter = MouseFilterEnum.Ignore, Color = tint, CustomMinimumSize = new Vector2(22, 6), SizeFlagsVertical = SizeFlags.ShrinkCenter };
             row.AddChild(band);
             row.MoveChild(band, 0);
         }
@@ -135,7 +135,7 @@ public partial class CommutePanel : VBoxContainer
 
     private HBoxContainer Row(string icon, Color tint, string key, out Label value)
     {
-        var row = new HBoxContainer();
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop, TooltipText = L10n.Tip(key) };
         row.AddThemeConstantOverride("separation", 8);
         AddChild(row);
         Hud.NewIcon(row, icon, 18, tint);
