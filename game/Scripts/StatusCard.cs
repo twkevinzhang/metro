@@ -240,7 +240,9 @@ public partial class StatusCard : PanelContainer
             {
                 ExitReason.Attendance => "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute", _ => null,
             };
-            return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{(cure is null ? "" : Split(L10n.T("hint." + cure)).todo)}", Urgent);
+            // what is missing has to be named as well: the first line only says that the goods stayed
+            var advice = s.Exit == ExitReason.Freight && s.Unshipped ? L10n.T("hint.unshipped") : cure is null ? "" : Split(L10n.T("hint." + cure)).todo;
+            return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{advice}", Urgent);
         }
         if (!s.Sewered) return Say("sewage", Urgent);
         if (s.Vacant) return null;
@@ -248,7 +250,7 @@ public partial class StatusCard : PanelContainer
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
         if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return Say("staff", Urgent);
-        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
+        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say(s.Unshipped ? "unshipped" : "freight", Urgent);
         if (s.NeedsServices)
         {
             if (s.Police <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.PoliceStation)));

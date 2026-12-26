@@ -191,6 +191,18 @@ public class WantsTests
     }
 
     [Fact]
+    public void GoodsThatNobodyTakes_CallForLogistics_NotForClearerRoads()
+    {
+        var w = MallTown.Create(homes: 20, factories: 20);
+        w.BeginLeap();
+        for (var i = 0; i < 2 * SimClock.TicksPerDay; i++) w.Step();
+        var note = w.Explain(Want.Manufacturing);
+        Assert.True(note.Figure > 2, $"{note}");
+        Assert.Equal(WantCause.Unshipped, note.Cause);
+        Assert.Equal(new WantAdvice(WantTip.Unshipped, Want.Manufacturing), w.TipFrom(Adviser.Industry));
+    }
+
+    [Fact]
     public void LandThatNobodyHasBuiltOn_ComesBeforeZoningMore()
     {
         var w = MallTown.Create(homes: 10, factories: 28);
