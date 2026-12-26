@@ -798,7 +798,7 @@ public partial class Hud : CanvasLayer
     internal Vector2 ToolPoint(Tool t, bool variant = false) => _toolButtons[(t, variant)].GetGlobalRect().GetCenter();
 
     internal Vector2 MovePoint => _card.MovePoint;
-    internal Vector2 CommutesPoint => _card.CommutesPoint;
+    internal Vector2 BuildingMapPoint => _card.BuildingMapPoint;
     internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
     internal Vector2 CloseCardPoint => _card.ClosePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();
@@ -852,6 +852,7 @@ public partial class Hud : CanvasLayer
         foreach (var c in _domainBody.GetChildren()) c.QueueFree();
         _domainValues.Clear();
         _domainStats = -1;
+        _building = null;
         _domain.Visible = maps.Current != Domain.None;
         if (maps.Current == Domain.None) return;
 
@@ -878,7 +879,10 @@ public partial class Hud : CanvasLayer
             for (var i = 0; i < views.Length; i++)
             {
                 var index = i;
+                // a building only has the maps that mean something for it
+                if (maps.Current == Domain.Building && Array.IndexOf(maps.BuildingViews, (TripView)i) < 0) continue;
                 var name = views[i].Clay ? views[i].Key : "normal";
+                if (name == "building.commute" && maps.BuildingIsHome) name = "building.commute.home";
                 var b = new Button { Text = L10n.T("view." + name), ToggleMode = true, ButtonGroup = group, ButtonPressed = i == maps.ViewIndex, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 30) };
                 b.AddThemeFontSizeOverride("font_size", 15);
                 var on = new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.4f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, ContentMarginLeft = 10, ContentMarginRight = 10 };
@@ -945,6 +949,7 @@ public partial class Hud : CanvasLayer
         _commutes = null;
         _ramp = null;
         if (maps.ShowsCommutes) _domainBody.AddChild(_commutes = new CommutePanel { Visible = false });
+        if (maps.Current == Domain.Building && maps.Building is { } its) _domainBody.AddChild(_building = new BuildingMapPanel(its) { Visible = false });
         _gauge = PressureGauge.For(view.Key);
         if (_gauge is not null) _domainBody.AddChild(_gauge);
         else if (view.Ramp != 0)
@@ -986,12 +991,15 @@ public partial class Hud : CanvasLayer
     }
 
     private CommutePanel? _commutes;
+    private BuildingMapPanel? _building;
     private Control? _ramp;
     private PressureGauge? _gauge;
 
     private void RefreshDomain()
     {
         var maps = _main.Domains;
+        // a day picked here shows at once
+        _building?.Refresh();
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
         _zoneTable?.Refresh();
@@ -1349,7 +1357,7 @@ public partial class Hud : CanvasLayer
         _card = new StatusCard { Visible = false };
         root.AddChild(_card);
         _card.OpenMap += d => _main.Domains.Set(d);
-        _card.OpenCommutes += _main.ShowCommutes;
+        _card.OpenBuildingMap += _main.ShowBuildingMap;
         _card.Close += _main.ClearSelection;
         _card.Move += id => _main.Tools.StartMove(id);
     }

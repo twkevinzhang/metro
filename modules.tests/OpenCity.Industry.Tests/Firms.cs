@@ -22,6 +22,8 @@ internal sealed class Firms : IBuildings, ITravelTimes
     /// <summary>Every drive that was asked about, in order.</summary>
     public readonly List<(int From, int To)> Asked = [];
     public readonly FreightDesk Desk;
+    /// <summary>How the trips ended that are over.</summary>
+    public readonly List<HaulEnded> Ended = [];
     /// <summary>What happens the moment a lorry is sent, besides being written down.</summary>
     public Action<TripRequest>? OnTrip;
 
@@ -29,7 +31,7 @@ internal sealed class Firms : IBuildings, ITravelTimes
     {
         Trips.Add(trip);
         OnTrip?.Invoke(trip);
-    });
+    }, Ended.Add);
 
     /// <summary>The road cell in front of building number <paramref name="x"/>, all on one street.</summary>
     public static int Street(int x) => Grid.Index(x, 80);

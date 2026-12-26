@@ -4,7 +4,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>The ways the staff of the selected workplace come in, or those who live in the selected home go to work, as bands over the streets, and a bubble over everybody who is on the way.</summary>
+/// <summary>The ways the people, goods or customers of the selected building go, as bands over the streets, and a bubble over everybody who is on the way to work or back right now.</summary>
 public partial class CommuteRenderer : Node3D
 {
     /// <summary>By <see cref="ShopMode"/>. No red: that is for what needs attention.</summary>
@@ -22,14 +22,17 @@ public partial class CommuteRenderer : Node3D
     /// <summary>Metres beside the middle of the road, so that cars and buses along the same one both show.</summary>
     private static readonly float[] Aside = [-1, 1, 0, 0];
     private const float BubbleSize = 0.7f;
+    /// <summary>From here on a jam gets a stripe along the band, in the colours of the traffic map.</summary>
+    public const float ShownJam = 0.35f;
 
     private readonly MeshKit _kit = new();
     private readonly ArrayMesh _bands = new();
     private readonly MultiMesh[] _bubbles = new MultiMesh[4];
     private readonly List<Vector3>[] _at = [[], [], [], []];
-    private int _version = -1;
+    private (int, int) _version = (-1, -1);
 
     public CommuteWatch Watch { get; } = new();
+    public BuildingWatch Building { get; } = new();
 
     public override void _Ready()
     {
@@ -56,15 +59,16 @@ public partial class CommuteRenderer : Node3D
         }
     }
 
-    /// <summary>Call under the sim lock, after <see cref="CommuteWatch.Follow"/>.</summary>
+    /// <summary>Call under the sim lock, after both have been told whom to follow.</summary>
     public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, StreetLife life)
     {
-        Visible = Watch.Centre != CommuteWatch.Nobody;
-        if (_version != Watch.Version)
+        Visible = Watch.Centre != CommuteWatch.Nobody || Building.Centre != BuildingWatch.Nobody;
+        if (_version != (Watch.Version, Building.Version))
         {
-            _version = Watch.Version;
+            _version = (Watch.Version, Building.Version);
             _kit.Clear();
             foreach (var s in Watch.Stretches) Band(s);
+            foreach (var s in Building.Stretches) Band(s);
             _kit.ToMesh(null, _bands);
         }
         if (!Visible) return;
@@ -105,6 +109,10 @@ public partial class CommuteRenderer : Node3D
         side *= width / 2;
         (a, b) = (a + middle - over, b + middle + over);
         _kit.Quad(a - side, a + side, b + side, b - side, Vector3.Up, Tint[mode]);
+        if (s.Jam <= ShownJam) return;
+        side *= 0.55f;
+        up = new Vector3(0, 0.3f, 0);
+        _kit.Quad(a - side + up, a + side + up, b + side + up, b - side + up, Vector3.Up, Domains.Grade(1 - s.Jam));
     }
 }
 

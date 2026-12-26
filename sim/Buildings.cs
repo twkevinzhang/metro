@@ -102,6 +102,8 @@ public sealed class Building
 
     /// <summary>What the player is shown of its traffic; see <see cref="OpenCity.Sim.LastDay"/>.</summary>
     public LastDay LastDay { get; } = new();
+    /// <summary>Its last bad days in a row, the oldest first; see <see cref="SimWorld.PastDaysOf"/>.</summary>
+    public List<PastDay> Past { get; } = [];
 
     public TaxState TaxState { get; } = new();
     public long TaxPaid { get => TaxState.TaxPaid; set => TaxState.TaxPaid = value; }

@@ -69,9 +69,9 @@ public sealed partial class SimWorld
         _industryDemand = new IndustryDemand(seed);
         var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
-        _restocking = new Restocking(View, mallStates);
+        _restocking = new Restocking(View, mallStates, OnHaulEnded);
         _cornerShops = new CornerShops(View, BuildingAt);
-        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
@@ -183,6 +183,7 @@ public sealed partial class SimWorld
             if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
             if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
+            PastDay.Restore(bd.Past, b.Past);
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -213,6 +214,9 @@ public sealed partial class SimWorld
         w.RestoreEvents(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
+        w.Trips.Restore(d.Trips);
+        w.Trips.Hour = (byte)w.Clock.HourOfDay;
+        w.Jams.Restore(d.Jams);
         return w;
     }
 

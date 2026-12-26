@@ -7,7 +7,8 @@ namespace OpenCity.Sim;
 /// </summary>
 /// <param name="firms">What is kept about each firm, by building number.</param>
 /// <param name="send">Puts a lorry on the road. One that ends where it starts is back before this returns.</param>
-public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> firms, ITravelTimes drives, SimClock clock, LorryFleet fleet, Action<TripRequest> send)
+/// <param name="ended">Hears how each trip ended; nothing comes of it here.</param>
+public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> firms, ITravelTimes drives, SimClock clock, LorryFleet fleet, Action<TripRequest> send, Action<HaulEnded>? ended = null)
 {
     private const int RoundWrap = 90_000_000;
 
@@ -17,6 +18,8 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         /// <summary>Tells the firm from a later one under the same number.</summary>
         public required FirmState State;
         public int At;
+        /// <summary>The road cell it set out from, and the building its goods are for.</summary>
+        public int From, To;
         /// <summary>What is kept about the park the goods are for, null when they leave town. A later park under its number has none of them.</summary>
         public FirmState? ParkState;
         /// <summary>The goods came out of the firm's own yard.</summary>
@@ -113,10 +116,12 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>Sends one of the firm's lorries off with a load.</summary>
     /// <param name="dest">The road cell to go to.</param>
     /// <param name="park">The logistics park there that takes the goods in, -1 when they leave town.</param>
-    public void Send(int firm, int dest, int park = -1)
+    /// <param name="mall">The mall there that takes them in instead of a park.</param>
+    public void Send(int firm, int dest, int park = -1, int mall = -1)
     {
         var state = firms[firm]!;
-        var round = new Round { Firm = firm, State = state, At = buildings.Lot(firm).AccessCell, Started = clock.PhysicsSeconds };
+        var from = buildings.Lot(firm).AccessCell;
+        var round = new Round { Firm = firm, State = state, At = from, From = from, To = park >= 0 ? park : mall >= 0 ? mall : HaulEnded.Outside, Started = clock.PhysicsSeconds };
         if (buildings.Lot(firm).Industry == IndustryKind.Logistics)
         {
             round.FromYard = true;
@@ -187,6 +192,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
             LorryBack(round.Firm);
             if (round.FromYard) Rest(round.Firm, round.State, failed ? round.Free : round.Took);
             CountRound(round.State, round.Free, round.Took);
+            ended?.Invoke(new(round.Firm, round.To, round.From, round.At, round.Free, round.Took, failed));
             return;
         }
         _rounds[id] = round;
@@ -210,7 +216,11 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     public void CountStuck()
     {
         foreach (var r in _rounds.Values)
-            if (clock.PhysicsSeconds - r.Started > r.Free * Shared.FreightAwful) CountRound(r.State, r.Free, r.Free * Shared.FreightAwful);
+        {
+            if (clock.PhysicsSeconds - r.Started <= r.Free * Shared.FreightAwful) continue;
+            CountRound(r.State, r.Free, r.Free * Shared.FreightAwful);
+            if (buildings.Exists(r.Firm) && firms[r.Firm] == r.State) ended?.Invoke(new(r.Firm, r.To, r.From, r.At, r.Free, r.Free * Shared.FreightAwful, Failed: true));
+        }
     }
 
     private static void CountRound(FirmState firm, float free, float took)
