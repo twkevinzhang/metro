@@ -943,7 +943,9 @@ public partial class Hud : CanvasLayer
         _commutes = null;
         _ramp = null;
         if (maps.ShowsCommutes) _domainBody.AddChild(_commutes = new CommutePanel { Visible = false });
-        if (view.Ramp != 0)
+        _gauge = PressureGauge.For(view.Key);
+        if (_gauge is not null) _domainBody.AddChild(_gauge);
+        else if (view.Ramp != 0)
         {
             var legend = _ramp = new VBoxContainer();
             legend.AddThemeConstantOverride("separation", 2);
@@ -983,6 +985,7 @@ public partial class Hud : CanvasLayer
 
     private CommutePanel? _commutes;
     private Control? _ramp;
+    private PressureGauge? _gauge;
 
     private void RefreshDomain()
     {
@@ -990,6 +993,7 @@ public partial class Hud : CanvasLayer
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
         _zoneTable?.Refresh();
+        _gauge?.Show(maps.Load);
         if (_commutes is not null && maps.Commute is { } watch)
         {
             // the colours mean the ways as long as there is a building to show them for
