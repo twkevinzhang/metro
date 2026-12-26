@@ -154,6 +154,8 @@ internal static partial class Bots
         public Bot(SimWorld w, Style style)
         {
             (W, _style) = (w, style);
+            // as in the game unless the player switches it off
+            W.Traffic.FixedSignals = true;
             // the way in, a main street with room for a few blocks, and a street for the plants
             Road(14, Entry, 43, Entry, 4);
             Road(20, Entry, 20, 122, 2);
