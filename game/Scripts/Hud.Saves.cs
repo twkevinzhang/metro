@@ -46,18 +46,26 @@ public partial class Hud
         Tip(close, "close");
         close.Pressed += CloseSaves;
 
-        // starting over throws away whatever has not been saved: say so and wait for a yes
+        // starting over leaves this city behind: say what becomes of it and wait for a yes
         _newWarn = new VBoxContainer { Visible = false, CustomMinimumSize = new Vector2(470, 0) };
         _newWarn.AddThemeConstantOverride("separation", 18);
         col.AddChild(_newWarn);
         var warn = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         warn.AddThemeConstantOverride("separation", 10);
         _newWarn.AddChild(warn);
-        NewIcon(warn, "broken", 26, Palette.Bad);
-        var text = NewLabel(warn, 18, Palette.Bad.Lightened(0.35f));
+        var broken = NewIcon(warn, "broken", 26, Palette.Bad);
+        var text = NewLabel(warn, 18);
         text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         text.CustomMinimumSize = new Vector2(380, 0);
-        Localized(() => text.Text = L10n.T("newCity.warn"));
+        void Say()
+        {
+            var kept = _main.KeepsCity;
+            broken.Visible = !kept;
+            text.Text = L10n.T(kept ? "newCity.keep" : "newCity.warn");
+            text.AddThemeColorOverride("font_color", kept ? Colors.White : Palette.Bad.Lightened(0.35f));
+        }
+        Localized(Say);
+        _newWarn.VisibilityChanged += Say;
         var answers = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         answers.AddThemeConstantOverride("separation", 16);
         _newWarn.AddChild(answers);
@@ -103,7 +111,7 @@ public partial class Hud
     }
 
     /// <summary>From the start screen there is no city to lose, so a new one starts at once.</summary>
-    private void AskNewCity()
+    internal void AskNewCity()
     {
         if (_savesFromStart)
         {
@@ -168,7 +176,8 @@ public partial class Hud
         var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         info.AddThemeConstantOverride("separation", 4);
         line.AddChild(info);
-        Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm"), new Color(0.8f, 0.85f, 0.92f), 17);
+        var when = Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm"), new Color(0.8f, 0.85f, 0.92f), 17);
+        if (s.Auto) Tag(when, L10n.T("autosave"));
         Fact(info, "sun", L10n.Date(s.Day), new Color(1f, 0.85f, 0.4f));
         Fact(info, "people", Fmt(s.Population), new Color(0.8f, 0.85f, 0.92f));
         Fact(info, "coin", Fmt(s.Money), new Color(1f, 0.82f, 0.3f));
@@ -191,7 +200,17 @@ public partial class Hud
         Tip(bin, "deleteSave");
     }
 
-    private static void Fact(Control parent, string icon, string text, Color tint, int size = 15)
+    private static void Tag(Control parent, string text)
+    {
+        var tag = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        tag.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.45f, 0.75f, 1f, 0.22f), CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 1, ContentMarginBottom = 1 });
+        parent.AddChild(tag);
+        var l = NewLabel(tag, 14, new Color(0.72f, 0.88f, 1f));
+        l.Text = text;
+        l.MouseFilter = Control.MouseFilterEnum.Ignore;
+    }
+
+    private static HBoxContainer Fact(Control parent, string icon, string text, Color tint, int size = 15)
     {
         var r = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         r.AddThemeConstantOverride("separation", 6);
@@ -200,6 +219,7 @@ public partial class Hud
         var l = NewLabel(r, size);
         l.Text = text;
         l.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return r;
     }
 
     /// <summary>Where a row and its bin are, for the automated tour.</summary>

@@ -1207,6 +1207,15 @@ public partial class Hud : CanvasLayer
         Localized(() => (clear.Text, clear.TooltipText) = (L10n.T("derelict.clear"), string.Format(L10n.T("derelict.clear.d"), MoveOut.DaysUntilLost, Specs.BulldozeCost)));
         clear.Toggled += Settings.SetClearDerelicts;
 
+        var autosave = new CheckBox { ButtonPressed = Settings.Autosave, FocusMode = Control.FocusModeEnum.None };
+        autosave.AddThemeFontSizeOverride("font_size", 16);
+        autosave.AddThemeConstantOverride("h_separation", 10);
+        autosave.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        autosave.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(autosave);
+        Localized(() => (autosave.Text, autosave.TooltipText) = (L10n.T("autosave.on"), string.Format(L10n.T("autosave.on.d"), SaveSlots.AutosKept)));
+        autosave.Toggled += Settings.SetAutosave;
+
         var fps = new CheckBox { ButtonPressed = Settings.ShowFps, FocusMode = Control.FocusModeEnum.None };
         fps.AddThemeFontSizeOverride("font_size", 16);
         fps.AddThemeConstantOverride("h_separation", 10);

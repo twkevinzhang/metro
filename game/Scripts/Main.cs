@@ -133,6 +133,8 @@ public partial class Main : Node3D
         ApplyDomain();
 
         var args = OS.GetCmdlineUserArgs();
+        _autosaves = args.Length == 0;
+        GetTree().AutoAcceptQuit = false;
         if (Array.Exists(args, a => a == "--demo")) { _hud.HideStart(); NewCity(true); }
         var shot = Array.Find(args, a => a.StartsWith("--shot="));
         if (shot is not null) _ = Autopilot(shot["--shot=".Length..]);
@@ -165,6 +167,8 @@ public partial class Main : Node3D
         if (wants is not null) _ = WantsShots(wants["--wants=".Length..]);
         var saves = Array.Find(args, a => a.StartsWith("--saves="));
         if (saves is not null) _ = SaveShots(saves["--saves=".Length..]);
+        var autosaves = Array.Find(args, a => a.StartsWith("--autosaves="));
+        if (autosaves is not null) _ = AutosaveShots(autosaves["--autosaves=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
@@ -217,7 +221,8 @@ public partial class Main : Node3D
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest) Host.Stop();
+        if (what == NotificationWMCloseRequest) Quit();
+        if (what == NotificationApplicationPaused) PutAside();
     }
 
     public void SetSpeed(GameSpeed s)
@@ -227,7 +232,7 @@ public partial class Main : Node3D
         _hud.SetSpeedButton(s);
     }
 
-    public void NewCity(bool demo)
+    public async void NewCity(bool demo) => await Leave(() =>
     {
         SimWorld w;
         if (demo)
@@ -237,14 +242,15 @@ public partial class Main : Node3D
         }
         else w = SimWorld.CreateNew(Seed());
         Enter(w, demo);
-    }
+    });
 
-    public void PlayDemo(DemoSize size) => Enter(DemoSave.Load(size), built: true);
+    public async void PlayDemo(DemoSize size) => await Leave(() => Enter(DemoSave.Load(size), built: true));
 
     /// <param name="built">Whether there is a town to look at, not just the way in from the highway.</param>
     private void Enter(SimWorld w, bool built)
     {
         Host.Replace(w);
+        BeginAutosaves(bare: !built);
         LeaveCity();
         Rig.Target = built ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = built ? 900 : 520;
@@ -264,7 +270,11 @@ public partial class Main : Node3D
             _hud.Visible = true;
             img.Resize(320, Math.Max(1, 320 * img.GetHeight() / img.GetWidth()), Image.Interpolation.Bilinear);
             var png = img.SavePngToBuffer();
-            Host.ReadLocked(w => Saves.Add(w, DateTime.Now, png));
+            Host.ReadLocked(w =>
+            {
+                Saves.Add(w, DateTime.Now, png);
+                _autosave.Saved(w.Clock.Tick, Host.Orders);
+            });
             _hud.Saved();
         }
         catch (Exception e)
@@ -278,10 +288,10 @@ public partial class Main : Node3D
         }
     }
 
-    /// <summary>Plays the save <paramref name="id"/>, or the newest one; with none at all a paused game starts a fresh city.</summary>
-    public void LoadCity(string? id = null)
+    /// <summary>Plays the save <paramref name="id"/>, or the newest the player made, or else the newest of all; with none at all a paused game starts a fresh city.</summary>
+    public async void LoadCity(string? id = null)
     {
-        id ??= Saves.List().FirstOrDefault()?.Id;
+        if (id is null && Saves.List() is var list) id = (list.Find(s => !s.Auto) ?? list.FirstOrDefault())?.Id;
         if (id is null)
         {
             if (Host.Speed == GameSpeed.Paused) NewCity(false);
@@ -289,10 +299,16 @@ public partial class Main : Node3D
         }
         try
         {
-            Host.Replace(Saves.Load(id));
-            _hud.HideStart();
-            LeaveCity();
-            SetSpeed(GameSpeed.Normal);
+            // read before the city is left, which may push the oldest autosave out
+            var w = Saves.Load(id);
+            await Leave(() =>
+            {
+                Host.Replace(w);
+                BeginAutosaves(bare: false);
+                _hud.HideStart();
+                LeaveCity();
+                SetSpeed(GameSpeed.Normal);
+            });
         }
         catch (Exception e)
         {
@@ -432,6 +448,7 @@ public partial class Main : Node3D
             return;
         }
         double hour = 6;
+        long tick = 0;
         _sceneryTimer -= delta;
         var refreshScenery = _sceneryTimer <= 0;
         if (refreshScenery) _sceneryTimer = 0.5;
@@ -490,7 +507,9 @@ public partial class Main : Node3D
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
+            tick = w.Clock.Tick;
         });
+        AutosaveAtMidnight(tick);
 
         var tIn = sw.Elapsed.TotalMilliseconds;
         KeepBuildingMap();
