@@ -42,6 +42,8 @@ public sealed class Car : RigidBody
     internal Leg? Then;
     internal int ThenLane;
     internal float NoRoom, Back;
+    /// <summary>The speed it eases off to while somebody alongside keeps it out of the lane it has to turn from.</summary>
+    internal float Ease = float.PositiveInfinity;
     /// <summary>How it was steering when it fell asleep: what it then sees ahead lies along that curve.</summary>
     internal float SleepBend;
     /// <summary>How far it has come along its way this step; worked out for everybody before anybody's trip moves on.</summary>
@@ -1277,6 +1279,7 @@ public sealed class SolidTraffic
             }
             return;
         }
+        c.Ease = float.PositiveInfinity;
         if (c.Standing) return;
         if (c.Crossing)
         {
@@ -1321,7 +1324,13 @@ public sealed class SolidTraffic
                 if (o == c || o.Lane != to) continue;
                 var gap = o.Left - c.Left;
                 var room = o.HalfL + c.HalfL + 1 + Math.Max(0, gap > 0 ? o.Forward - c.Forward : c.Forward - o.Forward) * ChangeSeconds;
-                if (Math.Abs(gap) < room) clear = false;
+                if (Math.Abs(gap) >= room) continue;
+                clear = false;
+                // two that run side by side at the same speed would never part, so before a turn he drops back; of two who want
+                // each other's lane, only the one that is not ahead does
+                var swaps = o.Want != o.Lane && Math.Sign(o.Want - o.Lane) == Math.Sign(c.Lane - o.Lane) && (gap > 0 || gap == 0 && c.Seed < o.Seed);
+                if (!swaps && o.Forward > ChangeSpeed && c.Arrive == float.PositiveInfinity && !_roads.Parts(c.Leg.Cell) && !_roads.AllTurn(c.Leg.End))
+                    c.Ease = Math.Min(c.Ease, Math.Max(2 * ChangeSpeed, o.Forward * TooCloseShare));
             }
             if (clear) c.Lane = to;
         }
@@ -1385,6 +1394,7 @@ public sealed class SolidTraffic
         // and for the turn itself
         want = Math.Min(want, MathF.Sqrt(Grip * GripInTurns / Math.Max(0.001f, Math.Abs(bend))));
         if (c.Granted && (Turn(c.Leg.End, c.Then!.Links[0]) != 0 || _roads.IsSmallRoundabout(c.Leg.Cell))) want = Math.Min(want, c.Crossing ? CornerSpeed : MathF.Sqrt(CornerSpeed * CornerSpeed + 2 * Brake * Math.Max(0, StopAt(c.Leg, c.HalfL) - c.Along)));
+        want = Math.Min(want, c.Ease);
         want = Math.Min(want, Ahead(c, forward, bend, out var wedged));
         if (c.Back > 0) c.Back -= StepSeconds;
         if (c.Back > 0 && Behind(c)) (want, bend) = (-BackSpeed, -bend);
