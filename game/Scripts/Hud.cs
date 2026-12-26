@@ -500,6 +500,7 @@ public partial class Hud : CanvasLayer
         foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
+        Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
@@ -1100,7 +1101,8 @@ public partial class Hud : CanvasLayer
         repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
     }
 
-    private CheckBox _autoLink = null!;
+    private CheckBox _autoLink = null!, _needParking = null!;
+    private bool? _neededParking;
 
     /// <summary>What a click with a station or a stop does goes by the setting, so the cards say so too.</summary>
     private void LinkTips()
@@ -1197,6 +1199,16 @@ public partial class Hud : CanvasLayer
             Settings.SetAutoLink(on);
             LinkTips();
         };
+
+        // a rule of the city at hand, not of the player: it goes with the save
+        var park = _needParking = new CheckBox { FocusMode = Control.FocusModeEnum.None };
+        park.AddThemeFontSizeOverride("font_size", 16);
+        park.AddThemeConstantOverride("h_separation", 10);
+        park.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
+        park.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
+        col.AddChild(park);
+        Localized(() => (park.Text, park.TooltipText) = (L10n.T("parking.need"), L10n.T("parking.need.d")));
+        park.Toggled += on => _main.Host.Enqueue(new RequireParking(on));
 
         var clear = new CheckBox { ButtonPressed = Settings.ClearDerelicts, FocusMode = Control.FocusModeEnum.None };
         clear.AddThemeFontSizeOverride("font_size", 16);
@@ -1617,6 +1629,9 @@ public partial class Hud : CanvasLayer
         if (d.Bankrupt && !_bankrupt.Visible) DropQuestions();
         _bankrupt.Visible = d.Bankrupt;
 
+        // also with the settings open: another city may have been loaded
+        if (d.WantsParking != _neededParking) _needParking.SetPressedNoSignal(d.WantsParking);
+        _neededParking = d.WantsParking;
         _card.Visible = _leader.Visible = d.Selected is not null;
         if (d.Selected is { } s)
         {

@@ -31,6 +31,7 @@ public static class AdviserBust
         [Adviser.Health] = new(0xf1c8a6, Hair.Bun, 0x201612, Hat.None, 0, 0x5cc0ae, 0xf4f4f0, ["stethoscope", "vneck"]),
         [Adviser.Metro] = new(0xe9bb96, Hair.Short, 0xb9b6b0, Hat.Kepi, 0x23407a, 0x23407a, 0xe8c040, ["tie", "buttons", "glasses", "moustache"]),
         [Adviser.Bus] = new(0xb47a52, Hair.Slick, 0x1a1310, Hat.None, 0, 0x9cc4ea, 0xe08a1e, ["tie", "shades"]),
+        [Adviser.Parking] = new(0xdba57c, Hair.Short, 0x4a3426, Hat.Cap, 0x2d55b8, 0xe9e6dc, 0x2d55b8, ["vest", "glasses"]),
         [Adviser.Events] = new(0xf0c09a, Hair.Slick, 0xe3b23c, Hat.None, 0, 0x8c2f8a, 0xf6f2ea, ["lapels", "bowtie", "mic"]),
     };
 

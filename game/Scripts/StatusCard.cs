@@ -40,6 +40,8 @@ public partial class StatusCard : PanelContainer
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _grow = null!, _tax = null!;
+    // spaces for cars
+    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
     private SliderRow _coaches = null!;
     private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
@@ -179,6 +181,13 @@ public partial class StatusCard : PanelContainer
         _staffWays = new SplitRow(work, "row.staffWays", SplitRow.Ways);
         _staffFrom = new SplitRow(work, "row.staffFrom", SplitRow.Origins);
 
+        var spaces = Group();
+        _spaces = new FactRow(spaces, "row.spaces");
+        _spacesPeak = new FactRow(spaces, "row.spacesPeak");
+        _spacesStopped = new FactRow(spaces, "row.spacesStopped", meter: false);
+        _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
+        _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
+
         var coaches = Group();
         _coaches = new SliderRow(coaches, "row.coaches", BusNetwork.MinBuses, BusNetwork.MaxBuses);
         _coaches.Changed += count => SetCoaches?.Invoke(_id, count);
@@ -236,6 +245,10 @@ public partial class StatusCard : PanelContainer
         if (s.Kind != BuildingKind.Zoned)
         {
             if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
+            if (Specs.IsCarPark(s.Kind))
+                return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.WantsParking ? Say("parking.off", Plain) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
+                    : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;
+            if (s.Parking is { MissedYesterday: > 0 }) return Say("spaces", Soon);
             if (s.Use < 0) return null;
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
@@ -248,11 +261,12 @@ public partial class StatusCard : PanelContainer
         if (!s.Powered) return Say("power", Urgent);
         if (!s.Watered) return Say("water", Urgent);
         // they want to leave: what for, and what would keep them
+        var noSpace = s.Parking?.MissedYesterday ?? 0;
         if (s.Exit is not (ExitReason.None or ExitReason.Utilities))
         {
             var cure = s.Exit switch
             {
-                ExitReason.Attendance => "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute", _ => null,
+                ExitReason.Attendance => noSpace > 0 ? "spaces" : "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute", _ => null,
             };
             // what is missing has to be named as well: the first line only says that the goods stayed
             var advice = s.Exit == ExitReason.Freight && s.Unshipped ? L10n.T("hint.unshipped") : cure is null ? "" : Split(L10n.T("hint." + cure)).todo;
@@ -263,7 +277,7 @@ public partial class StatusCard : PanelContainer
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
-        if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return Say("staff", Urgent);
+        if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return noSpace > 0 ? Say("spaces", Urgent) : Say("staff", Urgent);
         if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say(s.Unshipped ? "unshipped" : "freight", Urgent);
         if (s.NeedsServices)
         {
@@ -272,6 +286,8 @@ public partial class StatusCard : PanelContainer
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
         if (home && s.NeedsServices && s.Leisure < 0.8f) return Say("stayin", s.Leisure < 0.5f ? Urgent : Soon);
+        if (noSpace > 0) return Say("spaces", Soon);
+        if (s.NobodyCanTake > 0) return Say("spaces.hire", Soon);
         if (s.Mall && s.LeftEmpty > 0 && s.LeftEmpty * 5 >= Math.Max(0, s.Customers))
             return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
@@ -342,6 +358,7 @@ public partial class StatusCard : PanelContainer
         if (alive && firm && IndustrySpecs.RunsLorries(s.Industry)) Goods(s);
         if (alive && !home) Work(s, firm);
         if (!zoned) Civic(s);
+        if (s.Parking is { } parking) Spaces(s, parking);
         if (zoned)
         {
             _services.Visible = true;
@@ -403,6 +420,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
             BuildingKind.BusDepot => ("bus", Palette.Bus),
             BuildingKind.CoachTerminal => ("bus", Palette.Coach.Lightened(0.45f)),
+            BuildingKind.CarPark or BuildingKind.ParkingGarage => ("parking", Palette.Parking),
             BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),
@@ -540,6 +558,23 @@ public partial class StatusCard : PanelContainer
         }
         _staffWays.Show(s.CameBy);
         _staffFrom.Show(s.StaffFrom);
+    }
+
+    /// <summary>The spaces at a car park, or those a building has of its own and near it.</summary>
+    private void Spaces(HudData.BuildingInfo s, ParkingReport p)
+    {
+        var carPark = Specs.IsCarPark(s.Kind);
+        if (carPark && !s.NeedsParking || p.Spaces == 0) return;
+        void Bar(FactRow row, int cars) => row.Show(cars.ToString(), cars / (float)p.Spaces, cars >= p.Spaces ? Palette.Power : Palette.Good, of: $" / {p.Spaces}");
+        Bar(_spaces, p.Taken);
+        if (carPark)
+        {
+            Bar(_spacesPeak, p.PeakYesterday);
+            _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
+            return;
+        }
+        _spacesNear.Show(s.SpacesNear is { } free ? string.Format(L10n.T("spaces.free"), free.ToString("#,0")) : L10n.T("spaces.none"));
+        if (p.MissedYesterday > 0) _spacesMissed.Show(string.Format(L10n.T("people.n"), p.MissedYesterday.ToString("#,0")), Urgent);
     }
 
     private void Civic(HudData.BuildingInfo s)

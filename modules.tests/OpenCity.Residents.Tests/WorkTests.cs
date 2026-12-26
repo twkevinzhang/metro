@@ -257,4 +257,26 @@ public class WorkTests
         Assert.Equal([2, 1], inside);
         Assert.Equal([1, 0], jobless);
     }
+
+    [Fact]
+    public void WhoeverCannotGetThere_StaysHome_AndGivesUpInTheEnd()
+    {
+        var (t, home, firm) = WithStaff(1);
+        for (var day = 1; day <= ResidentSpecs.FailsToQuit; day++)
+        {
+            t.CommuteDay();
+            Assert.Equal(firm, t.Life.BoundFor(t.People.Token(0)));
+            t.Life.StaysHome(t.People.Token(0));
+            Assert.Equal((ResidentState.Home, 0), (t.People.State[0], t.Life.Today(firm).Arrived));
+        }
+        Assert.Equal((Residents.None, home), (t.People.Job[0], t.People.Home[0]));
+        // somebody from outside is gone then
+        var r = t.Life.Add(Residents.Outside, firm);
+        t.People.FailDays[r] = ResidentSpecs.FailsToQuit - 1;
+        t.People.State[r] = ResidentState.ToWork;
+        var token = t.People.Token(r);
+        t.Life.StaysHome(token);
+        Assert.False(t.People.TryResolve(token, out _));
+        Assert.Contains(new LeftCity(token), t.Told);
+    }
 }

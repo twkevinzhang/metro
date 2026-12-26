@@ -62,9 +62,13 @@ internal sealed class WayMap
     public ShopMode? Add(SetsOut trip, ShopMode? last)
     {
         var w = _world!;
-        var o = w.Weigh(trip, _drives);
+        var o = w.Weigh(trip, _drives, live: false, drove: last == ShopMode.Car || last is null && trip.RememberedDrive > 0);
         if (WayOf(last, o) is not var (mode, plan)) return null;
-        if (mode == ShopMode.Car) Drive(o.From, o.To);
+        if (mode == ShopMode.Car)
+        {
+            Drive(o.From, o.To);
+            if (o.Space is { } space && space.Place != trip.To) Walk(w, new(WalkEndKind.Door, space.Cell), new(WalkEndKind.Door, o.End), space.Place, trip.To);
+        }
         else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start), new(WalkEndKind.Door, o.End), trip.From, trip.To);
         else
         {

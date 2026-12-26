@@ -212,7 +212,7 @@ public class OutingTests
         t.Life.StayAtPark(r);
         t.Told.Clear();
         t.Life.MoveOut(0, keep: 0);
-        Assert.Equal(new LeftPark(Park), Assert.Single(t.Told));
+        Assert.Equal(new LeftPark(Park), Assert.Single(t.Told.OfType<LeftPark>()));
     }
 
     [Fact]

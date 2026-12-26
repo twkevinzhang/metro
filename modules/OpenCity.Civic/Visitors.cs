@@ -1,5 +1,10 @@
 namespace OpenCity.Sim;
 
+/// <summary>Where the cars of visitors go in a city where they need a space.</summary>
+/// <param name="Comes">For a trip, the park and the road cell they come from: the cell to drive to, -1 when there is no space, and the one before the car park if it is one.</param>
+/// <param name="Leaves">For the trip somebody came on, and the park: the same two cells to drive home from. The space is free again.</param>
+public sealed record VisitorParking(Func<int, int, int, (int Cell, int Lot)> Comes, Func<int, int, (int Cell, int Lot)> Leaves);
+
 /// <summary>Park visitors: people nearby walk in, the big parks also draw real car trips from homes in reach.</summary>
 public sealed class Visitors
 {
@@ -13,17 +18,19 @@ public sealed class Visitors
     private readonly Action<ServiceOrder> _send;
     /// <summary>Visitor cars on the road: trip id to (park, home, driving home).</summary>
     private readonly Dictionary<int, (int park, int home, bool back)> _trips = [];
-    /// <summary>Visitors in a park who came by car, in the order they leave.</summary>
-    private readonly Queue<(long leaveTick, int park, int home)> _visiting = new();
+    /// <summary>Visitors in a park who came by car, in the order they leave, and the trip they came on.</summary>
+    private readonly Queue<(long leaveTick, int park, int home, int trip)> _visiting = new();
+    private readonly VisitorParking? _parking;
     private int _nextId;
 
-    internal Visitors(CityMap map, IReadOnlyList<CivicState?> states, SimClock clock, Random rng, Action<ServiceOrder> send)
+    internal Visitors(CityMap map, IReadOnlyList<CivicState?> states, SimClock clock, Random rng, Action<ServiceOrder> send, VisitorParking? parking = null)
     {
         _map = map;
         _states = states;
         _clock = clock;
         _rng = rng;
         _send = send;
+        _parking = parking;
     }
 
     /// <summary>Visitor cars on the road, to a park or back home.</summary>
@@ -35,10 +42,11 @@ public sealed class Visitors
     {
         while (_visiting.Count > 0 && _visiting.Peek().leaveTick <= _clock.Tick)
         {
-            var (_, parkId, homeId) = _visiting.Dequeue();
+            var (_, parkId, homeId, came) = _visiting.Dequeue();
+            var car = _parking?.Leaves(came, parkId);
             if (_map.Find(parkId) is not { AccessCell: >= 0 } park || !CivicSpecs.IsPark(park.Kind)) continue;
             if (_map.Find(homeId) is not { Zone: ZoneType.Residential, AccessCell: >= 0 } home) continue;
-            StartTrip(park.AccessCell, home.AccessCell, parkId, homeId, back: true);
+            StartTrip(car is { Cell: >= 0 and var cell } ? cell : park.AccessCell, home.AccessCell, parkId, homeId, back: true, car?.Lot ?? -1);
         }
         if (parks.Count == 0) return;
         var walk = minute % 60 == 0 && minute / 60 >= WalkFromHour && minute / 60 < WalkFromHour + WalkHours;
@@ -60,20 +68,30 @@ public sealed class Visitors
         }
     }
 
-    private void StartTrip(int from, int to, int park, int home, bool back)
+    /// <param name="lot">The road cell before the car park they drive out of, -1 without one.</param>
+    private void StartTrip(int from, int to, int park, int home, bool back, int lot = -1)
     {
         var trip = _nextId;
+        if (!back && _parking is not null)
+        {
+            (to, lot) = _parking.Comes(trip, park, from);
+            if (to < 0) return;
+        }
         _nextId = (_nextId + 1) % VisitorIdWrap;
         _trips[trip] = (park, home, back);
-        _send(new ServiceOrder.Go(new TripRequest(new(TripPurpose.Visitor, trip), VehicleKinds.Visitor, from, to)));
+        _send(new ServiceOrder.Go(new TripRequest(new(TripPurpose.Visitor, trip), VehicleKinds.Visitor, from, to, DepotCell: lot)));
     }
 
     public void Arrived(int trip, bool failed)
     {
-        if (!_trips.Remove(trip, out var t) || failed || t.back) return;
-        if (_map.Find(t.park) is not { } park || !CivicSpecs.IsPark(park.Kind)) return;
+        if (!_trips.Remove(trip, out var t) || t.back) return;
+        if (failed || _map.Find(t.park) is not { } park || !CivicSpecs.IsPark(park.Kind))
+        {
+            _parking?.Leaves(trip, t.park);
+            return;
+        }
         _states[t.park]!.VisitorsToday++;
-        _visiting.Enqueue((_clock.Tick + CivicSpecs.VisitMinutes * SimClock.TicksPerGameMinute, t.park, t.home));
+        _visiting.Enqueue((_clock.Tick + CivicSpecs.VisitMinutes * SimClock.TicksPerGameMinute, t.park, t.home, trip));
     }
 
     // ---- people on an outing of their own ----

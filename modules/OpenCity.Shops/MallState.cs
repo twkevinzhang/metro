@@ -30,7 +30,7 @@ public sealed class MallState
     public int OutsideLoadsToday, ParkLoadsToday;
     public int[] RecentOutsideLoads = [], RecentParkLoads = [];
     /// <summary>Today's and yesterday's customers by the way they came, indexed by <see cref="ShopMode"/>.</summary>
-    public int[] ArrivedBy = new int[3], ArrivedByYesterday = new int[3];
+    public int[] ArrivedBy = new int[4], ArrivedByYesterday = new int[4];
     /// <summary>Customers on each of the last full days it was open, newest first, three at most.</summary>
     public int[] RecentCustomers = [];
     /// <summary>It was already open at the last midnight, so today will count as a full day.</summary>
@@ -52,8 +52,9 @@ public sealed class MallState
     public void Restore(SavedMall d, int level)
     {
         RecentCustomers = [.. d.Recent.Take(RecentDays)];
-        if (d.Today.Length == 3) ArrivedBy = [.. d.Today];
-        if (d.Yesterday.Length == 3) ArrivedByYesterday = [.. d.Yesterday];
+        // those who walk were not always counted
+        if (d.Today.Length is 3 or 4) ArrivedBy = [.. d.Today, .. new int[4 - d.Today.Length]];
+        if (d.Yesterday.Length is 3 or 4) ArrivedByYesterday = [.. d.Yesterday, .. new int[4 - d.Yesterday.Length]];
         CustomersToday = CustomersBound = ArrivedBy.Sum();
         (OpenAllDay, Grace, WeakDays) = (d.OpenAllDay, d.Grace, d.WeakDays);
         if (d.Stock is { } stock) Stock = Math.Clamp(stock, 0, ShopSpecs.StockCap(level));

@@ -45,6 +45,7 @@ public partial class Main : Node3D
     private MetroRenderer _metro = null!;
     private Underground _underground = null!;
     private BusRenderer _bus = null!;
+    private CarParkRenderer _carParks = null!;
     private TerrainRenderer _terrain = null!;
     private AudioDirector _audio = null!;
     private long _lastMoney;
@@ -93,13 +94,14 @@ public partial class Main : Node3D
         _metro = Add(new MetroRenderer());
         _underground = Add(new Underground());
         _bus = Add(new BusRenderer());
+        _carParks = Add(new CarParkRenderer());
         _terrain = Add(new TerrainRenderer());
         _audio = Add(new AudioDirector());
         _audio.SetVolume(Settings.Loudness);
         Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
-        (Domains.Commute, Domains.Building) = (_commute.Watch, _commute.Building);
+        (Domains.Commute, Domains.Building, Domains.CarParks) = (_commute.Watch, _commute.Building, _carParks);
         _hud = Add(new Hud());
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
         Tools.ToolChanged += _ =>
@@ -128,7 +130,7 @@ public partial class Main : Node3D
             _ => Sfx.Click,
         });
 
-        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
+        Host = new SimHost(EmptyLand()) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
         // nothing has changed yet, but the plain view has its own rules too
@@ -197,6 +199,8 @@ public partial class Main : Node3D
         if (derelict is not null) _ = DerelictShots(derelict["--derelict=".Length..]);
         var advice = Array.Find(args, a => a.StartsWith("--advisers="));
         if (advice is not null) _ = AdviserShots(advice["--advisers=".Length..]);
+        var parking = Array.Find(args, a => a.StartsWith("--parking="));
+        if (parking is not null) _ = ParkingShots(parking["--parking=".Length..]);
         var coach = Array.Find(args, a => a.StartsWith("--coach="));
         if (coach is not null) _ = CoachShots(coach["--coach=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));
@@ -241,8 +245,16 @@ public partial class Main : Node3D
             w = DemoCity.Create(Seed());
             w.Prebuild(40);
         }
-        else w = SimWorld.CreateNew(Seed());
+        else w = EmptyLand();
         Enter(w, demo);
+    }
+
+    /// <summary>A city that is only beginning, by all of today's rules.</summary>
+    private static SimWorld EmptyLand()
+    {
+        var w = SimWorld.CreateNew(Seed());
+        w.RequireParking(true);
+        return w;
     }
 
     public void PlayDemo(DemoSize size) => Enter(DemoSave.Load(size), built: true);
@@ -458,6 +470,7 @@ public partial class Main : Node3D
                 _arterials.Invalidate();
                 _buildings.Invalidate();
                 _civic.Invalidate();
+                _carParks.Invalidate();
                 _bubbles.Invalidate();
                 Domains.Invalidate();
             }
@@ -488,6 +501,8 @@ public partial class Main : Node3D
             _bus.Door = Tools.CoachDoor;
             _bus.Terminal = _selected is { } chosen && w.BuildingOn(chosen) is { Kind: BuildingKind.CoachTerminal } terminal ? terminal.Id : -1;
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
+            _carParks.Marks = !Domains.ClayOn;
+            _carParks.Sync(w, _selected is { } pickedAt ? w.BuildingOn(pickedAt)?.Id ?? -1 : -1, Tools.CarParkInHand);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } followedAt ? w.BuildingOn(followedAt)?.Id ?? -1 : -1);
@@ -1684,6 +1699,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Protest => d is Domain.Homes or Domain.Roads or Domain.Money,
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Coaches => d is Domain.Bus or Domain.Roads,
+            Bubbles.Problem.Parking => d is Domain.Parking or Domain.Roads,
             Bubbles.Problem.Abandoned => d is Domain.Homes or Domain.Shops or Domain.Industry,
             Bubbles.Problem.Empty or Bubbles.Problem.Quiet => d == Domain.Shops,
             Bubbles.Problem.Unvisited => view?.Key == "shops.use",

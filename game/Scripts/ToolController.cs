@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -53,6 +53,8 @@ public partial class ToolController : Node3D
         Tool.Dump => BuildingKind.GarbageDump,
         Tool.BusDepot => BuildingKind.BusDepot,
         Tool.CoachTerminal => BuildingKind.CoachTerminal,
+        Tool.CarPark => BuildingKind.CarPark,
+        Tool.ParkingGarage => BuildingKind.ParkingGarage,
         Tool.Station => BuildingKind.MetroStation,
         Tool.School1 => BuildingKind.ElementarySchool,
         Tool.School2 => BuildingKind.HighSchool,
@@ -88,6 +90,8 @@ public partial class ToolController : Node3D
     public Obstacle PreviewWhy { get; private set; }
     /// <summary>The road cell where the coach terminal in hand would have its stop, -1 without one.</summary>
     public int CoachDoor { get; private set; } = -1;
+    /// <summary>Where the car park in hand is held, and the road cell it would open onto; null without one, and where it cannot stand.</summary>
+    public (Int2 At, int Door)? CarParkInHand { get; private set; }
     /// <summary>How many junctions would get priority, 0 where it is taken away.</summary>
     public int PreviewJunctions { get; private set; }
     /// <summary>Whether the interchange under the pointer joins an elevated road.</summary>
@@ -737,8 +741,8 @@ public partial class ToolController : Node3D
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
-        var door = CoachDoor;
-        CoachDoor = -1;
+        var (door, spaces) = (CoachDoor, CarParkInHand);
+        (CoachDoor, CarParkInHand) = (-1, null);
         if (PreviewPull()) return;
         if ((Tool is not (Tool.MetroLine or Tool.BusLine) || Hover is null) && NextStop is not null)
         {
@@ -783,7 +787,7 @@ public partial class ToolController : Node3D
         _lastDomain = _main.Domains.Current;
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool)
         {
-            CoachDoor = door;
+            (CoachDoor, CarParkInHand) = (door, spaces);
             return;
         }
         _model.Visible = _arrow.Visible = false;
@@ -1002,6 +1006,7 @@ public partial class ToolController : Node3D
                     if (!free && !(Tool == Tool.Move && w.BuildingOn(h) is { } here && here.Id == _moving && here.Cell == h)) PreviewWhy = w.WhyNoLot(h, kind, Tool == Tool.Move ? _moving : -1);
                     access = w.AccessFor(h, kind, Tool == Tool.Move ? _moving : -1);
                     if (kind == BuildingKind.CoachTerminal && PreviewWhy == Obstacle.None) CoachDoor = access;
+                    if (Specs.IsCarPark(kind) && PreviewWhy == Obstacle.None && access >= 0) CarParkInHand = (h, access);
                     if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
                 blocked = !free;

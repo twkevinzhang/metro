@@ -74,6 +74,28 @@ public sealed partial class ResidentLife
 
     // ---- getting there ----
 
+    /// <summary>The building somebody is on the way to that is not their home, or a number below 0.</summary>
+    public int BoundFor(int token) => token >= 0 && people.TryResolve(token, out var r) ? people.State[r] switch
+    {
+        ResidentState.ToWork => people.Job[r],
+        ResidentState.ToShop => people.ShopAt[r],
+        ResidentState.ToPark => people.ParkAt[r],
+        _ => Residents.None,
+    } : Residents.None;
+
+    public bool IsOnTheWayToWork(int token) => people.TryResolve(token, out var r) && people.State[r] == ResidentState.ToWork;
+
+    /// <summary>Somebody who set out for work is at home after all, as there was no way to get there: a day missed, and no way back in the evening.</summary>
+    public void StaysHome(int token)
+    {
+        if (!people.TryResolve(token, out var r) || people.State[r] != ResidentState.ToWork) return;
+        people.State[r] = ResidentState.Home;
+        (people.Ride[r], people.Drives[r]) = (ShopMode.Car, false);
+        people.LastCommute[r] = Shared.CommuteFailMinutes;
+        people.LooksAround[r] = true;
+        CountCommute(r, Shared.CommuteFailMinutes, bad: true);
+    }
+
     /// <summary>A resident or commuter got where they were going, or failed to. A trip of somebody who has left meanwhile is ignored.</summary>
     /// <param name="seconds">Physics seconds from door to door.</param>
     public void TripEnded(int token, bool failed, float seconds)

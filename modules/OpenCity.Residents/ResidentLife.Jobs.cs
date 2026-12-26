@@ -105,16 +105,18 @@ public sealed partial class ResidentLife
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
             var schooled = people.Schooled[r];
-            var (best, _) = Quickest(r, home, network, above: -1, jam: 1);
+            var (best, _, by) = Quickest(r, home, network, above: -1, jam: 1);
             if (best >= 0)
             {
                 people.Job[r] = best;
                 staff[best]!.Occupants++;
                 for (var level = (int)NeedOf(best); level < places.Length; level++) places[level]--;
                 KeepOfficeHours(r, best);
+                commutes.Took(r, best, by);
                 people.UnemployedDays[r] = 0;
             }
-            else if (places[(int)schooled] <= 0 && linked.Contains(network) && outsideJobsLeft > 0)
+            // where people need a space, there may be open jobs that nobody can get to
+            else if ((places[(int)schooled] <= 0 || commutes.CountsSpaces) && linked.Contains(network) && outsideJobsLeft > 0)
             {
                 outsideJobsLeft--;
                 people.Job[r] = Residents.Outside;
@@ -161,12 +163,12 @@ public sealed partial class ResidentLife
             var home = buildings.Lot(people.Home[r]);
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
-            var best = learnedMore ? Quickest(r, home, network, above: (int)now, JamOf(r)).Firm : -1;
+            var (best, _, by) = learnedMore ? Quickest(r, home, network, above: (int)now, JamOf(r)) : (-1, 0, default);
             if (best < 0 && looks)
             {
                 var usual = UsualWay(r);
                 if (usual is { By: ShopMode.Metro or ShopMode.Bus, Minutes: <= ResidentSpecs.ContentRide }) continue;
-                (best, var minutes) = Quickest(r, home, network, above: (int)now - 1, JamOf(r));
+                (best, var minutes, by) = Quickest(r, home, network, above: (int)now - 1, JamOf(r));
                 if (job >= 0 && minutes * ResidentSpecs.TimesQuickerToMove > usual.Minutes) continue;
             }
             if (best < 0) continue;
@@ -174,6 +176,7 @@ public sealed partial class ResidentLife
             people.Job[r] = best;
             staff[best]!.Occupants++;
             KeepOfficeHours(r, best);
+            commutes.Took(r, best, by);
             people.FailDays[r] = 0;
             people.ForgetWay(r);
             people.LastCommute[r] = 0;
@@ -206,21 +209,22 @@ public sealed partial class ResidentLife
     private CommuteChoice WayTo(int r, int firm, float jam)
     {
         _lookedUp.Add(firm);
-        return commutes.Choose(people.Home[r], firm, Residents.CarFree(r), jam);
+        return commutes.Choose(r, people.Home[r], firm, Residents.CarFree(r), jam);
     }
 
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
-    /// <summary>Of the firms somebody weighs up, the one they would get to soonest, and in how many game minutes; or -1.</summary>
-    private (int Firm, float Minutes) Quickest(int r, in Lot home, int network, int above, float jam)
+    /// <summary>Of the firms somebody weighs up, the one they would get to soonest, in how many game minutes and which way; or -1.</summary>
+    private (int Firm, float Minutes, ShopMode By) Quickest(int r, in Lot home, int network, int above, float jam)
     {
-        var (best, soonest) = (-1, float.PositiveInfinity);
+        var (best, soonest, by) = (-1, float.PositiveInfinity, ShopMode.Car);
         foreach (var firm in Weighed(home, network, people.Schooled[r], above))
         {
-            var minutes = WayTo(r, firm, jam).Minutes;
-            if (best < 0 || minutes < soonest) (best, soonest) = (firm, minutes);
+            var way = WayTo(r, firm, jam);
+            if (commutes.CountsSpaces && !float.IsFinite(way.Minutes)) continue;
+            if (best < 0 || way.Minutes < soonest) (best, soonest, by) = (firm, way.Minutes, way.By);
         }
-        return (best, soonest);
+        return (best, soonest, by);
     }
 
     /// <summary>
@@ -247,6 +251,8 @@ public sealed partial class ResidentLife
         foreach (var id in _fitting)
         {
             var d = buildings.Lot(id).Cell.ManhattanTo(home.Cell);
+            // too far to walk and nowhere to park: such firms are not to crowd out the others
+            if (commutes.CountsSpaces && d > ResidentSpecs.WalkCells && !commutes.MayDriveTo(id)) continue;
             var at = weighed.Count;
             while (at > 0 && dist[at - 1] > d) at--;
             if (at == dist.Length) continue;
@@ -301,6 +307,10 @@ public sealed partial class ResidentLife
 
     private void Hire(int id, ref int budget, ref int left)
     {
-        for (var room = (buildings.Capacity(id) - staff[id]!.Occupants) / ResidentSpecs.PlacesPerHire; room > 0 && budget > 0; room--, budget--, left--) Add(Residents.Outside, id);
+        for (var room = (buildings.Capacity(id) - staff[id]!.Occupants) / ResidentSpecs.PlacesPerHire; room > 0 && budget > 0; room--, budget--, left--)
+        {
+            if (commutes.ComesFromOutside(id) is not { } by) return;
+            commutes.Took(Add(Residents.Outside, id), id, by);
+        }
     }
 }

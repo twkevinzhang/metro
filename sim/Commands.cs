@@ -167,6 +167,12 @@ public sealed record SetArterial(Int2 A, Int2 B) : ISimCommand
     public void Apply(SimWorld w) => w.SetArterial(A, B);
 }
 
+/// <inheritdoc cref="SimWorld.RequireParking"/>
+public sealed record RequireParking(bool On) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.RequireParking(On);
+}
+
 public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);

@@ -41,7 +41,7 @@ public partial class Main
             for (var i = 0; i < SimClock.TicksPerDay; i++) w.Step();
             w.EndLeap();
         });
-        var trays = new[] { Tool.Road2, Tool.Diamond, Tool.ZoneR, Tool.ZoneC, Tool.IndM, Tool.Power, Tool.Water, Tool.Sewage, Tool.Dump, Tool.School1, Tool.ParkS, Tool.Police, Tool.Fire, Tool.Clinic, Tool.Station, Tool.BusStop, Tool.Event };
+        var trays = new[] { Tool.Road2, Tool.Diamond, Tool.ZoneR, Tool.ZoneC, Tool.IndM, Tool.Power, Tool.Water, Tool.Sewage, Tool.Dump, Tool.School1, Tool.ParkS, Tool.Police, Tool.Fire, Tool.Clinic, Tool.Station, Tool.BusStop, Tool.Event, Tool.CarPark };
         foreach (var (language, tag) in new[] { (0, "zh"), (1, "en") })
         {
             Settings.SetLanguage(language);
@@ -50,7 +50,7 @@ public partial class Main
             foreach (var (who, fact, grade) in new[]
                      {
                          (Adviser.Homes, AdviceFact.Protest, AdviceGrade.Awful), (Adviser.Fire, AdviceFact.Burning, AdviceGrade.Awful), (Adviser.Metro, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Metro, AdviceFact.Load, AdviceGrade.Awful),
-                         (Adviser.Bus, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Broken, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.NoDepot, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Load, AdviceGrade.Awful),
+                         (Adviser.Bus, AdviceFact.NoLine, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.Broken, AdviceGrade.Trouble), (Adviser.Bus, AdviceFact.NoDepot, AdviceGrade.Trouble), (Adviser.Parking, AdviceFact.NoSpaces, AdviceGrade.Trouble), (Adviser.Parking, AdviceFact.NoSpacesNoRoom, AdviceGrade.Trouble), (Adviser.Parking, AdviceFact.Parked, AdviceGrade.Fine), (Adviser.Parking, AdviceFact.NotNeeded, AdviceGrade.Fine), (Adviser.Bus, AdviceFact.Load, AdviceGrade.Awful),
                      }.Concat(new[] { (Adviser.Homes, AdviceFact.Happiness), (Adviser.Shops, AdviceFact.Leaving), (Adviser.Industry, AdviceFact.Leaving), (Adviser.Roads, AdviceFact.Commute), (Adviser.Power, AdviceFact.Cut), (Adviser.Water, AdviceFact.Cut), (Adviser.Sewage, AdviceFact.Cut), (Adviser.Garbage, AdviceFact.Piles), (Adviser.Education, AdviceFact.OutOfReach), (Adviser.Parks, AdviceFact.StayedIn), (Adviser.Police, AdviceFact.OutOfReach), (Adviser.Fire, AdviceFact.OutOfReach), (Adviser.Health, AdviceFact.OutOfReach), (Adviser.Events, AdviceFact.Missed) }
                          .SelectMany(p => new[] { AdviceGrade.Fine, AdviceGrade.Trouble, AdviceGrade.Awful }.Select(g => (p.Item1, p.Item2, g)))))
             {

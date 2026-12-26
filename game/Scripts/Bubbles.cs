@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Protest, Coaches, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Protest, Coaches, Parking, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -41,6 +41,7 @@ public partial class Bubbles : Node3D
         Problem.Fire => ("fire", new Color(0.95f, 0.25f, 0.05f)),
         Problem.Protest => ("protest", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Coaches => ("bus", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Parking => ("parking", new Color(0.86f, 0.16f, 0.16f)),
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
@@ -48,9 +49,11 @@ public partial class Bubbles : Node3D
     public static int ProblemsOf(SimWorld w, Building b)
     {
         if (b.Kind == BuildingKind.CoachTerminal && w.CoachesOf(b.Id) is { Trouble: not CoachTrouble.None }) return 1 << (int)Problem.Coaches;
-        if (b.Kind != BuildingKind.Zoned) return 0;
+        // people or staff who find no space for the car, or a car park no car gets into
+        var parking = w.NeedsParking && !b.Abandoned && (Specs.IsCarPark(b.Kind) ? b.AccessCell < 0 : w.SpacesShort(b.Id) > 0) ? 1 << (int)Problem.Parking : 0;
+        if (b.Kind != BuildingKind.Zoned) return parking;
         if (b.Abandoned) return 1 << (int)(b.Exit == ExitReason.Customers ? Problem.Quiet : Problem.Abandoned);
-        var m = 0;
+        var m = parking;
         if (!b.Powered) m |= 1 << (int)Problem.Power;
         if (!b.Watered) m |= 1 << (int)Problem.Water;
         if (!b.Sewered) m |= 1 << (int)Problem.Sewage;

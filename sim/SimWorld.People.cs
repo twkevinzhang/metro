@@ -22,6 +22,7 @@ public sealed partial class SimWorld
             case WantsToVisit who: SendToPark(who); break;
             case ReachedPark visit: ArriveAtPark(visit); break;
             case LeftPark left: _civic.Visitors.Leave(left.Park); break;
+            case LeftCity who: _parks.Forget(who.Token); break;
             case Commuted trip: CountJobCommute(Buildings[trip.Job]!, trip.Minutes); break;
         }
     }

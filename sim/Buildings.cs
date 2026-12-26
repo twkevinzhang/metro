@@ -152,6 +152,11 @@ public static class Specs
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
     public const int CoachTerminalCost = 20_000, CoachTerminalUpkeep = 200;
+    public const int CarParkCost = 8_000, CarParkUpkeep = 40, CarParkSpaces = 80;
+    public const int ParkingGarageCost = 30_000, ParkingGarageUpkeep = 150, ParkingGarageSpaces = 240;
+    /// <summary>Spaces every building has for the cars of its own staff and customers, and those a mall has besides, which its staff leave to the customers.</summary>
+    public const int OwnSpaces = 20, MallCustomerSpaces = 10;
+    public static bool IsCarPark(BuildingKind k) => k is BuildingKind.CarPark or BuildingKind.ParkingGarage;
     public const int DumpDailyCapacity = GarbageSpecs.DumpDailyCapacity;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
@@ -237,11 +242,13 @@ public static class Specs
         BuildingKind.GarbageDump => GarbageDumpCost,
         BuildingKind.BusDepot => BusDepotCost,
         BuildingKind.CoachTerminal => CoachTerminalCost,
+        BuildingKind.CarPark => CarParkCost,
+        BuildingKind.ParkingGarage => ParkingGarageCost,
         _ => WaterPumpCost,
     };
-    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots and coach terminals cost the same in any.</summary>
+    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals and car parks cost the same in any.</summary>
     public static long UtilityUpkeep(BuildingKind k, double factor) =>
-        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
 
     /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
@@ -263,6 +270,8 @@ public static class Specs
         BuildingKind.GarbageDump => GarbageDumpUpkeep,
         BuildingKind.BusDepot => BusDepotUpkeep,
         BuildingKind.CoachTerminal => CoachTerminalUpkeep,
+        BuildingKind.CarPark => CarParkUpkeep,
+        BuildingKind.ParkingGarage => ParkingGarageUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

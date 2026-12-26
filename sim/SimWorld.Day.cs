@@ -28,6 +28,7 @@ public sealed partial class SimWorld
     private void DailyStep()
     {
         long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, withheld = 0, upkeep = 0;
+        ParkingDaily();
         _wants.CloseDay();
         // the clock says tomorrow already: the day that ends now is paid for at its own prices
         var factor = UpkeepBySize * FinanceSpecs.Inflation(Clock.Day);

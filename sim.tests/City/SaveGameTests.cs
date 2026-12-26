@@ -141,8 +141,8 @@ public class SaveGameTests
         (mall.CustomersToday, mall.ArrivedBy, mall.ArrivedByYesterday, mall.RecentCustomers) = (6, [1, 2, 3], [4, 5, 6], [15, 10, 5]);
         var l = SimWorld.Restore(SaveGame.Capture(w)).Buildings[mall.Id]!;
         Assert.Equal((2, 3, true, 6), (l.Grace, l.WeakDays, l.OpenAllDay, l.CustomersToday));
-        Assert.Equal([1, 2, 3], l.ArrivedBy);
-        Assert.Equal([4, 5, 6], l.ArrivedByYesterday);
+        Assert.Equal([1, 2, 3, 0], l.ArrivedBy);
+        Assert.Equal([4, 5, 6, 0], l.ArrivedByYesterday);
         Assert.Equal([15, 10, 5], l.RecentCustomers);
         Assert.Equal(0.4f, SimWorld.CustomerRate(l), 3);
 

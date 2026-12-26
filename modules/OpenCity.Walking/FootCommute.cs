@@ -4,21 +4,22 @@ namespace OpenCity.Sim;
 /// <param name="arrived">Told of everybody who gets there, by the token of their trip, with the physics seconds it took.</param>
 public sealed class FootCommute(Action<int, float> arrived)
 {
-    private readonly record struct Trip(int Token, int From, int To, double Left, float Seconds);
+    private readonly record struct Trip(int Token, int From, int To, double Left, float Seconds, float Before);
 
     private readonly PriorityQueue<Trip, double> _onTheWay = new();
 
     public int Count => _onTheWay.Count;
 
     /// <param name="from">The street cell before the door. Likewise <paramref name="to"/>.</param>
-    public void SetOut(int token, int from, int to, float seconds, double now) => _onTheWay.Enqueue(new(token, from, to, now, seconds), now + seconds);
+    /// <param name="before">Seconds they have been on the way already, which count too.</param>
+    public void SetOut(int token, int from, int to, float seconds, double now, float before = 0) => _onTheWay.Enqueue(new(token, from, to, now, seconds, before), now + seconds);
 
     public void Step(double now)
     {
         while (_onTheWay.TryPeek(out var trip, out var due) && due <= now)
         {
             _onTheWay.Dequeue();
-            arrived(trip.Token, trip.Seconds);
+            arrived(trip.Token, trip.Before + trip.Seconds);
         }
     }
 

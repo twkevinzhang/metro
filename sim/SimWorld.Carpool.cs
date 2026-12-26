@@ -18,11 +18,13 @@ public sealed partial class SimWorld
         // the gate may have gone while they were waiting for each other
         var from = car.ComesIn && !IsGate(car.From) ? GateFor(car.To, car.PartyId, inbound: true) : car.From;
         if (from < 0) OnPartyArrive(car.PartyId, true, 0);
-        else Dispatch(new TripRequest(new(TripPurpose.Party, car.PartyId), car.Kind, from, car.To, FromOutside: car.ComesIn));
+        else Dispatch(new TripRequest(new(TripPurpose.Party, car.PartyId), car.Kind, from, car.To, FromOutside: car.ComesIn, DepotCell: car.Lot));
     }
 
     private void OnPartyArrive(int id, bool failed, float travel)
     {
-        foreach (var (token, lost) in _carpool.Arrived(id)) PersonTripEnded(token, failed, travel + lost);
+        var there = _carpool.Arrived(id);
+        if (there.Place >= 0) ParkedThere(there, failed, travel);
+        else foreach (var (token, lost, _) in there.Riders) PersonTripEnded(token, failed, travel + lost);
     }
 }

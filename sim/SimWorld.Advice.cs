@@ -1,14 +1,14 @@
 namespace OpenCity.Sim;
 
 /// <summary>Who has something to say about a field of the city.</summary>
-public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Events }
+public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Events, Parking }
 
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded }
 
-/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires and broken lines.</param>
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines and missing spaces.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value);
 
 /// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
@@ -73,6 +73,8 @@ public sealed partial class SimWorld
             }
             case Adviser.Events:
                 return Bookings.Recent is [{ Planned: > 0 } last, ..] ? new(Over(last.Missed / (float)last.Planned, 0.2f, 0.5f), AdviceFact.Missed, last.Missed / (float)last.Planned) : default;
+            case Adviser.Parking:
+                return SpacesAdvice();
             default:
                 throw new ArgumentOutOfRangeException(nameof(who));
         }

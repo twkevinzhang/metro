@@ -72,6 +72,7 @@ public sealed partial class SimWorld
         }
         var oldAccess = b.AccessCell;
         if (b.IsMall) VoidDeliveries(id);
+        _parks.Close(id);
         b.Cell = to;
         b.AccessCell = FindAccess(b);
         if (b.Kind == BuildingKind.CoachTerminal) CoachesAfterChange();

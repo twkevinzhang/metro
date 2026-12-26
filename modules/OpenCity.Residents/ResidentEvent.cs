@@ -33,6 +33,10 @@ public sealed record ReachedPark(int Resident, int Park) : ResidentEvent;
 /// <summary>Somebody who was let into a park is on the way out, or gone for good: their place is free.</summary>
 public sealed record LeftPark(int Park) : ResidentEvent;
 
+/// <summary>Somebody lives here no more, or no longer comes in from outside.</summary>
+/// <param name="Token">Who it was; see <see cref="Residents.Token"/>.</param>
+public sealed record LeftCity(int Token) : ResidentEvent;
+
 /// <summary>How somebody's trip to work ended, told before anything comes of it: after too many bad ones they give the job up.</summary>
 /// <param name="Home">A building's number, or <see cref="Residents.Outside"/>; so is <paramref name="Job"/>.</param>
 /// <param name="Bad">It failed or took too long to count as having come.</param>

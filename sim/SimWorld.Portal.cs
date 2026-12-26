@@ -45,6 +45,11 @@ public sealed partial class SimWorld
     {
         // a guest of an event (below zero) is nobody the residents know of, and comes in a car of the guests' kind
         var guest = token < 0;
+        if (!guest && NeedsParking && HasSpaces(Life.BoundFor(token)))
+        {
+            DriveOnAndPark(token, from, start);
+            return;
+        }
         if (!guest) Life.ChangedToCar(token);
         if (from == OffMap)
         {

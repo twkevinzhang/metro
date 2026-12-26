@@ -8,7 +8,9 @@ public sealed class LastDay
 {
     private const int Hours = 24;
     private const int Due = 0, Arrived = 1, CommuteSum = 2, Commutes = 3, CameBy = 4, Ways = 4, FreightFree = 8, FreightTook = 9, FreightTrips = 10,
-        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 3, Figures = 18;
+        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 4, Figures = 19;
+    /// <summary>Figures in saves from before customers walked: the last one was missing.</summary>
+    private const int FormerFigures = 18;
 
     /// <summary>What each hour of the clock added; an hour is written over a day later.</summary>
     private readonly float[] _hours = new float[Hours * Figures];
@@ -104,10 +106,11 @@ public sealed class LastDay
 
     public void Restore(float[] read, float[] hours)
     {
-        if (read.Length != Figures) return;
+        var width = read.Length;
+        if (width is not (Figures or FormerFigures)) return;
         read.CopyTo(_read, 0);
         for (var i = 0; i + 1 < hours.Length; i += 2)
-            if (hours[i] is >= 0 and < Hours * Figures) _hours[(int)hours[i]] = hours[i + 1];
+            if (hours[i] >= 0 && (int)hours[i] is var at && at < Hours * width) _hours[at / width * Figures + at % width] = hours[i + 1];
         Add();
     }
 

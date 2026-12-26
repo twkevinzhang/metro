@@ -15,13 +15,25 @@ public sealed partial class SimWorld
         float[] Nearness(int home, bool carFree)
         {
             var door = CellOf(home);
+            carFree &= !NeedsParking;
             var from = (door < 0 ? -1 : BlockOf(door), carFree);
             return known.TryGetValue(from, out var near) ? near : known[from] = _malls.NearnessFrom(door, carFree);
         }
     }
 
     /// <summary>Somebody would like to go to a mall: keeps them a place there, or at another when it is full.</summary>
-    private void SendShopping(WantsToShop who) => Life.GoShopping(who.Resident, _malls.Admit(who.Mall, CellOf(who.Home), who.CarFree));
+    private void SendShopping(WantsToShop who)
+    {
+        Life.GoShopping(who.Resident, _malls.Admit(who.Mall, CellOf(who.Home), who.CarFree && !NeedsParking, NeedsParking ? Comes : null));
+
+        bool Comes(int mall)
+        {
+            if (GetsTo(who.Home, mall, KindCar)) return true;
+            // only where they wanted to go in the first place
+            if (mall == who.Mall) KeptAway(who.Home, mall);
+            return false;
+        }
+    }
 
     private void ArriveAtMall(ReachedMall visit)
     {
