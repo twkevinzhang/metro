@@ -97,7 +97,7 @@ public partial class Main : Node3D
         Settings.Changed += OnSettingsChanged;
         Tools = Add(new ToolController());
         Domains = Add(new Domains());
-        Domains.Commute = _commute.Watch;
+        (Domains.Commute, Domains.Building) = (_commute.Watch, _commute.Building);
         _hud = Add(new Hud());
         // picking a tool opens its domain map; the map stays on the view last chosen while tools of that domain change
         Tools.ToolChanged += _ =>
@@ -147,6 +147,8 @@ public partial class Main : Node3D
         if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
         var commutes = Array.Find(args, a => a.StartsWith("--commutes="));
         if (commutes is not null) _ = CommuteShots(commutes["--commutes=".Length..]);
+        var buildingMap = Array.Find(args, a => a.StartsWith("--building-map="));
+        if (buildingMap is not null) _ = BuildingMapShots(buildingMap["--building-map=".Length..]);
         var booking = Array.Find(args, a => a.StartsWith("--booking="));
         if (booking is not null) _ = BookingShots(booking["--booking=".Length..]);
         var looks = Array.Find(args, a => a.StartsWith("--looks="));
@@ -311,12 +313,28 @@ public partial class Main : Node3D
         _selected = cell;
     }
 
-    /// <summary>How the staff of the selected building come in, or its residents go to work, on the map of its field; the building stays selected and the camera where it is.</summary>
-    internal void ShowCommutes()
+    /// <summary>The map of the selected building alone, a derelict one on what drove everybody out; the building stays selected and the camera where it is.</summary>
+    internal void ShowBuildingMap()
     {
-        if (_data.Selected is not { } s) return;
-        var field = s.Zone switch { ZoneType.Residential => Domain.Homes, ZoneType.Commercial => Domain.Shops, _ => Domain.Industry };
-        Domains.Set(field, Domains.CommuteView(field));
+        if (_data.Selected is not { Views.Length: > 0 } s) return;
+        var why = SimWorld.ViewFor(s.Exit);
+        _mapped = s.Id;
+        Domains.SetBuilding(s.Views, s.Zone == ZoneType.Residential, s.Abandoned && Array.IndexOf(s.Views, why) >= 0 ? why : s.Views[0]);
+    }
+
+    private int _mapped = -1;
+
+    /// <summary>The map of one building goes along with what is selected, and closes when that is no building of its kind.</summary>
+    private void KeepBuildingMap()
+    {
+        if (Domains.Current != Domain.Building) return;
+        if (_selected is null || _data.Selected is not { Views.Length: > 0 } s) Domains.Set(Domain.None);
+        else if (s.Id != _mapped)
+        {
+            _mapped = s.Id;
+            var view = (TripView)Domains.ViewIndex;
+            Domains.SetBuilding(s.Views, s.Zone == ZoneType.Residential, Array.IndexOf(s.Views, view) >= 0 ? view : s.Views[0]);
+        }
     }
 
     internal void ClearSelection()
@@ -459,6 +477,7 @@ public partial class Main : Node3D
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
             _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } followedAt ? w.BuildingOn(followedAt)?.Id ?? -1 : -1);
+            _commute.Building.Follow(w, Domains.Current == Domain.Building && _selected is { } mappedAt ? w.BuildingOn(mappedAt)?.Id ?? -1 : -1, (TripView)Domains.ViewIndex);
             var followed = _commute.Watch.Centre >= 0 ? _commute.Watch.OnTheWay : null;
             // a map is read by its colours alone
             _walkers.Visible = !Domains.ClayOn || followed is not null;
@@ -472,6 +491,7 @@ public partial class Main : Node3D
         });
 
         var tIn = sw.Elapsed.TotalMilliseconds;
+        KeepBuildingMap();
         _vehicles.Draw(_views);
         _walkers.Draw();
         _protest.Shout(Host.Speed == GameSpeed.Paused ? 0 : delta, Rig.Distance);
@@ -483,7 +503,7 @@ public partial class Main : Node3D
         var spot = Tools.Spot;
         var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
         // but for one whose people's ways are being shown: the map gives it a colour
-        if (spot is null && _commute.Watch.Centre < 0 && _data.Selected is { } lit)
+        if (spot is null && _commute.Watch.Centre < 0 && _commute.Building.Centre < 0 && _data.Selected is { } lit)
         {
             spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
             spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);
@@ -774,7 +794,8 @@ public partial class Main : Node3D
         ClearSelection();
         SetSpeed(GameSpeed.Normal);
         foreach (var (d, views) in OpenCity.Game.Domains.Views)
-            for (var v = 0; v < views.Length; v++)
+            // the map of one building needs one to be selected
+            for (var v = 0; v < views.Length && d != Domain.Building; v++)
             {
                 Tools.SetTool(Tool.Inspect);
                 Domains.Set(d, v);

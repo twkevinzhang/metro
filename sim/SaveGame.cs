@@ -80,6 +80,11 @@ public static class SaveGame
         /// <summary>How happy the city is, and the protest under way; null before the first midnight with people, and in saves made before there was happiness.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MoodData? Mood { get; set; }
+        /// <summary>How the trips of today and yesterday ended, see <see cref="TripLog"/>, and the traffic they met, see <see cref="JamLog"/>. Null in saves made before that was kept.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Trips { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Jams { get; set; }
     }
 
     public sealed class MoodData
@@ -149,6 +154,9 @@ public static class SaveGame
         /// <summary>Null in saves made before garbage existed: they get a fresh grace period.</summary>
         public int? LastCollectedDay { get; set; }
         public bool TrashPile { get; set; }
+        /// <summary>See <see cref="PastDay.Capture"/>; null where there are none and in saves made before they were kept.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Past { get; set; }
         // yesterday's traffic and today's so far: without them every load would be a day without congestion
         public float Attendance { get; set; } = 1f;
         public float FreightRatio { get; set; } = 1f;
@@ -256,6 +264,7 @@ public static class SaveGame
 
     internal static Data Capture(SimWorld w)
     {
+        w.LayAll();
         var d = new Data
         {
             Tick = w.Clock.Tick,
@@ -299,6 +308,8 @@ public static class SaveGame
             Events = w.Bookings.Capture(),
             Crowd = w.Crowd.Capture(),
             Mood = w.CaptureMood(),
+            Trips = w.Trips.Capture(),
+            Jams = w.Jams.Capture(),
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
@@ -307,7 +318,7 @@ public static class SaveGame
             var (hoursRead, hours) = b.Kind == BuildingKind.Zoned ? b.LastDay.Capture() : (null!, null!);
             d.Buildings.Add(new BuildingData
             {
-                HoursRead = hoursRead, Hours = hours,
+                HoursRead = hoursRead, Hours = hours, Past = PastDay.Capture(b.Past),
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, EmptyDays = b.LandState.EmptyDays, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,

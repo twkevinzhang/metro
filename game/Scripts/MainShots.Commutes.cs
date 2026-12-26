@@ -48,7 +48,7 @@ public partial class Main
                 _selected = at;
                 (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (new Vector3((at.X + 0.5f) * Grid.CellMeters, 0, (at.Y + 0.5f) * Grid.CellMeters), 1100, Mathf.DegToRad(55), 0);
                 await Wait(0.6);
-                await Button(_hud.CommutesPoint, MouseButton.Left);
+                await Button(_hud.BuildingMapPoint, MouseButton.Left);
                 await Shot($"{size}-far-{language}");
                 GD.Print($"COMMUTES clicked view={Domains.Active?.Key} firm={_commute.Watch.Centre == firm.Id} marks={_commute.Watch.Marks.Sum(m => m.People)}/{_commute.Watch.UnderWay} walkers={_walkers.Shown}");
             }

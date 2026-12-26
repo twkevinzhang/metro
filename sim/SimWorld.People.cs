@@ -14,7 +14,11 @@ public sealed partial class SimWorld
             case SetsOut trip: StartTrip(trip); break;
             case WantsToShop who: SendShopping(who); break;
             case ReachedMall visit: ArriveAtMall(visit); break;
-            case MissedMall missed: _malls.Miss(missed.Mall); break;
+            case MissedMall missed:
+                _malls.Miss(missed.Mall);
+                NoteVisit(missed.Resident, missed.Mall, missed.By, VisitEnd.Missed);
+                break;
+            case WentToWork trip: Trips.WentToWork(trip); break;
             case WantsToVisit who: SendToPark(who); break;
             case ReachedPark visit: ArriveAtPark(visit); break;
             case LeftPark left: _civic.Visitors.Leave(left.Park); break;
@@ -45,14 +49,6 @@ public sealed partial class SimWorld
         for (var r = 0; r < People.Capacity; r++)
             if (People.Alive[r] && People.Home[r] == home.Id) counts[(int)People.Schooled[r]]++;
         return counts;
-    }
-
-    /// <summary>Whether anybody who lives in a home has work, in the city or out of town.</summary>
-    public bool HasWorkers(Building home)
-    {
-        for (var r = 0; r < People.Capacity; r++)
-            if (People.Alive[r] && People.Home[r] == home.Id && People.Job[r] != Residents.None) return true;
-        return false;
     }
 
     /// <summary>How those who live in a home last got to work, by <see cref="ShopMode"/>.</summary>

@@ -25,7 +25,9 @@ public sealed partial class SimWorld
 
     private void ArriveAtMall(ReachedMall visit)
     {
-        if (_malls.Arrive(visit.Mall, visit.By) == MallVisit.Served) Life.StayAtMall(visit.Resident);
+        var found = _malls.Arrive(visit.Mall, visit.By);
+        if (found != MallVisit.Gone) NoteVisit(visit.Resident, visit.Mall, visit.By, found == MallVisit.Served ? VisitEnd.Served : VisitEnd.Empty);
+        if (found == MallVisit.Served) Life.StayAtMall(visit.Resident);
         else Life.LeaveMall(visit.Resident);
     }
 
@@ -35,7 +37,11 @@ public sealed partial class SimWorld
     /// <summary>Too few customers for days: the mall gives up a level and the staff it no longer needs, and the smallest one closes.</summary>
     private void ReviewMall(Building mall)
     {
-        switch (_malls.Review(mall.Id, Rng))
+        var verdict = _malls.Review(mall.Id, Rng);
+        // a day with too few customers is kept like any other bad one
+        if (verdict != MallVerdict.Keep || mall.WeakDays > 0) KeepDay(mall, ExitReason.Customers);
+        else if (mall.BadDays == 0) mall.Past.Clear();
+        switch (verdict)
         {
             case MallVerdict.Close:
                 mall.Exit = ExitReason.Customers;

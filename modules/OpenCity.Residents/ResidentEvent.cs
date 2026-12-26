@@ -21,7 +21,7 @@ public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree)
 public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>A customer never got to the mall and is back home.</summary>
-public sealed record MissedMall(int Mall) : ResidentEvent;
+public sealed record MissedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this park now. The answer is <see cref="ResidentLife.GoToPark"/>, given at once.</summary>
 public sealed record WantsToVisit(int Resident, int Home, int Park, bool CarFree) : ResidentEvent;
@@ -32,6 +32,11 @@ public sealed record ReachedPark(int Resident, int Park) : ResidentEvent;
 
 /// <summary>Somebody who was let into a park is on the way out, or gone for good: their place is free.</summary>
 public sealed record LeftPark(int Park) : ResidentEvent;
+
+/// <summary>How somebody's trip to work ended, told before anything comes of it: after too many bad ones they give the job up.</summary>
+/// <param name="Home">A building's number, or <see cref="Residents.Outside"/>; so is <paramref name="Job"/>.</param>
+/// <param name="Bad">It failed or took too long to count as having come.</param>
+public sealed record WentToWork(int Resident, int Home, int Job, ShopMode Way, bool Bad) : ResidentEvent;
 
 /// <summary>A trip to work is over, whether or not it got there in time.</summary>
 /// <param name="Minutes">Game minutes it took, <see cref="Shared.CommuteFailMinutes"/> at most.</param>
