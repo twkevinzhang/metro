@@ -112,19 +112,29 @@ public sealed partial class RoadNetwork
     {
         const int over = 1, under = 2, ground = over | under, deck = 4;
         int from = link >> 2, to = LinkTo(link);
+        if (_slopes[from] is not null || SlopeAt(to) is not null)
+            return SlopeAt(to) is null ? IsDeck(to) ? deck : ground : _slopes[from] is null ? IsDeck(from) ? deck : ground : ground | deck;
         if (!IsDeck(from) && !IsRamp(to)) return _levels[link] switch { > 0 => over, < 0 => under, _ => ground };
         if (IsRamp(from) && IsRamp(to)) return ground | deck;
         return IsRamp(from) && to >= 0 && !IsDeck(to) || !IsDeck(from) ? ground : deck;
     }
 
     /// <summary>Whether a link lies above the ground anywhere.</summary>
-    public bool Rises(int link) => IsDeck(link >> 2) || _levels[link] > 0 || IsRamp(LinkTo(link));
+    public bool Rises(int link) => IsDeck(link >> 2) || _levels[link] > 0 || IsRamp(LinkTo(link)) || SlopeAt(LinkTo(link)) is not null;
 
     /// <summary>Height above the ground of a place on a link.</summary>
     public float Height(int link, float x, float z)
     {
         int from = link >> 2, to = LinkTo(link);
         if (RampOn(link) is { } beside) return beside.Height(x, z);
+        if (_slopes[from] is not null || SlopeAt(to) is not null)
+        {
+            // each half of it lies in the cell of one of its ends
+            var a = Grid.FromIndex(from);
+            float dx = x - (a.X + 0.5f) * Grid.CellMeters, dz = z - (a.Y + 0.5f) * Grid.CellMeters;
+            var at = to >= 0 && Math.Max(Math.Abs(dx), Math.Abs(dz)) > Grid.CellMeters / 2f ? to : from;
+            return _slopes[at] is { } slope ? slope.Height(x, z) : IsDeck(at) ? Interchange.DeckHeight : 0;
+        }
         if (IsRamp(from)) return _ramps[_rampAt[from] - 1].Height(x, z);
         if (IsRamp(to)) return _ramps[_rampAt[to] - 1].Height(x, z);
         return IsDeck(from) ? Interchange.DeckHeight : Lifted(link, x, z);

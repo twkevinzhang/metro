@@ -69,9 +69,9 @@ public sealed partial class SimWorld
         _industryDemand = new IndustryDemand(seed);
         var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
-        _restocking = new Restocking(View, mallStates);
+        _restocking = new Restocking(View, mallStates, OnHaulEnded);
         _cornerShops = new CornerShops(View, BuildingAt);
-        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
@@ -103,10 +103,17 @@ public sealed partial class SimWorld
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
+        var elevated = new List<Interchange>();
         for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
         {
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
-            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1);
+            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1, kind.Length > 6 ? (Aloft)kind[6] : Aloft.None);
+            if (it.Aloft != Aloft.None)
+            {
+                // once there are elevated roads
+                elevated.Add(it);
+                continue;
+            }
             // a save from when the cloverleaf was longer or wider has its ramps where they were
             var shape = kind.Length > SaveGame.Shortened ? kind[SaveGame.Shortened] : 0;
             foreach (var c in it.FormerRamps(shape)) w.Roads.Set(Grid.Index(c), 0);
@@ -137,6 +144,7 @@ public sealed partial class SimWorld
             w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
             if (deck.Length > 2) w.Roads.SetOneWay(RoadNetwork.Deck(deck[0]), (sbyte)deck[2]);
         }
+        foreach (var it in elevated) w.Roads.AddInterchange(it);
         foreach (var r in d.Ramps ?? [])
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
@@ -176,6 +184,7 @@ public sealed partial class SimWorld
             if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
             if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
+            PastDay.Restore(bd.Past, b.Past);
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -207,6 +216,9 @@ public sealed partial class SimWorld
         w.RestoreEvents(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
+        w.Trips.Restore(d.Trips);
+        w.Trips.Hour = (byte)w.Clock.HourOfDay;
+        w.Jams.Restore(d.Jams);
         return w;
     }
 

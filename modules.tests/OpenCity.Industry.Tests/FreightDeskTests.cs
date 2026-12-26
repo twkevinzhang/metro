@@ -448,6 +448,11 @@ public class FreightDeskTests
         f.Desk.CountStuck();
         f.Desk.CountStuck();
         Assert.Equal((2, 360f, 1), (state.FreightTripsToday, state.FreightActualToday, f.Desk.LorriesOut(firm)));
+        // each night it is still out goes on record
+        var stuck = new HaulEnded(firm, HaulEnded.Outside, Firms.Street(40), Firms.Street(62), 60, 180, Failed: true);
+        Assert.Equal([stuck, stuck], f.Ended);
+        f.Desk.Arrived(0, failed: false, 200);
+        Assert.Equal(stuck with { Took = 200, Failed = false }, f.Ended[^1]);
     }
 
     [Fact]

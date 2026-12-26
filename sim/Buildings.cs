@@ -105,6 +105,8 @@ public sealed class Building
 
     /// <summary>What the player is shown of its traffic; see <see cref="OpenCity.Sim.LastDay"/>.</summary>
     public LastDay LastDay { get; } = new();
+    /// <summary>Its last bad days in a row, the oldest first; see <see cref="SimWorld.PastDaysOf"/>.</summary>
+    public List<PastDay> Past { get; } = [];
 
     public TaxState TaxState { get; } = new();
     public long TaxPaid { get => TaxState.TaxPaid; set => TaxState.TaxPaid = value; }
@@ -131,8 +133,8 @@ public static class Specs
     public const int RoadCostPer2Lanes = 100;
     public const int RoadUpkeepPer2Lanes = 2;
     public const int BulldozeCost = 20;
-    public static int InterchangeCost(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 15_000, InterchangeKind.Roundabout => 20_000, InterchangeKind.Trumpet => 25_000, _ => 45_000 };
-    public static int InterchangeUpkeep(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 100, InterchangeKind.Roundabout => 120, InterchangeKind.Trumpet => 150, _ => 250 };
+    public static int InterchangeCost(InterchangeKind kind, Aloft aloft = Aloft.None) => aloft != Aloft.None ? kind == InterchangeKind.Trumpet ? 40_000 : 70_000 : kind switch { InterchangeKind.Diamond => 15_000, InterchangeKind.Roundabout => 20_000, InterchangeKind.Trumpet => 25_000, _ => 45_000 };
+    public static int InterchangeUpkeep(InterchangeKind kind, Aloft aloft = Aloft.None) => aloft != Aloft.None ? kind == InterchangeKind.Trumpet ? 250 : 400 : kind switch { InterchangeKind.Diamond => 100, InterchangeKind.Roundabout => 120, InterchangeKind.Trumpet => 150, _ => 250 };
     public static int RoundaboutCost(RoundaboutSize size) => size == RoundaboutSize.Large ? 8_000 : 3_000;
     /// <summary>For all of a large one, its ring included.</summary>
     public static int RoundaboutUpkeep(RoundaboutSize size) => size == RoundaboutSize.Large ? 50 : 20;

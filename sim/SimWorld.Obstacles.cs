@@ -5,7 +5,7 @@ public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
     Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
-    OnThisLine, LinesFull, NoWay,
+    OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -75,7 +75,7 @@ public sealed partial class SimWorld
     /// <summary>What keeps an elevated road from passing over a cell: interchanges, ramps and public buildings; others make way.</summary>
     private Obstacle WhyNoDeck(Int2 c) =>
         !Grid.InBounds(c) ? Obstacle.Edge
-        : InterchangeAt(c) is not null ? Obstacle.Interchange
+        : KeptByInterchange(c, true) ? Obstacle.Interchange
         : Roads.RoundaboutAt(c) is not null ? Obstacle.Roundabout
         : Roads.RampAt(c) is not null ? Obstacle.Ramp
         : BuildingOn(c) is { Kind: not BuildingKind.Zoned } ? Obstacle.Building
@@ -159,7 +159,7 @@ public sealed partial class SimWorld
         if (!Grid.InBounds(centre)) return Obstacle.Edge;
         if (InterchangeAt(centre) is not null) return Obstacle.Interchange;
         if (Roads.RoundaboutAt(centre) is not null) return Obstacle.Roundabout;
-        if (!Roads.HasLights(Grid.Index(centre))) return Obstacle.NoLights;
+        if (!Roads.HasLights(Grid.Index(centre))) return Roads.IsRoad(centre) && Roads.IsCovered(Grid.Index(centre)) ? WhyNoElevated(centre, kind, across) : Obstacle.NoLights;
         var it = InterchangeFor(centre, kind, across);
         var (low, high) = it.Span;
         if (!Grid.InBounds(it.OnAbove(low - 1)) || !Grid.InBounds(it.OnAbove(high + 1))) return Obstacle.Edge;
@@ -178,8 +178,8 @@ public sealed partial class SimWorld
         {
             if (!Grid.InBounds(c)) return Obstacle.Edge;
             var i = Grid.Index(c);
-            if (Roads.IsCovered(i) || Roads.IsBeside(i)) return Obstacle.Deck;
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+            if (Roads.IsCovered(i) || Roads.IsBeside(i)) return Obstacle.Deck;
             if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
             if (Roads.IsRoad(c))
             {
@@ -192,11 +192,72 @@ public sealed partial class SimWorld
         }
         // no ramp from a deck comes down on a road inside it
         if (Roads.Ramps.Any(r => it.Covers(r.Start) || it.Covers(r.End))) return Obstacle.Ramp;
-        // the ramps of another are not to be told from its own where they lie side by side
+        return BesideAnother(it) ? Obstacle.Interchange : Obstacle.None;
+    }
+
+    /// <summary>Whether ramps of another interchange lie right beside its own: they are not to be told from each other there.</summary>
+    private bool BesideAnother(Interchange it)
+    {
         foreach (var (c, _) in it.Ramps())
             for (var d = 0; d < 4; d++)
-                if (c + Dirs.Offsets[d] is var beside && !it.Covers(beside) && HighwayAt(beside) && Roads.OneWay[Grid.Index(beside)] >= 0) return Obstacle.Interchange;
-        return Obstacle.None;
+                if (c + Dirs.Offsets[d] is var beside && Grid.InBounds(beside) && !it.Covers(beside)
+                    && (HighwayAt(beside) && Roads.OneWay[Grid.Index(beside)] >= 0 || Roads.SlopeAt(RoadNetwork.Deck(Grid.Index(beside))) is not null)) return true;
+        return false;
+    }
+
+    /// <summary>The same where an elevated road passes over a street: both stay as they are, and only the ramps between them are new.</summary>
+    private Obstacle WhyNoElevated(Int2 centre, InterchangeKind kind, bool across)
+    {
+        if (PassesOver(centre) is null)
+        {
+            var i = Grid.Index(centre);
+            return Roads.IsBeside(i) || Roads.RampAt(centre) is not null ? Obstacle.Ramp
+                : Roads.IsIntersection(i) || Roads.IsIntersection(RoadNetwork.Deck(i)) ? Obstacle.Junction
+                : Roads.IsBend(i, out _, out _) || Roads.IsBend(RoadNetwork.Deck(i), out _, out _) ? Obstacle.Corner
+                : Obstacle.UnderDeck;
+        }
+        if (kind is not (InterchangeKind.Trumpet or InterchangeKind.Cloverleaf)) return Obstacle.WrongKind;
+        var it = InterchangeFor(centre, kind, across);
+        if (kind == InterchangeKind.Trumpet && Leads(it, 1) && Leads(it, -1)) return Obstacle.BothThrough;
+        var (low, high) = it.Span;
+        if (!Grid.InBounds(it.OnAbove(low - 1)) || !Grid.InBounds(it.OnAbove(high + 1)) || Box(it).Any(c => !Grid.InBounds(c))) return Obstacle.Edge;
+        for (var k = low - 1; k <= high + 1; k++)
+            if (OnTheWay(it.OnAbove(k), it.AboveNode(it.OnAbove(k)), true) is var why and not Obstacle.None) return why;
+        var (west, east) = it.Street;
+        for (var k = west - 1; k <= east + 1; k++)
+            if (Grid.InBounds(it.OnBelow(k)) && OnTheWay(it.OnBelow(k), it.BelowNode(it.OnBelow(k)), false) is var why and not Obstacle.None) return why;
+        foreach (var c in Box(it))
+        {
+            var i = Grid.Index(c);
+            if (InterchangeAt(c) is not null) return Obstacle.Interchange;
+            if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
+            if (Roads.RampAt(c) is not null || Roads.IsBeside(i)) return Obstacle.Ramp;
+            var deck = OnRoad(it, c, true);
+            if (Roads.IsCovered(i) && !deck) return Obstacle.Deck;
+            if (Roads.IsRoad(c))
+            {
+                if (OnRoad(it, c, false)) continue;
+                // the street below may be the only one that leads to the highway: it is not taken in passing
+                var way = it.Aloft == Aloft.Long ? it.Above : it.Below;
+                if (deck && (Roads.IsRoad(c + Dirs.Offsets[(int)way]) || Roads.IsRoad(c + Dirs.Offsets[(int)way.Opposite()]))) return Obstacle.UnderDeck;
+                if (Roads.Highway[i] || IsFixedGate(i)) return Obstacle.Highway;
+                if (TouchesHighway(c)) return Obstacle.StreetToHighway;
+                continue;
+            }
+            if (!Roads.IsCovered(i) && WhyNotOn(c) is var why and not Obstacle.None) return why;
+        }
+        if (Roads.Ramps.Any(r => it.Covers(r.Start) || it.Covers(r.End))) return Obstacle.Ramp;
+        return BesideAnother(it) ? Obstacle.Interchange : Obstacle.None;
+
+        // both roads are driven both ways, and nothing leads off them to the other level or stops on them
+        Obstacle OnTheWay(Int2 c, int road, bool needed) =>
+            InterchangeAt(c) is not null ? Obstacle.Interchange
+            : Roads.RoundaboutAt(c) is not null ? Obstacle.Roundabout
+            : Roads.Lanes[road] == 0 ? needed ? Obstacle.NoThrough : Obstacle.None
+            : Roads.IsRamp(road) || Roads.IsBeside(road) ? Obstacle.Ramp
+            : Roads.OneWay[road] >= 0 ? Obstacle.OneWay
+            : Buses.Stops.ContainsKey(road) ? Obstacle.BusStop
+            : Obstacle.None;
     }
 
     /// <summary>What keeps a bus stop off a cell.</summary>
@@ -205,6 +266,7 @@ public sealed partial class SimWorld
         if (!Roads.IsRoad(cell)) return Obstacle.NoRoad;
         var i = Grid.Index(cell);
         return Roads.Highway[i] ? Obstacle.Highway
+            : InElevated(cell) ? Obstacle.Interchange
             : Roads.RoundaboutAt(cell) is not null ? Obstacle.Roundabout
             : Roads.IsIntersection(i) ? Obstacle.Junction
             : Roads.IsBeside(i) ? Obstacle.Ramp

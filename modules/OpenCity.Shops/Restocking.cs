@@ -28,11 +28,12 @@ public readonly record struct VoidLoad(TripOwner Lorry, int Dest, int Park);
 
 /// <summary>Malls order lorries once stock runs low, from a logistics park or from outside, whichever is quicker.</summary>
 /// <param name="states">What is kept about each mall, by building number.</param>
-public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> states)
+/// <param name="ended">Hears how each load that was still wanted ended; nothing comes of it here.</param>
+public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> states, Action<HaulEnded>? ended = null)
 {
     private sealed class Delivery
     {
-        public int Mall, Gate, Load, Dest, ParkSeed;
+        public int Mall, Gate, Load, From, Dest, ParkSeed;
         /// <summary>The source building of a lorry from inside the city; -1 for one from outside.</summary>
         public int Park = -1;
         /// <summary>Seconds the trip takes on an empty road.</summary>
@@ -82,6 +83,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
         var from = inside ? park!.Value : outside;
         if (inside) (delivery.Park, delivery.ParkSeed) = (from.Park, from.Seed);
         else delivery.Gate = from.Cell;
+        delivery.From = from.Cell;
         delivery.Free = FreeSeconds(from.Cell, delivery.Dest);
         return new(new TripRequest(new(TripPurpose.Delivery, id), VehicleKinds.Truck, from.Cell, delivery.Dest, FromOutside: !inside), delivery.Park, delivery.Free);
     }
@@ -105,6 +107,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
             mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
         }
         var ratio = failed ? Shared.FreightAwful : travel > 0 ? travel / d.Free : 1f;
+        ended?.Invoke(new(d.Park >= 0 ? d.Park : HaulEnded.Outside, d.Mall, d.From, d.Dest, d.Free, d.Free * ratio, failed));
         if (d.Park >= 0) return new(d.Park, d.ParkSeed, d.Mall, failed, travel > 0 ? travel : d.Free, ratio);
         if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;
         return null;

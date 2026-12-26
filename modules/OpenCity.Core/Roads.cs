@@ -95,7 +95,7 @@ public sealed partial class RoadNetwork
     {
         var to = LinkTo(link);
         if (Highway[link >> 2] && Highway[to]) return OneWay[link >> 2] < 0 && OneWay[to] < 0 ? HighwaySpeed : RampSpeed;
-        if (_sideOn[link] != 0 || IsRamp(link >> 2) || IsRamp(to)) return RampSpeed;
+        if (_sideOn[link] != 0 || IsRamp(link >> 2) || IsRamp(to) || _slopes[link >> 2] is not null || _slopes[to] is not null) return RampSpeed;
         if (IsDeck(link >> 2)) return DeckSpeed;
         var l = LinkLanes(link >> 2, to);
         return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
@@ -294,7 +294,7 @@ public sealed partial class RoadNetwork
     {
         Lay(cell, lanes);
         // the lanes beside a ramp depend on how many there are
-        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any() || cell < Grid.CellCount && NearSlip(cell)) Wire();
+        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any() || NearSlip(cell)) Wire();
     }
 
     private void Lay(int cell, byte lanes)

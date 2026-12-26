@@ -19,6 +19,7 @@ public sealed partial class SimWorld
     {
         var why = raised ? WhyNoDeck(a, b, OneWayLanes) : WhyNoRoad(a, b, OneWayLanes);
         if (why != Obstacle.None) return why;
+        if (Rect(a, b).Any(InElevated)) return Obstacle.Interchange;
         if (Rect(a, b).Any(c => MeetsRamp(c, raised))) return Obstacle.Ramp;
         return !raised && Rect(a, b).All(HighwayAt) ? Obstacle.Highway : Obstacle.None;
     }
@@ -85,6 +86,7 @@ public sealed partial class SimWorld
         var node = NodeAt(cell, raised);
         var (horizontal, vertical) = Along(cell, raised);
         return Roads.Highway[node] ? Obstacle.Highway
+            : InElevated(cell) ? Obstacle.Interchange
             : MeetsRamp(cell, raised) ? Obstacle.Ramp
             : Roads.IsRing(node) ? Obstacle.Roundabout
             : Roads.IsIntersection(node) ? Obstacle.Junction
@@ -116,7 +118,7 @@ public sealed partial class SimWorld
         foreach (var d in new[] { axis, axis.Opposite() })
         {
             var step = Dirs.Offsets[(int)d];
-            for (var c = start + step; HasRoad(c, raised) && !Roads.IsIntersection(NodeAt(c, raised)) && !MeetsRamp(c, raised) && IsStraight(c); c += step) yield return c;
+            for (var c = start + step; HasRoad(c, raised) && !Roads.IsIntersection(NodeAt(c, raised)) && !MeetsRamp(c, raised) && !InElevated(c) && IsStraight(c); c += step) yield return c;
         }
 
         bool IsStraight(Int2 c)

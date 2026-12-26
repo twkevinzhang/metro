@@ -43,7 +43,7 @@ public sealed partial class SimWorld
                 var dest = mall?.AccessCell ?? Buildings[park]!.AccessCell;
                 FreightDestinations.Add(dest);
                 if (mall is not null) _factoryLoads[_freight.NextRound] = (mall.Id, mall.Seed, _restocking.Expect(mall.Id));
-                _freight.Send(b.Id, dest, park);
+                _freight.Send(b.Id, dest, park, mall?.Id ?? -1);
             }
             // how much of the day its goods had nowhere to go is what the day is scored by
             state.FreightSteps++;

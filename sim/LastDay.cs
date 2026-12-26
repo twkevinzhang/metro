@@ -22,6 +22,8 @@ public sealed class LastDay
     public float Commute => _sum[Commutes] >= 0.5f ? _sum[CommuteSum] / _sum[Commutes] : 0;
     /// <summary>How much longer than on empty streets its lorries took; null when none went out and no goods were stuck.</summary>
     public float? FreightRatio { get; private set; }
+    /// <summary>For how much of the time, 0..1, a factory's goods had nowhere to go.</summary>
+    public float Stranded => _sum[IdleSteps] > 0 ? Math.Min(1, _sum[Idle] / _sum[IdleSteps]) : 0;
     public int CustomersServed => Round(Customers);
     public int LeftEmpty => Round(Empty);
     /// <summary>Staff, by the way they came; see <see cref="ShopMode"/>.</summary>
