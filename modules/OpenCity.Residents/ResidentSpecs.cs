@@ -25,10 +25,16 @@ public static class ResidentSpecs
 
     /// <summary>Jobs beyond the map that residents can commute to, once the city has none left.</summary>
     public const int OutsideJobs = 200;
-    /// <summary>Whoever has a job looks for a nearer one on one day in this many, and takes it if it is at least this many times nearer.</summary>
-    public const int DaysBetweenLooks = 7, TimesNearerToMove = 2;
-    /// <summary>Whoever took longer than this to get to work (game minutes) looks for a nearer job without waiting for that day.</summary>
+    /// <summary>Whoever has a job looks for one that takes less time to get to on one day in this many, and takes it if the way is at least this many times quicker.</summary>
+    public const int DaysBetweenLooks = 7, TimesQuickerToMove = 2;
+    /// <summary>Whoever took longer than this to get to work (game minutes) looks for a quicker way to work without waiting for that day.</summary>
     public const float LongCommute = 20;
+    /// <summary>Whoever got to work by train or bus within this many game minutes does not look at all.</summary>
+    public const float ContentRide = 30;
+    /// <summary>Firms somebody weighs up: so many of the nearest, and so many of those a ride takes them to.</summary>
+    public const int NearFirmsWeighed = 5, RideFirmsWeighed = 5;
+    /// <summary>Once the ways to so many firms have been looked up in a city step, whoever else looks around does so in the next: all at once would be a hitch in a large city.</summary>
+    public const int FirmsLookedUpPerStep = 60;
     /// <summary>Nobody is hired from outside while more than one in this many residents is out of work.</summary>
     public const int ResidentsPerJobless = 20;
     /// <summary>People from outside hired per city step at pace 1.</summary>

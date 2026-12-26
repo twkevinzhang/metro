@@ -12,8 +12,9 @@ public sealed partial class SimWorld
     private void MatchJobs()
     {
         var linked = LinkedNetworks();
+        _commutes.Forget();
         Life.FindWork(OutsideJobs, linked);
-        Life.SwitchJobs(Clock.Day);
+        Life.SwitchJobs();
         if (ResidentLife.HiresOutside(Unemployed, Population))
             Life.HireOutsiders(OutsiderLimit - ExternalWorkers, linked, StationsFromOutside(), MetroNetwork.WalkRadiusCells);
     }

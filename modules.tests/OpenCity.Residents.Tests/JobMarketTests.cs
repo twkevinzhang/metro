@@ -211,12 +211,12 @@ public class JobMarketTests
         t.Life.Grant(b, Schooling.HighSchool);
         t.People.State[b] = ResidentState.Work;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: 0);
+        t.Life.SwitchJobs();
         Assert.Equal((chips, factory, factory), (t.People.Job[a], t.People.Job[b], t.People.Job[c]));
         Assert.Equal((2, 0, 1), (t.StaffOf(factory).Occupants, t.StaffOf(other).Occupants, t.StaffOf(chips).Occupants));
         t.People.State[b] = ResidentState.Home;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: 0);
+        t.Life.SwitchJobs();
         Assert.Equal(chips, t.People.Job[b]);
         Assert.Equal(1, t.StaffOf(factory).Occupants);
     }
@@ -230,7 +230,7 @@ public class JobMarketTests
         var r = t.Life.Add(home, factory);
         t.Life.Grant(r, Schooling.University);
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: 0);
+        t.Life.SwitchJobs();
         Assert.Equal(office, t.People.Job[r]);
         Assert.InRange(t.People.WorkMinute[r], ResidentSpecs.HeadquartersWorkFrom, ResidentSpecs.HeadquartersWorkTo);
     }
@@ -252,7 +252,8 @@ public class JobMarketTests
         for (var day = 0; day < ResidentSpecs.DaysBetweenLooks; day++)
         {
             t.Life.FindWork(0, t.Linked());
-            t.Life.SwitchJobs(day);
+            t.ComeHome(day);
+            t.Life.SwitchJobs();
         }
     }
 
@@ -279,7 +280,8 @@ public class JobMarketTests
         for (var day = 1; day <= 7; day++)
         {
             t.Life.FindWork(0, t.Linked());
-            t.Life.SwitchJobs(day);
+            t.ComeHome(day);
+            t.Life.SwitchJobs();
             Assert.Equal(70 - 10 * day, t.StaffOf(far).Occupants);
         }
     }
@@ -331,7 +333,8 @@ public class JobMarketTests
         var r = t.Life.Add(home, far);
         t.People.LastCommute[r] = minutes;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: r + 1); // not the day this one looks around anyway
+        t.ComeHome(day: r + 1); // not the day this one looks around anyway
+        t.Life.SwitchJobs();
         Assert.Equal(moves ? near : far, t.People.Job[r]);
     }
 
@@ -343,10 +346,101 @@ public class JobMarketTests
         var r = t.Life.Add(home, far);
         t.People.LastCommute[r] = 40;
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: r + 1);
+        t.ComeHome(day: r + 1);
+        t.Life.SwitchJobs();
         t.AddFirm(31);
         t.Life.FindWork(0, t.Linked());
-        t.Life.SwitchJobs(day: r + 1);
+        t.ComeHome(day: r + 1);
+        t.Life.SwitchJobs();
         Assert.Equal(near, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void ThePostSoonestReached_IsTaken_NotTheNearest()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), near = t.AddFirm(35), far = t.AddFirm(130);
+        t.WayTo[near] = (40, float.PositiveInfinity);
+        t.WayTo[far] = (60, 15);
+        var r = t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked());
+        Assert.Equal(far, t.People.Job[r]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // nobody hears of a firm behind so many nearer ones
+    public void FirmsDownTheLine_AreHeardOf(bool line)
+    {
+        var t = new Town();
+        var home = t.AddHome(30);
+        for (var k = 0; k < 8; k++) t.WayTo[t.AddFirm(35 + k)] = (40, float.PositiveInfinity);
+        var far = t.AddFirm(130);
+        t.WayTo[far] = (60, 15);
+        if (line) t.Trains.Add(new(new(127, Town.Main), 8, 500));
+        var r = t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked());
+        Assert.Equal(line, t.People.Job[r] == far);
+    }
+
+    [Theory]
+    [InlineData(ShopMode.Metro, 30, false)]
+    [InlineData(ShopMode.Bus, 30, false)]
+    [InlineData(ShopMode.Metro, 31, true)]
+    [InlineData(ShopMode.Car, 30, true)]
+    public void WhoRidesToWorkInGoodTime_DoesNotLookForAQuickerWay(ShopMode by, float minutes, bool moves)
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130), near = t.AddFirm(31);
+        var r = t.Life.Add(home, far);
+        (t.People.WorkRide[r], t.People.LastCommute[r]) = (by, minutes);
+        AWeek(t);
+        Assert.Equal(moves ? near : far, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void WhoRidesToWork_StillTakesABetterPost()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), factory = t.AddFirm(60), chips = t.AddFirm(130, industry: IndustryKind.Electronics);
+        var r = t.Life.Add(home, factory);
+        t.Life.Grant(r, Schooling.HighSchool);
+        (t.People.WorkRide[r], t.People.LastCommute[r]) = (ShopMode.Metro, 10);
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.Equal(chips, t.People.Job[r]);
+    }
+
+    /// <summary>The far firm is 10 minutes away on empty roads. If the drive took four times that, the other one's 6 will be 24.</summary>
+    [Theory]
+    [InlineData(6, false)]
+    [InlineData(5, true)]
+    public void HowQuickAFirmLooksAtNight_IsReckonedWithTheJamOfTheMorning(float other, bool moves)
+    {
+        var t = new Town();
+        int home = t.AddHome(30), far = t.AddFirm(130), near = t.AddFirm(60);
+        t.WayTo[far] = (10, float.PositiveInfinity);
+        t.WayTo[near] = (other, float.PositiveInfinity);
+        var r = t.Life.Add(home, far);
+        (t.People.WorkRide[r], t.People.LastCommute[r]) = (ShopMode.Car, 40);
+        AWeek(t);
+        Assert.Equal(moves ? near : far, t.People.Job[r]);
+    }
+
+    [Fact]
+    public void WhenManyLookAround_TheRestDoSoInTheNextStep()
+    {
+        var t = new Town();
+        var home = t.AddHome(30, capacity: 1000);
+        var near = t.AddFirm(31, capacity: 1000);
+        for (var k = 0; k < 100; k++) t.Life.Add(home, t.AddFirm(100));
+        foreach (var r in t.Everybody) t.People.LastCommute[r] = 40;
+        t.ComeHome(0);
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.InRange(t.StaffOf(near).Occupants, ResidentSpecs.FirmsLookedUpPerStep / 2, ResidentSpecs.FirmsLookedUpPerStep);
+        t.Life.FindWork(0, t.Linked());
+        t.Life.SwitchJobs();
+        Assert.Equal(100, t.StaffOf(near).Occupants);
     }
 }

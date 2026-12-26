@@ -97,6 +97,7 @@ public sealed partial class ResidentLife
             case ResidentState.ToHome:
                 people.State[r] = ResidentState.Home;
                 if (people.Home[r] == Residents.Outside && people.Job[r] == Residents.None) Remove(r);
+                else people.LooksAround[r] = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == clock.Day % ResidentSpecs.DaysBetweenLooks;
                 break;
             case ResidentState.ToShop when failed:
                 people.State[r] = ResidentState.Home;

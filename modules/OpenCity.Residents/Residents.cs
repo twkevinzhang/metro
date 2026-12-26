@@ -17,13 +17,15 @@ public sealed class Residents
     public ResidentState[] State = [];
     public byte[] FailDays = [], UnemployedDays = [];
     public float[] LastCommute = [];
+    /// <summary>Has just come home from work on a day to look around for another job. Not saved.</summary>
+    public bool[] LooksAround = [];
     /// <summary>Game minutes the last drive to or from work took, fading while the person rides instead (0 = never drove this way).</summary>
     public float[] LastDrive = [];
     /// <summary>Set out on the current trip by car.</summary>
     public bool[] Drives = [];
     /// <summary>How the current or last trip was made.</summary>
     public ShopMode[] Ride = [];
-    /// <summary>How they last got to the work they have now, or null when they have not yet, as far as is known. Only for those who watch; not saved.</summary>
+    /// <summary>How they last got to the work they have now, or null when they have not yet, as far as is known. Not saved.</summary>
     public ShopMode?[] WorkRide = [];
     public bool[] Alive = [];
     /// <summary>Bumped each time a slot is reused; trip tokens carry it.</summary>
@@ -54,7 +56,7 @@ public sealed class Residents
         Home[r] = home; Job[r] = job; ShopAt[r] = None; ParkAt[r] = None; OutToday[r] = false;
         WorkMinute[r] = workMinute; HomeMinute[r] = homeMinute;
         State[r] = ResidentState.Home;
-        FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0; ForgetWay(r); Drives[r] = false;
+        FailDays[r] = 0; UnemployedDays[r] = 0; LastCommute[r] = 0; LooksAround[r] = false; ForgetWay(r); Drives[r] = false;
         Alive[r] = true;
         Worker[r] = worker;
         Schooled[r] = Schooling.None; StudyDays[r] = 0; Enrolled[r] = false; WaitingSince[r] = -1;
@@ -92,7 +94,7 @@ public sealed class Residents
         var old = Capacity;
         Array.Resize(ref Home, cap); Array.Resize(ref Job, cap); Array.Resize(ref ShopAt, cap); Array.Resize(ref ParkAt, cap); Array.Resize(ref OutToday, cap);
         Array.Resize(ref WorkMinute, cap); Array.Resize(ref HomeMinute, cap); Array.Resize(ref State, cap);
-        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap); Array.Resize(ref Ride, cap); Array.Resize(ref WorkRide, cap);
+        Array.Resize(ref FailDays, cap); Array.Resize(ref UnemployedDays, cap); Array.Resize(ref LastCommute, cap); Array.Resize(ref LooksAround, cap); Array.Resize(ref LastDrive, cap); Array.Resize(ref Drives, cap); Array.Resize(ref Ride, cap); Array.Resize(ref WorkRide, cap);
         Array.Resize(ref Alive, cap); Array.Resize(ref Worker, cap); Array.Resize(ref Generation, cap);
         Array.Resize(ref Schooled, cap); Array.Resize(ref StudyDays, cap); Array.Resize(ref Enrolled, cap); Array.Resize(ref WaitingSince, cap);
         for (var i = cap - 1; i >= old; i--) _free.Push(i);

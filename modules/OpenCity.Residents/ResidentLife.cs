@@ -14,8 +14,9 @@ public readonly record struct SavedResident(int Home, int Job, short WorkMinute,
 /// Where a trip goes is decided here; how it is made, and how long that takes, is not.
 /// </summary>
 /// <param name="staff">Who lives or works in each building, by its number.</param>
+/// <param name="commutes">What the way to a job somebody might take would be like.</param>
 /// <param name="report">Told of everything that somebody else has to act on.</param>
-public sealed partial class ResidentLife(Residents people, IBuildings buildings, IReadOnlyList<StaffState?> staff, RoadComponents components, SimClock clock, Action<ResidentEvent> report)
+public sealed partial class ResidentLife(Residents people, IBuildings buildings, IReadOnlyList<StaffState?> staff, RoadComponents components, SimClock clock, ICommutes commutes, Action<ResidentEvent> report)
 {
     private const int MinutesPerDay = 1440;
 

@@ -444,6 +444,19 @@ public sealed partial class BusService
 
     // ---- riders ----
 
+    /// <summary>Adds the stops that buses from near this door go to.</summary>
+    internal void RidesFrom(Footing door, List<RideEnd> into)
+    {
+        Network.StopsNear(door.Cell, _nearFrom);
+        if (_nearFrom.Count == 0) return;
+        foreach (var to in Network.Stops.Keys)
+        {
+            var best = float.PositiveInfinity;
+            foreach (var from in _nearFrom) best = Math.Min(best, Network.Plan(from, to, out _) + _onFoot.Seconds(door, from));
+            if (float.IsFinite(best)) into.Add(new(Grid.FromIndex(to), BusNetwork.WalkRadiusCells, best));
+        }
+    }
+
     /// <summary>Best door-to-door physics seconds by bus, or +inf; also the stops to walk to and from.</summary>
     internal float Seconds(Footing from, Footing to, out RidePlan plan)
     {

@@ -50,6 +50,15 @@ public sealed partial class TransitSystem
         return new(metro, byMetro, bus, byBus, both, byBoth);
     }
 
+    /// <summary>Finds everywhere that one ride from this door, changes between lines of its kind included, lets people off, the soonest reached first.</summary>
+    public void RidesFrom(Footing door, List<RideEnd> into)
+    {
+        into.Clear();
+        Metro.RidesFrom(door, into);
+        Buses.RidesFrom(door, into);
+        into.Sort((a, b) => (a.Seconds, a.Cell.X, a.Cell.Y, a.Reach).CompareTo((b.Seconds, b.Cell.X, b.Cell.Y, b.Reach)));
+    }
+
     /// <summary>A passenger sets out. Exactly one <see cref="RideArrived"/> or <see cref="Stranded"/> will follow.</summary>
     public void Board(int token, Footing from, Footing to, RidePlan plan, double now)
     {

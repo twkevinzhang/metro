@@ -4,8 +4,11 @@ namespace OpenCity.Sim;
 public sealed partial class ResidentLife
 {
     private readonly List<int> _vacant = [];
-    /// <summary>By home, schooling and the schooling one's post asks for already: the best firm that had a place when somebody like that from there last looked.</summary>
-    private readonly Dictionary<(int Home, Schooling Level, int Above), int> _nearest = [];
+    /// <summary>By home, schooling and the schooling one's post asks for already: the firms somebody like that from there weighs up, as long as each has a place left.</summary>
+    private readonly Dictionary<(int Home, Schooling Level, int Above), List<int>> _weighed = [];
+    private readonly List<int> _fitting = [];
+    /// <summary>Firms that somebody has asked the way to in this step.</summary>
+    private readonly HashSet<int> _lookedUp = [];
     /// <summary>The most schooling any firm in <see cref="_vacant"/> asks for.</summary>
     private Schooling _topNeed;
     /// <summary>What the newcomers so far are short of the next one who works, as a share.</summary>
@@ -70,8 +73,8 @@ public sealed partial class ResidentLife
     private Schooling NeedOf(int firm) => Shared.SchoolingNeeded(buildings.Lot(firm).Industry);
 
     /// <summary>
-    /// Residents out of work take an open job they are schooled for: one that asks for the most there is, and the nearest of
-    /// those. When the city has none left for them, they take one out of town.
+    /// Residents out of work take an open job they are schooled for: one that asks for the most there is, and of those the one
+    /// they would get to soonest. When the city has none left for them, they take one out of town.
     /// </summary>
     /// <param name="workingOutside">Residents who had a job out of town at the last count.</param>
     /// <param name="linked">Road networks that lead outside.</param>
@@ -92,7 +95,8 @@ public sealed partial class ResidentLife
             if (need > _topNeed) _topNeed = need;
             for (var level = (int)need; level < places.Length; level++) places[level] += buildings.Capacity(id) - staff[id]!.Occupants;
         }
-        _nearest.Clear();
+        _weighed.Clear();
+        _lookedUp.Clear();
         var outsideJobsLeft = ResidentSpecs.OutsideJobs - workingOutside;
         for (var r = 0; r < people.Capacity; r++)
         {
@@ -100,9 +104,8 @@ public sealed partial class ResidentLife
             var home = buildings.Lot(people.Home[r]);
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
-            // places only fill up meanwhile, so what was nearest stays so until it is full
             var schooled = people.Schooled[r];
-            var best = BestVacancy(home, network, schooled, above: -1);
+            var (best, _) = Quickest(r, home, network, above: -1, jam: 1);
             if (best >= 0)
             {
                 people.Job[r] = best;
@@ -137,31 +140,37 @@ public sealed partial class ResidentLife
 
     /// <summary>
     /// Whoever has learned more than their post asks for moves to an open one that asks for more, as long as they are
-    /// schooled for it. On one day in <see cref="ResidentSpecs.DaysBetweenLooks"/>, and after any long commute, they also look for a much nearer one that asks
-    /// for no less, or, working out of town, for any in the city. Only from home: nobody walks out in the middle of the day.
+    /// schooled for it. Home from work on one day in <see cref="ResidentSpecs.DaysBetweenLooks"/>, and after any long commute, they also look
+    /// for one that is much quicker to get to and asks for no less, or, working out of town, for any in the city; but not
+    /// those whom a train or bus got there in good time. Only from home: nobody walks out in the middle of the day.
     /// Goes by the open posts <see cref="FindWork"/> found.
     /// </summary>
-    public void SwitchJobs(int day)
+    public void SwitchJobs()
     {
-        if (_vacant.Count == 0) return;
         for (var r = 0; r < people.Capacity; r++)
         {
             if (!people.Alive[r] || !people.Worker[r] || people.Home[r] < 0 || people.Job[r] == Residents.None || people.State[r] != ResidentState.Home) continue;
-            var now = people.Job[r] >= 0 ? NeedOf(people.Job[r]) : Schooling.None;
+            if (_lookedUp.Count >= ResidentSpecs.FirmsLookedUpPerStep) return;
+            var looks = people.LooksAround[r];
+            people.LooksAround[r] = false;
+            if (_vacant.Count == 0) continue;
+            var job = people.Job[r];
+            var now = job >= 0 ? NeedOf(job) : Schooling.None;
             var learnedMore = people.Schooled[r] > now && _topNeed > now;
-            var looksNearer = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == day % ResidentSpecs.DaysBetweenLooks;
-            if (!learnedMore && !looksNearer) continue;
+            if (!learnedMore && !looks) continue;
             var home = buildings.Lot(people.Home[r]);
             var network = components.Of(home.AccessCell);
             if (network < 0) continue;
-            var best = learnedMore ? BestVacancy(home, network, people.Schooled[r], above: (int)now) : -1;
-            if (best < 0 && looksNearer)
+            var best = learnedMore ? Quickest(r, home, network, above: (int)now, JamOf(r)).Firm : -1;
+            if (best < 0 && looks)
             {
-                best = BestVacancy(home, network, people.Schooled[r], above: (int)now - 1);
-                if (best >= 0 && people.Job[r] >= 0 && !MuchNearer(home, best, people.Job[r])) continue;
+                var usual = UsualWay(r);
+                if (usual is { By: ShopMode.Metro or ShopMode.Bus, Minutes: <= ResidentSpecs.ContentRide }) continue;
+                (best, var minutes) = Quickest(r, home, network, above: (int)now - 1, JamOf(r));
+                if (job >= 0 && minutes * ResidentSpecs.TimesQuickerToMove > usual.Minutes) continue;
             }
             if (best < 0) continue;
-            if (people.Job[r] >= 0) staff[people.Job[r]]!.Occupants--;
+            if (job >= 0) staff[job]!.Occupants--;
             people.Job[r] = best;
             staff[best]!.Occupants++;
             KeepOfficeHours(r, best);
@@ -171,36 +180,96 @@ public sealed partial class ResidentLife
         }
     }
 
-    private bool MuchNearer(in Lot home, int firm, int than) =>
-        buildings.Lot(firm).Cell.ManhattanTo(home.Cell) * ResidentSpecs.TimesNearerToMove <= buildings.Lot(than).Cell.ManhattanTo(home.Cell);
+    /// <summary>How they got to work last time, or as far as nobody knows that any more, how they would.</summary>
+    private CommuteChoice UsualWay(int r)
+    {
+        var known = people.LastCommute[r] > 0;
+        if (known && (people.WorkRide[r] is not null || people.Job[r] < 0)) return new(people.WorkRide[r] ?? ShopMode.Car, people.LastCommute[r]);
+        if (people.Job[r] < 0) return new(ShopMode.Car, float.PositiveInfinity);
+        var way = WayTo(r, people.Job[r], 1);
+        return known ? way with { Minutes = people.LastCommute[r] } : way;
+    }
+
+    /// <summary>
+    /// How many times as long as it looks now the last drive to work took. The roads are empty once everybody is home:
+    /// without this any firm would seem near, and be no nearer in the morning.
+    /// </summary>
+    private float JamOf(int r)
+    {
+        if (people.Job[r] < 0 || people.WorkRide[r] is not (null or ShopMode.Car)) return 1;
+        if (people.LastCommute[r] <= 0) return 1;
+        _lookedUp.Add(people.Job[r]);
+        var ratio = people.LastCommute[r] / commutes.DriveMinutes(people.Home[r], people.Job[r]);
+        return ratio > 1 && float.IsFinite(ratio) ? ratio : 1;
+    }
+
+    private CommuteChoice WayTo(int r, int firm, float jam)
+    {
+        _lookedUp.Add(firm);
+        return commutes.Choose(people.Home[r], firm, Residents.CarFree(r), jam);
+    }
 
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
-    /// <summary>What <see cref="NearestVacancy"/> finds, remembered until that firm is full: places only fill up meanwhile.</summary>
-    private int BestVacancy(in Lot home, int network, Schooling schooled, int above)
+    /// <summary>Of the firms somebody weighs up, the one they would get to soonest, and in how many game minutes; or -1.</summary>
+    private (int Firm, float Minutes) Quickest(int r, in Lot home, int network, int above, float jam)
     {
-        var key = (home.Id, schooled, above);
-        if (!_nearest.TryGetValue(key, out var best) || best >= 0 && IsFull(best)) _nearest[key] = best = NearestVacancy(home, network, schooled, above);
-        return best;
+        var (best, soonest) = (-1, float.PositiveInfinity);
+        foreach (var firm in Weighed(home, network, people.Schooled[r], above))
+        {
+            var minutes = WayTo(r, firm, jam).Minutes;
+            if (best < 0 || minutes < soonest) (best, soonest) = (firm, minutes);
+        }
+        return (best, soonest);
     }
 
-    /// <summary>The firm on this road network with a place left that asks for the most schooling somebody has, and the nearest of those; or -1.</summary>
+    /// <summary>
+    /// The firms worth weighing up for somebody who lives here: on this road network, with a place left, asking for the most
+    /// schooling they have. The nearest, and the first that a train or bus gets them to: else nobody would hear of a firm down the line.
+    /// </summary>
     /// <param name="above">Only firms that ask for more than this count.</param>
-    private int NearestVacancy(in Lot home, int network, Schooling schooled, int above)
+    private List<int> Weighed(in Lot home, int network, Schooling schooled, int above)
     {
-        var best = -1;
-        var bestDist = int.MaxValue;
-        var bestNeed = Schooling.None;
+        var key = (home.Id, schooled, above);
+        if (_weighed.TryGetValue(key, out var known) && !known.Exists(IsFull)) return known;
+        var top = Schooling.None;
+        _fitting.Clear();
         foreach (var id in _vacant)
         {
             var need = NeedOf(id);
-            if (need > schooled || (int)need <= above || best >= 0 && need < bestNeed) continue;
-            var firm = buildings.Lot(id);
-            var dist = firm.Cell.ManhattanTo(home.Cell);
-            if (best >= 0 && need == bestNeed && dist >= bestDist || IsFull(id) || components.Of(firm.AccessCell) != network) continue;
-            (best, bestDist, bestNeed) = (id, dist, need);
+            if (need > schooled || (int)need <= above || _fitting.Count > 0 && need < top || IsFull(id) || NetworkOf(id) != network) continue;
+            if (need > top) _fitting.Clear();
+            top = need;
+            _fitting.Add(id);
         }
-        return best;
+        var weighed = new List<int>();
+        Span<int> dist = stackalloc int[ResidentSpecs.NearFirmsWeighed];
+        foreach (var id in _fitting)
+        {
+            var d = buildings.Lot(id).Cell.ManhattanTo(home.Cell);
+            var at = weighed.Count;
+            while (at > 0 && dist[at - 1] > d) at--;
+            if (at == dist.Length) continue;
+            if (weighed.Count == dist.Length) weighed.RemoveAt(dist.Length - 1);
+            dist[at..weighed.Count].CopyTo(dist[(at + 1)..]);
+            dist[at] = d;
+            weighed.Insert(at, id);
+        }
+        // with no more than that there are no others to hear of
+        if (_fitting.Count > weighed.Count) AddDownTheLine(home, weighed);
+        return _weighed[key] = weighed;
+    }
+
+    private void AddDownTheLine(in Lot home, List<int> weighed)
+    {
+        var most = weighed.Count + ResidentSpecs.RideFirmsWeighed;
+        foreach (var end in commutes.RidesFrom(home.Id))
+        foreach (var id in _fitting)
+        {
+            if (Grid.FromIndex(buildings.Lot(id).AccessCell).ManhattanTo(end.Cell) > end.Reach || weighed.Contains(id)) continue;
+            weighed.Add(id);
+            if (weighed.Count == most) return;
+        }
     }
 
     /// <summary>Commuters from outside fill what <see cref="FindWork"/> has just left open where no schooling is asked for: by road first, then along each metro line that leads out.</summary>

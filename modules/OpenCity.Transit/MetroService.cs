@@ -419,6 +419,19 @@ public sealed partial class MetroService
     public Int2[] ReachedFrom(int portal) =>
         Network.Served.Where(s => !_stations.IsPortal(s) && float.IsFinite(Network.Plan(portal, s, out _))).Select(_stations.Cell).ToArray();
 
+    /// <summary>Adds the stations that trains from near this door go to.</summary>
+    internal void RidesFrom(Footing door, List<RideEnd> into)
+    {
+        foreach (var to in Network.Served)
+        {
+            if (_stations.Station(to) is not { } s) continue;
+            var best = float.PositiveInfinity;
+            foreach (var from in Network.Served)
+                if (_stations.OnFoot(door.Cell, from)) best = Math.Min(best, Network.Plan(from, to, out _) + _onFoot.Seconds(door, _stations.Stop(from)!.Value));
+            if (float.IsFinite(best)) into.Add(new(s.Cell, MetroNetwork.WalkRadiusCells, best));
+        }
+    }
+
     // ---- riders ----
 
     /// <summary>Best door-to-door physics seconds by metro, or +inf; also the stations to walk to and from.</summary>
