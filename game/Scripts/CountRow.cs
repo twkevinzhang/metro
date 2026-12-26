@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace OpenCity.Game;
@@ -18,6 +19,17 @@ public partial class CountRow : HBoxContainer
             _count[i] = Hud.NewLabel(this, 15);
             _count[i].CustomMinimumSize = new Vector2(34, 0);
         }
+    }
+
+    /// <summary>Shows what share each is of them all, with the numbers themselves in the tooltip.</summary>
+    /// <param name="tip">A text with a place for each number.</param>
+    public void ShowShares(int[]? counts, string tip)
+    {
+        Visible = counts is not null;
+        if (!Visible) return;
+        TooltipText = string.Format(L10n.T(tip), Array.ConvertAll(counts!, n => (object)n.ToString("#,0")));
+        var shares = ModeRow.Shares(counts!);
+        for (var i = 0; i < _count.Length; i++) _count[i].Text = $"{shares[i]}%";
     }
 
     /// <summary>Hidden when there is nothing to count.</summary>
