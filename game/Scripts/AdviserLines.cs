@@ -183,6 +183,11 @@ public static class AdviserLines
             ("廠商想來，但貨車卡在路上，來一家勸退一家。", "Firms would come, but the lorries are stuck. Every one of them turns back."),
             ("貨車司機跟我說，他在路上過完生日了。", "A lorry driver told me he spent his birthday on the road."),
         ],
+        ["industry.unshipped"] =
+        [
+            ("貨做好了，可是沒有倉儲收，全堆在廠裡。", "The goods are ready, but no warehouse takes them. They pile up in the yard."),
+            ("貨車洗得很乾淨，因為根本沒地方送。", "The lorries are spotless. They have nowhere to go."),
+        ],
         ["industry.staff"] =
         [
             ("機器有了，人呢？我一個人顧三台。", "We have the machines. Where are the people? I run three of them alone."),
