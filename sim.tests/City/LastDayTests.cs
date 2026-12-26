@@ -38,6 +38,20 @@ public class LastDayTests
         Assert.Equal(1f, b.LastDay.FreightRatio!.Value, 3);
     }
 
+    [Theory]
+    [InlineData(40, 60, 0, false)] // lorries in a jam
+    [InlineData(20, 60, 60, true)] // nobody took a load
+    [InlineData(22, 60, 15, true)] // taken since a warehouse opened, on roads that were clear all along
+    [InlineData(55, 60, 6, false)] // hardly ever stuck in the yard, but long on the road
+    [InlineData(20, 60, 0, false)] // nothing wrong
+    public void ItKnowsWhetherTheGoodsHadNowhereToGo_OrTheRoadsWereFull(int took, int steps, int stranded, bool unshipped)
+    {
+        var b = Factory();
+        (b.FreightTripsToday, b.FreightActualToday, b.FirmState.FreightSteps, b.FirmState.StrandedSteps) = (1, took, steps, stranded);
+        b.LastDay.Read(b, 9);
+        Assert.Equal(unshipped, b.LastDay.Unshipped);
+    }
+
     [Fact]
     public void WhoeverIsStillOnTheWay_IsNotAbsentUntilTheDayIsOver()
     {
@@ -78,15 +92,16 @@ public class LastDayTests
     [Fact]
     public void ASaveWithoutHours_StartsWithYesterday()
     {
-        var w = DemoSave.Load(DemoSize.Small);
-        var b = w.BuildingOn(new(29, 84))!;
+        var saved = Saved(DemoSave.Load(DemoSize.Small));
+        var json = JsonNode.Parse(saved)!;
+        foreach (var d in json["Buildings"]!.AsArray()) { d!.AsObject().Remove("Hours"); d.AsObject().Remove("HoursRead"); }
+        var bare = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
+        var b = SaveGame.Load(new MemoryStream(bare)).BuildingOn(new(29, 84))!;
         Assert.InRange(b.LastDay.Attendance!.Value, b.Attendance - 0.02f, b.Attendance + 0.02f);
         Assert.Equal(b.CommuteYesterday, b.LastDay.Commute, 1);
-        Assert.InRange(b.LastDay.FreightRatio!.Value, 6, 6.5f);
-        var plain = Saved(w).Length;
-        var json = JsonNode.Parse(Saved(w))!;
-        foreach (var d in json["Buildings"]!.AsArray()) { d!.AsObject().Remove("Hours"); d.AsObject().Remove("HoursRead"); }
-        var without = System.Text.Encoding.UTF8.GetByteCount(json.ToJsonString());
+        // the lorries of this morning count as well
+        Assert.InRange(b.LastDay.FreightRatio!.Value, b.FreightRatio - 0.25f, b.FreightRatio + 0.25f);
+        var (plain, without) = (saved.Length, bare.Length);
         Assert.True(plain < without * 1.6, $"{plain} against {without}");
         Console.WriteLine($"SAVE {plain} against {without}");
     }

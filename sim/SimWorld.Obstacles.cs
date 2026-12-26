@@ -5,7 +5,7 @@ public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
     Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
-    OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway,
+    OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway, SignalsOff, TerminalStop,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -33,7 +33,8 @@ public sealed partial class SimWorld
         for (var dx = 0; dx < size; dx++)
             if (WhyNotOn(cell + new Int2(dx, dy), moving) is var why and not Obstacle.None) return why;
         if (Lot(cell, size).Any(TouchesHighway) && !Lot(cell, size).Any(c => AdjacentRoad(Grid.Index(c)) >= 0)) return Obstacle.BesideHighway;
-        return HasStreet(cell, kind) ? Obstacle.None : Obstacle.NoStreet;
+        if (!HasStreet(cell, kind)) return Obstacle.NoStreet;
+        return kind == BuildingKind.CoachTerminal ? WhyNoTerminalDoor(cell, moving) : Obstacle.None;
     }
 
     /// <summary>Whether the highway itself runs here, not one of the ramps that lead to it.</summary>
@@ -273,4 +274,8 @@ public sealed partial class SimWorld
             : IsGate(i) ? Obstacle.Edge
             : Obstacle.None;
     }
+
+    /// <summary>What keeps a bus stop that stands from being taken away by itself.</summary>
+    public Obstacle WhyBusStopStays(Int2 cell) =>
+        Transit.Buses.IsTerminalDoor(Grid.Index(cell)) ? Obstacle.TerminalStop : Buses.IsOutside(Grid.Index(cell)) ? Obstacle.Edge : Obstacle.None;
 }

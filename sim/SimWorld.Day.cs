@@ -152,6 +152,8 @@ public sealed partial class SimWorld
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;
+        Budget.LastExports = (long)_freight.CloseExports() * FirmSpecs.ExportPay;
+        income += Budget.LastExports;
         TheftLossYesterday = stolen;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);

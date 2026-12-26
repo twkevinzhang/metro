@@ -15,9 +15,9 @@ public sealed partial class ResidentLife
     private double _workersDue;
 
     /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
-    /// <param name="byMetro">Whether a metro line leads outside.</param>
-    public static int OutsiderLimit(int jobs, bool byMetro) =>
-        Math.Max(ResidentSpecs.OutsidersAlways, (int)(jobs * (byMetro ? ResidentSpecs.OutsiderShareByMetro : ResidentSpecs.OutsiderShare)));
+    /// <param name="wideOpen">Whether a metro line, or an elevated road off the highway, brings them into town.</param>
+    public static int OutsiderLimit(int jobs, bool wideOpen) =>
+        Math.Max(ResidentSpecs.OutsidersAlways, (int)(jobs * (wideOpen ? ResidentSpecs.OutsiderShareWideOpen : ResidentSpecs.OutsiderShare)));
 
     /// <summary>Whether firms look outside the city for staff at all: not while too many residents are out of work.</summary>
     public static bool HiresOutside(int unemployed, int population) => unemployed <= population / ResidentSpecs.ResidentsPerJobless;

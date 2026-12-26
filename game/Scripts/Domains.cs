@@ -86,7 +86,7 @@ public partial class Domains : Node3D
 
     public static Domain Of(Tool t) => t switch
     {
-        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout or Tool.Crosswalk => Domain.Roads,
+        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout or Tool.Crosswalk or Tool.Arterial => Domain.Roads,
         Tool.ZoneR => Domain.Homes,
         Tool.ZoneC => Domain.Shops,
         Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Industry,
@@ -100,7 +100,7 @@ public partial class Domains : Node3D
         Tool.Fire => Domain.Fire,
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
-        Tool.BusDepot or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        Tool.BusDepot or Tool.CoachTerminal or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
         Tool.Event => Domain.Events,
         _ => Domain.None,
     };
@@ -112,7 +112,7 @@ public partial class Domains : Node3D
         BuildingKind.WaterPump => Domain.Water,
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
-        BuildingKind.BusDepot => Domain.Bus,
+        BuildingKind.BusDepot or BuildingKind.CoachTerminal => Domain.Bus,
         BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,
@@ -519,7 +519,7 @@ public partial class Domains : Node3D
                     if (st is { Kind: BuildingKind.MetroStation }) Stamp(st.Cell, st.Size, MetroNetwork.WalkRadiusCells);
             }
             else
-                foreach (var stop in w.Buses.Stops.Keys) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
+                foreach (var stop in w.Buses.Stops.Keys) if (!w.Buses.IsOutside(stop)) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
         }
 
         if (key == "shops.footfall") Array.Clear(FootfallCells);
@@ -756,9 +756,10 @@ public partial class Domains : Node3D
         if (key == "bus.waiting")
         {
             var busiest = 8;
-            foreach (var stop in w.Buses.Stops.Values) busiest = Math.Max(busiest, stop.Waiting);
+            foreach (var stop in w.Buses.Stops.Values) if (!w.Buses.IsOutside(stop.Cell)) busiest = Math.Max(busiest, stop.Waiting);
             foreach (var stop in w.Buses.Stops.Values)
             {
+                if (w.Buses.IsOutside(stop.Cell)) continue;
                 var c = Grid.FromIndex(stop.Cell);
                 // orange up to a busload, red when more wait than one bus can take
                 Bar(new Vector3((c.X + 0.5f) * Grid.CellMeters, 0, (c.Y + 0.5f) * Grid.CellMeters), 9, BarTop * stop.Waiting / busiest, stop.Waiting > BusNetwork.Capacity ? CrowdBar : BusBar);
@@ -922,6 +923,7 @@ public partial class Domains : Node3D
                 Add("zoneR", "stat.taxHomes", homes.ToString("#,0"));
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
+                if (w.Budget.LastExports > 0) Add("truck", "stat.exports", w.Budget.LastExports.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
                 Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
                 Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");

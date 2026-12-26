@@ -5,6 +5,9 @@ public sealed partial class SimWorld
 {
     private readonly FreightDesk _freight;
 
+    /// <summary>Loads that left town since midnight.</summary>
+    public int ExportsToday { get => _freight.ExportsToday; internal set => _freight.ExportsToday = value; }
+
     internal int LorriesOut(int firm) => _freight.LorriesOut(firm);
 
     /// <summary>Lorries a firm has, and how many of them are out, on their way back or loading.</summary>

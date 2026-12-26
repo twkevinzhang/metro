@@ -145,6 +145,12 @@ public sealed record SetLineBuses(int Line, int Buses) : ISimCommand
     public void Apply(SimWorld w) => w.SetLineBuses(Line, Buses);
 }
 
+/// <inheritdoc cref="SimWorld.SetCoaches"/>
+public sealed record SetCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetCoaches(Terminal, Count);
+}
+
 public sealed record DeleteBusLine(int Line) : ISimCommand
 {
     public void Apply(SimWorld w) => w.DeleteBusLine(Line);
@@ -153,6 +159,12 @@ public sealed record DeleteBusLine(int Line) : ISimCommand
 public sealed record PaintBusLane(Int2 A, Int2 B, bool On) : ISimCommand
 {
     public void Apply(SimWorld w) => w.PaintBusLane(A, B, On);
+}
+
+/// <inheritdoc cref="SimWorld.SetArterial"/>
+public sealed record SetArterial(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetArterial(A, B);
 }
 
 public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand

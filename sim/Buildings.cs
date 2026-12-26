@@ -80,6 +80,9 @@ public sealed class Building
     public int LoadsWaiting { get => FirmState.Waiting; set => FirmState.Waiting = value; }
     public int DeliveriesToday { get => FirmState.DeliveriesToday; set => FirmState.DeliveriesToday = value; }
     public float LastDeliveryRatio { get => FirmState.LastDeliveryRatio; set => FirmState.LastDeliveryRatio = value; }
+    /// <inheritdoc cref="FirmState.ExportsToday"/>
+    public int ExportsToday { get => FirmState.ExportsToday; set => FirmState.ExportsToday = value; }
+    public int ExportsYesterday { get => FirmState.ExportsYesterday; set => FirmState.ExportsYesterday = value; }
     public HashSet<int> ServedMalls => FirmState.ServedMalls;
 
     public MallState MallState { get; } = new();
@@ -148,6 +151,7 @@ public static class Specs
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
+    public const int CoachTerminalCost = 20_000, CoachTerminalUpkeep = 200;
     public const int DumpDailyCapacity = GarbageSpecs.DumpDailyCapacity;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
@@ -232,11 +236,12 @@ public static class Specs
         BuildingKind.SewagePlant => SewagePlantCost,
         BuildingKind.GarbageDump => GarbageDumpCost,
         BuildingKind.BusDepot => BusDepotCost,
+        BuildingKind.CoachTerminal => CoachTerminalCost,
         _ => WaterPumpCost,
     };
-    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations and bus depots cost the same in any.</summary>
+    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots and coach terminals cost the same in any.</summary>
     public static long UtilityUpkeep(BuildingKind k, double factor) =>
-        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
 
     /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
@@ -257,6 +262,7 @@ public static class Specs
         BuildingKind.SewagePlant => SewagePlantUpkeep,
         BuildingKind.GarbageDump => GarbageDumpUpkeep,
         BuildingKind.BusDepot => BusDepotUpkeep,
+        BuildingKind.CoachTerminal => CoachTerminalUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

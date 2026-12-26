@@ -60,15 +60,16 @@ public sealed partial class SimWorld
             case Adviser.Bus:
             {
                 var full = 0f;
-                var broken = 0;
-                foreach (var l in Buses.Lines)
+                int broken = 0, ownBroken = 0;
+                foreach (var l in Buses.Lines.Concat(Buses.Coaches))
                 {
                     full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
                     if (l.Broken) broken++;
+                    if (l.Terminal < 0 && l.Broken) ownBroken++;
                 }
                 // without a depot no route runs at all, whatever the roads are like
-                if (broken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, broken);
-                return Transit(Buses.Lines.Count, broken, full);
+                if (ownBroken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, ownBroken);
+                return Transit(Buses.Lines.Count + Buses.Coaches.Count, broken, full);
             }
             case Adviser.Events:
                 return Bookings.Recent is [{ Planned: > 0 } last, ..] ? new(Over(last.Missed / (float)last.Planned, 0.2f, 0.5f), AdviceFact.Missed, last.Missed / (float)last.Planned) : default;

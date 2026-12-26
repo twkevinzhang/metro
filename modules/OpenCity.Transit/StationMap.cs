@@ -46,7 +46,7 @@ internal sealed class Walk(IFootways? feet)
         at.Cell == RidePlan.OffMap ? 0 : feet is null || station.AccessCell < 0 ? Straight(at.Cell, Grid.Index(station.Cell)) : feet.Seconds(at, station.Door);
 
     /// <summary>The same between a door and a bus stop.</summary>
-    public float Seconds(Footing at, int stop) => feet?.Seconds(at, stop) ?? Straight(at.Cell, stop);
+    public float Seconds(Footing at, int stop) => at.Cell == RidePlan.OffMap ? 0 : feet?.Seconds(at, stop) ?? Straight(at.Cell, stop);
 
     public float SetOut(Footing from, Station to, double now) =>
         from.Cell == RidePlan.OffMap ? 0 : feet is null || to.AccessCell < 0 ? Straight(from.Cell, Grid.Index(to.Cell)) : feet.SetOut(from, to.Door, now);
@@ -54,7 +54,7 @@ internal sealed class Walk(IFootways? feet)
     public float SetOut(Station from, Footing to, double now) =>
         to.Cell == RidePlan.OffMap ? 0 : feet is null || from.AccessCell < 0 ? Straight(Grid.Index(from.Cell), to.Cell) : feet.SetOut(from.Door, to, now);
 
-    public float SetOut(Footing from, Footing to, double now) => feet?.SetOut(from, to, now) ?? Straight(from.Cell, to.Cell);
+    public float SetOut(Footing from, Footing to, double now) => from.Cell == RidePlan.OffMap || to.Cell == RidePlan.OffMap ? 0 : feet?.SetOut(from, to, now) ?? Straight(from.Cell, to.Cell);
 
     private static float Straight(int a, int b) => Grid.FromIndex(a).ManhattanTo(Grid.FromIndex(b)) * Grid.CellMeters / MetroNetwork.WalkSpeed;
 }

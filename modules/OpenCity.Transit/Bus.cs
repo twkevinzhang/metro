@@ -11,6 +11,10 @@ public sealed class BusLine
     /// <summary>Target number of buses (1..20).</summary>
     public int Buses = BusNetwork.DefaultBuses;
     public int RidersToday, RidersYesterday;
+    /// <summary>The coach terminal whose coaches these are, by its building; -1 for a line of the city's own buses.</summary>
+    public int Terminal = -1;
+    /// <summary>Yesterday's fares less what its vehicles cost; null before it has seen a midnight.</summary>
+    public long? BalanceYesterday;
     /// <summary>Fullest any bus of the line got (0..1), today so far and over yesterday.</summary>
     public float PeakLoadToday, PeakLoadYesterday;
     /// <summary>How full the buses are on average as they leave a stop (0..1).</summary>
@@ -29,7 +33,7 @@ public sealed class BusLine
 
     public bool Broken => Array.IndexOf(SegBroken, true) >= 0;
 
-    /// <summary>Whether too few of its stops can be reached for a bus to go anywhere.</summary>
+    /// <summary>Whether too few of its stops can be reached for a bus to go anywhere; so is a coach line without a way out of the map.</summary>
     internal bool Idle { get; private set; }
 
     /// <param name="closed">Roads that no bus may call at, by cell.</param>
@@ -47,7 +51,7 @@ public sealed class BusLine
     internal int[] Way(bool[]? closed, out bool idle)
     {
         var open = closed is null ? Stops : Stops.FindAll(c => !closed[c]);
-        idle = open.Count < 2 && Stops.Count >= 2;
+        idle = open.Count < 2;
         if (idle) open = Stops;
         var way = new List<int>(open);
         if (!Loop)
@@ -82,9 +86,29 @@ internal struct BusRider
 public sealed class BusNetwork
 {
     private ITravelTimes _drives;
+    private readonly Func<IReadOnlyList<int>> _gates;
+    private readonly HashSet<int> _outside = [];
 
     /// <param name="drives">How long a bus takes between two stops that it has not driven yet.</param>
-    internal BusNetwork(ITravelTimes drives) => _drives = drives;
+    /// <param name="gates">The road cells that lead out of the map.</param>
+    internal BusNetwork(ITravelTimes drives, Func<IReadOnlyList<int>> gates) => (_drives, _gates) = (drives, gates);
+
+    internal IReadOnlyList<int> Gates => _gates();
+
+    /// <summary>Whether this stop is where coaches leave the map: people from outside get on there, and nobody in the city can walk to it.</summary>
+    public bool IsOutside(int cell) => _outside.Contains(cell);
+
+    /// <summary>Has coaches call at a way out of the map.</summary>
+    internal void OpenGate(int cell)
+    {
+        if (_outside.Add(cell)) Stops[cell] = new BusStop { Cell = cell };
+    }
+
+    internal bool CloseGate(int cell, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out BusStop stop)
+    {
+        stop = null;
+        return _outside.Remove(cell) && Stops.Remove(cell, out stop);
+    }
 
     public const int StopCost = 300;
     public const int LaneCostPerCell = 20;
@@ -93,10 +117,14 @@ public sealed class BusNetwork
     public const int Fare = 2;
     public const int MinBuses = 1, MaxBuses = 20, DefaultBuses = 3;
     public const int MaxLines = 12;
+    /// <summary>The colour of all coaches, one more than the lines of the city can have.</summary>
+    public const int CoachColor = MaxLines;
     public const int WalkRadiusCells = 5;
     /// <summary>15 game minutes, in physics seconds.</summary>
     public const float MaxWaitSeconds = 15 * 60 / (float)SimClock.CalendarPerPhysics;
     public const float DwellSeconds = 5f;
+    /// <summary>Physics seconds from when a bus leaves the map to when it turns back; the way up to the gate comes on top.</summary>
+    public const float AwaySeconds = Shared.ApproachSeconds;
     public const float BoardSeconds = 0.25f;
     public const float RetrySeconds = 30f;
     /// <summary>Longest a bus waits at a stop to restore its spacing from the bus ahead.</summary>
@@ -105,13 +133,18 @@ public sealed class BusNetwork
     private const float NoRoadSeconds = 600f;
 
     public readonly Dictionary<int, BusStop> Stops = [];
+    /// <summary>The lines the player draws.</summary>
     public readonly List<BusLine> Lines = [];
+    /// <summary>The coaches of each terminal, there and back between its door and a way out of the map. One that cannot run has no more than the door.</summary>
+    public readonly List<BusLine> Coaches = [];
+    internal IEnumerable<BusLine> All => Coaches.Count == 0 ? Lines : Lines.Concat(Coaches);
     public int Version { get; private set; }
     /// <summary>Bumps only when lines or stops change, not with traffic or the daily figures.</summary>
     public int StopsVersion { get; private set; }
     public int RidersToday { get; internal set; }
     public int RidersYesterday { get; internal set; }
-    public int TotalBuses => Lines.Sum(l => l.Buses);
+    /// <summary>Buses of the city's lines, and the coaches.</summary>
+    public int TotalBuses => All.Sum(l => l.Buses);
 
     internal int Epoch;
     private readonly Dictionary<int, int> _stopIndex = [];
@@ -138,7 +171,9 @@ public sealed class BusNetwork
         Epoch++;
     }
 
-    public BusLine? Line(int id) => Lines.Find(l => l.Id == id);
+    public BusLine? Line(int id) => Lines.Find(l => l.Id == id) ?? Coaches.Find(l => l.Id == id);
+
+    public BusLine? CoachesOf(int terminal) => Coaches.Find(l => l.Terminal == terminal);
 
     /// <summary>Colour the next new line will get (for previews).</summary>
     public int FreeColorOrDefault() => Math.Max(0, FreeColor());
@@ -150,14 +185,18 @@ public sealed class BusNetwork
         return -1;
     }
 
-    /// <summary>The stops within a walk of a cell; none for somebody outside.</summary>
+    /// <summary>The stops within a walk of a cell; for somebody outside, those where buses leave the map, which nobody else can walk to.</summary>
     internal void StopsNear(int cell, List<int> into)
     {
         into.Clear();
-        if (cell == RidePlan.OffMap) return;
+        if (cell == RidePlan.OffMap)
+        {
+            into.AddRange(_outside);
+            return;
+        }
         var c = Grid.FromIndex(cell);
         foreach (var stop in Stops.Keys)
-            if (Grid.FromIndex(stop).ManhattanTo(c) <= WalkRadiusCells) into.Add(stop);
+            if (!IsOutside(stop) && Grid.FromIndex(stop).ManhattanTo(c) <= WalkRadiusCells) into.Add(stop);
     }
 
     /// <summary>Expected physics seconds to wait for a bus of this line.</summary>
@@ -167,7 +206,7 @@ public sealed class BusNetwork
     internal float CycleSeconds(BusLine l)
     {
         float s = 0;
-        for (var i = 0; i < l.Route.Length; i++) s += Seg(l, i) + DwellSeconds;
+        for (var i = 0; i < l.Route.Length; i++) s += Seg(l, i) + (IsOutside(l.Route[i]) ? AwaySeconds + Shared.ApproachSeconds : DwellSeconds);
         return s;
     }
 
@@ -233,7 +272,9 @@ public sealed class BusNetwork
         {
             if (d > t.Dist[x]) continue;
             var xCell = _stopCells[x];
-            foreach (var l in Lines)
+            // nobody rides out of the city to come back into it
+            if (x != target && IsOutside(xCell)) continue;
+            foreach (var l in All)
             {
                 var len = l.Route.Length;
                 if (l.Buses <= 0 || len < 2) continue;
@@ -257,6 +298,7 @@ public sealed class BusNetwork
                             t.Next[s] = (l.Id, p, q);
                             pq.Enqueue(s, cand);
                         }
+                        if (IsOutside(sCell)) break;
                     }
                 }
             }

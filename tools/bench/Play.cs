@@ -19,7 +19,7 @@ internal static class Play
         if (args[0] == "where") return Where(args[1], args.Length > 2 ? double.Parse(args[2]) : 0);
         var w = args[0] switch
         {
-            "small" => SmallTown.Play(seed, args.Length > 2 ? int.Parse(args[2]) : SmallTown.Thursday, args.Length > 3 ? int.Parse(args[3]) : SmallTown.Works.Length),
+            "small" => SmallTown.Play(seed, args.Length > 2 ? int.Parse(args[2]) : SmallTown.Friday, args.Length > 3 ? int.Parse(args[3]) : SmallTown.Works.Length),
             "cars" => LargeCity.PlayOnRoads(seed, args.Length > 2 ? int.Parse(args[2]) : 30),
             "transit" => LargeCity.PlayOnTransit(seed, args.Length > 2 ? int.Parse(args[2]) : 30),
             _ => LargeCity.Play(seed),
@@ -235,19 +235,19 @@ internal static class SmallTown
     }
     private static byte L(int k) => k == 4 ? (byte)6 : k % 2 == 0 ? (byte)4 : (byte)2;
 
-    /// <summary>The Thursday on whose evening the new works go in, and where: the player takes over the morning after.</summary>
-    public const int Thursday = 31;
+    /// <summary>The Friday on whose evening the new works go in, and where: the player takes over the morning after.</summary>
+    public const int Friday = 32;
     public static readonly string[] Works = "5,3,M 5,4,M 5,2,M 5,5,M 6,3,M 6,4,M 6,2,M 6,5,M 5,1,M 5,6,M 6,1,M 6,6,M 7,3,M 7,4,M 7,2,M 7,5,M".Split(' ');
 
-    /// <summary>Weeks of steady growth; then, on a Thursday evening, a great deal of factory land and no homes to go with it. Handed over on the Saturday morning: that day still runs, and on the next the new works have grown and their staff come in from outside.</summary>
-    public static SimWorld Play(int seed, int thursday, int works)
+    /// <summary>Weeks of steady growth; then, on a Friday evening, a great deal of factory land and no homes to go with it. Handed over on the morning after: that Saturday still runs, and on the Sunday the new works have grown and their staff come in from outside.</summary>
+    public static SimWorld Play(int seed, int friday, int works)
     {
         var p = Start(seed);
         foreach (var s in "0,3,R 0,4,M 1,3,R 1,4,R 2,3,C 2,4,M 0,2,R 0,5,L 1,2,S 2,2,R 1,5,R 3,3,R 3,4,R 2,5,S 3,5,C 0,1,R 1,1,R 2,1,R 3,2,S 3,1,R 4,4,M 4,3,T 4,2,R 4,5,R 4,1,M 0,6,M 1,6,R 2,6,R 3,6,R 4,6,M".Split(' ')) Add(s);
-        p.Plan("supplies for the new works", () => { p.Ahead = works * 90; return true; }, () => p.Day >= thursday - 1);
-        p.Plan("fire station and police for the new works", () => p.Put(59, 81, BuildingKind.FireStation) && p.Put(61, 81, BuildingKind.PoliceStation), () => p.Day > thursday || p.Day == thursday && p.W.Clock.HourOfDay >= 21);
-        foreach (var s in Works.Take(works)) Add(s, () => p.Day == thursday && p.W.Clock.HourOfDay >= 20 || p.Day > thursday);
-        p.RunTo(thursday + 2);
+        p.Plan("supplies for the new works", () => { p.Ahead = works * 90; return true; }, () => p.Day >= friday - 1);
+        p.Plan("fire station and police for the new works", () => p.Put(59, 81, BuildingKind.FireStation) && p.Put(61, 81, BuildingKind.PoliceStation), () => p.Day > friday || p.Day == friday && p.W.Clock.HourOfDay >= 21);
+        foreach (var s in Works.Take(works)) Add(s, () => p.Day == friday && p.W.Clock.HourOfDay >= 20 || p.Day > friday);
+        p.RunTo(friday + 1);
         return p.W;
 
         void Add(string s, Func<bool>? when = null)
@@ -443,7 +443,7 @@ internal sealed class LargeCity
         return city.W;
     }
 
-    /// <summary>The same city on buses and trains: one street to the highway, buses along the main streets as soon as they are there, and the metro as soon as there is the money for it.</summary>
+    /// <summary>The same city on buses and trains: one street to the highway, buses along the main streets as soon as they are there, and then everything saved up for the metro. Handed over no sooner than after so many days, and a few days after the last line opens, for people to find the trains.</summary>
     public static SimWorld PlayOnTransit(int seed, int days)
     {
         var city = new LargeCity(seed, 50_000, highway: false);
@@ -452,11 +452,14 @@ internal sealed class LargeCity
         city.Bus("north to south", 6_000, (48, 62), (48, 67), (48, 72), (48, 77), (48, 83), (48, 88), (48, 93), (48, 98));
         city.Bus("headquarters", 9_000, (30, 70), (36, 70), (41, 70), (46, 70), (51, 70), (56, 70), (61, 70));
         city.Bus("south side", 9_000, (30, 90), (36, 90), (41, 90), (46, 90), (51, 90), (56, 90), (61, 90));
-        bool Town() => city.W.Population > 10_000;
+        // any sooner and the city is too small to pay for the trains
+        bool Town() => city.W.Population > MetroAt;
         city.MetroWhen("west to east", Town, new(37, 64), new(37, 74), new(47, 79), new(57, 74));
         city.MetroWhen("south", Town, new(32, 99), new(37, 89), new(47, 84), new(57, 89), new(57, 74));
         city.MetroWhen("north", Town, new(47, 64), new(37, 74), new(37, 89));
         city.p.RunTo(days + 1, city.Look);
+        while (city.W.Metro.Lines.Count < 3 && city.p.Day < 80) city.p.RunTo(city.p.Day + 1, city.Look);
+        city.p.RunTo(city.p.Day + 3, city.Look);
         return city.W;
     }
 
@@ -483,24 +486,24 @@ internal sealed class LargeCity
 
     private void Metro(string name, params Int2[] stops) => MetroWhen(name, null, stops);
 
-    /// <param name="ready">When the city starts on the line, a piece at a time as money comes in and without stopping everything else to save up for it; null to build it at once, in order.</param>
+    /// <param name="ready">When the city starts on the line, a piece at a time, saving up for each that can be built by then; null to build it at once, in order.</param>
     private void MetroWhen(string name, Func<bool>? ready, params Int2[] stops)
     {
         bool Station(Int2 s) => W.BuildingOn(s) is { Kind: BuildingKind.MetroStation };
-        Func<bool>? Can(Func<long> cost, Func<bool>? also = null) => ready == null ? null : () => ready() && (also?.Invoke() ?? true) && W.Budget.Money > cost() + p.Reserve + 40_000;
+        Func<bool>? Can(Func<bool> also) => ready == null ? null : () => ready() && also();
         foreach (var s in stops)
-            p.Plan($"station {s.X},{s.Y}", () => Station(s) || p.Pay(MetroNetwork.StationCost, () => W.PlaceStation(s), $"station {s}"), Can(() => Station(s) ? 0 : MetroNetwork.StationCost));
+            p.Plan($"station {s.X},{s.Y}", () => Station(s) || p.Pay(MetroNetwork.StationCost, () => W.PlaceStation(s), $"station {s}"), Can(() => Station(s) || W.CanPlaceStation(s)));
         var line = -1;
         p.Plan($"line {name}", () =>
         {
             if (!p.Pay(W.QuoteMetroLine(stops, false), () => W.CreateMetroLine(stops, false), $"line {name}")) return false;
             line = W.Metro.Lines[^1].Id;
             return true;
-        }, Can(() => W.QuoteMetroLine(stops, false), () => stops.All(Station)));
+        }, Can(() => stops.All(Station)));
         for (var n = MetroNetwork.DefaultTrains + 2; n <= MetroNetwork.MaxTrains; n += 2)
         {
             var trains = n;
-            p.Plan($"{name}: {trains} trains", () => p.Pay(2 * MetroNetwork.TrainCost, () => { W.SetMetroTrains(line, trains); return true; }, "trains"), Can(() => 2 * MetroNetwork.TrainCost, () => line >= 0 && W.Metro.Lines.First(l => l.Id == line).Trains == trains - 2));
+            p.Plan($"{name}: {trains} trains", () => p.Pay(2 * MetroNetwork.TrainCost, () => { W.SetMetroTrains(line, trains); return true; }, "trains"), Can(() => line >= 0 && W.Metro.Lines.First(l => l.Id == line).Trains == trains - 2));
         }
     }
 }

@@ -7,10 +7,47 @@ public sealed partial class SimWorld
 
     public int ComponentOf(int roadCell) => _components.Of(roadCell);
 
-    internal int FindAccess(Building b) => AccessFor(b.Cell, b.Size);
+    internal int FindAccess(Building b) => b.Kind == BuildingKind.CoachTerminal ? TerminalDoor(b.Cell, b.AccessCell) : AccessFor(b.Cell, b.Size);
+
+    /// <summary>The road cell a building of this kind would open onto here, or -1.</summary>
+    /// <param name="moving">The building it is, if it stands somewhere already.</param>
+    public int AccessFor(Int2 cell, BuildingKind kind, int moving = -1) =>
+        kind == BuildingKind.CoachTerminal ? TerminalDoor(cell, moving >= 0 ? Buildings[moving]!.AccessCell : -1) : AccessFor(cell, Specs.Size(kind));
 
     /// <summary>The road cell a square lot would open onto, or -1.</summary>
     public int AccessFor(Int2 cell, int size)
+    {
+        foreach (var road in RoadsAround(cell, size)) return road;
+        return -1;
+    }
+
+    /// <summary>
+    /// The road cell beside a coach terminal that has its bus stop: the one that has it now as long as there is road, else the first
+    /// with a stop on it or room for one. -1 when there is none.
+    /// </summary>
+    private int TerminalDoor(Int2 cell, int had)
+    {
+        var door = -1;
+        foreach (var road in RoadsAround(cell, Specs.Size(BuildingKind.CoachTerminal)))
+        {
+            if (IsGate(road)) continue;
+            if (road == had) return road;
+            if (door < 0 && (Buses.Stops.ContainsKey(road) || WhyNoBusStop(Grid.FromIndex(road)) == Obstacle.None)) door = road;
+        }
+        return door;
+    }
+
+    /// <summary>What keeps a coach terminal from having its stop at the door, for a lot that has a street.</summary>
+    private Obstacle WhyNoTerminalDoor(Int2 cell, int moving)
+    {
+        if (AccessFor(cell, BuildingKind.CoachTerminal, moving) >= 0) return Obstacle.None;
+        foreach (var road in RoadsAround(cell, Specs.Size(BuildingKind.CoachTerminal)))
+            if (WhyNoBusStop(Grid.FromIndex(road)) is var why and not Obstacle.None) return why;
+        return Obstacle.NoStreet;
+    }
+
+    /// <summary>The road cells along the sides of a square lot that it could open onto.</summary>
+    private IEnumerable<int> RoadsAround(Int2 cell, int size)
     {
         for (var dy = -1; dy <= size; dy++)
         for (var dx = -1; dx <= size; dx++)
@@ -19,9 +56,8 @@ public sealed partial class SimWorld
             var corner = (dx == -1 || dx == size) && (dy == -1 || dy == size);
             if (inside || corner) continue;
             var c = new Int2(cell.X + dx, cell.Y + dy);
-            if (Roads.IsRoad(c) && OpensOnto(Grid.Index(c))) return Grid.Index(c);
+            if (Roads.IsRoad(c) && OpensOnto(Grid.Index(c))) yield return Grid.Index(c);
         }
-        return -1;
     }
 
     /// <summary>Nobody pulls out on to the highway or the ring of a roundabout.</summary>

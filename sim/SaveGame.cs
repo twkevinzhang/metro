@@ -37,6 +37,9 @@ public static class SaveGame
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
         public List<int>? BusLanes { get; set; }
+        /// <summary>Junctions where a street has priority: four times the cell, and 1 for the street from east to west, 2 for the one from north to south, 3 for both. Null where there are none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<int>? Arterials { get; set; }
         /// <summary>Cells where the player laid a crosswalk, and where one that came by itself was taken away.</summary>
         public List<int>? Crosswalks { get; set; }
         public List<int>? NoCrosswalks { get; set; }
@@ -66,6 +69,11 @@ public static class SaveGame
         public long LastExpense { get; set; }
         /// <summary>Tax lost to thieves yesterday; 0 in older saves.</summary>
         public long TheftLoss { get; set; }
+        /// <summary>Loads that left town since midnight, and what those of the last full day brought in; 0 in saves made before they paid.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsToday { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastExports { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
         /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
@@ -187,6 +195,11 @@ public static class SaveGame
         /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Deliveries { get; set; }
+        /// <summary>Logistics parks: loads that left town today and yesterday.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Exports { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsYesterday { get; set; }
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
@@ -207,6 +220,11 @@ public static class SaveGame
         /// <summary>Logistics parks: lorry loads waiting to go out of town, those just on their way there included, as lorries on the road are not saved.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Waiting { get; set; }
+        /// <summary>Coach terminals: how many coaches it runs, and the road cell its stop is on. Null elsewhere.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Coaches { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Door { get; set; }
     }
 
     public sealed class MallData
@@ -285,11 +303,12 @@ public static class SaveGame
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
-            BusStops = [.. w.Buses.Stops.Keys],
+            BusStops = [.. w.Buses.Stops.Keys.Where(c => !w.Buses.IsOutside(c))],
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
+            Arterials = w.CaptureArterials(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
@@ -305,6 +324,8 @@ public static class SaveGame
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
             TheftLoss = w.TheftLossYesterday,
+            ExportsToday = w.ExportsToday,
+            LastExports = w.Budget.LastExports,
             PaidToday = w.Budget.PaidToday,
             EventsToday = w.Budget.EventsToday,
             LastEvents = w.Budget.LastEvents,
@@ -331,6 +352,8 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
+                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal ? b.AccessCell : null,
+                Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,
