@@ -37,6 +37,9 @@ public static class Settings
     /// <summary>Derelict buildings that are past saving come down by themselves.</summary>
     public static bool ClearDerelicts { get; private set; }
 
+    /// <summary>The city is saved by itself at midnight and before it is left.</summary>
+    public static bool Autosave { get; private set; } = true;
+
     /// <summary>The frame rate is shown at the top right.</summary>
     public static bool ShowFps { get; private set; }
 
@@ -62,6 +65,8 @@ public static class Settings
         AutoLink = link.VariantType != Variant.Type.Bool || link.AsBool();
         var clear = cfg.GetValue("game", "clear_derelicts", false);
         ClearDerelicts = clear.VariantType == Variant.Type.Bool && clear.AsBool();
+        var autosave = cfg.GetValue("game", "autosave", true);
+        Autosave = autosave.VariantType != Variant.Type.Bool || autosave.AsBool();
         var fps = cfg.GetValue("video", "fps", false);
         ShowFps = fps.VariantType == Variant.Type.Bool && fps.AsBool();
         var night = cfg.GetValue("video", "night_light", 0f);
@@ -127,6 +132,12 @@ public static class Settings
         Save();
     }
 
+    public static void SetAutosave(bool on)
+    {
+        Autosave = on;
+        Save();
+    }
+
     public static void SetShowFps(bool on)
     {
         ShowFps = on;
@@ -153,6 +164,7 @@ public static class Settings
         cfg.SetValue("game", "signals", Signals);
         cfg.SetValue("game", "auto_link", AutoLink);
         cfg.SetValue("game", "clear_derelicts", ClearDerelicts);
+        cfg.SetValue("game", "autosave", Autosave);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

@@ -45,6 +45,8 @@ public sealed class MetroLine
     internal float[] X = [], Z = [];
     /// <summary>The track from Route[i] to Route[i+1].</summary>
     public MetroHop[] Track = [];
+    /// <summary>Physics seconds into the round at which a train gets to each route station.</summary>
+    internal double[] Arrives = [];
     /// <summary>Physics seconds for one full round, dwells included.</summary>
     internal float CycleSeconds;
 
@@ -70,8 +72,10 @@ public sealed class MetroLine
         var hops = MetroTrack.Lay(Stations.Select(id => buildings.Lot(id)).Select(b => (b.Cell, b.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
         Track = Loop ? hops : [.. hops, .. hops.Reverse().Select(h => h.Back())];
         CycleSeconds = 0;
+        Arrives = new double[n];
         for (var i = 0; i < n; i++)
         {
+            Arrives[i] = CycleSeconds;
             SegSeconds[i] = MathF.Max(MetroNetwork.MinHopSeconds, Track[i].Length / MetroNetwork.TrainSpeed);
             CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings.Exists(Route[i]) && buildings.Lot(Route[i]).Kind == BuildingKind.MetroPortal ? MetroNetwork.OffMapSeconds : 0);
         }

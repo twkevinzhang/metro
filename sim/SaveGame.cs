@@ -285,7 +285,9 @@ public static class SaveGame
         public int? Car { get; set; }
     }
 
-    public static void Save(SimWorld w, Stream s) => JsonSerializer.Serialize(s, Capture(w));
+    public static void Save(SimWorld w, Stream s) => Save(Capture(w), s);
+
+    internal static void Save(Data d, Stream s) => JsonSerializer.Serialize(s, d);
 
     public static SimWorld Load(Stream s)
     {
@@ -294,6 +296,7 @@ public static class SaveGame
         return SimWorld.Restore(d);
     }
 
+    /// <summary>All of it copied, so that it can be written while the city goes on.</summary>
     internal static Data Capture(SimWorld w)
     {
         w.LayAll();

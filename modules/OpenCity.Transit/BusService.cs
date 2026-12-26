@@ -181,7 +181,8 @@ public sealed partial class BusService
         var active = 0;
         foreach (var b in _buses.Values)
             if (b.Line == lineId && !b.Retire) active++;
-        if (active < line.Buses) SpawnBuses(line, active, now);
+        // the city's own buses come out one by one, see FillLines
+        if (active < line.Buses && line.Terminal >= 0) SpawnBuses(line, active, now);
         else
             foreach (var b in _buses.Values)
             {
@@ -296,15 +297,56 @@ public sealed partial class BusService
         }
     }
 
-    /// <summary>Lines that are short of buses, for want of a depot or because one could not get through, get them as soon as they can.</summary>
+    /// <summary>
+    /// Lines that are short of buses, because the player wants more, for want of a depot or because one could not get through. One that
+    /// is running gets a single bus a minute; one that has none left gets them all, as there is nothing on the road to fit them in between.
+    /// </summary>
     private void FillLines(double now)
     {
         foreach (var line in Network.All)
         {
             var active = _buses.Values.Count(b => b.Line == line.Id && !b.Retire);
-            if (active < line.Buses) SpawnBuses(line, active, now);
+            if (active >= line.Buses) continue;
+            if (active == 0 || line.Terminal >= 0) SpawnBuses(line, active, now);
+            else AddBus(line, now);
         }
     }
+
+    /// <summary>One more bus for a line that is running: to where the gap will be widest by the time it gets there from its depot.</summary>
+    private void AddBus(BusLine line, double now)
+    {
+        if (line.Idle) return;
+        var len = line.Route.Length;
+        var arrives = new double[len];
+        double round = 0;
+        for (var i = 0; i < len; i++)
+        {
+            arrives[i] = round;
+            round += Network.StopAndLeg(line, i);
+        }
+        var running = new List<double>();
+        foreach (var b in _buses.Values)
+            if (b.Line == line.Id && !b.Retire) running.Add(arrives[b.Pos] - SecondsToStop(b, line, now));
+        var (joining, waiting, depots) = (new double[len], new int[len], new int[len]);
+        for (var i = 0; i < len; i++)
+        {
+            var stop = line.Route[i];
+            depots[i] = NearestDepot(line.Terminal, stop, from: true);
+            joining[i] = depots[i] < 0 ? double.NaN : arrives[i] - DriveFrom(depots[i], stop);
+            if (Network.Stops.TryGetValue(stop, out var here)) waiting[i] = here.Queue.Count(r => r.Line == line.Id && r.BoardPos == i);
+        }
+        if (WidestGap.Find(joining, waiting, running, round) is >= 0 and var pos) SendOut(line, pos, depots[pos], now);
+    }
+
+    /// <summary>How long until a bus is at the stop it is heading to, going by how long the drive usually takes.</summary>
+    private double SecondsToStop(BusVehicle bus, BusLine line, double now)
+    {
+        if (bus.Dwelling) return 0;
+        var drive = bus.Fresh ? DriveFrom(bus.AtCell, bus.Heading) : Network.Seg(line, (bus.Pos - 1 + line.Route.Length) % line.Route.Length);
+        return float.IsFinite(drive) ? Math.Max(0, drive - (now - bus.DepartedAt)) : 0;
+    }
+
+    private float DriveFrom(int depot, int stop) => depot == stop ? 0 : _paths.TravelSeconds(depot, stop);
 
     /// <summary>Sends the buses a line lacks out of the nearest depot, spread over its stops. Without a depot, or with its stops closed, the line does not run.</summary>
     private void SpawnBuses(BusLine line, int from, double now)
@@ -327,17 +369,20 @@ public sealed partial class BusService
             var along = i * len / (float)line.Buses;
             // coaches come out of the terminal one by one, each in its turn
             var pos = line.Terminal >= 0 ? 0 : (int)along % len;
-            var bus = new BusVehicle
-            {
-                Id = _nextBusId++, Line = line.Id, Terminal = line.Terminal, Color = line.Color, Pos = pos,
-                Heading = line.Route[pos], DepartedAt = now, Fresh = true,
-            };
-            if (NearestDepot(line.Terminal, bus.Heading, from: true) is not (>= 0 and var depot)) continue;
-            bus.AtCell = depot;
-            // it may be there before Go returns, so it has to be known by then
-            _buses[bus.Id] = bus;
-            Go(bus, bus.AtCell, depot);
+            if (NearestDepot(line.Terminal, line.Route[pos], from: true) is >= 0 and var depot) SendOut(line, pos, depot, now);
         }
+    }
+
+    private void SendOut(BusLine line, int pos, int depot, double now)
+    {
+        var bus = new BusVehicle
+        {
+            Id = _nextBusId++, Line = line.Id, Terminal = line.Terminal, Color = line.Color, Pos = pos,
+            AtCell = depot, Heading = line.Route[pos], DepartedAt = now, Fresh = true,
+        };
+        // it may be there before Go returns, so it has to be known by then
+        _buses[bus.Id] = bus;
+        Go(bus, depot, depot);
     }
 
     private void Go(BusVehicle bus, int from, int depot = -1) =>

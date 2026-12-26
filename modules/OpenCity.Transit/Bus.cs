@@ -206,11 +206,15 @@ public sealed class BusNetwork
     internal float CycleSeconds(BusLine l)
     {
         float s = 0;
-        for (var i = 0; i < l.Route.Length; i++) s += Seg(l, i) + (IsOutside(l.Route[i]) ? AwaySeconds + Shared.ApproachSeconds : DwellSeconds);
+        for (var i = 0; i < l.Route.Length; i++) s += StopAndLeg(l, i);
         return s;
     }
 
-    private float Seg(BusLine l, int i)
+    /// <summary>Physics seconds from when a bus gets to Route[i] to when it gets to the stop after that.</summary>
+    internal float StopAndLeg(BusLine l, int i) => Seg(l, i) + (IsOutside(l.Route[i]) ? AwaySeconds + Shared.ApproachSeconds : DwellSeconds);
+
+    /// <summary>The drive alone.</summary>
+    internal float Seg(BusLine l, int i)
     {
         if (l.SegSeconds[i] > 0) return l.SegSeconds[i];
         var est = _drives.TravelSeconds(l.Route[i], l.Route[(i + 1) % l.Route.Length]);
