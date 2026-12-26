@@ -95,6 +95,9 @@ public class EventTests
     {
         var (w, park) = ParkTown();
         Assert.True(w.Population >= 2_000 / 5, $"population {w.Population}");
+        // smooth means the park has a road of its own to the edge of the map: by the highway alone, four hundred cars of guests
+        // meet the evening traffic at the town's only junction and the last of them are late
+        w.PlaceRoad(new(46, MallTown.Y - 1), new(46, 0), 4);
         var day = w.Clock.Day + 1;
         w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day)); // without the two days' notice, to save the test a day
 
@@ -114,7 +117,9 @@ public class EventTests
         RunTo(w, day, 21);
         Assert.Equal((2_000, 0, 40_000L), (w.Crowd.Admitted, w.Crowd.Missed, w.Budget.EventsToday));
         var before = VisitorCars(w);
-        RunTo(w, day, 22.2);
+        // everybody has set off within half an hour; how many are on the road by then is up to how fast the one car park lets them out
+        RunTo(w, day, 22.5);
+        Assert.Equal(2_000, w.GuestsSentHome);
         Assert.True(VisitorCars(w) > before + 20, $"{before} cars of guests at nine, {VisitorCars(w)} after the show");
 
         w.Events.Clear();
