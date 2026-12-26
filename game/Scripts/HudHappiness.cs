@@ -51,6 +51,7 @@ public partial class Hud
         var title = NewLabel(head, 17);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         Localized(() => title.Text = L10n.T("happiness"));
+        Tip(title, "happiness");
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _mood.Visible = false;
 
@@ -71,7 +72,7 @@ public partial class Hud
         for (var i = 0; i < MoodRows.Length; i++)
         {
             var (icon, key, weight) = MoodRows[i];
-            NewIcon(table, icon, 18);
+            var picture = NewIcon(table, icon, 18);
             var name = NewLabel(table, 15);
             Localized(() => name.Text = L10n.T(key));
             // as long as it counts, so the bars together show what the whole is made of
@@ -81,6 +82,7 @@ public partial class Hud
             _moodMarks[i] = NewLabel(table, 15);
             _moodMarks[i].CustomMinimumSize = new Vector2(62, 0);
             _moodMarks[i].HorizontalAlignment = HorizontalAlignment.Right;
+            foreach (var c in new Control[] { picture, name, hold, _moodMarks[i] }) Tip(c, key);
         }
     }
 
