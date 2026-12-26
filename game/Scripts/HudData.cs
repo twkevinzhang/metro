@@ -318,6 +318,8 @@ public sealed class HudData
                 Schooled = _schooled, HasWorkers = _hasWorkers,
                 Wanted = Shared.SchoolingNeeded(b.Industry),
             };
+            // an empty building draws nothing and so is given nothing: what counts is whether it could get it
+            if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
             {
                 var (local, outside) = w.StaffOf(b);
