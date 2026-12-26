@@ -37,6 +37,9 @@ public static class SaveGame
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
         public List<int>? BusLanes { get; set; }
+        /// <summary>Junctions where a street has priority: four times the cell, and 1 for the street from east to west, 2 for the one from north to south, 3 for both. Null where there are none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<int>? Arterials { get; set; }
         /// <summary>Cells where the player laid a crosswalk, and where one that came by itself was taken away.</summary>
         public List<int>? Crosswalks { get; set; }
         public List<int>? NoCrosswalks { get; set; }
@@ -302,6 +305,7 @@ public static class SaveGame
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
+            Arterials = w.CaptureArterials(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),

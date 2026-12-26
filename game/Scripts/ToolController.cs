@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, CoachTerminal }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -88,6 +88,8 @@ public partial class ToolController : Node3D
     public Obstacle PreviewWhy { get; private set; }
     /// <summary>The road cell where the coach terminal in hand would have its stop, -1 without one.</summary>
     public int CoachDoor { get; private set; } = -1;
+    /// <summary>How many junctions would get priority, 0 where it is taken away.</summary>
+    public int PreviewJunctions { get; private set; }
     /// <summary>Whether the interchange under the pointer joins an elevated road.</summary>
     public bool PreviewAloft { get; private set; }
 
@@ -556,6 +558,7 @@ public partial class ToolController : Node3D
             Tool.BusStop => new ToggleBusStop(h),
             Tool.Crosswalk => new ToggleCrosswalk(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
+            Tool.Arterial => new SetArterial(a, RoadEnd(a, h)),
             _ => null,
         };
         if (cmd is PlaceStation)
@@ -750,6 +753,7 @@ public partial class ToolController : Node3D
             _model.Visible = _arrow.Visible = false;
             HideReach();
             PreviewCost = 0;
+            PreviewJunctions = 0;
             PreviewWhy = Obstacle.None;
             PreviewGone = [];
             PreviewInWay = null;
@@ -767,7 +771,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk or Tool.Arterial)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -802,6 +806,7 @@ public partial class ToolController : Node3D
         PreviewWhy = Obstacle.None;
         PreviewSkipsVerge = false;
         PreviewAloft = false;
+        PreviewJunctions = 0;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -1096,6 +1101,26 @@ public partial class ToolController : Node3D
                     foreach (var c in cells)
                         if (w.Roads.IsRoad(c) && !w.Roads.BusLane[Grid.Index(c)]) cost += BusNetwork.LaneCostPerCell;
                 });
+                break;
+            }
+            case Tool.Arterial:
+            {
+                var b = RoadEnd(a, h);
+                height = 0.5f;
+                ArterialPlan plan = null!;
+                _main.Host.ReadLocked(w =>
+                {
+                    plan = w.PlanArterial(a, b);
+                    // the junctions that change and the road between them, and nothing else
+                    if (plan.Why == Obstacle.None) Rect(Grid.FromIndex(plan.Junctions[0]), Grid.FromIndex(plan.Junctions[^1]), cells);
+                    else Rect(a, b, cells);
+                    if (plan.Why == Obstacle.None) cells.RemoveAll(c => !w.Roads.IsRoad(c));
+                });
+                (PreviewWhy, cost, blocked) = (plan.Why, plan.Cost, plan.Why != Obstacle.None);
+                col = plan.On ? ArterialRenderer.Tint : ArterialRenderer.Leaving;
+                if (blocked) break;
+                if (plan.On) PreviewJunctions = plan.Junctions.Count;
+                tints = cells.ConvertAll(c => new Color(col, plan.Junctions.Contains(Grid.Index(c)) ? 0.8f : 0.3f));
                 break;
             }
             case Tool.OneWay:

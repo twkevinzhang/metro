@@ -18,6 +18,7 @@ public partial class Main : Node3D
     private DayNight _dayNight = null!;
     private RoadRenderer _roads = null!;
     private SignalRenderer _signals = null!;
+    private ArterialRenderer _arterials = null!;
     private BuildingRenderer _buildings = null!;
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
 
@@ -73,6 +74,7 @@ public partial class Main : Node3D
         _scenery = Add(new Scenery());
         _roads = Add(new RoadRenderer());
         _signals = Add(new SignalRenderer());
+        _arterials = Add(new ArterialRenderer());
         _buildings = Add(new BuildingRenderer());
         _civic = Add(new CivicRenderer());
         _bubbles = Add(new Bubbles());
@@ -177,6 +179,8 @@ public partial class Main : Node3D
         if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
         var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
         if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
+        var arterial = Array.Find(args, a => a.StartsWith("--arterial="));
+        if (arterial is not null) _ = ArterialShots(arterial["--arterial=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);
         var rules = Array.Find(args, a => a.StartsWith("--rules="));
@@ -451,6 +455,7 @@ public partial class Main : Node3D
                 _shownWorld = w;
                 _roads.Invalidate();
                 _signals.Invalidate();
+                _arterials.Invalidate();
                 _buildings.Invalidate();
                 _civic.Invalidate();
                 _bubbles.Invalidate();
@@ -462,6 +467,8 @@ public partial class Main : Node3D
             _roads.Sync(w);
             _signals.Sync(w);
             _signals.Visible = Settings.Signals && _roads.Visible && (!Domains.ClayOn || _roads.Overlay);
+            _arterials.Visible = _roads.Visible && Domains.Current == Domain.Roads;
+            _arterials.Sync(w);
             _buildings.Sync(w);
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);

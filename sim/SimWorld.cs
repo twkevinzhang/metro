@@ -149,6 +149,7 @@ public sealed partial class SimWorld
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
+        w.RestoreArterials(d.Arterials);
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
         for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
         foreach (var bd in d.Buildings)
