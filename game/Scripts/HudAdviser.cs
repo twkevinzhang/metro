@@ -11,6 +11,8 @@ public partial class Hud
     private HBoxContainer _adviser = null!;
     private TextureRect _adviserFace = null!;
     private Label _adviserRole = null!, _adviserLine = null!, _adviserFigure = null!;
+    /// <summary>The figure for those who speak of demand: beside their name, as the rows below need the room.</summary>
+    private Label _adviserAside = null!;
     private PanelContainer _adviserTray = null!;
     private Adviser? _adviserOn;
     /// <summary>The set of lines spoken from, and how often each has been: they take turns.</summary>
@@ -18,6 +20,11 @@ public partial class Hud
     private readonly Dictionary<string, int> _adviserTurns = new();
     private Tween? _adviserMove;
     private static readonly Vector2 FaceSize = new(150, 169);
+    /// <summary>What the city wants, a row each: its name, the figure, how it moved and why.</summary>
+    private GridContainer _adviserWants = null!;
+    private Label _adviserTip = null!, _adviserSince = null!;
+    private readonly (Label Name, Label Now, Label Change, Label Why)[] _adviserRows = new (Label, Label, Label, Label)[4];
+    private const float BubbleWidth = 290, WantsWidth = 400;
 
     private void BuildAdviser(Control root)
     {
@@ -33,7 +40,11 @@ public partial class Hud
         var col = new VBoxContainer { CustomMinimumSize = new Vector2(290, 0) };
         col.AddThemeConstantOverride("separation", 4);
         bubble.AddChild(col);
-        _adviserRole = NewLabel(col, 13, new Color(1, 1, 1, 0.55f));
+        var name = new HBoxContainer();
+        name.AddThemeConstantOverride("separation", 10);
+        col.AddChild(name);
+        _adviserRole = NewLabel(name, 13, new Color(1, 1, 1, 0.55f));
+        _adviserAside = NewLabel(name, 13);
         _adviserLine = NewLabel(col, 17);
         _adviserFigure = NewLabel(col, 14);
         foreach (var l in new[] { _adviserLine, _adviserFigure })
@@ -43,6 +54,24 @@ public partial class Hud
             // before it is laid out it would wrap at every letter and stand a screen tall for a moment
             l.Size = new Vector2(290, 0);
         }
+        _adviserWants = new GridContainer { Columns = 4, Visible = false };
+        _adviserWants.AddThemeConstantOverride("h_separation", 10);
+        _adviserWants.AddThemeConstantOverride("v_separation", 3);
+        col.AddChild(_adviserWants);
+        var faint = new Color(1, 1, 1, 0.55f);
+        for (var i = 0; i < 4; i++)
+        {
+            var head = NewLabel(_adviserWants, 12, faint);
+            if (i == 2) _adviserSince = head;
+        }
+        for (var i = 0; i < _adviserRows.Length; i++)
+        {
+            var row = _adviserRows[i] = (NewLabel(_adviserWants, 14), NewLabel(_adviserWants, 14), NewLabel(_adviserWants, 14, new Color(1, 1, 1, 0.75f)), NewLabel(_adviserWants, 14));
+            row.Now.HorizontalAlignment = row.Change.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+        _adviserSince.HorizontalAlignment = HorizontalAlignment.Right;
+        _adviserTip = NewLabel(col, 14, Palette.Power);
+        _adviserTip.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Localized(() => _adviserSet = "");
     }
 
@@ -72,7 +101,7 @@ public partial class Hud
         }
         // the answer is read from the city on the next frame
         if (asked != who) return;
-        var set = AdviserLines.SetOf(who.Value, d.Advice);
+        var set = AdviserLines.SetOf(who.Value, d.Advice, d.Tip, d.Wants);
         var came = _adviserOn != who;
         if (came || set != _adviserSet)
         {
@@ -84,12 +113,39 @@ public partial class Hud
             _adviserRole.Text = L10n.T("advice." + who);
             _adviserLine.Text = AdviserLines.Say(set, Math.Max(0, turn));
             _adviserFace.Texture = AdviserBust.Picture(_main, who.Value, d.Advice.Grade);
-            _adviserFigure.AddThemeColorOverride("font_color", d.Advice.Grade switch { AdviceGrade.Fine => Palette.Good.Lightened(0.25f), AdviceGrade.Trouble => Palette.Power, _ => Palette.Bad.Lightened(0.3f) });
+            foreach (var l in new[] { _adviserFigure, _adviserAside }) l.AddThemeColorOverride("font_color", d.Advice.Grade switch { AdviceGrade.Fine => Palette.Good.Lightened(0.25f), AdviceGrade.Trouble => Palette.Power, _ => Palette.Bad.Lightened(0.3f) });
             if (!again) Greet(d.Advice.Grade, came);
         }
-        _adviserFigure.Text = AdviserLines.Figure(who.Value, d.Advice);
+        var figure = AdviserLines.Figure(who.Value, d.Advice);
+        (_adviserFigure.Text, _adviserAside.Text) = d.Wants.Count > 0 ? ("", figure) : (figure, "");
         _adviserFigure.Visible = _adviserFigure.Text != "";
+        ShowDemand(who.Value, d.Wants, d.Tip);
         _adviser.Visible = true;
+    }
+
+    /// <summary>Under what they say: every demand they look after, why it is what it is, and what to do.</summary>
+    private void ShowDemand(Adviser who, IReadOnlyList<WantNote> wants, WantAdvice tip)
+    {
+        _adviserWants.Visible = _adviserTip.Visible = wants.Count > 0;
+        var width = wants.Count > 0 ? WantsWidth : BubbleWidth;
+        foreach (var l in new[] { _adviserLine, _adviserFigure, _adviserTip }) l.CustomMinimumSize = new Vector2(width, 0);
+        // yesterday is not known on the first day, nor on the first after loading
+        var known = false;
+        foreach (var n in wants) known |= n.Change is not null;
+        _adviserSince.Text = known ? L10n.T("want.since") : "";
+        for (var i = 0; i < _adviserRows.Length; i++)
+        {
+            var row = _adviserRows[i];
+            var shown = i < wants.Count;
+            row.Name.Visible = row.Now.Visible = row.Change.Visible = row.Why.Visible = shown;
+            if (!shown) continue;
+            var n = wants[i];
+            row.Name.Text = L10n.T(AdviserLines.NameOf(n.Of));
+            row.Now.Text = Percent(n.Now);
+            row.Change.Text = n.Change switch { null => "", 0 => "–", > 0 and var up => $"▲{up}", var down => $"▼{-down}" };
+            row.Why.Text = AdviserLines.Why(n);
+        }
+        _adviserTip.Text = wants.Count > 0 ? "→ " + AdviserLines.Tip(who, tip) : "";
     }
 
     /// <summary>Pops up from below; whoever is beside themselves shakes with it.</summary>
@@ -147,7 +203,34 @@ public partial class Hud
         static (float, string) Max((float, string) a, (float, string) b) => a.Item1 >= b.Item1 ? a : b;
     }
 
+    /// <summary>Every reason for a demand and every tip, in words, with how wide its row gets (development checks).</summary>
+    internal IEnumerable<string> EveryWant()
+    {
+        var advisers = new[] { (Adviser.Homes, Want.Homes), (Adviser.Shops, Want.Shops), (Adviser.Industry, Want.Headquarters) };
+        foreach (var cause in Enum.GetValues<WantCause>())
+            foreach (var turn in Enum.GetValues<WantTurn>())
+            {
+                if (!L10n.Has($"want.{cause}.{turn}")) continue;
+                ShowDemand(Adviser.Industry, [new(Want.Manufacturing, -1, -100, cause, turn, cause is WantCause.Vacancies ? 0.42f : cause is WantCause.Freight ? 2.4f : 12_345)], new(WantTip.Zone, Want.Homes));
+                yield return $"{cause}.{turn}: {_adviserRows[0].Why.Text} | {_adviserWants.GetCombinedMinimumSize().X:0}{(_adviserWants.GetCombinedMinimumSize().X > WantsWidth ? "  WIDE" : "")}";
+            }
+        foreach (var (who, about) in advisers)
+            foreach (var tip in Enum.GetValues<WantTip>())
+                if (tip != WantTip.None && AdviserLines.Has($"{who}.{tip}".ToLowerInvariant()))
+                    yield return $"{who}.{tip}: {AdviserLines.Tip(who, new(tip, about, 1_234))}";
+        _adviserSet = "";
+    }
+
     /// <summary>For the automated playtest.</summary>
     internal (Rect2 adviser, Rect2 tray) AdviserPlace => (_adviser.GetGlobalRect(), _adviserTray.GetGlobalRect());
-    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}" : "";
+    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}{_adviserAside.Text}{DemandSaid()}" : "";
+
+    private string DemandSaid()
+    {
+        var said = "";
+        if (!_adviserWants.Visible) return said;
+        foreach (var r in _adviserRows)
+            if (r.Name.Visible) said += $"\n    {r.Name.Text} {r.Now.Text} {r.Change.Text} {r.Why.Text}";
+        return said + $"\n    {_adviserTip.Text}";
+    }
 }

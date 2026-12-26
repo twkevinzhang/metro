@@ -34,6 +34,13 @@ public partial class Main
         NewCity(true);
         await Wait(1);
         SetSpeed(GameSpeed.Paused);
+        // past midnight, so that there is a yesterday to go by
+        Host.ReadLocked(w =>
+        {
+            w.BeginLeap();
+            for (var i = 0; i < SimClock.TicksPerDay; i++) w.Step();
+            w.EndLeap();
+        });
         var trays = new[] { Tool.Road2, Tool.Diamond, Tool.ZoneR, Tool.ZoneC, Tool.IndM, Tool.Power, Tool.Water, Tool.Sewage, Tool.Dump, Tool.School1, Tool.ParkS, Tool.Police, Tool.Fire, Tool.Clinic, Tool.Station, Tool.BusStop, Tool.Event };
         foreach (var (language, tag) in new[] { (0, "zh"), (1, "en") })
         {
@@ -48,8 +55,10 @@ public partial class Main
                          .SelectMany(p => new[] { AdviceGrade.Fine, AdviceGrade.Trouble, AdviceGrade.Awful }.Select(g => (p.Item1, p.Item2, g)))))
             {
                 var said = new Advice(grade, fact, 0.42f);
-                GD.Print($"ADVISER words {AdviserLines.Say(AdviserLines.SetOf(who, said), 0)} | {AdviserLines.Figure(who, said)}");
+                GD.Print($"ADVISER words {AdviserLines.Say(AdviserLines.SetOf(who, said, SimWorld.WantsOf(who) is [var about, ..] ? new WantAdvice(WantTip.Enough, about) : default), 0)} | {AdviserLines.Figure(who, said)}");
             }
+            // so has every reason for a demand and everything to do about one
+            foreach (var n in _hud.EveryWant()) GD.Print($"ADVISER want {n}");
             for (var i = 0; i < trays.Length; i++)
             {
                 Tools.PutAway();

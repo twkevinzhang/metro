@@ -10,6 +10,9 @@ public readonly record struct JobMarket(int Vacant, int External, int OutsideLef
 public static class HomeDemand
 {
     /// <summary>-1..1.</summary>
-    public static float Of(in JobMarket jobs) =>
-        Math.Clamp((jobs.Vacant + jobs.External + jobs.OutsideLeft - jobs.Unemployed) / (HomeSpecs.KeenJobs + jobs.Population * HomeSpecs.KeenJobsPerResident), -1, 1);
+    public static float Of(in JobMarket jobs) => Math.Clamp(Uncapped(jobs), -1, 1);
+
+    /// <summary>The same before it is capped, to tell what moves it.</summary>
+    public static float Uncapped(in JobMarket jobs) =>
+        (jobs.Vacant + jobs.External + jobs.OutsideLeft - jobs.Unemployed) / (HomeSpecs.KeenJobs + jobs.Population * HomeSpecs.KeenJobsPerResident);
 }

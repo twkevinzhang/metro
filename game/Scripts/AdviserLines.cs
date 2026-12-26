@@ -7,16 +7,54 @@ namespace OpenCity.Game;
 /// <summary>
 /// What the advisers say. Each has a set of lines for having nothing to go by yet (start), for every grade (fine, trouble, awful),
 /// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot).
+/// Those who look after homes, shops and industry speak of what the city wants instead, by what there is to do about it,
+/// unless things are awful.
 /// </summary>
 public static class AdviserLines
 {
     /// <summary>The set of lines that goes with a piece of advice.</summary>
-    public static string SetOf(Adviser who, Advice said)
+    public static string SetOf(Adviser who, Advice said, WantAdvice tip = default, IReadOnlyList<WantNote>? wants = null)
     {
+        if (tip.Tip != WantTip.None && said.Grade != AdviceGrade.Awful)
+        {
+            // when it is the market that keeps firms away, the player is not to blame
+            var market = tip.Tip is WantTip.Zone or WantTip.EmptyLand && wants is not null && Slump(wants);
+            return $"{who}.{(market ? "market" : tip.Tip)}".ToLowerInvariant();
+        }
         var reason = $"{who}.{said.Fact}".ToLowerInvariant();
         if (Lines.ContainsKey(reason)) return reason;
         return $"{who}.{(said.Fact == AdviceFact.None ? "start" : said.Grade.ToString())}".ToLowerInvariant();
     }
+
+    public static bool Has(string set) => Lines.ContainsKey(set);
+
+    /// <summary>Whether the market holds more kinds of industry down than not.</summary>
+    private static bool Slump(IReadOnlyList<WantNote> wants)
+    {
+        var low = 0;
+        foreach (var n in wants)
+            if (n is { Cause: WantCause.Market, Turn: WantTurn.Low or WantTurn.Fell }) low++;
+        return low * 2 > wants.Count;
+    }
+
+    /// <summary>What a demand comes from, in a few words.</summary>
+    public static string Why(in WantNote n) => string.Format(L10n.T($"want.{n.Cause}.{n.Turn}"), n.Cause switch
+    {
+        WantCause.Commute => n.Figure.ToString("0"),
+        WantCause.Freight => n.Figure.ToString("0.0"),
+        WantCause.Vacancies => (n.Figure * 100).ToString("0"),
+        _ => Math.Max(0, n.Figure).ToString("#,0"),
+    });
+
+    /// <summary>What to do about it.</summary>
+    public static string Tip(Adviser who, WantAdvice tip) => tip.Tip switch
+    {
+        WantTip.None => "",
+        WantTip.Enough => L10n.T($"tip.Enough.{who}"),
+        _ => string.Format(L10n.T($"tip.{tip.Tip}"), L10n.T(NameOf(tip.About)), tip.Cells.ToString("#,0")),
+    };
+
+    public static string NameOf(Want w) => w switch { Want.Homes => "ZoneR.high", Want.Shops => "ZoneC.low", Want.Malls => "ZoneC.high", _ => IndustryPanel.KeyOf(Wants.KindOf(w)) };
 
     public static string Say(string set, int turn)
     {
@@ -53,21 +91,26 @@ public static class AdviserLines
     private static readonly Dictionary<string, (string zh, string en)[]> Lines = new()
     {
         // ---- 秘書 / secretary ----
-        ["homes.start"] =
+        ["homes.zone"] =
         [
-            ("市長早安。大家過得好不好，要過了午夜才統計得出來。您可以先劃些住宅區。", "Good morning, Mayor. How people feel is counted at midnight. You could zone some homes meanwhile."),
+            ("電話一直響，全是要找房子的。我說市長在想，您在想了吧？", "The phone will not stop: they all want a place to live. I said you were thinking about it. You are, right?"),
+            ("有人在這裡上班，卻得住到外地去。給他們公寓吧。", "People work here and have to live elsewhere. Give them some apartments."),
+            ("想搬進來的人排到樓下了，我倒茶倒到手痠。", "They are queuing down the stairs to move in. My arm aches from pouring tea."),
         ],
-        ["homes.fine"] =
+        ["homes.emptyland"] =
         [
-            ("居民都過得不錯。我把感謝信放在您桌上了，記得讀。", "The residents are doing well. I left their thank-you letters on your desk. Do read them."),
-            ("今天沒有人來投訴，我終於可以準時下班了。", "Nobody came to complain today. I might even get to leave on time."),
-            ("趁大家心情好，不妨再劃一點住宅區。", "While everybody is in a good mood, we could zone a few more homes."),
+            ("地劃好了，房子還沒長出來。您確定那裡有路、有水電？", "The land is zoned, but no homes yet. Are you sure it has a road, power and water?"),
+            ("公寓區還空著一大片，先別急著再劃。", "There is plenty of empty land for apartments. No need to zone more yet."),
         ],
-        ["homes.trouble"] =
+        ["homes.enough"] =
         [
-            ("投訴信我分成兩疊：罵您的，還有罵得更兇的。", "I sorted the complaints into two piles: the angry ones, and the angrier ones."),
-            ("有人問市長是不是還在度假，我說我也想知道。", "Somebody asked if the Mayor was still on holiday. I said I was wondering too."),
-            ("居民說生活還過得去。您聽得出來，那不是稱讚。", "They say life here is bearable. That was not a compliment, in case you wondered."),
+            ("想搬來的人不多不少，我難得能準時下班。", "Not too many want to move in, not too few. I might even leave on time."),
+            ("公寓目前夠住，先看看別的地方吧。", "There are enough apartments for now. Have a look at something else."),
+        ],
+        ["homes.morejobs"] =
+        [
+            ("沒有工作，搬來只能看風景。先給他們一份差事吧。", "Without work, all they could do here is enjoy the view. Find them jobs first."),
+            ("再蓋公寓也沒人來，大家要的是工作。", "More apartments will not bring anybody. What they want is work."),
         ],
         ["homes.awful"] =
         [
@@ -83,21 +126,25 @@ public static class AdviserLines
             ("按暫停也沒用，他們會等您按繼續。", "Pausing the game will not help. They will wait until you press play."),
         ],
         // ---- 店長 / shopkeeper ----
-        ["shops.start"] =
+        ["shops.zone"] =
         [
-            ("我連招牌都做好了，就差一塊商業區。", "I already have the sign made. All I need is somewhere zoned for shops."),
+            ("客人在街上找不到店，錢都不知道往哪裡花。", "Customers wander about with nowhere to spend their money."),
+            ("這生意我一家做不完，快給我找幾個對手來！", "There is more business than I can handle. Find me some rivals!"),
+            ("有錢沒地方花，這是我聽過最難過的故事。", "Money and nowhere to spend it. The saddest story I ever heard."),
         ],
-        ["shops.fine"] =
+        ["shops.emptyland"] =
         [
-            ("生意不錯！市長來買東西，算您原價。", "Business is good! For you, Mayor: full price."),
-            ("店家大多站得住腳，可以考慮再開幾家。", "Most shops are holding their own. A few more would not hurt."),
-            ("收銀機響個不停，我最喜歡這種音樂。", "The till keeps ringing. That is my kind of music."),
+            ("地劃好了，招牌還沒掛。店要開在有人經過的地方才行。", "The land is there, the signs are not. Shops need people passing by."),
+            ("商業區還空著，先看看有沒有路和水電。", "There is still land for shops. See that it has a road, power and water."),
         ],
-        ["shops.trouble"] =
+        ["shops.enough"] =
         [
-            ("隔壁老闆在打包了，我假裝沒看到。", "The owner next door is packing. I am pretending not to notice."),
-            ("今天最忙的時候，是我自己走進來。", "Our busiest moment today was when I walked in."),
-            ("有幾家店想走。您再不管，剩下的招牌就只有『出租』。", "Some shops want out. Keep this up and the only sign left will say TO LET."),
+            ("店夠多了。再開，我們就得互相買東西。", "There are enough shops. Any more and we will have to buy from each other."),
+            ("客人就這麼多，再來一家我可要哭了。", "There are only so many customers. One more shop and I will cry."),
+        ],
+        ["shops.morehomes"] =
+        [
+            ("我連招牌都做好了，就差客人。先讓人搬進來吧。", "I already have the sign made. All I need is customers. Let people move in first."),
         ],
         ["shops.awful"] =
         [
@@ -106,21 +153,53 @@ public static class AdviserLines
             ("您是不是把商業區當成背景裝飾了？", "Did you think the shops were just scenery?"),
         ],
         // ---- 工人 / factory worker ----
-        ["industry.start"] =
+        ["industry.zone"] =
         [
-            ("老闆，工具都帶來了。工廠呢？劃塊產業區吧。", "Boss, I brought my tools. Where is the factory? Zone some industry."),
+            ("老闆們在門口等了，地呢？", "The owners are at the gate. Where is the land?"),
+            ("廠商想來，我連安全帽都多準備了幾頂。", "Firms want in. I even got a few spare helmets."),
+            ("機器隨時能搬進來，就等您劃地。", "The machines can move in any day. We only need you to set land aside."),
         ],
-        ["industry.fine"] =
+        ["industry.emptyland"] =
         [
-            ("機器在轉，貨在跑，我在偷懶。一切正常。", "Machines running, lorries rolling, me on a break. All in order."),
-            ("廠商大多待得住。想擴廠的話，現在正是時候。", "Most firms are staying put. If you want more of them, now is the time."),
-            ("安全帽天天戴，獎金月月領。讚啦！", "Helmet on every day, pay on time. Can't complain!"),
+            ("地有了，廠房還沒蓋。先看看路和水電通了沒。", "We have the land, not the factories. See whether roads, power and water are in."),
+            ("空地還多著呢，別急著再劃。", "Plenty of empty land left. No rush for more."),
         ],
-        ["industry.trouble"] =
+        ["industry.market"] =
         [
-            ("有幾家老闆在看外地的廠房，還問我要不要一起走。", "A few owners are looking at sites elsewhere. They asked if I want to come along."),
-            ("多半不是缺工，就是貨出不去，機器都比我閒了。", "Mostly short of staff or stuck with the goods: the machines are lazier than I am now."),
-            ("老闆，產線在等人，您在等什麼？", "Boss, the line is waiting for people. What are you waiting for?"),
+            ("這陣子景氣冷，不是您的錯，過些日子會回來。", "The market is cooling. Not your fault, it will come back."),
+            ("訂單少了，全世界都一樣。這次我不怪您。", "Fewer orders, same everywhere. This time I do not blame you."),
+        ],
+        ["industry.enough"] =
+        [
+            ("廠房夠多了，先讓機器喘口氣。", "Enough factories for now. Let the machines catch their breath."),
+        ],
+        ["industry.commute"] =
+        [
+            ("員工到公司時，已經累得像下班了。", "By the time the staff get here, they look ready to go home."),
+            ("有老闆來看地，在路上塞到改變主意。", "An owner came to see the site and changed his mind in the traffic."),
+        ],
+        ["industry.freight"] =
+        [
+            ("廠商想來，但貨車卡在路上，來一家勸退一家。", "Firms would come, but the lorries are stuck. Every one of them turns back."),
+            ("貨車司機跟我說，他在路上過完生日了。", "A lorry driver told me he spent his birthday on the road."),
+        ],
+        ["industry.staff"] =
+        [
+            ("機器有了，人呢？我一個人顧三台。", "We have the machines. Where are the people? I run three of them alone."),
+            ("徵人啟事貼到都褪色了，還是沒人來。", "The help wanted sign has faded, and still nobody came."),
+        ],
+        ["industry.schools"] =
+        [
+            ("老闆問有沒有大學生，我只好把書架搬出來充數。", "They asked for graduates. All I could show them was a bookshelf."),
+            ("這種工作要看說明書，先讓大家去上學吧。", "This job comes with a manual. Send people to school first."),
+        ],
+        ["industry.highway"] =
+        [
+            ("倉儲老闆問高速公路在哪，我指了很久。", "The warehouse owner asked where the highway was. I pointed for a long time."),
+        ],
+        ["industry.landvalue"] =
+        [
+            ("總部的老闆看了看四周，說他忘了關瓦斯。", "The head office people looked around and said they had left the stove on."),
         ],
         ["industry.awful"] =
         [

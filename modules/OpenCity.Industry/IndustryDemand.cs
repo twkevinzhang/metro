@@ -5,14 +5,32 @@ namespace OpenCity.Sim;
 /// <param name="FreightRatio">How much longer than on empty streets its lorries take.</param>
 public readonly record struct KindOutlook(float CommuteMinutes, float FreightRatio);
 
+/// <summary>What a kind's demand is made of.</summary>
+/// <param name="Market">See <see cref="IndustryDemand.Market"/>.</param>
+/// <param name="Vacancy">Share of the kind's jobs that nobody has.</param>
+public readonly record struct KindFactors(float Market, float CommuteMinutes, float FreightRatio, float Vacancy);
+
 /// <summary>How much each kind of industry wants to come or expand. Nothing here depends on how many people live in the city.</summary>
 /// <param name="seed">The map's: it sets when each market booms.</param>
 public sealed class IndustryDemand(int seed)
 {
     private readonly float[] _demand = new float[FirmSpecs.Kinds];
+    private readonly KindFactors[] _factors = new KindFactors[FirmSpecs.Kinds];
 
     /// <summary>-1..1.</summary>
     public float Of(IndustryKind k) => _demand[(int)k];
+
+    /// <summary>What <see cref="Of"/> came from.</summary>
+    public KindFactors FactorsOf(IndustryKind k) => _factors[(int)k];
+
+    /// <summary>A kind's demand before it is capped.</summary>
+    public static float Uncapped(IndustryKind k, in KindFactors f)
+    {
+        var w = FirmSpecs.CommuteWeight(k);
+        var access = w * FirmRules.CommuteScore(f.CommuteMinutes) + (1 - w) * FirmRules.FreightScore(f.FreightRatio);
+        var shortage = Math.Max(0, f.Vacancy - FirmSpecs.VacancyTolerated) * FirmSpecs.ShortageWeight;
+        return f.Market * (FirmSpecs.AccessGain * access - FirmSpecs.NoAccess) - shortage;
+    }
 
     /// <summary>
     /// The city's figure. It speaks for the land that is there to be built on: a kind without any has no traffic
@@ -50,11 +68,8 @@ public sealed class IndustryDemand(int seed)
         {
             var i = (int)k;
             var o = outlook[i];
-            var w = FirmSpecs.CommuteWeight(k);
-            var access = w * FirmRules.CommuteScore(o.CommuteMinutes) + (1 - w) * FirmRules.FreightScore(o.FreightRatio);
-            var vacancy = jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0;
-            var shortage = Math.Max(0, vacancy - FirmSpecs.VacancyTolerated) * FirmSpecs.ShortageWeight;
-            _demand[i] = Math.Clamp(Market(k, day) * (FirmSpecs.AccessGain * access - FirmSpecs.NoAccess) - shortage, -1f, 1f);
+            _factors[i] = new(Market(k, day), o.CommuteMinutes, o.FreightRatio, jobs[i] > 0 ? (jobs[i] - staff[i]) / (float)jobs[i] : 0);
+            _demand[i] = Math.Clamp(Uncapped(k, _factors[i]), -1f, 1f);
             if (open[i] || !anyOpen) Keenest = Math.Max(Keenest, _demand[i]);
         }
     }

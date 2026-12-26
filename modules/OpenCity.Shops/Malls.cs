@@ -25,8 +25,11 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
 
     /// <summary>How much the city wants malls, for the player to see: how many more its people could staff, about a quarter of them at most. -1..1.</summary>
     /// <param name="customersNeeded">By all malls that stand.</param>
-    public static float Demand(int population, int customersNeeded) =>
-        Math.Clamp((population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident), -1, 1);
+    public static float Demand(int population, int customersNeeded) => Math.Clamp(UncappedDemand(population, customersNeeded), -1, 1);
+
+    /// <summary><see cref="Demand"/> before it is capped, to tell what moves it.</summary>
+    public static float UncappedDemand(int population, int customersNeeded) =>
+        (population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident);
 
     // ---- customers ----
 

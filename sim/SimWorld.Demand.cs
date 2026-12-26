@@ -42,6 +42,9 @@ public sealed partial class SimWorld
         DemandR = HomeDemand.Of(new JobMarket(vacant, external, outsideLeft, unemployed, pop));
         DemandC = Malls.Demand(pop, customers);
         UpdateIndustryDemand();
+        _wants.Homes(new JobMarket(vacant, external, outsideLeft, unemployed, pop));
+        _wants.Malls(pop, customers);
+        foreach (var k in FirmSpecs.All) _wants.Industry(k, _industryDemand.FactorsOf(k));
         CountFootfall();
     }
 
@@ -56,6 +59,7 @@ public sealed partial class SimWorld
             if (!ShopPlanned(b.Cell)) unserved += b.Occupants;
         }
         DemandCorner = housed > 0 ? unserved / (float)housed : 0;
+        _wants.Shops(unserved, housed);
     }
 
     public float Demand(ZoneType z) => z switch

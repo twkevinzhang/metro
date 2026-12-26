@@ -19,6 +19,9 @@ public sealed class HudData
     /// <summary>Whom the player listens to, set by the tray that is open, and what they go by.</summary>
     public Adviser? Asked;
     public Advice Advice;
+    /// <summary>Why the demands that adviser speaks of are what they are, and what to do about them.</summary>
+    public readonly System.Collections.Generic.List<WantNote> Wants = [];
+    public WantAdvice Tip;
     public float DemandR, DemandC, DemandCorner;
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
@@ -201,7 +204,13 @@ public sealed class HudData
         DemandCorner = w.DemandCorner;
         foreach (var k in IndustrySpecs.All) DemandKind[(int)k] = w.IndustryDemand(k);
         Tick = w.Clock.Tick;
-        if (Asked is { } who) Advice = w.AdviceFrom(who);
+        if (Asked is { } who)
+        {
+            Advice = w.AdviceFrom(who);
+            Tip = w.TipFrom(who);
+            Wants.Clear();
+            foreach (var want in SimWorld.WantsOf(who)) Wants.Add(w.Explain(want));
+        }
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
         NegativeDays = w.Budget.NegativeDays;
