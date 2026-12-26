@@ -992,8 +992,8 @@ public partial class Hud : CanvasLayer
         _zoneTable?.Refresh();
         if (_commutes is not null && maps.Commute is { } watch)
         {
-            // the colours mean the ways as long as there is a workplace to show them for
-            _commutes.Visible = watch.Firm >= 0;
+            // the colours mean the ways as long as there is a building to show them for
+            _commutes.Visible = watch.Centre >= 0;
             if (_ramp is not null) _ramp.Visible = !_commutes.Visible;
             if (_commutes.Visible) _commutes.Show(watch);
         }

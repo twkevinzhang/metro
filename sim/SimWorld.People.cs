@@ -34,6 +34,14 @@ public sealed partial class SimWorld
         return counts;
     }
 
+    /// <summary>Whether anybody who lives in a home has work, in the city or out of town.</summary>
+    public bool HasWorkers(Building home)
+    {
+        for (var r = 0; r < People.Capacity; r++)
+            if (People.Alive[r] && People.Home[r] == home.Id && People.Job[r] != Residents.None) return true;
+        return false;
+    }
+
     /// <summary>For tests: somebody new, who is given working hours of their own.</summary>
     internal int NewResident(int home, int job, bool worker = true) => Life.Add(home, job, worker);
 

@@ -4,13 +4,17 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>The ways the staff of the selected workplace come in, as bands over the streets, and a bubble over everybody who is on the way.</summary>
+/// <summary>The ways the staff of the selected workplace come in, or those who live in the selected home go to work, as bands over the streets, and a bubble over everybody who is on the way.</summary>
 public partial class CommuteRenderer : Node3D
 {
     /// <summary>By <see cref="ShopMode"/>. No red: that is for what needs attention.</summary>
     public static readonly Color[] Tint = [new(0.58f, 0.26f, 0.82f), new(0.95f, 0.55f, 0.05f), new(0.1f, 0.45f, 0.95f), new(0.1f, 0.6f, 0.3f)];
-    /// <summary>The workplace, and the homes of those who work there: none of the colours of the ways.</summary>
-    public static readonly Color FirmTint = new(1f, 0.8f, 0.1f), HomeTint = new(0.15f, 0.68f, 0.72f);
+    /// <summary>A building at either end of the ways, by what it is, as on the toolbar; the selected one is darker.</summary>
+    public static Color BuildingTint(ZoneType zone, bool selected)
+    {
+        var c = zone switch { ZoneType.Residential => Palette.ZoneR, ZoneType.Commercial => Palette.ZoneC, _ => Palette.ZoneI };
+        return selected ? c.Darkened(0.3f) : c;
+    }
     public static readonly string[] Icon = ["car", "bus", "metro", "walk"];
 
     /// <summary>From how many people on a band is how many metres wide.</summary>
@@ -55,7 +59,7 @@ public partial class CommuteRenderer : Node3D
     /// <summary>Call under the sim lock, after <see cref="CommuteWatch.Follow"/>.</summary>
     public void Sync(SimWorld w, IReadOnlyList<VehicleView> cars, StreetLife life)
     {
-        Visible = Watch.Firm != CommuteWatch.Nobody;
+        Visible = Watch.Centre != CommuteWatch.Nobody;
         if (_version != Watch.Version)
         {
             _version = Watch.Version;
@@ -104,13 +108,13 @@ public partial class CommuteRenderer : Node3D
     }
 }
 
-/// <summary>What the bands mean: how many come which way, how many are on the way now, and how many there is no way for.</summary>
+/// <summary>What the bands mean: how many come which way, how many are on the way now, how many there is no way for, and at a home how many have no work.</summary>
 public partial class CommutePanel : VBoxContainer
 {
     private static readonly ShopMode[] Order = [ShopMode.Walk, ShopMode.Metro, ShopMode.Bus, ShopMode.Car];
     private readonly Label[] _count = new Label[4];
-    private readonly Label _underWay, _lost;
-    private readonly Control _lostRow;
+    private readonly Label _underWay, _lost, _jobless;
+    private readonly Control _lostRow, _joblessRow;
 
     public CommutePanel()
     {
@@ -126,6 +130,7 @@ public partial class CommutePanel : VBoxContainer
         AddChild(new HSeparator());
         Row("clock", new Color(0.8f, 0.85f, 0.92f), "commute.now", out _underWay);
         _lostRow = Row("cross", Palette.Bad.Lightened(0.3f), "commute.lost", out _lost);
+        _joblessRow = Row("people", new Color(0.8f, 0.85f, 0.92f), "commute.jobless", out _jobless);
     }
 
     private HBoxContainer Row(string icon, Color tint, string key, out Label value)
@@ -147,5 +152,7 @@ public partial class CommutePanel : VBoxContainer
         _underWay.Text = w.UnderWay.ToString();
         _lost.Text = w.Unreachable.ToString();
         _lostRow.Visible = w.Unreachable > 0;
+        _jobless.Text = w.Jobless.ToString();
+        _joblessRow.Visible = w.FromHome;
     }
 }

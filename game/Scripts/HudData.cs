@@ -114,6 +114,8 @@ public sealed class HudData
         public SchoolCount? School;
         /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>
         public int[]? Schooled;
+        /// <summary>Homes: whether anybody who lives there has work.</summary>
+        public bool HasWorkers;
         /// <summary>Firms that ask for schooling: what they ask for, and how many posts stand open for want of it.</summary>
         public Schooling Wanted;
         public int Short;
@@ -135,6 +137,7 @@ public sealed class HudData
     private (int Building, long City) _counted = (-1, -1);
     private SchoolCount? _school;
     private int[]? _schooled;
+    private bool _hasWorkers;
 
     private void CountResidentsFor(SimWorld w, Building b)
     {
@@ -148,6 +151,7 @@ public sealed class HudData
             _ => null,
         };
         _schooled = b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false } ? w.SchoolingOf(b) : null;
+        _hasWorkers = _schooled is not null && w.HasWorkers(b);
     }
 
     private static float UseOf(SimWorld w, Building b, SchoolCount? school)
@@ -296,7 +300,7 @@ public sealed class HudData
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
-                Schooled = _schooled,
+                Schooled = _schooled, HasWorkers = _hasWorkers,
                 Wanted = Shared.SchoolingNeeded(b.Industry),
             };
             if (Selected.Wanted != Schooling.None && !b.Abandoned)

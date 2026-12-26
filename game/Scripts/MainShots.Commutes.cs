@@ -30,7 +30,7 @@ public partial class Main
                 while (w.Clock.HourOfDay < 7.75) w.Step();
                 // the one whose people come in most ways, and most of them
                 var (watch, longest) = (new CommuteWatch(), 0.0);
-                firm = w.Buildings.Where(CommuteWatch.HasStaff).OrderByDescending(b => b!.Occupants).Take(60).MaxBy(b =>
+                firm = w.Buildings.Where(b => CommuteWatch.HasCommuters(b) && b!.Zone != ZoneType.Residential).OrderByDescending(b => b!.Occupants).Take(60).MaxBy(b =>
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     watch.Follow(w, b!.Id);
@@ -50,19 +50,19 @@ public partial class Main
                 await Wait(0.6);
                 await Button(_hud.CommutesPoint, MouseButton.Left);
                 await Shot($"{size}-far-{language}");
-                GD.Print($"COMMUTES clicked view={Domains.Active?.Key} firm={_commute.Watch.Firm == firm.Id} marks={_commute.Watch.Marks.Sum(m => m.People)}/{_commute.Watch.UnderWay} walkers={_walkers.Shown}");
+                GD.Print($"COMMUTES clicked view={Domains.Active?.Key} firm={_commute.Watch.Centre == firm.Id} marks={_commute.Watch.Marks.Sum(m => m.People)}/{_commute.Watch.UnderWay} walkers={_walkers.Shown}");
             }
             Rig.Distance = 260;
             await Shot($"{size}-near");
             if (size != DemoSize.Transit) continue;
             // another one while the map is up, then none at all, which brings the colours of the map back
-            Host.ReadLocked(w => _selected = w.Buildings.First(b => CommuteWatch.HasStaff(b) && b!.Id != firm.Id && (b.Cell.X - at.X) * (b.Cell.X - at.X) + (b.Cell.Y - at.Y) * (b.Cell.Y - at.Y) < 100)!.Cell);
+            Host.ReadLocked(w => _selected = w.Buildings.First(b => CommuteWatch.HasCommuters(b) && b!.Zone != ZoneType.Residential && b!.Id != firm.Id && (b.Cell.X - at.X) * (b.Cell.X - at.X) + (b.Cell.Y - at.Y) * (b.Cell.Y - at.Y) < 100)!.Cell);
             Rig.Distance = 700;
             await Shot("other");
-            GD.Print($"COMMUTES other={_commute.Watch.Firm != firm.Id && _commute.Watch.Firm >= 0}");
+            GD.Print($"COMMUTES other={_commute.Watch.Centre != firm.Id && _commute.Watch.Centre >= 0}");
             ClearSelection();
             await Shot("none");
-            GD.Print($"COMMUTES none={_commute.Watch.Firm} shown={_commute.Visible} walkers={_walkers.Visible}");
+            GD.Print($"COMMUTES none={_commute.Watch.Centre} shown={_commute.Visible} walkers={_walkers.Visible}");
         }
         GetTree().Quit();
 

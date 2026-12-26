@@ -311,11 +311,11 @@ public partial class Main : Node3D
         _selected = cell;
     }
 
-    /// <summary>How the staff of the selected building come in, on the map of its field; the building stays selected and the camera where it is.</summary>
+    /// <summary>How the staff of the selected building come in, or its residents go to work, on the map of its field; the building stays selected and the camera where it is.</summary>
     internal void ShowCommutes()
     {
         if (_data.Selected is not { } s) return;
-        var field = s.Zone == ZoneType.Commercial ? Domain.Shops : Domain.Industry;
+        var field = s.Zone switch { ZoneType.Residential => Domain.Homes, ZoneType.Commercial => Domain.Shops, _ => Domain.Industry };
         Domains.Set(field, Domains.CommuteView(field));
     }
 
@@ -458,8 +458,8 @@ public partial class Main : Node3D
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             if (refreshScenery) _scenery.Sync(w);
             w.SnapshotVehicles(_views);
-            _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } workplace ? w.BuildingOn(workplace)?.Id ?? -1 : -1);
-            var followed = _commute.Watch.Firm >= 0 ? _commute.Watch.OnTheWay : null;
+            _commute.Watch.Follow(w, Domains.ShowsCommutes && _selected is { } followedAt ? w.BuildingOn(followedAt)?.Id ?? -1 : -1);
+            var followed = _commute.Watch.Centre >= 0 ? _commute.Watch.OnTheWay : null;
             // a map is read by its colours alone
             _walkers.Visible = !Domains.ClayOn || followed is not null;
             _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused, followed);
@@ -482,8 +482,8 @@ public partial class Main : Node3D
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
         var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
-        // but for one whose staff are being shown: the map gives it a colour
-        if (spot is null && _commute.Watch.Firm < 0 && _data.Selected is { } lit)
+        // but for one whose people's ways are being shown: the map gives it a colour
+        if (spot is null && _commute.Watch.Centre < 0 && _data.Selected is { } lit)
         {
             spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
             spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);

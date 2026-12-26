@@ -2,16 +2,16 @@ using System.Numerics;
 
 namespace OpenCity.Sim;
 
-/// <summary>A stretch of the ways to one workplace, in metres on the map, and how many of its people come along it that way.</summary>
+/// <summary>A stretch of the ways to or from one building, in metres on the map, and how many of its people come along it that way.</summary>
 public readonly record struct CommuteStretch(ShopMode Mode, Vector3 A, Vector3 B, int People);
 
 public enum CommuteMarkKind : byte { Walker, Car, Bus, Train, Stop, Station, Door, Gate }
 
-/// <summary>Where people are who are on their way to one workplace or home from it.</summary>
+/// <summary>Where people of one building are who are on their way to work or home from it.</summary>
 public readonly record struct CommuteMark(ShopMode Mode, CommuteMarkKind Kind, Vector3 At, int People);
 
 /// <summary>
-/// How the staff of one workplace come in, and where those are who are on the way. It watches the city and changes nothing in it,
+/// How the staff of one workplace come in, or how those who live in one home get to work, and where those are who are on the way. It watches the city and changes nothing in it,
 /// not even when a way is first asked for: it finds all its ways by itself. Nothing of it is saved.
 /// </summary>
 public sealed class CommuteWatch
@@ -21,10 +21,10 @@ public sealed class CommuteWatch
     private readonly record struct Key(ShopMode Mode, long A, long B);
 
     private readonly Dictionary<Key, CommuteStretch> _stretches = [];
-    private readonly Dictionary<int, int> _drivers = [];
+    private readonly Dictionary<(int From, int To), int> _drivers = [];
     private readonly Dictionary<(Footing, Footing), int> _walks = [];
     private readonly Dictionary<(Footing, Footing), WalkPath?> _known = [];
-    private readonly HashSet<int> _homes = [], _onTheWay = [];
+    private readonly HashSet<int> _ends = [], _onTheWay = [];
     private readonly List<CommuteMark> _marks = [];
     private readonly Dictionary<(CommuteMarkKind, int), int> _markAt = [];
     private readonly Dictionary<int, VehicleView> _cars = [];
@@ -42,34 +42,42 @@ public sealed class CommuteWatch
     private int _crossings;
     private (int Day, int Hour, int Roads, int Stops, int Stations, int Staff) _laid;
 
-    /// <summary>The workplace being watched, or <see cref="Nobody"/>.</summary>
-    public int Firm { get; private set; } = Nobody;
+    /// <summary>The workplace or home being watched, or <see cref="Nobody"/>.</summary>
+    public int Centre { get; private set; } = Nobody;
     /// <summary>How many come which way, by <see cref="ShopMode"/>, and how many there is no way for.</summary>
     public int[] ByMode { get; } = new int[4];
     public int Unreachable { get; private set; }
+    /// <summary>A home: how many who live there look for work.</summary>
+    public int Jobless { get; private set; }
+    /// <summary>Whether it is a home that is watched, so that the ways lead out of it.</summary>
+    public bool FromHome { get; private set; }
     /// <summary>How many are on the way right now.</summary>
     public int UnderWay => _onTheWay.Count;
     /// <summary>The trips of those on the way, by their tokens.</summary>
     public IReadOnlySet<int> OnTheWay => _onTheWay;
     public IReadOnlyCollection<CommuteStretch> Stretches => _stretches.Values;
-    /// <summary>The buildings they live in.</summary>
-    public IReadOnlySet<int> Homes => _homes;
+    /// <summary>The buildings at the other end: where the staff live, or where those who live here work.</summary>
+    public IReadOnlySet<int> Ends => _ends;
     /// <summary>Everybody on the way, each at one mark. None while time leaps, for then nobody is anywhere.</summary>
     public IReadOnlyList<CommuteMark> Marks => _marks;
     /// <summary>Bumped whenever the ways are laid anew.</summary>
     public int Version { get; private set; }
 
-    /// <summary>Whether a building has staff whose ways can be watched.</summary>
-    public static bool HasStaff(Building? b) =>
-        b is { Kind: BuildingKind.Zoned, Abandoned: false, Occupants: > 0, Zone: ZoneType.Commercial or ZoneType.Industrial };
+    /// <summary>Whether a building has people whose ways to work can be watched.</summary>
+    public static bool HasCommuters(Building? b) =>
+        b is { Kind: BuildingKind.Zoned, Abandoned: false, Occupants: > 0 };
 
-    /// <summary>Watches a building, or nothing when it has no staff. To be called under the lock of the city.</summary>
-    public void Follow(SimWorld w, int firm)
+    /// <summary>Whether somebody's way to work starts or ends at the building being watched.</summary>
+    private bool Counts(SimWorld w, int r, int building) =>
+        w.People.Alive[r] && (FromHome ? w.People.Home[r] == building && w.People.Worker[r] : w.People.Job[r] == building);
+
+    /// <summary>Watches a building, or nothing when it has no people. To be called under the lock of the city.</summary>
+    public void Follow(SimWorld w, int building)
     {
-        if (firm < 0 || firm >= w.Buildings.Count || !HasStaff(w.Buildings[firm]))
+        if (building < 0 || building >= w.Buildings.Count || !HasCommuters(w.Buildings[building]))
         {
-            if (Firm != Nobody) Version++;
-            Firm = Nobody;
+            if (Centre != Nobody) Version++;
+            Centre = Nobody;
             _world = null;
             Forget();
             _onTheWay.Clear();
@@ -79,25 +87,27 @@ public sealed class CommuteWatch
         if (_world != w)
         {
             _world = w;
-            Firm = Nobody;
+            Centre = Nobody;
             _drives = new Pathfinder(w.Roads, w.Traffic.LinkSpeed) { OneCostPerEpoch = true };
             _paths = new Footpaths(w.Roads, w.Crossings, (cell, side) => StreetLife.OutFrom(w, cell, side));
             _crossings = -1;
         }
         _onTheWay.Clear();
-        // who they are and where they live
+        FromHome = w.Buildings[building]!.Zone == ZoneType.Residential;
+        // who they are, where they live and where they work
         var staff = new HashCode();
         for (var r = 0; r < w.People.Capacity; r++)
         {
-            if (w.People.Job[r] != firm || !w.People.Alive[r]) continue;
+            if (!Counts(w, r, building)) continue;
             staff.Add(w.People.Token(r));
             staff.Add(w.People.Home[r]);
+            staff.Add(w.People.Job[r]);
             if (w.People.State[r] is ResidentState.ToWork or ResidentState.ToHome) _onTheWay.Add(w.People.Token(r));
         }
         var now = (w.Clock.Day, (int)w.Clock.HourOfDay, w.Roads.Version, w.Buses.StopsVersion, w.Metro.StopsVersion, staff.ToHashCode());
-        if (Firm != firm || _laid != now)
+        if (Centre != building || _laid != now)
         {
-            (Firm, _laid) = (firm, now);
+            (Centre, _laid) = (building, now);
             Forget();
             w.Transit.Buses.Aside(() => Lay(w));
             Version++;
@@ -107,9 +117,9 @@ public sealed class CommuteWatch
     private void Forget()
     {
         _stretches.Clear();
-        _homes.Clear();
+        _ends.Clear();
         Array.Clear(ByMode);
-        Unreachable = 0;
+        Unreachable = Jobless = 0;
     }
 
     // ---- the ways ----
@@ -122,12 +132,16 @@ public sealed class CommuteWatch
         _drives.Epoch++;
         _drivers.Clear();
         _walks.Clear();
-        var door = w.Buildings[Firm]!.AccessCell;
         for (var r = 0; r < w.People.Capacity; r++)
         {
-            if (w.People.Job[r] != Firm || !w.People.Alive[r]) continue;
-            var home = w.People.Home[r];
-            if (home >= 0) _homes.Add(home);
+            if (!Counts(w, r, Centre)) continue;
+            var (home, job) = (w.People.Home[r], w.People.Job[r]);
+            if (job == Residents.None)
+            {
+                Jobless++;
+                continue;
+            }
+            if ((FromHome ? job : home) is >= 0 and var end) _ends.Add(end);
             var o = w.Weigh(w.Life.TripToWork(r), _drives);
             if (WayOf(w.People.WorkRide[r], o) is not var (mode, plan))
             {
@@ -135,20 +149,20 @@ public sealed class CommuteWatch
                 continue;
             }
             ByMode[(int)mode]++;
-            if (mode == ShopMode.Car) _drivers[o.From] = _drivers.GetValueOrDefault(o.From) + 1;
-            else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start), new(WalkEndKind.Door, o.End), home, Firm);
+            if (mode == ShopMode.Car) _drivers[(o.From, o.To)] = _drivers.GetValueOrDefault((o.From, o.To)) + 1;
+            else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start), new(WalkEndKind.Door, o.End), home, job);
             else
             {
                 w.Transit.Legs(o.Start, o.End, plan, _legs);
                 foreach (var leg in _legs)
-                    if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, home, Firm);
+                    if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, home, job);
                     else if (leg.Mode == ShopMode.Bus) RideBus(w, leg);
                     else RideMetro(w, leg);
             }
         }
-        foreach (var (from, people) in _drivers)
+        foreach (var ((from, to), people) in _drivers)
         {
-            _drives.Way(from, door, _cells);
+            _drives.Way(from, to, _cells);
             Along(w, ShopMode.Car, _cells, people);
         }
         foreach (var ((from, to), people) in _walks) Tread(w, from, to, people);
@@ -296,7 +310,7 @@ public sealed class CommuteWatch
     {
         _marks.Clear();
         _markAt.Clear();
-        if (Firm == Nobody || w.Leaping || _onTheWay.Count == 0) return;
+        if (Centre == Nobody || w.Leaping || _onTheWay.Count == 0) return;
         _placed.Clear();
 
         var now = w.Clock.PhysicsSeconds;
@@ -339,9 +353,9 @@ public sealed class CommuteWatch
         foreach (var token in _onTheWay)
         {
             if (_placed.Contains(token) || !w.People.TryResolve(token, out var r)) continue;
-            var from = w.People.State[r] == ResidentState.ToWork ? w.People.Home[r] : Firm;
+            var from = w.People.State[r] == ResidentState.ToWork ? w.People.Home[r] : w.People.Job[r];
             var cell = from >= 0 ? w.Buildings[from]!.AccessCell : w.Gates.Count > 0 ? w.Gates[0] : -1;
-            if (cell < 0) cell = Grid.Index(w.Buildings[Firm]!.Cell);
+            if (cell < 0) cell = Grid.Index(w.Buildings[Centre]!.Cell);
             Put(token, w.People.Ride[r], from >= 0 ? CommuteMarkKind.Door : CommuteMarkKind.Gate, cell, Middle(w, cell));
         }
     }

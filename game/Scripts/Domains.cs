@@ -22,10 +22,10 @@ public sealed record MapView(string Key, bool Clay = true, bool Traffic = false,
 /// </summary>
 public partial class Domains : Node3D
 {
-    /// <summary>The view that shows how the staff come in, by the domain of their workplace.</summary>
-    public static string CommuteView(Domain d) => d == Domain.Shops ? "shops.commute" : "industry.commute";
-    public bool ShowsCommutes => Active?.Key is "shops.commute" or "industry.commute";
-    /// <summary>The workplace whose staff are being watched, if any.</summary>
+    /// <summary>The view that shows the ways to work, by the domain of the building at one end of them.</summary>
+    public static string CommuteView(Domain d) => d switch { Domain.Homes => "homes.commute", Domain.Shops => "shops.commute", _ => "industry.commute" };
+    public bool ShowsCommutes => Active?.Key is "homes.commute" or "shops.commute" or "industry.commute";
+    /// <summary>The building whose people are being watched on their way to work, if any.</summary>
     public CommuteWatch? Commute;
     private int _commutes = -1;
 
@@ -34,7 +34,7 @@ public partial class Domains : Node3D
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
-        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.happiness", Ramp: 1), new("homes.fill", Ramp: 1)],
+        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.happiness", Ramp: 1), new("homes.fill", Ramp: 1), new("homes.commute", Ramp: 1)],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute", Ramp: 1), new("shops.freight", Ramp: 1, Live: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach", Ramp: 1)],
@@ -548,10 +548,13 @@ public partial class Domains : Node3D
                 case "homes.level" or "shops.level":
                     if (zoned && b!.Zone == (key == "homes.level" ? ZoneType.Residential : ZoneType.Commercial) && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
                     break;
-                // one workplace and where its people live; the rest of the city steps back
-                case "shops.commute" or "industry.commute" when Commute is { Firm: >= 0 } one:
-                    if (b is not null && b.Id == one.Firm) Put(i, CommuteRenderer.FirmTint, 1);
-                    else if (b is not null && one.Homes.Contains(b.Id)) Put(i, CommuteRenderer.HomeTint, 1);
+                // one building and those at the other end of its people's ways; the rest of the city steps back
+                case "homes.commute" or "shops.commute" or "industry.commute" when Commute is { Centre: >= 0 } one:
+                    if (b is not null && (b.Id == one.Centre || one.Ends.Contains(b.Id))) Put(i, CommuteRenderer.BuildingTint(b.Zone, b.Id == one.Centre), 1);
+                    break;
+                // as it counts towards happiness: best within 15 minutes, worst from 45, and beyond the middle they want to leave
+                case "homes.commute":
+                    if (home) Put(i, b!.CommuteYesterday > 0 ? Grade(1.5f - b.CommuteYesterday / 30f) : Vacant, 1);
                     break;
                 case "shops.commute":
                     if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);

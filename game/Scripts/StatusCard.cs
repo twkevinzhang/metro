@@ -327,7 +327,7 @@ public partial class StatusCard : PanelContainer
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
         _id = s.Id;
-        _commutes.Visible = s.Kind == BuildingKind.Zoned && s is { Abandoned: false, Vacant: false, Occupants: > 0, Zone: ZoneType.Commercial or ZoneType.Industrial };
+        _commutes.Visible = s.Kind == BuildingKind.Zoned && s is { Abandoned: false, Vacant: false, Occupants: > 0 } && (s.Zone != ZoneType.Residential || s.HasWorkers);
         _commutes.Text = " " + L10n.T("card.commutes");
         _move.Visible = s.Kind is not (BuildingKind.Zoned or BuildingKind.MetroPortal);
         _move.TooltipText = L10n.T("card.move.d");
