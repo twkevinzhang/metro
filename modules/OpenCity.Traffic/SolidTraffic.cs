@@ -1395,7 +1395,7 @@ public sealed class SolidTraffic
         var cell = Grid.Index(x, y);
         // on the level it was on; a ramp has nothing below it
         if (_roads.RampOn(LinkOf(c)) is not null) return -1;
-        if (RoadNetwork.IsDeck(RoadNetwork.LinkFrom(LinkOf(c))) || _roads.IsRamp(RoadNetwork.Deck(cell))) cell = RoadNetwork.Deck(cell);
+        if (RoadNetwork.IsDeck(RoadNetwork.LinkFrom(LinkOf(c))) || _roads.IsRamp(RoadNetwork.Deck(cell)) || _roads.SlopeAt(RoadNetwork.Deck(cell)) is not null) cell = RoadNetwork.Deck(cell);
         if (_roads.Lanes[cell] == 0) return -1;
         var dir = (int)MathF.Round(c.H / (MathF.PI / 2)) & 3;
         // links run from middle to middle

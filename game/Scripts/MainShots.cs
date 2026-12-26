@@ -1108,6 +1108,85 @@ public partial class Main
     }
 
     /// <summary>Builds an elevated road over the avenue of the sample city by hand, with ramps, looks at it with traffic on both levels, and tears a piece down.</summary>
+    /// <summary>Both kinds of interchange between an elevated road and the highway, as they are pointed at and as they stand (<c>--elevated=folder</c>). The player's own pointer stays where it is.</summary>
+    private async Task ElevatedShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        const int x = SimWorld.HighwayX;
+        var (trumpet, clover, turned) = (new Int2(x, 30), new Int2(x, 55), new Int2(x, 105));
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 3_000_000;
+            foreach (var (at, beyond) in new[] { (trumpet, 0), (clover, 1), (turned, x) })
+            {
+                w.PlaceDeck(new(x - beyond, at.Y), new(x + 30, at.Y), 4);
+                w.PlaceRoad(new(x + 30, at.Y), new(x + 45, at.Y), 4);
+                w.PlaceRamp(w.RampFor(new(x + 26, at.Y), Dir4.E, true));
+                w.PlaceRamp(w.RampFor(new(x + 29, at.Y), Dir4.W, false));
+            }
+        });
+        async Task Look(string name, Int2 at, float dist, float pitch, float yaw, float dx = 0, float dz = 0)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f + dx) * 24, 0, (at.Y + 0.5f + dz) * 24);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.7);
+            if (name != "") Shoot(name);
+        }
+        void Shoot(string name)
+        {
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        async Task Point(Int2 cell, string name)
+        {
+            Tools.Held = Rig.Camera.UnprojectPosition(new Vector3((cell.X + 0.5f) * 24, 0, (cell.Y + 0.5f) * 24));
+            await Wait(0.4);
+            GD.Print($"ELEVATED {name} hover={Tools.Hover} why={Tools.PreviewWhy} cost={Tools.PreviewCost}");
+            Shoot(name);
+        }
+        async Task Preview(Tool tool, Int2 at, string name)
+        {
+            Tools.SetTool(tool);
+            await Look("", at, 620, 50, 20, 4);
+            await Point(new(at.X + 1, at.Y + 1), name);
+        }
+        await Preview(Tool.Trumpet, trumpet, "01-trumpet");
+        await Preview(Tool.Cloverleaf, clover, "02-cloverleaf");
+        await Preview(Tool.Diamond, clover, "03-diamond");
+        await Preview(Tool.Trumpet, clover, "04-trumpet-through");
+        Tools.TurnInterchange();
+        await Preview(Tool.Cloverleaf, turned, "05-cloverleaf-turned");
+        Tools.SetTool(Tool.Inspect);
+        Tools.Held = null;
+        Host.ReadLocked(w =>
+        {
+            w.PlaceInterchange(trumpet, InterchangeKind.Trumpet);
+            w.PlaceInterchange(clover, InterchangeKind.Cloverleaf);
+            w.PlaceInterchange(turned, InterchangeKind.Cloverleaf, true);
+            GD.Print($"ELEVATED built={w.Roads.Interchanges.Count}");
+        });
+        Domains.Set(Domain.None);
+        JumpToHour(10);
+        foreach (var (name, at) in new[] { ("trumpet", trumpet), ("clover", clover), ("turned", turned) })
+        {
+            await Look($"10-{name}-over", at, 620, 55, 0);
+            await Look($"11-{name}-side", at, 330, 22, 65);
+            await Look($"12-{name}-loop", at, 190, 30, -40, -2, -4);
+            await Look($"13-{name}-low", at, 130, 10, 120, 2, 5);
+        }
+        SetOverlay(true);
+        await Look("20-map", clover, 620, 60, 0);
+        SetOverlay(false);
+        JumpToHour(21.5);
+        await Look("21-trumpet-night", trumpet, 420, 40, 40);
+        await Look("22-clover-night", clover, 420, 40, 40);
+        GetTree().Quit();
+    }
+
     private async Task DeckShots(string dir)
     {
         Directory.CreateDirectory(dir);

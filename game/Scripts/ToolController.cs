@@ -88,6 +88,8 @@ public partial class ToolController : Node3D
     public Obstacle PreviewWhy { get; private set; }
     /// <summary>The road cell where the coach terminal in hand would have its stop, -1 without one.</summary>
     public int CoachDoor { get; private set; } = -1;
+    /// <summary>Whether the interchange under the pointer joins an elevated road.</summary>
+    public bool PreviewAloft { get; private set; }
 
     /// <summary>Whether some of the land being zoned is left out for lying beside the highway without a street.</summary>
     public bool PreviewSkipsVerge { get; private set; }
@@ -586,7 +588,7 @@ public partial class ToolController : Node3D
                     }
                 foreach (var it in gone.Interchanges)
                 {
-                    worth += Specs.InterchangeCost(it.Kind);
+                    worth += Specs.InterchangeCost(it.Kind, it.Aloft);
                     names.Add(L10n.T(it.Kind.ToString()));
                 }
                 foreach (var r in gone.Roundabouts)
@@ -799,6 +801,7 @@ public partial class ToolController : Node3D
         var blocked = false;
         PreviewWhy = Obstacle.None;
         PreviewSkipsVerge = false;
+        PreviewAloft = false;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -863,6 +866,7 @@ public partial class ToolController : Node3D
                 var shape = Shape(Tool)!.Value;
                 col = Colors.White;
                 tints = [];
+                var heights = new List<float>();
                 _main.Host.ReadLocked(w =>
                 {
                     var here = w.JunctionNear(h, shape, Across);
@@ -872,10 +876,16 @@ public partial class ToolController : Node3D
                         var fits = PreviewWhy == Obstacle.None;
                         var it = w.InterchangeFor(centre, shape, Across);
                         var ramps = it.Ramps().Select(r => r.Cell).ToHashSet();
+                        var climbs = it.Slopes().ToDictionary(s => s.Cell, s => s.Height((s.Cell.X + 0.5f) * Grid.CellMeters, (s.Cell.Y + 0.5f) * Grid.CellMeters));
+                        PreviewAloft = it.Aloft != Aloft.None;
+                        // the road that is off the ground: the elevated one as far as the ramps, or the one that is lifted
+                        bool Over(Int2 c) => it.Aloft == Aloft.Short ? it.IsBelow(c) && it.Out(c) >= it.Street.West && it.Out(c) <= it.Street.East
+                            : it.IsAbove(c) && (it.Aloft == Aloft.Long || Math.Abs(it.Up(c)) < it.Raised);
                         col = fits ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.2f, 0.2f);
                         Rect(it.Low, it.High, cells);
                         // the ramps stand out, and the road that is lifted, as far as it is off the ground
-                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : it.IsAbove(c) && Math.Abs(it.Up(c)) < it.Raised ? 0.6f : 0.3f));
+                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : Over(c) ? 0.6f : 0.3f));
+                        heights.AddRange(cells.Select(c => climbs.TryGetValue(c, out var up) ? up : PreviewAloft && Over(c) ? Interchange.DeckHeight : 0));
                         if (fits) cost = w.QuoteInterchange(centre, shape, Across);
                     }
                     else
@@ -884,14 +894,17 @@ public partial class ToolController : Node3D
                         PreviewWhy = w.WhyNoInterchange(h, shape, Across);
                         cells.Add(h);
                         tints.Add(new Color(1f, 0.2f, 0.2f, 0.55f));
+                        heights.Add(0);
                     }
                     foreach (var site in w.InterchangeSites(shape, Across))
                     {
                         if (site == here) continue;
                         cells.Add(site);
                         tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
+                        heights.Add(w.Roads.IsCovered(Grid.Index(site)) ? Interchange.DeckHeight : 0);
                     }
                 });
+                lifts = [.. heights];
                 break;
             }
             case Tool.SmallRoundabout or Tool.LargeRoundabout:

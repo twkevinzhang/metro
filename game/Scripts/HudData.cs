@@ -85,8 +85,14 @@ public sealed class HudData
         /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
         public int GoodDaysToGo = -1;
         public ExitReason Exit;
+        /// <summary>What the map of this building can show; empty for land and public buildings.</summary>
+        public TripView[] Views = [];
+        /// <summary>Derelict: the bad days that led up to it, the oldest first; empty when none were kept.</summary>
+        public PastDay[] Past = [];
         /// <summary>How much longer than on empty streets its lorries took over the last 24 hours, below 0 when none went out.</summary>
         public float FreightRatio = -1;
+        /// <summary>Over the last 24 hours it was nobody taking its goods that held it up, more than the roads.</summary>
+        public bool Unshipped;
         /// <summary>Top-left cell and side of the lot.</summary>
         public Int2 Cell;
         public int Size, Upkeep;
@@ -121,8 +127,6 @@ public sealed class HudData
         public SchoolCount? School;
         /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>
         public int[]? Schooled;
-        /// <summary>Homes: whether anybody who lives there has work.</summary>
-        public bool HasWorkers;
         /// <summary>Firms that ask for schooling: what they ask for, and how many posts stand open for want of it.</summary>
         public Schooling Wanted;
         public int Short;
@@ -136,8 +140,8 @@ public sealed class HudData
         public float OutsideShare;
         /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
         public bool HasLoads;
-        /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, and how many malls they went to today.</summary>
-        public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls;
+        /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, how many malls they went to today, and loads that left town yesterday.</summary>
+        public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls, Exports;
         /// <summary>Coach terminals: how their coaches do.</summary>
         public CoachReport? Coaches;
     }
@@ -146,7 +150,6 @@ public sealed class HudData
     private (int Building, long City) _counted = (-1, -1);
     private SchoolCount? _school;
     private int[]? _schooled;
-    private bool _hasWorkers;
     private int[] _waysToWork = [];
 
     private void CountResidentsFor(SimWorld w, Building b)
@@ -161,7 +164,6 @@ public sealed class HudData
             _ => null,
         };
         _schooled = b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false } ? w.SchoolingOf(b) : null;
-        _hasWorkers = _schooled is not null && w.HasWorkers(b);
         _waysToWork = _schooled is not null ? w.WaysToWork(b) : [];
     }
 
@@ -308,8 +310,9 @@ public sealed class HudData
             CountResidentsFor(w, b);
             Selected = new BuildingInfo
             {
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
+                Views = SimWorld.ViewsOf(b), Past = b.Abandoned ? [.. b.Past] : [],
                 Cell = b.Cell, Size = b.Size, Commute = b.LastDay.Commute, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),
@@ -317,9 +320,11 @@ public sealed class HudData
                 Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = _schooled is not null ? _waysToWork : b.LastDay.StaffBy(),
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
-                Schooled = _schooled, HasWorkers = _hasWorkers,
+                Schooled = _schooled,
                 Wanted = Shared.SchoolingNeeded(b.Industry), Coaches = w.CoachesOf(b.Id),
             };
+            // an empty building draws nothing and so is given nothing: what counts is whether it could get it
+            if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
             {
                 var (local, outside) = w.StaffOf(b);
@@ -336,6 +341,7 @@ public sealed class HudData
                 Selected.WaitingCap = b.Level * IndustrySpecs.LoadsPerLevel;
                 (Selected.LorriesBusy, Selected.Lorries) = w.FleetOf(b);
                 Selected.ServedMalls = b.ServedMalls.Count;
+                Selected.Exports = b.ExportsYesterday;
             }
             if (b.IsMall)
             {

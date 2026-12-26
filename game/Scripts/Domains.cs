@@ -7,7 +7,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People, Events }
+public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People, Events, Building }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
@@ -22,12 +22,15 @@ public sealed record MapView(string Key, bool Clay = true, bool Traffic = false,
 /// </summary>
 public partial class Domains : Node3D
 {
-    /// <summary>The view that shows the ways to work, by the domain of the building at one end of them.</summary>
-    public static string CommuteView(Domain d) => d switch { Domain.Homes => "homes.commute", Domain.Shops => "shops.commute", _ => "industry.commute" };
-    public bool ShowsCommutes => Active?.Key is "homes.commute" or "shops.commute" or "industry.commute";
+    public bool ShowsCommutes => Active?.Key is "homes.commute" or "shops.commute" or "industry.commute" or "building.commute";
     /// <summary>The building whose people are being watched on their way to work, if any.</summary>
     public CommuteWatch? Commute;
-    private int _commutes = -1;
+    /// <summary>What there is to see of the one building whose map is open.</summary>
+    public BuildingWatch? Building;
+    /// <summary>The views its map has, and whether people live in it.</summary>
+    public TripView[] BuildingViews { get; private set; } = [];
+    public bool BuildingIsHome { get; private set; }
+    private (int, int) _watched = (-1, -1);
 
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
@@ -48,6 +51,8 @@ public partial class Domains : Node3D
         [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
         [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Ramp: 2), new("metro.value", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
         [Domain.Events] = [new("events.normal", Clay: false), new("events.venues", Highlight: KindVisitor, Live: true)],
+        // in the order of TripView
+        [Domain.Building] = [new("building.commute"), new("building.freight"), new("building.customers")],
         [Domain.Bus] = [new("bus.normal", Clay: false), new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
     };
 
@@ -120,7 +125,7 @@ public partial class Domains : Node3D
     /// <summary>What the bulldozer is kept to while a domain's map is open; null, for everything, without one or on those about the whole city.</summary>
     public static Scope? ScopeOf(Domain d) => d switch
     {
-        Domain.None or Domain.Money or Domain.People or Domain.Events => null,
+        Domain.None or Domain.Money or Domain.People or Domain.Events or Domain.Building => null,
         Domain.Homes => new Scope(Zone: ZoneType.Residential),
         Domain.Shops => new Scope(Zone: ZoneType.Commercial),
         Domain.Industry => new Scope(Zone: ZoneType.Industrial),
@@ -147,6 +152,7 @@ public partial class Domains : Node3D
         Domain.Money => ("coin", new Color(1f, 0.82f, 0.3f)),
         Domain.People => ("people", new Color(0.62f, 0.85f, 1f)),
         Domain.Events => ("event", EventPanel.Tint),
+        Domain.Building => ("pin", new Color(0.55f, 0.95f, 1f)),
         _ => ("inspect", Colors.White),
     };
 
@@ -369,6 +375,15 @@ public partial class Domains : Node3D
 
     public void SetView(int view) => Set(Current, view);
 
+    /// <summary>Opens the map of one building, or turns the one that is open to another building.</summary>
+    public void SetBuilding(TripView[] views, bool home, TripView view)
+    {
+        // the panel lists the views, so it has to be made anew for other ones
+        if (Current == Domain.Building && (home != BuildingIsHome || !views.AsSpan().SequenceEqual(BuildingViews))) Current = Domain.None;
+        (BuildingViews, BuildingIsHome) = (views, home);
+        Set(Domain.Building, (int)view);
+    }
+
     public void Invalidate() => _version = -1;
 
     public override void _Process(double delta)
@@ -425,7 +440,7 @@ public partial class Domains : Node3D
             _dirty = false;
             return;
         }
-        if (Commute is not null && _commutes != Commute.Version) (_commutes, _dirty) = (Commute.Version, true);
+        if ((Commute?.Version ?? 0, Building?.Version ?? 0) is var watched && watched != _watched) (_watched, _dirty) = (watched, true);
         if (!_dirty && _version == w.CityVersion && !live && _sinceRepaint < 2) return;
         _dirty = false;
         _version = w.CityVersion;
@@ -551,8 +566,11 @@ public partial class Domains : Node3D
                     if (zoned && b!.Zone == (key == "homes.level" ? ZoneType.Residential : ZoneType.Commercial) && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
                     break;
                 // one building and those at the other end of its people's ways; the rest of the city steps back
-                case "homes.commute" or "shops.commute" or "industry.commute" when Commute is { Centre: >= 0 } one:
+                case "homes.commute" or "shops.commute" or "industry.commute" or "building.commute" when Commute is { Centre: >= 0 } one:
                     if (b is not null && (b.Id == one.Centre || one.Ends.Contains(b.Id))) Put(i, CommuteRenderer.BuildingTint(b.Zone, b.Id == one.Centre), 1);
+                    break;
+                case "building.commute" or "building.freight" or "building.customers" when Building is { Centre: >= 0 } its:
+                    if (b is not null && (b.Id == its.Centre || its.Ends.Contains(Grid.Index(b.Cell)))) Put(i, CommuteRenderer.BuildingTint(b.Zone, b.Id == its.Centre), 1);
                     break;
                 // as it counts towards happiness: best within 15 minutes, worst from 45, and beyond the middle they want to leave
                 case "homes.commute":
@@ -905,6 +923,7 @@ public partial class Domains : Node3D
                 Add("zoneR", "stat.taxHomes", homes.ToString("#,0"));
                 Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
+                if (w.Budget.LastExports > 0) Add("truck", "stat.exports", w.Budget.LastExports.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
                 Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
                 Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");

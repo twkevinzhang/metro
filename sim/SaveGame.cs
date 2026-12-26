@@ -66,6 +66,11 @@ public static class SaveGame
         public long LastExpense { get; set; }
         /// <summary>Tax lost to thieves yesterday; 0 in older saves.</summary>
         public long TheftLoss { get; set; }
+        /// <summary>Loads that left town since midnight, and what those of the last full day brought in; 0 in saves made before they paid.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsToday { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastExports { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
         /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
@@ -80,6 +85,11 @@ public static class SaveGame
         /// <summary>How happy the city is, and the protest under way; null before the first midnight with people, and in saves made before there was happiness.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MoodData? Mood { get; set; }
+        /// <summary>How the trips of today and yesterday ended, see <see cref="TripLog"/>, and the traffic they met, see <see cref="JamLog"/>. Null in saves made before that was kept.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Trips { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Jams { get; set; }
     }
 
     public sealed class MoodData
@@ -149,6 +159,9 @@ public static class SaveGame
         /// <summary>Null in saves made before garbage existed: they get a fresh grace period.</summary>
         public int? LastCollectedDay { get; set; }
         public bool TrashPile { get; set; }
+        /// <summary>See <see cref="PastDay.Capture"/>; null where there are none and in saves made before they were kept.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Past { get; set; }
         // yesterday's traffic and today's so far: without them every load would be a day without congestion
         public float Attendance { get; set; } = 1f;
         public float FreightRatio { get; set; } = 1f;
@@ -179,6 +192,11 @@ public static class SaveGame
         /// <summary>Logistics parks: restocking lorries sent today, and how much longer than on empty streets the last one took.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Deliveries { get; set; }
+        /// <summary>Logistics parks: loads that left town today and yesterday.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Exports { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ExportsYesterday { get; set; }
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
@@ -261,6 +279,7 @@ public static class SaveGame
 
     internal static Data Capture(SimWorld w)
     {
+        w.LayAll();
         var d = new Data
         {
             Tick = w.Clock.Tick,
@@ -288,9 +307,9 @@ public static class SaveGame
             Highway = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Highway[i]).ToList(),
             OutsideCell2 = w.OutsideCell2,
             Interchanges = [.. w.Roads.Interchanges.Select(i => Grid.Index(i.Centre))],
-            InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast, Interchange.Shapes - 1, i.Across ? 1 : 0 })],
+            InterchangeKinds = [.. w.Roads.Interchanges.Select(i => new[] { (int)i.Kind, i.Turned ? 1 : 0, i.LaidWest, i.LaidEast, Interchange.Shapes - 1, i.Across ? 1 : 0, (int)i.Aloft })],
             Roundabouts = [.. w.Roads.Roundabouts.Select(r => (int[])[Grid.Index(r.Centre), (int)r.Size, .. r.Size == RoundaboutSize.Large ? w.Roads.Under(r) : []])],
-            Decks = [.. Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.IsCovered(i) && !w.Roads.IsRamp(RoadNetwork.Deck(i))).Select(i => (Cell: i, Lanes: (int)w.Roads.Lanes[RoadNetwork.Deck(i)], Way: (int)w.Roads.OneWay[RoadNetwork.Deck(i)])).Select(k => k.Way < 0 ? new[] { k.Cell, k.Lanes } : [k.Cell, k.Lanes, k.Way])],
+            Decks = [.. Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.IsCovered(i) && !w.Roads.IsRamp(RoadNetwork.Deck(i)) && w.Roads.SlopeAt(RoadNetwork.Deck(i)) is null).Select(i => (Cell: i, Lanes: (int)w.Roads.Lanes[RoadNetwork.Deck(i)], Way: (int)w.Roads.OneWay[RoadNetwork.Deck(i)])).Select(k => k.Way < 0 ? new[] { k.Cell, k.Lanes } : [k.Cell, k.Lanes, k.Way])],
             Ramps = [.. w.Roads.Ramps.Select(r => new[] { Grid.Index(r.Start), (int)r.Way, r.Down ? 1 : 0, r.Side ? 2 : 0, r.Lanes })],
             Industry = w.Industry.Select(k => (byte)k).ToArray(),
             Bonds = w.Budget.Bonds.Select(b => new[] { b.Daily, b.DaysLeft }).ToList(),
@@ -298,12 +317,16 @@ public static class SaveGame
             LastIncome = w.Budget.LastIncome,
             LastExpense = w.Budget.LastExpense,
             TheftLoss = w.TheftLossYesterday,
+            ExportsToday = w.ExportsToday,
+            LastExports = w.Budget.LastExports,
             PaidToday = w.Budget.PaidToday,
             EventsToday = w.Budget.EventsToday,
             LastEvents = w.Budget.LastEvents,
             Events = w.Bookings.Capture(),
             Crowd = w.Crowd.Capture(),
             Mood = w.CaptureMood(),
+            Trips = w.Trips.Capture(),
+            Jams = w.Jams.Capture(),
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
@@ -312,7 +335,7 @@ public static class SaveGame
             var (hoursRead, hours) = b.Kind == BuildingKind.Zoned ? b.LastDay.Capture() : (null!, null!);
             d.Buildings.Add(new BuildingData
             {
-                HoursRead = hoursRead, Hours = hours,
+                HoursRead = hoursRead, Hours = hours, Past = PastDay.Capture(b.Past),
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, EmptyDays = b.LandState.EmptyDays, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
@@ -323,6 +346,7 @@ public static class SaveGame
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
                 Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal ? b.AccessCell : null,
+                Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,

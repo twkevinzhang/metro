@@ -101,7 +101,7 @@ public sealed partial class ResidentLife
                 break;
             case ResidentState.ToShop when failed:
                 people.State[r] = ResidentState.Home;
-                report(new MissedMall(people.ShopAt[r]));
+                report(new MissedMall(r, people.ShopAt[r], people.Ride[r]));
                 break;
             case ResidentState.ToShop:
                 report(new ReachedMall(r, people.ShopAt[r], people.Ride[r]));
@@ -125,6 +125,7 @@ public sealed partial class ResidentLife
     private void CountCommute(int r, float minutes, bool bad)
     {
         var counted = Math.Min(minutes, Shared.CommuteFailMinutes);
+        report(new WentToWork(r, people.Home[r], people.Job[r], people.Ride[r], bad));
         if (people.Job[r] >= 0)
         {
             var job = staff[people.Job[r]]!;

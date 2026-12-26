@@ -13,13 +13,16 @@ public sealed partial class SimWorld
     /// <summary>On the hour. The one that ends the day is read while the day is settled, before its counts start afresh.</summary>
     private void HourEnds()
     {
-        if ((int)Math.Round(Clock.HourOfDay) % 24 is > 0 and var hour)
-            foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+        if ((int)Math.Round(Clock.HourOfDay) % 24 is not (> 0 and var hour)) return;
+        foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+        Jams.Read(Roads, Traffic, hour - 1);
+        Trips.Hour = (byte)hour;
     }
 
     private void ReadLastHour()
     {
         foreach (var b in Buildings) b?.LastDay.Read(b, 23, dayEnds: true);
+        Jams.Read(Roads, Traffic, 23);
     }
 
     private void DailyStep()
@@ -100,6 +103,8 @@ public sealed partial class SimWorld
             DailyGarbage(b);
             // the street in front of it was closed by others: that is not held against it
             if (!held) DerelictClock.CloseDay(b.LandState, bad);
+            if (bad && !held) KeepDay(b, b.Exit);
+            else if (!held && !(b.IsMall && b.WeakDays > 0)) b.Past.Clear();
             var level = b.Level;
             if (DerelictClock.GivesUp(b.LandState)) Abandon(b);
             else if (fullDay && !held) ReviewMall(b);
@@ -116,12 +121,14 @@ public sealed partial class SimWorld
             }
         }
 
+        CollectTrips();
+
         for (var c = 0; c < Grid.CellCount; c++)
             if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
-        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
+        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind, i.Aloft);
         foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)
@@ -137,12 +144,16 @@ public sealed partial class SimWorld
         EventsDaily(trade);
 
         foreach (var b in Buildings) b?.LastDay.DayBegins(b);
+        Trips.DayEnds();
+        Jams.DayEnds();
         _garbage.EmptyDumps();
         Traffic.StartDay();
         MetroDaily(ref income, ref expense);
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;
+        Budget.LastExports = (long)_freight.CloseExports() * FirmSpecs.ExportPay;
+        income += Budget.LastExports;
         TheftLossYesterday = stolen;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);

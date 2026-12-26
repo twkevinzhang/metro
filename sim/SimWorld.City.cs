@@ -42,6 +42,7 @@ public sealed partial class SimWorld
         RestockMalls();
         SendFactoryFreight();
         SendParkFreight();
+        LaySome();
         CityVersion++;
     }
 

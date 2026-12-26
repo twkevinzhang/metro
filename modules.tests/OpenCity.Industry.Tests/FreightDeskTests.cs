@@ -448,6 +448,11 @@ public class FreightDeskTests
         f.Desk.CountStuck();
         f.Desk.CountStuck();
         Assert.Equal((2, 360f, 1), (state.FreightTripsToday, state.FreightActualToday, f.Desk.LorriesOut(firm)));
+        // each night it is still out goes on record
+        var stuck = new HaulEnded(firm, HaulEnded.Outside, Firms.Street(40), Firms.Street(62), 60, 180, Failed: true);
+        Assert.Equal([stuck, stuck], f.Ended);
+        f.Desk.Arrived(0, failed: false, 200);
+        Assert.Equal(stuck with { Took = 200, Failed = false }, f.Ended[^1]);
     }
 
     [Fact]
@@ -459,5 +464,49 @@ public class FreightDeskTests
         FreightDesk.NoteDone(park, failed: false, 150);
         FreightDesk.NoteDone(park, failed: true, 1);
         Assert.Equal((100f, 450f, 2), (park.FreightMean, park.FreightActualToday, park.FreightTripsToday));
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void ALoadThatLeavesTown_IsAnExport_OneThatTurnsBackIsNot(bool failed, int exports)
+    {
+        var f = new Firms();
+        var park = f.Add(IndustryKind.Logistics, 40);
+        f.All[park]!.State.Waiting = 1;
+        f.Desk.Send(park, Gate);
+        Assert.Equal(0, f.Desk.ExportsToday);
+        f.Desk.Arrived(f.Trips[0].Owner.Id, failed, 60);
+        Assert.Equal((exports, exports), (f.Desk.ExportsToday, f.All[park]!.State.ExportsToday));
+    }
+
+    [Fact]
+    public void WhatGoesToAParkOrAMall_IsNoExport()
+    {
+        var f = new Firms();
+        int factory = f.Add(IndustryKind.Manufacturing, 30), park = f.Add(IndustryKind.Logistics, 40);
+        f.All[factory]!.State.Packed = 1;
+        f.Desk.Send(factory, Firms.Street(40), park);
+        f.Desk.Arrived(f.Trips[0].Owner.Id, failed: false, 60);
+        f.Desk.Lend(park, trip: 3);
+        f.Desk.Returned(3, back: 60, delivered: true);
+        Assert.Equal(0, f.Desk.ExportsToday);
+    }
+
+    [Fact]
+    public void AParkPulledDownMeanwhile_StillExportedItsLoad_AndTheDayEndsForAll()
+    {
+        var f = new Firms();
+        int gone = f.Add(IndustryKind.Logistics, 40), stays = f.Add(IndustryKind.Logistics, 50);
+        foreach (var id in new[] { gone, stays })
+        {
+            f.All[id]!.State.Waiting = 1;
+            f.Desk.Send(id, Gate);
+        }
+        f.All[gone] = null;
+        foreach (var trip in f.Trips.ToArray()) f.Desk.Arrived(trip.Owner.Id, failed: false, 60);
+        Assert.Equal(2, f.Desk.CloseExports());
+        Assert.Equal((0, 0, 1), (f.Desk.ExportsToday, f.All[stays]!.State.ExportsToday, f.All[stays]!.State.ExportsYesterday));
+        Assert.Equal(0, f.Desk.CloseExports());
     }
 }

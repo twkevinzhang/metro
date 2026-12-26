@@ -20,6 +20,7 @@ public sealed partial class SimWorld
     private void Reopen(Building b)
     {
         DerelictClock.Reopen(b.LandState);
+        b.Past.Clear();
         _grid.Reserve(b.UtilityLoad);
         if (b.IsMall) _malls.Reopened(b.Id);
         CityVersion++;
