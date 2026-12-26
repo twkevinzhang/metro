@@ -462,7 +462,7 @@ public partial class Hud : CanvasLayer
             new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
         Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
         Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
-        Tray("road4", road, "Streets", [.. Lanes(false), new Pick(Tool.Crosswalk, "Crosswalk", "crosswalk", SimWorld.CrosswalkCost), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
+        Tray("road4", road, "Streets", [.. Lanes(false), new Pick(Tool.Crosswalk, "Crosswalk", "crosswalk", SimWorld.CrosswalkCost), new Pick(Tool.Arterial, "Arterial", "arterial", SimWorld.ArterialCost), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
         var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
         Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Roundabout), R(Tool.Trumpet), R(Tool.Cloverleaf));
         var turn = _turn = NewButton(decks, "turn", road, 34);
@@ -1687,6 +1687,7 @@ public partial class Hud : CanvasLayer
                 : tools.Tool is Tool.Trumpet or Tool.Cloverleaf && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.elevated"
                 : ToolController.Shape(tools.Tool) is not null && tools.PreviewWhy is (Obstacle.OneWay or Obstacle.BusStop or Obstacle.Highway) ? $"why.{tools.PreviewWhy}.interchange"
                 : ToolController.Circle(tools.Tool) is not null && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.roundabout"
+                : tools.Tool == Tool.Arterial && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.arterial"
                 : "why." + tools.PreviewWhy);
             if (tools.PreviewInWay is { } inWay) _cost.Text = string.Format(L10n.T("why.Building.named"), L10n.T(inWay));
             _cost.AddThemeColorOverride("font_color", Colors.White);
@@ -1700,6 +1701,7 @@ public partial class Hud : CanvasLayer
         {
             _cost.Visible = true;
             _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
+            if (tools.PreviewJunctions > 0) _cost.Text = string.Format(L10n.T(tools.PreviewJunctions == 1 ? "arterial.junction" : "arterial.junctions"), tools.PreviewJunctions) + "\n" + _cost.Text;
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
             if (tools.PreviewDaily > 0) _cost.Text += $"\n−{Fmt(tools.PreviewDaily)}{L10n.T("perDay")}";
             if (tools.PreviewGone.Count > 0)

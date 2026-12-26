@@ -9,6 +9,8 @@ public sealed class Pathfinder : ITravelTimes
     /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
     public const int CacheCapacity = 4096;
     public const float SignalPenaltySeconds = 4f;
+    /// <summary>The same along a street that has priority there, and across one.</summary>
+    public const float ArterialPenaltySeconds = 2f, AcrossPenaltySeconds = 6f;
     /// <summary>Wait for a gap before a roundabout.</summary>
     public const float RoundaboutWaitSeconds = 2f;
     /// <summary>However bad a jam is, a route through it is reckoned at no less than this, in metres per second.</summary>
@@ -125,7 +127,16 @@ public sealed class Pathfinder : ITravelTimes
         if (!_passesClosed && _roads.ShutsOut(link)) return float.PositiveInfinity;
         var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
-        return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : _roads.ComesToRoundabout(link) ? cost + RoundaboutWaitSeconds : cost;
+        return _roads.HasLights(_roads.LinkTo(link)) ? cost + LightsCost(link) : _roads.ComesToRoundabout(link) ? cost + RoundaboutWaitSeconds : cost;
+    }
+
+    /// <summary>What the lights at the end of a link cost: less where only this street has priority, more where only the one across has.</summary>
+    private float LightsCost(int link)
+    {
+        var cell = _roads.LinkTo(link);
+        if (cell >= Grid.CellCount || !_roads.ArterialsCount) return SignalPenaltySeconds;
+        int priority = _roads.Arterial[cell], own = 1 << (_roads.Way(link) & 1);
+        return priority is 0 or 3 ? SignalPenaltySeconds : priority == own ? ArterialPenaltySeconds : AcrossPenaltySeconds;
     }
 
     private void EnsureGraph()

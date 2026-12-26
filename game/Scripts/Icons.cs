@@ -31,6 +31,7 @@ public static class Icons
         ["turn"] = $"<path {S} d='M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500'/>",
         ["oneway"] = $"<path {S} d='M3 12h15M13 6l6 6-6 6'/>",
         ["crosswalk"] = $"<path {S} d='M2 4h20M2 20h20'/><path fill='#fff' d='M4 7h2.500v10H4zM8.500 7H11v10H8.500zM13 7h2.500v10H13zM17.500 7H20v10h-2.500z'/>",
+        ["arterial"] = $"<path {S} d='M12 2v4M12 18v4M2 12h15M14 8l4 4-4 4'/><circle cx='7' cy='6' r='2.200' fill='#5ad67a'/><circle cx='17' cy='19' r='2.200' fill='#5ad67a'/>",
         ["move"] = $"<path {S} d='M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3'/>",
         ["bulldoze"] = $"<path {S} d='M3 17h11v-5H8l-2 5M14 12h3l3 5h-6M2 20h20M17 7l3-3M4 8l3 3'/>",
         ["copy"] = $"<rect {S} x='9' y='9' width='12' height='12' rx='2'/><path {S} d='M15 5V4.500A1.500 1.500 0 0013.500 3h-9A1.500 1.500 0 003 4.500v9A1.500 1.500 0 004.500 15H5'/>",

@@ -160,6 +160,8 @@ public sealed class SolidTraffic
     private readonly Dictionary<int, Car> _standing = [];
     private readonly float[] _speed;
     private readonly Func<byte, Pathfinder> _paths;
+    private readonly Arterials _arterials;
+    private bool _fixedSignals;
     private int _version = -1, _seeds;
     private long _steps;
 
@@ -169,14 +171,20 @@ public sealed class SolidTraffic
     {
         (_roads, _speed, _paths) = (roads, speed, paths);
         (_drive, _measure, _stir, _rouse) = (Drive, Measure, Stirs, Rouses);
+        _arterials = new Arterials(roads);
+        roads.SetArterialsCount(false);
     }
 
     public double Now { get; set; }
 
-    /// <summary>Seconds of a fixed light's round: each street has half of it green.</summary>
+    /// <summary>Seconds of a fixed light's round: each street has half of it green, but for those with priority.</summary>
     public double SignalCycle { get; set; } = 20;
     /// <summary>Every junction keeps to a fixed round instead of giving green to whoever waits.</summary>
-    public bool FixedSignals { get; set; }
+    public bool FixedSignals
+    {
+        get => _fixedSignals;
+        set => _roads.SetArterialsCount(_fixedSignals = value);
+    }
     /// <summary>
     /// Seconds without moving at all after which a driver gives the trip up: the vehicle is gone from the road and the trip is
     /// lost as <see cref="TripOutcome.GaveUp"/>. The same as in a time jump, where traffic is reckoned. 0, and nobody ever does. A bus at its stop is not waiting for the road.
@@ -191,10 +199,13 @@ public sealed class SolidTraffic
     public int[] GaveUp { get; } = new int[VehicleKinds.Ambulance + 1];
 
     /// <inheritdoc cref="SignalTimetable.GreenAt"/>
-    public bool GreenAt(int cell, int dir, double now) => SignalTimetable.GreenAt(cell, dir, now, SignalCycle);
+    public bool GreenAt(int cell, int dir, double now) => (dir & 1) == _arterials.GreenAxis(cell, now, SignalCycle);
 
     /// <inheritdoc cref="SignalTimetable.NextGreen"/>
-    public double NextGreen(int cell, int dir, double t) => SignalTimetable.NextGreen(cell, dir, t, SignalCycle);
+    public double NextGreen(int cell, int dir, double t) => _arterials.NextGreen(cell, dir, t, SignalCycle);
+
+    /// <inheritdoc cref="Arterials.Roads"/>
+    public List<(Dir4 Way, IReadOnlyList<int> Road)> ArterialRoads() => _arterials.Roads();
 
     public IReadOnlyList<Car> Cars => _bodies.All;
     /// <summary>Vehicles still in their lots because the street before them is full.</summary>
@@ -917,7 +928,7 @@ public sealed class SolidTraffic
             if (FixedSignals)
             {
                 // red: whoever was let in but can still stop before the line waits for the next green
-                var axis = SignalTimetable.GreenAxis(j.Cell, Now, SignalCycle);
+                var axis = _arterials.GreenAxis(j.Cell, Now, SignalCycle);
                 for (var i = j.Inside.Count - 1; i >= 0; i--)
                     if (j.Inside[i] is { Crossing: false } held && (_roads.Way(held.Leg.End) & 1) != axis && StopAt(held.Leg, held.HalfL) - 0.5f - held.Along > held.Forward * held.Forward / (2 * Brake))
                     {

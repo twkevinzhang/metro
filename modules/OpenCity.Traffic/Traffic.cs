@@ -196,6 +196,12 @@ public sealed partial class Traffic
     /// <summary>Whether whoever comes here in this direction has green.</summary>
     public bool IsGreen(int cell, int dir) => _streets.Light(cell, dir);
 
+    /// <inheritdoc cref="Arterials.Roads"/>
+    public List<(Dir4 Way, IReadOnlyList<int> Road)> ArterialRoads() => _streets.ArterialRoads();
+
+    /// <inheritdoc cref="SolidTraffic.NextGreen"/>
+    internal double NextGreen(int cell, int dir, double t) => _streets.NextGreen(cell, dir, t);
+
     /// <inheritdoc cref="SolidTraffic.LightAt"/>
     public float LightAt(int link) => _streets.LightAt(link);
 
