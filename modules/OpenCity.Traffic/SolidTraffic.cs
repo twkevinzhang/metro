@@ -128,6 +128,9 @@ public sealed class SolidTraffic
     private const float GetsOn = 0.3f, StandingForgotten = 5f;
     /// <summary>Lanes are changed above this many metres a second, no nearer to the stop line than so many metres, and only into a gap that lasts so many seconds at the speeds of the two.</summary>
     private const float ChangeSpeed = 0.5f, ChangeBefore = 14f, ChangeSeconds = 1.5f;
+    /// <summary>Metres short of the stop line within which a driver kept out of the lane he has to turn from eases off for it.
+    /// Further back there is time yet, and a whole street of drivers easing off would thin out every jam in town.</summary>
+    private const float EaseWithin = 150f;
     /// <summary>Metres to the side for every metre driven while changing lanes.</summary>
     private const float ChangeSlant = 0.2f;
     /// <summary>The same beside a ramp, where the lanes themselves move over.</summary>
@@ -1329,7 +1332,7 @@ public sealed class SolidTraffic
                 // two that run side by side at the same speed would never part, so before a turn he drops back; of two who want
                 // each other's lane, only the one that is not ahead does
                 var swaps = o.Want != o.Lane && Math.Sign(o.Want - o.Lane) == Math.Sign(c.Lane - o.Lane) && (gap > 0 || gap == 0 && c.Seed < o.Seed);
-                if (!swaps && o.Forward > ChangeSpeed && c.Arrive == float.PositiveInfinity && !_roads.Parts(c.Leg.Cell) && !_roads.AllTurn(c.Leg.End))
+                if (!swaps && StopAt(c.Leg, c.HalfL) - c.Along < EaseWithin && o.Forward > ChangeSpeed && c.Arrive == float.PositiveInfinity && !_roads.Parts(c.Leg.Cell) && !_roads.AllTurn(c.Leg.End))
                     c.Ease = Math.Min(c.Ease, Math.Max(2 * ChangeSpeed, o.Forward * TooCloseShare));
             }
             if (clear) c.Lane = to;
