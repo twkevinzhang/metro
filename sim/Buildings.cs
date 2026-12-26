@@ -100,6 +100,9 @@ public sealed class Building
     public int Grace { get => MallState.Grace; set => MallState.Grace = value; }
     public int WeakDays { get => MallState.WeakDays; set => MallState.WeakDays = value; }
 
+    /// <summary>What the player is shown of its traffic; see <see cref="OpenCity.Sim.LastDay"/>.</summary>
+    public LastDay LastDay { get; } = new();
+
     public TaxState TaxState { get; } = new();
     public long TaxPaid { get => TaxState.TaxPaid; set => TaxState.TaxPaid = value; }
 

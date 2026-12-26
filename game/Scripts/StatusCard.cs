@@ -225,24 +225,24 @@ public partial class StatusCard : PanelContainer
         }
         if (s.Abandoned) return Say("abandoned", Plain);
         if (s.Vacant && s.Block != IndustryBlock.None) return Say("blocked", Plain, L10n.T("block." + s.Block));
+        // whether it is supplied shows at once, whatever last night made of it
+        if (!s.Powered) return Say("power", Urgent);
+        if (!s.Watered) return Say("water", Urgent);
         // they want to leave: what for, and what would keep them
-        if (s.Exit != ExitReason.None)
+        if (s.Exit is not (ExitReason.None or ExitReason.Utilities))
         {
             var cure = s.Exit switch
             {
-                ExitReason.Attendance => "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute",
-                ExitReason.Utilities => s.Powered ? "water" : "power", _ => null,
+                ExitReason.Attendance => "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute", _ => null,
             };
-            return ($"{L10n.T("exit." + s.Exit)}：{(cure is null ? "" : Split(L10n.T("hint." + cure)).todo)}", Urgent);
+            return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{(cure is null ? "" : Split(L10n.T("hint." + cure)).todo)}", Urgent);
         }
-        if (!s.Powered) return Say("power", Urgent);
-        if (!s.Watered) return Say("water", Urgent);
         if (!s.Sewered) return Say("sewage", Urgent);
         if (s.Vacant) return null;
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
-        if (!home && s.Occupants > 0 && s.Attendance < 0.5f) return Say("staff", Urgent);
+        if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return Say("staff", Urgent);
         if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
         if (s.NeedsServices)
         {
@@ -251,7 +251,7 @@ public partial class StatusCard : PanelContainer
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
         if (home && s.NeedsServices && s.Leisure < 0.8f) return Say("stayin", s.Leisure < 0.5f ? Urgent : Soon);
-        if (s.Mall && s.EmptyYesterday > 0 && s.EmptyYesterday * 5 >= Math.Max(0, s.Customers))
+        if (s.Mall && s.LeftEmpty > 0 && s.LeftEmpty * 5 >= Math.Max(0, s.Customers))
             return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
@@ -450,14 +450,14 @@ public partial class StatusCard : PanelContainer
             var outside = Mathf.RoundToInt(s.OutsideShare * 100);
             _suppliers.Show([100 - outside, outside], unit: null);
         }
-        if (s.EmptyYesterday > 0) _empty.Show(string.Format(L10n.T("people.n"), s.EmptyYesterday.ToString("#,0")), Urgent);
+        if (s.LeftEmpty > 0) _empty.Show(string.Format(L10n.T("people.n"), s.LeftEmpty.ToString("#,0")), Urgent);
     }
 
     private void Goods(HudData.BuildingInfo s)
     {
         var slow = Math.Max(1, s.FreightRatio);
         var tone = Domains.Grade(SimWorld.FreightScoreOf(s.FreightRatio)).Lightened(0.1f);
-        _freight.Show(slow < 1.15f ? L10n.T("freight.clear") : string.Format(L10n.T("freight.slow"), slow.ToString("0.0")), (slow - 1) / (Shared.FreightAwful - 1), tone, 1, tone: tone);
+        if (s.FreightRatio >= 0) _freight.Show(slow < 1.15f ? L10n.T("freight.clear") : string.Format(L10n.T("freight.slow"), slow.ToString("0.0")), (slow - 1) / (Shared.FreightAwful - 1), tone, 1, tone: tone);
         if (s.Industry != IndustryKind.Logistics) return;
         _waiting.Show(s.Waiting.ToString(), s.WaitingCap > 0 ? s.Waiting / (float)s.WaitingCap : 0, s.Waiting >= s.WaitingCap ? Palette.Power : Palette.Good, of: $" / {string.Format(L10n.T("loads.n"), s.WaitingCap)}");
         _fleet.Show(s.LorriesBusy.ToString(), s.Lorries > 0 ? s.LorriesBusy / (float)s.Lorries : 0, Palette.Good, cells: s.Lorries, of: $" / {string.Format(L10n.T("lorries.out"), s.Lorries)}");
@@ -473,7 +473,7 @@ public partial class StatusCard : PanelContainer
             _short.About = string.Format(L10n.T("row.short.d"), L10n.T("schooled." + (int)s.Wanted));
             _short.Show("−" + s.Short.ToString("#,0"), Urgent, " " + L10n.T("schooled." + (int)s.Wanted));
         }
-        if (s.Occupants > 0)
+        if (s.Occupants > 0 && s.Attendance >= 0)
         {
             var limit = firm ? MoveOut.FirmAttendance : MoveOut.ShopAttendance;
             var tone = Against(s.Attendance, limit);

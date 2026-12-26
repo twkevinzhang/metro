@@ -242,7 +242,7 @@ public partial class Main
                     continue;
                 }
                 var sum = SplitRow.Shares(s.ArrivedBy).Sum();
-                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
+                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.LastDay.CustomersServed} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
             }
         }
         ClearSelection();

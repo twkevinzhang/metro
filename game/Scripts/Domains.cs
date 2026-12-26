@@ -312,7 +312,7 @@ public partial class Domains : Node3D
                 "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor), IdleBar),
                 "people.now" when zoned => (_inside[b.Id], BarOf(b)),
                 "people.homes" when home => (b.Occupants, HomeBar),
-                "people.commute" when zoned => (b.CommuteYesterday, Grade(1 - b.CommuteYesterday / 80f)),
+                "people.commute" when zoned => (b.LastDay.Commute, Grade(1 - b.LastDay.Commute / 80f)),
                 "people.work" when home => (_jobless[b.Id], IdleBar),
                 "people.work" when zoned => (b.Capacity - b.Occupants, OpenBar),
                 _ => (0f, default(Color)),
@@ -519,7 +519,7 @@ public partial class Domains : Node3D
             switch (key)
             {
                 case "roads.commute":
-                    if (home && b!.CommuteYesterday > 0) Put(i, Grade(1 - b.CommuteYesterday / 80f), 1);
+                    if (home && b!.LastDay.Commute > 0) Put(i, Grade(1 - b.LastDay.Commute / 80f), 1);
                     break;
                 case "homes.value" or "parks.value":
                     if (zoned && (home || key == "parks.value")) Put(i, Grade((b!.LandValue - 0.2f) / 0.7f), 1);
@@ -556,16 +556,16 @@ public partial class Domains : Node3D
                     break;
                 // as it counts towards happiness: best within 15 minutes, worst from 45, and beyond the middle they want to leave
                 case "homes.commute":
-                    if (home) Put(i, b!.CommuteYesterday > 0 ? Grade(1.5f - b.CommuteYesterday / 30f) : Vacant, 1);
+                    if (home) Put(i, b!.LastDay.Commute > 0 ? Grade(1.5f - b.LastDay.Commute / 30f) : Vacant, 1);
                     break;
                 case "shops.commute":
-                    if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);
+                    if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.LastDay.Commute > 0 ? Grade(SimWorld.CommuteScoreOf(b.LastDay.Commute)) : Vacant, 1);
                     break;
                 case "shops.freight":
                     // the parks are what the malls' shelves hang on, so they show too, as they do on their own map
                     if (zoned && b!.IsMall) Put(i, Grade(b.Stock / (float)CommerceSpecs.StockCap(b.Level)), 1);
                     else if (zoned && b!.IsCornerShop) Put(i, Vacant, 1);
-                    else if (b is { Abandoned: false, Industry: IndustryKind.Logistics }) Put(i, Grade(SimWorld.FreightScoreOf(b.FreightRatio)), 1);
+                    else if (b is { Abandoned: false, Industry: IndustryKind.Logistics }) Put(i, Grade(SimWorld.FreightScoreOf(b.LastDay.FreightRatio ?? 1)), 1);
                     break;
                 case "shops.footfall" when w.Roads.Lanes[i] == 0 && !w.Water[i] && (b is null || b.Kind == BuildingKind.Zoned):
                 {
@@ -587,11 +587,11 @@ public partial class Domains : Node3D
                     break;
                 case "industry.commute":
                     if (b is { Abandoned: false } && b.Industry != IndustryKind.None)
-                        Put(i, b.CommuteYesterday > 0 ? Grade(SimWorld.CommuteScoreOf(b.CommuteYesterday)) : Vacant, 1);
+                        Put(i, b.LastDay.Commute > 0 ? Grade(SimWorld.CommuteScoreOf(b.LastDay.Commute)) : Vacant, 1);
                     break;
                 case "industry.freight":
                     if (b is { Abandoned: false } && b.Industry != IndustryKind.None)
-                        Put(i, IndustrySpecs.RunsLorries(b.Industry) ? Grade(SimWorld.FreightScoreOf(b.FreightRatio)) : Vacant, 1);
+                        Put(i, b.LastDay.FreightRatio is { } slow && IndustrySpecs.RunsLorries(b.Industry) ? Grade(SimWorld.FreightScoreOf(slow)) : Vacant, 1);
                     break;
                 case "water.reach":
                     if (zoned) Put(i, b!.Watered ? Good : Bad, 1);

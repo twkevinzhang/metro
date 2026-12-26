@@ -165,6 +165,11 @@ public static class SaveGame
         public float FreightMean { get; set; }
         public float FreightActual { get; set; }
         public int FreightTrips { get; set; }
+        /// <summary>See <see cref="LastDay.Capture"/>; null in saves made before the hours were kept.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float[]? HoursRead { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float[]? Hours { get; set; }
         /// <summary>Malls only; null elsewhere and in saves made before malls counted their customers.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MallData? Mall { get; set; }
@@ -299,8 +304,10 @@ public static class SaveGame
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
+            var (hoursRead, hours) = b.Kind == BuildingKind.Zoned ? b.LastDay.Capture() : (null!, null!);
             d.Buildings.Add(new BuildingData
             {
+                HoursRead = hoursRead, Hours = hours,
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
                 LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, EmptyDays = b.LandState.EmptyDays, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,

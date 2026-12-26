@@ -10,6 +10,18 @@ public sealed partial class SimWorld
     /// <summary>How many times the usual upkeep everything but metro and buses costs today.</summary>
     public double UpkeepFactor => UpkeepBySize * Inflation;
 
+    /// <summary>On the hour. The one that ends the day is read while the day is settled, before its counts start afresh.</summary>
+    private void HourEnds()
+    {
+        if ((int)Math.Round(Clock.HourOfDay) % 24 is > 0 and var hour)
+            foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+    }
+
+    private void ReadLastHour()
+    {
+        foreach (var b in Buildings) b?.LastDay.Read(b, 23, dayEnds: true);
+    }
+
     private void DailyStep()
     {
         long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, withheld = 0, upkeep = 0;
@@ -124,6 +136,7 @@ public sealed partial class SimWorld
         PlanOutings();
         EventsDaily(trade);
 
+        foreach (var b in Buildings) b?.LastDay.DayBegins(b);
         _garbage.EmptyDumps();
         Traffic.StartDay();
         MetroDaily(ref income, ref expense);

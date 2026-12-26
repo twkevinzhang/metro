@@ -173,6 +173,8 @@ public sealed partial class SimWorld
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
             if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
+            if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
+            else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
             w.Buildings[b.Id] = b;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
@@ -227,6 +229,7 @@ public sealed partial class SimWorld
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
         if (Clock.Tick % CityStepTicks == 0) CityStep();
+        if (Clock.Tick % (60 * SimClock.TicksPerGameMinute) == 0) HourEnds();
         if (Clock.Day != _lastDay)
         {
             _lastDay = Clock.Day;

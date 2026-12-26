@@ -70,7 +70,9 @@ public sealed class HudData
         public ZoneType Zone;
         public BuildingKind Kind;
         public int Level, Occupants, Capacity;
-        public float LandValue, Attendance;
+        public float LandValue;
+        /// <summary>Share of its staff who came over the last 24 hours, below 0 when nobody was due.</summary>
+        public float Attendance = -1;
         /// <summary>Nothing stands here; <see cref="Block"/> is what keeps everybody away, if anything does.</summary>
         public bool Vacant;
         public IndustryBlock Block;
@@ -83,14 +85,14 @@ public sealed class HudData
         /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
         public int GoodDaysToGo = -1;
         public ExitReason Exit;
-        /// <summary>How much longer than on empty streets its lorries took yesterday.</summary>
-        public float FreightRatio;
+        /// <summary>How much longer than on empty streets its lorries took over the last 24 hours, below 0 when none went out.</summary>
+        public float FreightRatio = -1;
         /// <summary>Top-left cell and side of the lot.</summary>
         public Int2 Cell;
         public int Size, Upkeep;
         /// <summary>A small building on low-density land.</summary>
         public bool Low;
-        /// <summary>Homes: last day's average commute in game minutes; schooling reaching this home per stage (0..1); park lift.</summary>
+        /// <summary>Average commute over the last 24 hours in game minutes; schooling reaching this home per stage (0..1); park lift.</summary>
         public float Commute, Elementary, HighSchool, University, Park;
         /// <summary>Homes: share of its people who got out yesterday, and how much they have been getting out lately (0..1). Parks: people sent away yesterday because it was full.</summary>
         public float OutShare = 1, Leisure = 1;
@@ -130,7 +132,7 @@ public sealed class HudData
         public float CustomerRate = 1;
         public int DaysToShrink = -1;
         /// <summary>Malls: shares on the shelves and the most they hold, the part of the last three days' lorries that came from outside the map (0..1; 0 with none), and yesterday's customers sent home empty-handed.</summary>
-        public int Stock, StockCap, EmptyYesterday;
+        public int Stock, StockCap, LeftEmpty;
         public float OutsideShare;
         /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
         public bool HasLoads;
@@ -304,13 +306,13 @@ public sealed class HudData
             CountResidentsFor(w, b);
             Selected = new BuildingInfo
             {
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.FreightRatio, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
-                LandValue = b.LandValue, Attendance = b.Attendance, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
-                Cell = b.Cell, Size = b.Size, Commute = b.CommuteYesterday, Park = w.ParkBonusAt(b.Cell),
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
+                LandValue = b.LandValue, Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
+                Cell = b.Cell, Size = b.Size, Commute = b.LastDay.Commute, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),
                 Use = UseOf(w, b, _school), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
-                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = _schooled is not null ? _waysToWork : [.. b.CameByYesterday],
+                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = _schooled is not null ? _waysToWork : b.LastDay.StaffBy(),
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
                 Schooled = _schooled, HasWorkers = _hasWorkers,
@@ -337,12 +339,12 @@ public sealed class HudData
             {
                 var rate = SimWorld.CustomerRate(b);
                 Selected.Mall = true;
-                Selected.Customers = b.RecentCustomers.Length > 0 ? b.RecentCustomers[0] : -1;
+                Selected.Customers = b.RecentCustomers.Length > 0 ? b.LastDay.CustomersServed : -1;
                 Selected.CustomersNeeded = CommerceSpecs.CustomersNeeded(b.Level);
-                Selected.ArrivedBy = [.. b.ArrivedByYesterday];
+                Selected.ArrivedBy = b.LastDay.CustomersBy();
                 Selected.Stock = b.Stock;
                 Selected.StockCap = CommerceSpecs.StockCap(b.Level);
-                Selected.EmptyYesterday = b.EmptyYesterday;
+                Selected.LeftEmpty = b.LastDay.LeftEmpty;
                 var outside = b.RecentOutsideLoads.Sum();
                 var loads = outside + b.RecentParkLoads.Sum();
                 Selected.HasLoads = loads > 0;
