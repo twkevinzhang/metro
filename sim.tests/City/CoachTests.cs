@@ -54,7 +54,7 @@ public class CoachTests
         Assert.True(leaping || seen);
         Assert.Empty(w.Buses.Lines);
         Assert.True(w.ExternalWorkers <= w.OutsiderLimit);
-        Assert.Equal(ResidentLife.OutsiderLimit(w.Jobs, byMetro: false), w.OutsiderLimit);
+        Assert.Equal(ResidentLife.OutsiderLimit(w.Jobs, wideOpen: false), w.OutsiderLimit);
     }
 
     [Fact]
