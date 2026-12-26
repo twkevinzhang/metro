@@ -6,6 +6,7 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
     PoliceStation = 11, FireStation = 12, Clinic = 13,
     Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18, CoachTerminal = 19,
+    CarPark = 20, ParkingGarage = 21,
 }
 
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>

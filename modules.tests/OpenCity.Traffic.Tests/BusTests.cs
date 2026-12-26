@@ -128,4 +128,29 @@ public class BusTests
         s.Traffic.SetLot(At(50, 21), LotKind.None);
         Assert.True(Deepest(2) < 21);
     }
+
+    [Fact]
+    public void CarsTurnIntoTheCarPark_NotTheHouseOpposite()
+    {
+        const int Y = 20;
+        var s = new Streets().Lay(20, Y, 60, Y, 2);
+        s.Traffic.SetLot(At(50, Y + 1), LotKind.Building);
+        s.Traffic.SetLot(At(50, Y - 1), LotKind.CarPark);
+        // rows of the lots they were seen in, on the way to somewhere or back from there
+        (float Least, float Most) Seen(int from, int to, int id, int lot)
+        {
+            var (least, most) = (float.MaxValue, 0f);
+            s.Traffic.Send(new TripRequest(Streets.Person(id), VehicleKinds.Car, from, to, DepotCell: lot), s.Now);
+            s.RunUntil(() =>
+            {
+                foreach (var v in s.Views()) (least, most) = (Math.Min(least, v.Z / Grid.CellMeters), Math.Max(most, v.Z / Grid.CellMeters));
+                return s.Results.Count == id;
+            });
+            return (least, most);
+        }
+        int home = At(25, Y), door = At(50, Y);
+        Assert.True(Seen(home, door, 1, door) is { Least: < Y, Most: < Y + 1 }, "into the car park");
+        Assert.True(Seen(door, home, 2, door) is { Least: < Y, Most: < Y + 1 }, "out of it");
+        Assert.True(Seen(home, door, 3, -1) is { Least: >= Y, Most: > Y + 1 }, "to the house, whoever has no space");
+    }
 }

@@ -7,7 +7,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Money, People, Events, Building }
+public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Parking, Money, People, Events, Building }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
@@ -30,7 +30,10 @@ public partial class Domains : Node3D
     /// <summary>The views its map has, and whether people live in it.</summary>
     public TripView[] BuildingViews { get; private set; } = [];
     public bool BuildingIsHome { get; private set; }
-    private (int, int) _watched = (-1, -1);
+    private (int, int, int) _watched = (-1, -1, -1);
+    /// <summary>The car park in hand or picked.</summary>
+    public CarParkRenderer? CarParks;
+    private readonly HashSet<int> _reached = [];
 
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
@@ -50,6 +53,7 @@ public partial class Domains : Node3D
         [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
         [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
         [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Ramp: 2), new("metro.value", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.Parking] = [new("parking.normal", Clay: false), new("parking.reach", Live: true)],
         [Domain.Events] = [new("events.normal", Clay: false), new("events.venues", Highlight: KindVisitor, Live: true)],
         // in the order of TripView
         [Domain.Building] = [new("building.commute"), new("building.freight"), new("building.customers")],
@@ -101,6 +105,7 @@ public partial class Domains : Node3D
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
         Tool.BusDepot or Tool.CoachTerminal or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
+        Tool.CarPark or Tool.ParkingGarage => Domain.Parking,
         Tool.Event => Domain.Events,
         _ => Domain.None,
     };
@@ -113,6 +118,7 @@ public partial class Domains : Node3D
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
         BuildingKind.BusDepot or BuildingKind.CoachTerminal => Domain.Bus,
+        BuildingKind.CarPark or BuildingKind.ParkingGarage => Domain.Parking,
         BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,
@@ -149,6 +155,7 @@ public partial class Domains : Node3D
         Domain.Health => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
         Domain.Metro => ("metro", new Color(0.45f, 0.75f, 1f)),
         Domain.Bus => ("bus", Palette.Bus),
+        Domain.Parking => ("parking", Palette.Parking),
         Domain.Money => ("coin", new Color(1f, 0.82f, 0.3f)),
         Domain.People => ("people", new Color(0.62f, 0.85f, 1f)),
         Domain.Events => ("event", EventPanel.Tint),
@@ -195,8 +202,16 @@ public partial class Domains : Node3D
         "money.cost" => [(IdleBar, "key.cost")],
         "people.homes" => [(HomeBar, "key.residents")],
         "people.work" => [(IdleBar, "key.jobless"), (OpenBar, "key.open")],
+        "parking.reach" => [(Palette.Parking, "key.parkReach"), (SpacesTone(ManyShort), "key.parkShort")],
         _ => [],
     };
+
+    /// <summary>So many missing spaces are drawn as dark as it gets: a car park on the ground has twice as many.</summary>
+    private const int ManyShort = 40;
+
+    /// <summary>A building by the spaces it was short of yesterday: amber, the darker the more; the blue of car parks where there were enough.</summary>
+    public static Color SpacesTone(int missing) =>
+        missing <= 0 ? Palette.Parking : new Color(1f, 0.82f, 0.4f).Lerp(new Color(0.72f, 0.33f, 0.02f), Mathf.Sqrt(Mathf.Min(1, missing / (float)ManyShort)));
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
 
@@ -440,7 +455,7 @@ public partial class Domains : Node3D
             _dirty = false;
             return;
         }
-        if ((Commute?.Version ?? 0, Building?.Version ?? 0) is var watched && watched != _watched) (_watched, _dirty) = (watched, true);
+        if ((Commute?.Version ?? 0, Building?.Version ?? 0, CarParks?.ServedVersion ?? 0) is var watched && watched != _watched) (_watched, _dirty) = (watched, true);
         if (!_dirty && _version == w.CityVersion && !live && _sinceRepaint < 2) return;
         _dirty = false;
         _version = w.CityVersion;
@@ -522,6 +537,13 @@ public partial class Domains : Node3D
                 foreach (var stop in w.Buses.Stops.Keys) if (!w.Buses.IsOutside(stop)) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
         }
 
+        var served = CarParks?.Served;
+        if (key == "parking.reach")
+        {
+            _reached.Clear();
+            foreach (var one in w.Buildings)
+                if (one is not null && w.FreeNear(one.Id) is not null) _reached.Add(one.Id);
+        }
         if (key == "shops.footfall") Array.Clear(FootfallCells);
         for (var i = 0; i < Grid.CellCount; i++)
         {
@@ -697,6 +719,15 @@ public partial class Domains : Node3D
                     var lift = w.StationBonusAt(cell);
                     if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) Put(i, strong, 1);
                     else if (lift > 0) Put(i, tint, zoned ? 1 : 0.35f);
+                    break;
+                }
+                case "parking.reach":
+                {
+                    if (b is null || b.Abandoned) break;
+                    var missing = w.SpacesShort(b.Id);
+                    if (Specs.IsCarPark(b.Kind)) Put(i, strong, 1);
+                    // with one in hand or picked, what is in its reach stands out among the rest
+                    else if (missing > 0 || _reached.Contains(b.Id) || served!.Contains(b.Id)) Put(i, SpacesTone(missing), served!.Count == 0 || served.Contains(b.Id) ? 1 : 0.35f);
                     break;
                 }
                 case "metro.lines" or "bus.routes":
@@ -895,6 +926,19 @@ public partial class Domains : Node3D
                 Add("metroLine", "stat.lines", w.Metro.Lines.Count.ToString());
                 Add("metro", "stat.trains", w.Metro.TotalTrains.ToString());
                 break;
+            case Domain.Parking:
+            {
+                int spaces = 0, taken = 0, missing = 0;
+                foreach (var b in w.Buildings)
+                {
+                    if (b is null) continue;
+                    missing += w.SpacesShort(b.Id);
+                    if (Specs.IsCarPark(b.Kind) && w.ParkingOf(b.Id) is var lot) (spaces, taken) = (spaces + lot.Spaces, taken + lot.Taken);
+                }
+                Add("parking", "stat.spaces", $"{taken:#,0} / {spaces:#,0}");
+                Add("car", "stat.spacesShort", missing.ToString("#,0"));
+                break;
+            }
             case Domain.Events:
                 if (w.Crowd.Running is not null) Add("people", "stat.event.in", $"{w.Crowd.Admitted:#,0} / {w.Crowd.Planned:#,0}");
                 Add("event", "stat.event.booked", w.Bookings.Booked.Count.ToString());

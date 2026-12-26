@@ -49,6 +49,8 @@ public sealed class HudData
     public readonly BookRefusal[] EventDays = new BookRefusal[EventPanel.Days];
     public BuildingInfo? Selected;
     public LineInfo? Line;
+    /// <summary>Whether the player wants people to need a space for the car in this city.</summary>
+    public bool WantsParking;
 
     public sealed class LineInfo
     {
@@ -118,7 +120,7 @@ public sealed class HudData
         /// <summary>Malls: yesterday's customers (-1 before the first full day), how many it needs, and how they came, by <see cref="ShopMode"/>.</summary>
         public bool Mall;
         public int Customers = -1, CustomersNeeded;
-        public int[] ArrivedBy = [0, 0, 0];
+        public int[] ArrivedBy = [0, 0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
         public int[] CameBy = [0, 0, 0, 0];
         /// <summary>The staff who live in the city, and those who live off the map; null where nobody works.</summary>
@@ -144,6 +146,14 @@ public sealed class HudData
         public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls, Exports;
         /// <summary>Coach terminals: how their coaches do.</summary>
         public CoachReport? Coaches;
+        /// <summary>The spaces for cars at a building; null where there are none, and in a city that does not look for them, but for a car park.</summary>
+        public ParkingReport? Parking;
+        /// <summary>Free spaces at the car parks one can walk from; null where there is no car park.</summary>
+        public int? SpacesNear;
+        /// <summary>Open jobs nobody takes for want of a space.</summary>
+        public int NobodyCanTake;
+        /// <summary>Car parks: whether people need spaces, or will from the next midnight on; and that no car gets in from the street.</summary>
+        public bool NeedsParking, WantsParking, NoDoor;
     }
 
     /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
@@ -204,6 +214,7 @@ public sealed class HudData
         UpkeepFactor = w.UpkeepFactor;
         Population = w.Population;
         Jobs = w.Jobs;
+        WantsParking = w.WantsParking;
         (Happiness, HappinessBefore, Protest) = (w.CityHappiness, w.CityHappinessBefore, w.ProtestNow);
         (HappinessParts[0], HappinessParts[1], HappinessParts[2], HappinessParts[3]) = w.HappinessParts;
         foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
@@ -323,6 +334,10 @@ public sealed class HudData
                 Schooled = _schooled,
                 Wanted = Shared.SchoolingNeeded(b.Industry), Coaches = w.CoachesOf(b.Id),
             };
+            var carPark = Specs.IsCarPark(b.Kind);
+            if (carPark || w.NeedsParking && w.SpacesOf(b.Id).All > 0) Selected.Parking = w.ParkingOf(b.Id);
+            if (carPark) (Selected.NeedsParking, Selected.WantsParking, Selected.NoDoor) = (w.NeedsParking, w.WantsParking, b.AccessCell < 0);
+            else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })

@@ -3,6 +3,8 @@ namespace OpenCity.Sim;
 /// <summary>Figures of how people move in, find work, go there and go shopping.</summary>
 public static class ResidentSpecs
 {
+    /// <summary>Cells people walk to work at most.</summary>
+    public const int WalkCells = 8;
     // ---- moving in ----
 
     /// <summary>City steps in which an empty home would fill up, if the city grew at pace 1.</summary>

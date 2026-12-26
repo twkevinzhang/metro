@@ -6,7 +6,7 @@ namespace OpenCity.Game;
 
 /// <summary>
 /// What the advisers say. Each has a set of lines for having nothing to go by yet (start), for every grade (fine, trouble, awful),
-/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot, onlydoor).
+/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot, nospaces, notneeded, onlydoor).
 /// Those who look after homes, shops and industry speak of what the city wants instead, by what there is to do about it,
 /// unless things are awful.
 /// </summary>
@@ -76,9 +76,10 @@ public static class AdviserLines
         return said.Fact switch
         {
             AdviceFact.None => "",
+            AdviceFact.NotNeeded => L10n.T(Named()),
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.Jam => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
@@ -516,6 +517,32 @@ public static class AdviserLines
             ("擠到連我都快沒位子坐了，而我是司機。", "It is so full I nearly lost my seat, and I am the driver."),
             ("下一班也是滿的，再下一班也是。加車吧，老大。", "The next one is full too, and the one after. Add buses, chief."),
             ("您按了三倍速，乘客可是一秒一秒站完的。", "You had it on fast forward. The passengers stood through every second."),
+        ],
+        // ---- 停車場管理員 / car park attendant ----
+        ["parking.start"] =
+        [
+            ("大家現在都找得到位子。等公司變大，您就會想起我。", "Everybody finds a space for now. Once the firms grow you will think of me."),
+        ],
+        ["parking.notneeded"] =
+        [
+            ("這座城市不管車位，蓋了也沒人來停。我就坐在這裡喝茶。", "Nobody looks for a space in this city. Build one and it stays empty. I will just sit here with my tea."),
+        ],
+        ["parking.fine"] =
+        [
+            ("沒有人找不到位子。我終於可以把報紙看完。", "Nobody goes without a space. I finally got to finish my paper."),
+            ("位子夠停。再蓋下去，搭捷運的人就要變少囉。", "There are spaces enough. Build more and fewer will take the metro."),
+            ("車都停得好好的，只有一台跨了兩格。我記住車牌了。", "Everybody parked nicely, except the one across two bays. I noted the plate."),
+        ],
+        ["parking.nospaces"] =
+        [
+            ("沒位子的人乾脆不來上班了。找塊走得到的空地，蓋停車場吧。", "Those without a space just stayed at home. Find some land within a walk and build a car park."),
+            ("我站在門口揮了一早上『客滿』，手好痠。", "I stood at the gate waving 'full' all morning. My arm hurts."),
+            ("停車場不用蓋在門口，走得到就好。大家需要運動。", "It need not be at the door, as long as they can walk. They could use the exercise."),
+        ],
+        ["parking.nospacesnoroom"] =
+        [
+            ("位子不夠，附近也沒空地了。叫站長或公車司機來吧，我不介意。", "No spaces, and no land left for more. Call the stationmaster or the bus driver. I will not mind."),
+            ("車沒地方停，我也沒地方蓋。讓他們搭車來上班吧。", "Nowhere to park and nowhere to build. Let them come by metro or bus."),
         ],
         // ---- 主持人 / host ----
         ["events.start"] =

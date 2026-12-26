@@ -443,4 +443,36 @@ public class JobMarketTests
         t.Life.SwitchJobs();
         Assert.Equal(100, t.StaffOf(near).Occupants);
     }
+
+    // ---- where people need a space for the car ----
+
+    [Fact]
+    public void AFirmWithoutASpace_IsTakenOnlyByThoseWhoCanRideThere()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), full = t.AddFirm(50, 1), other = t.AddFirm(90, 1);
+        t.NoSpace.Add(full);
+        var a = t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked());
+        Assert.Equal(other, t.People.Job[a]);
+        Assert.Equal([(a, other, ShopMode.Car)], t.Hired);
+        t.WayTo[full] = (5, 20);
+        var b = t.Life.Add(home, Residents.None);
+        t.Trains.Add(new(new(50, Town.Main), 5, 60));
+        t.Life.FindWork(0, t.Linked());
+        Assert.Equal(full, t.People.Job[b]);
+    }
+
+    [Fact]
+    public void JoblessTakeWorkOutOfTown_WhenNoFirmCanBeReached()
+    {
+        var t = new Town();
+        int home = t.AddHome(30), full = t.AddFirm(90);
+        t.NoSpace.Add(full);
+        var r = t.Life.Add(home, Residents.None);
+        t.Life.FindWork(0, t.Linked(Town.Main));
+        Assert.Equal(Residents.Outside, t.People.Job[r]);
+        t.Life.HireOutsiders(100, t.Linked(Town.Main), [], 8);
+        Assert.Equal(0, t.StaffOf(full).Occupants);
+    }
 }

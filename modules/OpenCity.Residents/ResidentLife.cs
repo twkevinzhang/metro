@@ -6,8 +6,9 @@ public readonly record struct Census(int Population, int Employed, int Unemploye
 /// <summary>What is kept of a person in a save. Whoever is on the way or in a shop is kept as being where the trip began, or at home.</summary>
 /// <param name="Drive">See <see cref="Residents.LastDrive"/>.</param>
 /// <param name="WaitingSince">See <see cref="Residents.WaitingSince"/>.</param>
+/// <param name="Token">Who it is, for whoever has something of theirs to keep as well. Not kept itself: they are somebody else after loading.</param>
 public readonly record struct SavedResident(int Home, int Job, short WorkMinute, short HomeMinute, bool Worker, ResidentState State, float Drive,
-    Schooling Schooled = Schooling.None, byte StudyDays = 0, bool Enrolled = false, int WaitingSince = -1);
+    Schooling Schooled = Schooling.None, byte StudyDays = 0, bool Enrolled = false, int WaitingSince = -1, int Token = -1);
 
 /// <summary>
 /// What the people in the city do: they move in, find work, go there and back, go shopping, give up their job, move away.
@@ -74,6 +75,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         if (people.State[r] == ResidentState.Park) report(new LeftPark(people.ParkAt[r]));
         if (people.Job[r] >= 0 && staff[people.Job[r]] is { } job) job.Occupants--;
         if (people.Home[r] >= 0 && staff[people.Home[r]] is { } home) home.Occupants--;
+        report(new LeftCity(people.Token(r)));
         people.Remove(r);
     }
 
@@ -181,7 +183,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 var x => x,
             };
             yield return new(people.Home[r], people.Job[r], people.WorkMinute[r], people.HomeMinute[r], people.Worker[r], state, people.LastDrive[r],
-                people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r]);
+                people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r], people.Token(r));
         }
     }
 
@@ -194,13 +196,14 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         return travelling;
     }
 
-    /// <summary>Brings back one person from a save, in the order they were captured in.</summary>
-    public void Restore(in SavedResident d)
+    /// <summary>Brings back one person from a save, in the order they were captured in. Returns their token.</summary>
+    public int Restore(in SavedResident d)
     {
         var r = people.Add(d.Home, d.Job, d.WorkMinute, d.HomeMinute, d.Worker);
         people.State[r] = d.State;
         people.LastDrive[r] = d.Drive;
         (people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r]) = (d.Schooled, d.StudyDays, d.Enrolled, d.WaitingSince);
         Settle(r);
+        return people.Token(r);
     }
 }

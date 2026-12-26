@@ -233,6 +233,7 @@ public sealed partial class SimWorld
         if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) Life.ForgetMall(id);
         if (Specs.IsPark(b.Kind)) Life.ForgetPark(id);
+        _parks.Close(id);
         ForgetTrips(id);
         ForgetVenue(id);
         for (var dy = 0; dy < b.Size; dy++)

@@ -114,6 +114,18 @@ public class ElevatedInterchangeTests
     }
 
     [Fact]
+    public void WhereTheStreetBelowMeetsTheHighway_ItIsWhatHasToGo()
+    {
+        var w = New(6);
+        Assert.True(w.PlaceRoad(new(X + 1, Y), new(X + 25, Y), 4));
+        foreach (var kind in new[] { Trumpet, Cloverleaf }) Assert.Equal(Obstacle.UnderDeck, w.WhyNoInterchange(Cross, kind));
+        w.Bulldoze(new(X - 6, Y), new(X + 25, Y));
+        w.Bulldoze(new(X + 1, Y), new(X + 25, Y));
+        Assert.True(w.PlaceDeck(new(X, Y), new(X + 25, Y), 4));
+        Assert.Equal(Obstacle.None, w.WhyNoInterchange(Cross, Trumpet));
+    }
+
+    [Fact]
     public void WhatKeepsItAway_IsSaid()
     {
         var w = New(1);

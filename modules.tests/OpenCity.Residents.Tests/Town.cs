@@ -85,9 +85,17 @@ internal sealed class Town : IBuildings, ICommutes
     public readonly List<RideEnd> Trains = [];
     private const float PerCell = 0.4f;
 
-    public CommuteChoice Choose(int home, int firm, bool carFree, float jam)
+    /// <summary>In a city where people need a space: the firms nobody new can drive to.</summary>
+    public readonly HashSet<int> NoSpace = [];
+    public bool CountsSpaces => NoSpace.Count > 0;
+    public bool MayDriveTo(int firm) => !NoSpace.Contains(firm);
+    public readonly List<(int Resident, int Firm, ShopMode By)> Hired = [];
+    public void Took(int resident, int firm, ShopMode by) => Hired.Add((resident, firm, by));
+    public ShopMode? ComesFromOutside(int firm) => MayDriveTo(firm) ? ShopMode.Car : null;
+
+    public CommuteChoice Choose(int resident, int home, int firm, bool carFree, float jam)
     {
-        var (drive, metro) = (DriveMinutes(home, firm) * jam, WayTo.TryGetValue(firm, out var way) ? way.Metro : float.PositiveInfinity);
+        var (drive, metro) = (MayDriveTo(firm) ? DriveMinutes(home, firm) * jam : float.PositiveInfinity, WayTo.TryGetValue(firm, out var way) ? way.Metro : float.PositiveInfinity);
         return metro < drive ? new(ShopMode.Metro, metro) : new(ShopMode.Car, drive);
     }
 

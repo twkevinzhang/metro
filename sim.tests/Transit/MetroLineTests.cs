@@ -211,6 +211,7 @@ public class MetroLineTests
         var two = w.Metro.HeadwayMinutes(line);
         w.SetMetroTrains(line.Id, 4);
         Assert.Equal(4, w.Metro.TotalTrains);
+        Run(w, 2 * SimClock.TicksPerGameMinute);
         Assert.Equal(4, w.TrainsOut);
         Assert.Equal(two / 2, w.Metro.HeadwayMinutes(line), 3);
         w.SetMetroTrains(line.Id, 99);

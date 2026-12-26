@@ -7,12 +7,17 @@ public sealed partial class SimWorld
 
     public int ComponentOf(int roadCell) => _components.Of(roadCell);
 
-    internal int FindAccess(Building b) => b.Kind == BuildingKind.CoachTerminal ? TerminalDoor(b.Cell, b.AccessCell) : AccessFor(b.Cell, b.Size);
+    internal int FindAccess(Building b) =>
+        b.Kind == BuildingKind.CoachTerminal ? TerminalDoor(b.Cell, b.AccessCell)
+        : Specs.IsCarPark(b.Kind) ? CarParkDoor(b.Cell, b.AccessCell)
+        : AccessFor(b.Cell, b.Size);
 
     /// <summary>The road cell a building of this kind would open onto here, or -1.</summary>
     /// <param name="moving">The building it is, if it stands somewhere already.</param>
     public int AccessFor(Int2 cell, BuildingKind kind, int moving = -1) =>
-        kind == BuildingKind.CoachTerminal ? TerminalDoor(cell, moving >= 0 ? Buildings[moving]!.AccessCell : -1) : AccessFor(cell, Specs.Size(kind));
+        kind == BuildingKind.CoachTerminal ? TerminalDoor(cell, moving >= 0 ? Buildings[moving]!.AccessCell : -1)
+        : Specs.IsCarPark(kind) ? CarParkDoor(cell, moving >= 0 ? Buildings[moving]!.AccessCell : -1)
+        : AccessFor(cell, Specs.Size(kind));
 
     /// <summary>The road cell a square lot would open onto, or -1.</summary>
     public int AccessFor(Int2 cell, int size)
@@ -35,6 +40,31 @@ public sealed partial class SimWorld
             if (door < 0 && (Buses.Stops.ContainsKey(road) || WhyNoBusStop(Grid.FromIndex(road)) == Obstacle.None)) door = road;
         }
         return door;
+    }
+
+    /// <summary>
+    /// The road cell beside a car park where cars turn in: the one they do now as long as they can, else the first where they could.
+    /// A street has to run straight past it. -1 when there is none.
+    /// </summary>
+    private int CarParkDoor(Int2 cell, int had)
+    {
+        var size = Specs.Size(BuildingKind.CarPark);
+        var door = -1;
+        foreach (var road in RoadsAround(cell, size))
+        {
+            if (WhyNoBusStop(Grid.FromIndex(road)) != Obstacle.None || Roads.IsBend(road, out _, out _) || !RunsPast(road)) continue;
+            if (road == had) return road;
+            if (door < 0) door = road;
+        }
+        return door;
+
+        // a street that ends at the lot leads nowhere to turn
+        bool RunsPast(int road)
+        {
+            var c = Grid.FromIndex(road);
+            var beside = c.X < cell.X || c.X >= cell.X + size;
+            return beside ? Roads.IsRoad(c + new Int2(0, 1)) || Roads.IsRoad(c + new Int2(0, -1)) : Roads.IsRoad(c + new Int2(1, 0)) || Roads.IsRoad(c + new Int2(-1, 0));
+        }
     }
 
     /// <summary>What keeps a coach terminal from having its stop at the door, for a lot that has a street.</summary>

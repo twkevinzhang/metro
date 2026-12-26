@@ -93,6 +93,11 @@ public static class SaveGame
         public byte[]? Trips { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public byte[]? Jams { get; set; }
+        /// <summary>See <see cref="SimWorld.NeedsParking"/> and <see cref="SimWorld.WantsParking"/>; not so in saves from before there were car parks.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Parking { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool WantsParking { get; set; }
     }
 
     public sealed class MoodData
@@ -220,7 +225,10 @@ public static class SaveGame
         /// <summary>Logistics parks: lorry loads waiting to go out of town, those just on their way there included, as lorries on the road are not saved.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Waiting { get; set; }
-        /// <summary>Coach terminals: how many coaches it runs, and the road cell its stop is on. Null elsewhere.</summary>
+        /// <summary>See <see cref="ParkingDays"/>, in its order. Null where nobody has parked or tried to.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Parking { get; set; }
+        /// <summary>Coach terminals: how many coaches it runs. Theirs and car parks: the road cell its stop is on, or where cars turn in. Null elsewhere.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Coaches { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -269,9 +277,17 @@ public static class SaveGame
         /// <summary>The day they began to wait for a seat; left out for whoever does not wait.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Waiting { get; set; }
+        /// <summary>At work: the building their car is parked at. At home: the one they have been promised a space at for their new job.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Space { get; set; }
+        /// <summary>The car they came in, shared by those with the same number; null for whoever was on the way home in it, and with <see cref="Space"/>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Car { get; set; }
     }
 
-    public static void Save(SimWorld w, Stream s) => JsonSerializer.Serialize(s, Capture(w));
+    public static void Save(SimWorld w, Stream s) => Save(Capture(w), s);
+
+    internal static void Save(Data d, Stream s) => JsonSerializer.Serialize(s, d);
 
     public static SimWorld Load(Stream s)
     {
@@ -280,6 +296,7 @@ public static class SaveGame
         return SimWorld.Restore(d);
     }
 
+    /// <summary>All of it copied, so that it can be written while the city goes on.</summary>
     internal static Data Capture(SimWorld w)
     {
         w.LayAll();
@@ -331,6 +348,8 @@ public static class SaveGame
             Mood = w.CaptureMood(),
             Trips = w.Trips.Capture(),
             Jams = w.Jams.Capture(),
+            Parking = w.NeedsParking,
+            WantsParking = w.WantsParking,
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
@@ -349,7 +368,8 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
-                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal ? b.AccessCell : null,
+                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind) ? b.AccessCell : null,
+                Parking = w.CaptureParking(b.Id),
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
@@ -362,11 +382,15 @@ public static class SaveGame
             });
         }
         foreach (var r in w.Life.Capture())
+        {
+            var (space, car) = w.SpaceToKeep(r);
             d.Residents.Add(new ResidentData
             {
+                Space = space, Car = car,
                 Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive),
                 Schooled = (byte)r.Schooled, StudyDays = r.StudyDays, Enrolled = r.Enrolled, Waiting = r.WaitingSince < 0 ? null : r.WaitingSince,
             });
+        }
         return d;
     }
 }

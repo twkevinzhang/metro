@@ -70,6 +70,7 @@ public static class Icons
         ["arrowUp"] = "<path fill='#fff' d='M12 4l8 10H4z'/>",
         ["arrowDown"] = "<path fill='#fff' d='M12 20l8-10H4z'/>",
         ["job"] = $"<rect {S} x='3' y='7' width='18' height='13' rx='2'/><path {S} d='M9 7V4h6v3M3 12h18'/>",
+        ["parking"] = $"<rect {S} x='3.500' y='3.500' width='17' height='17' rx='3.500'/><path {S} stroke-width='2.400' d='M9.500 17V7.500h3.600a2.900 2.900 0 010 5.800H9.500'/>",
         ["car"] = $"<path {S} d='M3 16v-4l2-5h14l2 5v4zM3 16v2h3v-2M18 16v2h3v-2M6 12h12'/>",
         ["metro"] = $"<rect {S} x='5' y='3' width='14' height='14' rx='4'/><path {S} d='M5 11h14M9 21l2-4M15 21l-2-4'/><circle cx='9' cy='14' r='1.2' fill='#fff'/><circle cx='15' cy='14' r='1.2' fill='#fff'/>",
         ["tickOn"] = $"<rect {S} x='4' y='4' width='16' height='16' rx='3'/><path {S} d='M8 12.5l3 3 5.5-7'/>",

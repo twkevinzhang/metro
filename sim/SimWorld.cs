@@ -62,8 +62,9 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
-        _footCommute = new FootCommute((token, seconds) => PersonTripEnded(token, false, seconds));
+        _footCommute = new FootCommute(OnWalked);
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
+        _parks = new CarParks(SpacesOf, Tuning.Carpool);
         _shopTimes = new ShopTimes(Roads);
         _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
         _industryDemand = new IndustryDemand(seed);
@@ -187,7 +188,7 @@ public sealed partial class SimWorld
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
             PastDay.Restore(bd.Past, b.Past);
             w.Buildings[b.Id] = b;
-            if (b.Kind == BuildingKind.CoachTerminal) b.AccessCell = bd.Door ?? -1;
+            if (b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind)) b.AccessCell = bd.Door ?? -1;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
@@ -201,11 +202,13 @@ public sealed partial class SimWorld
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
-        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
-            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1));
+        var tokens = new List<int>();
+        foreach (var rd in d.Residents) tokens.Add(w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
+            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1)));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
+        w.RestoreParking(d, tokens);
         w.RestoreCrosswalks(d);
         if (d.Mood is { } mood) w.RestoreMood(mood);
         w.KeepShopTimes();

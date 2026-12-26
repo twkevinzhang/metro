@@ -639,7 +639,8 @@ public sealed class SolidTraffic
         if (RoadNetwork.IsDeck(cell) || _roads.IsBeside(cell) || Exits[cell] || _roads.IsIntersection(cell) || _roads.IsBend(cell, out _, out _)) return 0;
         return At((dir + 1) & 3) ? 1 : At((dir + 3) & 3) ? -1 : 0;
         bool At(int d) => Grid.Neighbor(cell, d) is >= 0 and var lot && _roads.Lanes[lot] == 0
-            && (c.Kind != VehicleKinds.Bus ? Lots[lot] != LotKind.None : Lots[lot] == LotKind.BusDepot && c.DepotCell == cell);
+            && (c.Kind == VehicleKinds.Bus ? Lots[lot] == LotKind.BusDepot && c.DepotCell == cell
+                : c.DepotCell == cell ? Lots[lot] == LotKind.CarPark : Lots[lot] is not (LotKind.None or LotKind.CarPark));
     }
 
     /// <summary>The point so far on from the middle of a cell in a direction, and so far to the right.</summary>

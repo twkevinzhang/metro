@@ -11,14 +11,15 @@ public sealed class CivicServices
     /// <param name="streets">Dice of crimes, patrols and park visitors, who take turns at them.</param>
     /// <param name="emergencies">Dice of fires and calls.</param>
     /// <param name="send">Told of everything the services want done.</param>
+    /// <param name="parking">Where visitors leave their cars; without it at the gate.</param>
     public CivicServices(IBuildings buildings, IReadOnlyList<CivicState?> states, int[] buildingAt, RoadNetwork roads, RoadComponents components,
-        ITravelTimes drives, SimClock clock, Random streets, Random emergencies, Action<ServiceOrder> send)
+        ITravelTimes drives, SimClock clock, Random streets, Random emergencies, Action<ServiceOrder> send, VisitorParking? parking = null)
     {
         var map = new CityMap(buildings, buildingAt, roads, components);
         Coverage = new Coverage(map, states);
         Safety = new Safety(map, states, clock, streets, send);
         Emergency = new Emergency(map, states, drives, clock, emergencies, send);
-        Visitors = new Visitors(map, states, clock, streets, send);
+        Visitors = new Visitors(map, states, clock, streets, send, parking);
     }
 
     public Coverage Coverage { get; }

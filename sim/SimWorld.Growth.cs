@@ -91,6 +91,7 @@ public sealed partial class SimWorld
     {
         if (b.IsMall) VoidDeliveries(b.Id);
         EvictOccupants(b);
+        _parks.Close(b.Id);
         DerelictClock.Abandon(b.LandState);
         b.LastDay.Clear();
         CityVersion++;
