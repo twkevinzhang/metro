@@ -17,6 +17,8 @@ public class RoundaboutTests
         var s = new Streets().Lay(X - Reach, Y, X + Reach, Y, lanes).Lay(X, Y - Reach, X, Y + Reach, lanes);
         s.Roads.AddRoundabout(new(Centre, size));
         s.Traffic.FixedSignals = signals;
+        // some are fed more than they can take: everybody is to wait until he gets in
+        s.Traffic.GivesUpAfter = 0;
         return s.Changed();
     }
 

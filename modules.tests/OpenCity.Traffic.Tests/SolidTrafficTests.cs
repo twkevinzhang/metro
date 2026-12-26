@@ -400,6 +400,7 @@ public class SolidTrafficTests
         Line(roads, O, O + 8, O + 16, O + 8, 2);
         Line(roads, O + 8, O, O + 8, O + 16, 2);
         var s = Streets(roads);
+        Assert.Equal(180, s.GivesUpAfter); // as the game has it
         // a round so long that one of the two streets is red for the whole test
         (s.FixedSignals, s.SignalCycle, s.GivesUpAfter) = (true, 100_000, after);
         var lost = new List<TripOutcome>();

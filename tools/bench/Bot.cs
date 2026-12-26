@@ -108,7 +108,6 @@ internal static partial class Bots
         if (real > 0 && bankrupt == 0)
         {
             bot.W.EndLeap();
-            bot.W.Traffic.GivesUpAfter = 180;
             colours = bot.Until(days, estimate: false, ref bankrupt, ref peak);
         }
         var w = bot.W;

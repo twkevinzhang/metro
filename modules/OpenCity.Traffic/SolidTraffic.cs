@@ -175,9 +175,9 @@ public sealed class SolidTraffic
     public bool FixedSignals { get; set; }
     /// <summary>
     /// Seconds without moving at all after which a driver gives the trip up: the vehicle is gone from the road and the trip is
-    /// lost as <see cref="TripOutcome.GaveUp"/>. 0, and nobody ever does. A bus at its stop is not waiting for the road.
+    /// lost as <see cref="TripOutcome.GaveUp"/>. The same as in a time jump, where traffic is reckoned. 0, and nobody ever does. A bus at its stop is not waiting for the road.
     /// </summary>
-    public float GivesUpAfter { get; set; }
+    public float GivesUpAfter { get; set; } = 180;
     /// <summary>
     /// Seconds of his own driving that a driver keeps behind whoever is ahead, on top of the room he needs to brake. 0 as the
     /// game has it: the more, the fewer get over a stop line in one green.
