@@ -43,9 +43,9 @@ public static class ResidentSpecs
     public const int HiresPerOutsideLine = 40;
     /// <summary>One in this many open places of a firm is filled from outside at a time; the rest wait for residents.</summary>
     public const int PlacesPerHire = 4;
-    /// <summary>People from outside the city's firms can always win over, and the share of all jobs they can hold: without and with a metro line to the outside.</summary>
+    /// <summary>People from outside the city's firms can always win over, and the share of all jobs they can hold: as it is, and with a metro line to the outside or an elevated road that leads from the highway into town.</summary>
     public const int OutsidersAlways = 200;
-    public const float OutsiderShare = 0.5f, OutsiderShareByMetro = 0.7f;
+    public const float OutsiderShare = 0.5f, OutsiderShareWideOpen = 0.7f;
 
     // ---- shopping ----
 

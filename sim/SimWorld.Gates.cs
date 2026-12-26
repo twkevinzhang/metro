@@ -19,7 +19,7 @@ public sealed partial class SimWorld
     public int QueuedOutside => Traffic.QueuedOutside(Clock.PhysicsSeconds);
 
     /// <summary>How many people from outside the city's firms can win over; the jobs beyond that are for residents.</summary>
-    public int OutsiderLimit => ResidentLife.OutsiderLimit(Jobs, byMetro: OutsideLines > 0);
+    public int OutsiderLimit => ResidentLife.OutsiderLimit(Jobs, wideOpen: OutsideLines > 0 || ExpresswayIntoTown);
 
     /// <summary>Whether a road network leads outside.</summary>
     private bool LeadsOutside(int component) => Traffic.LeadsOutside(component);

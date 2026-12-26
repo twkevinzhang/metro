@@ -148,7 +148,7 @@ public class JobMarketTests
     [InlineData(100, false, 200)]
     [InlineData(1000, false, 500)]
     [InlineData(1000, true, 700)]
-    public void OutsidersHoldTheirShareOfTheJobs(int jobs, bool byMetro, int limit) => Assert.Equal(limit, ResidentLife.OutsiderLimit(jobs, byMetro));
+    public void OutsidersHoldTheirShareOfTheJobs(int jobs, bool wideOpen, int limit) => Assert.Equal(limit, ResidentLife.OutsiderLimit(jobs, wideOpen));
 
     [Fact]
     public void NobodyIsHiredFromOutside_WhileOneInTwentyIsOutOfWork() =>
