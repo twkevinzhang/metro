@@ -41,9 +41,9 @@ public class WalkToWorkTests
         // others from round the corner may have found work here as well
         Assert.InRange(firm.CameBy[(int)ShopMode.Walk] + firm.CameByYesterday[(int)ShopMode.Walk], walks ? staff.Length : 0, walks ? firm.Occupants : 0);
         if (!walks) return;
-        // one cell, 24 metres at 1.4 a second, on the clock of the city
+        // one cell and the way from door to pavement, at 1.4 metres a second, on the clock of the city
         var minutes = Grid.CellMeters / 1.4f * (float)SimClock.CalendarPerPhysics / 60;
-        Assert.All(staff, r => Assert.Equal(minutes, w.People.LastCommute[r], 0.01f));
+        Assert.All(staff, r => Assert.InRange(w.People.LastCommute[r], minutes, minutes * 1.8f));
         Assert.All(staff, r => Assert.False(w.People.Drives[r]));
         // home on foot as well
         for (var i = 0; i < MallTown.Day && staff.Any(r => w.People.State[r] == ResidentState.Work); i++)

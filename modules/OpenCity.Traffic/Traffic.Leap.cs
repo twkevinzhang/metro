@@ -195,7 +195,7 @@ public sealed partial class Traffic
             t.HasTurn = true;
             if (!own)
             {
-                _nextOut[t.Link] = at + Clears(t.Link, next) / Green(t.Cell, axis, at);
+                _nextOut[t.Link] = at + Clears(t.Link, next) / Math.Min(Green(t.Cell, axis, at), LetThrough(t, at));
                 LeaveLine(t, at);
             }
         }
@@ -239,12 +239,23 @@ public sealed partial class Traffic
         {
             takes += RoadNetwork.LinkLength / _roads.SpeedLimit(t.Road[t.Links]);
             t.Cell = _roads.LinkTo(t.Road[t.Links++]);
+            if (_streets.Crosswalks.Any && t.Cell < Grid.CellCount) takes += _streets.Crosswalks.Wait(t.Cell, at);
         } while (t.Cell != t.Dest && t.Links < t.Road.Length);
         // under fixed lights the wait is reckoned at the junction itself
         if (t.Cell != t.Dest && _roads.HasLights(t.Cell) && !FixedSignals) takes += RedLight;
         if (t.Cell != t.Dest && _roads.ComesToRoundabout(t.Road[t.Links - 1])) takes += Pathfinder.RoundaboutWaitSeconds;
         t.Drives = Math.Max(0.1, takes);
         Plan(t, at + Math.Max(0, takes));
+    }
+
+    /// <summary>The share of the time that people on foot leave to the cars, on the busiest crosswalk a trip has passed on its stretch.</summary>
+    private double LetThrough(Trip t, double at)
+    {
+        var open = 1.0;
+        if (_streets.Crosswalks.Any)
+            for (var i = 0; i < t.Links - 1; i++)
+                if (_roads.LinkTo(t.Road[i]) is < Grid.CellCount and var cell) open = Math.Min(open, _streets.Crosswalks.Open(cell, at));
+        return open;
     }
 
     private void FindStretches()

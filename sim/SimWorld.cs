@@ -52,7 +52,9 @@ public sealed partial class SimWorld
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
         _landStates = new StateView<LandState>(Buildings, b => b.LandState);
-        Transit = new TransitSystem(Roads, View, OnTransit);
+        _crossings = new Crossings(Roads);
+        _onFootTo = new WalkingDistance(Roads, () => Crossings, new Footpaths(Roads, _crossings, (cell, side) => StreetLife.OutFrom(this, cell, side)), (cell, across) => Traffic!.LetAcross(cell, Clock.PhysicsSeconds, across));
+        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
@@ -60,7 +62,6 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
-        _onFootTo = new WalkingDistance(Roads);
         _footCommute = new FootCommute((token, seconds) => PersonTripEnded(token, false, seconds));
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _shopTimes = new ShopTimes(Roads);
@@ -190,6 +191,7 @@ public sealed partial class SimWorld
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
+        w.RestoreCrosswalks(d);
         if (d.Mood is { } mood) w.RestoreMood(mood);
         w.KeepShopTimes();
         w.UpdateDemand();
@@ -215,6 +217,7 @@ public sealed partial class SimWorld
     public void Step()
     {
         Clock.Advance();
+        _onFootTo.Step(Clock.PhysicsSeconds);
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();

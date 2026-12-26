@@ -6,6 +6,7 @@ public sealed partial class SimWorld
     internal void AfterRoadsChanged()
     {
         var opened = LeaveLostRoads();
+        ForgetCrosswalks();
         _industryLand.RoadsChanged();
         _components.Recompute();
         Traffic.OnRoadsChanged();

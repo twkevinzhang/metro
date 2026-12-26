@@ -67,7 +67,7 @@ internal struct BusRider
 {
     public int Token;
     public int DestStop;
-    public int DestCell;
+    public Footing Dest;
     /// <summary>Physics time the whole trip began (waiting and riding count toward the commute).</summary>
     public double Start;
     public double WaitingSince;

@@ -17,6 +17,9 @@ public sealed partial class SimWorld
     private readonly WalkingDistance _onFootTo;
     private readonly FootCommute _footCommute;
 
+    /// <summary>The door of a building on this street cell; without a building there, either side of the street.</summary>
+    private Footing Door(int place, int cell) => cell >= 0 && StreetLife.DoorOf(this, place) is { } door && door.Cell == cell ? door : cell;
+
     /// <summary>Road cells a trip between two places starts and ends at; whichever of them lies outside is a gate.</summary>
     private (int from, int to) TripBetween(int from, int to, int who, Pathfinder by) =>
         from == Residents.Outside ? (Traffic.GateFor(CellOf(to), who, inbound: true, by), CellOf(to))
@@ -38,14 +41,14 @@ public sealed partial class SimWorld
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
         if (commute) drive = Math.Max(drive, remembered);
-        var walk = commute && place >= 0 && destination >= 0 ? _onFootTo.Seconds(start, end) : float.PositiveInfinity;
-        var rides = RideBetween(start, end);
+        var walk = commute && place >= 0 && destination >= 0 ? _onFootTo.AllTheWay(Door(place, start), Door(destination, end)) : float.PositiveInfinity;
+        var rides = RideBetween(Door(place, start), Door(destination, end));
         return o with { Rides = rides, Walk = walk, Trip = TripChooser.Choose(rides, from, to, carFree, drive, commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds, walk) };
     }
 
     private void StartTrip(SetsOut who)
     {
-        var (r, token, place, _, kind, commute, _, _) = who;
+        var (r, token, place, destination, kind, commute, _, _) = who;
         var o = Weigh(who, Traffic.Paths);
         if (o.NoWayOut)
         {
@@ -62,8 +65,9 @@ public sealed partial class SimWorld
             return;
         }
         Life.GoesWithoutCar(r, trip.Mode);
-        if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, o.Start, o.End, trip.Seconds, Clock.PhysicsSeconds);
-        else Transit.Board(token, o.Start, o.End, trip.Ride, Clock.PhysicsSeconds);
+        var (door, goal) = (Door(place, o.Start), Door(destination, o.End));
+        if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, o.Start, o.End, _onFootTo.SetOut(door, goal, Clock.PhysicsSeconds), Clock.PhysicsSeconds);
+        else Transit.Board(token, door, goal, trip.Ride, Clock.PhysicsSeconds);
         Life.SetOff(r, commute);
     }
 
@@ -78,7 +82,7 @@ public sealed partial class SimWorld
         _footCommute.Walkers(into);
     }
 
-    private RideQuote RideBetween(int from, int to)
+    private RideQuote RideBetween(Footing from, Footing to)
     {
         var o = Transit.Quote(from, to);
         return new(o.Metro, o.ByMetro, o.Bus, o.ByBus, o.Both, o.ByBoth);

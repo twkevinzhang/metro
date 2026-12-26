@@ -217,6 +217,7 @@ public class CommuteWatchTests
         Assert.Equal(0, _watch.Unreachable);
         // between the homes and the factories, where only the metro is left
         Assert.True(w.Bulldoze(new(55, Y), new(55, Y)));
+        Assert.True(w.Bulldoze(new(55, Y - 3), new(55, Y - 3)));
         _watch.Follow(w, firm.Id);
         Assert.Equal(firm.Occupants, _watch.ByMode.Sum() + _watch.Unreachable);
         Assert.Equal(0, _watch.ByMode[(int)ShopMode.Bus]);

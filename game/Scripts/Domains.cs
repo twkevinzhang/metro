@@ -81,7 +81,7 @@ public partial class Domains : Node3D
 
     public static Domain Of(Tool t) => t switch
     {
-        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout => Domain.Roads,
+        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout or Tool.Crosswalk => Domain.Roads,
         Tool.ZoneR => Domain.Homes,
         Tool.ZoneC => Domain.Shops,
         Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Industry,
@@ -164,6 +164,8 @@ public partial class Domains : Node3D
     /// <summary>The cell under the mouse, and on the zoning and industry maps what keeps everybody off it.</summary>
     public Int2? Pointer;
     public IndustryBlock PointedBlock { get; private set; }
+    /// <summary>What the open map's service has to carry; rewritten along with <see cref="Stats"/>.</summary>
+    public Pressure Load { get; private set; }
     /// <summary>Bumped whenever <see cref="Stats"/> is rewritten.</summary>
     public int StatsVersion { get; private set; }
 
@@ -760,6 +762,19 @@ public partial class Domains : Node3D
     {
         void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
         static string Pct(float v) => $"{v * 100:0}%";
+        // the plants leave out whoever they cannot supply any more, but it is asked of them all the same
+        void Usage(string icon, BuildingKind plant, int spare, Func<Building, bool> served, Func<int, bool> reaches)
+        {
+            var (capacity, unmet) = (0, 0);
+            foreach (var b in w.Buildings)
+            {
+                if (b is null) continue;
+                if (b.Kind == plant) capacity += Specs.UtilityCapacity;
+                else if (!served(b) && b.AccessCell >= 0 && reaches(b.AccessCell)) unmet += UtilitySpecs.Load(b.Kind, b.Zone, b.Industry, b.Level, b.Abandoned);
+            }
+            Load = new(capacity - spare + unmet, capacity);
+            Add(icon, "stat.usage", $"{Load.Used:#,0} / {capacity:#,0}");
+        }
         static string Seats(SchoolCount s) => $"{s.Studying:#,0}／{s.Seats:#,0}";
         static string Minutes(float v) => v > 0 ? $"{v:0} {L10n.T("minutes")}" : "–";
         switch (Current)
@@ -791,14 +806,28 @@ public partial class Domains : Node3D
                 Add("car", "stat.outsiders", $"{w.ExternalWorkers:N0} / {w.OutsiderLimit:N0}");
                 break;
             case Domain.Power:
-                Add("power", "stat.spare", w.PowerSpare.ToString("#,0"));
+                Usage("power", BuildingKind.PowerPlant, w.PowerSpare, b => b.Powered, w.PowerReaches);
                 break;
             case Domain.Water:
-                Add("water", "stat.spare", w.WaterSpare.ToString("#,0"));
+                Usage("water", BuildingKind.WaterPump, w.WaterSpare, b => b.Watered, w.WaterReaches);
+                break;
+            case Domain.Sewage:
+                Usage("sewage", BuildingKind.SewagePlant, w.SewerSpare, b => b.Sewered, w.SewerReaches);
                 break;
             case Domain.Garbage:
-                Add("garbage", "stat.trucks", w.GarbageTrucksOut.ToString());
+            {
+                var (piles, all) = (0, 0);
+                foreach (var b in w.Buildings)
+                {
+                    if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
+                    all++;
+                    if (b.TrashPile) piles++;
+                }
+                Load = new(piles, all);
+                Add("garbage", "stat.piles", $"{piles:#,0} / {all:#,0}");
+                Add("car", "stat.trucks", w.GarbageTrucksOut.ToString());
                 break;
+            }
             case Domain.Education:
                 Add("university", "stat.edu", Pct(w.Education));
                 Add("school1", "stat.seats1", Seats(w.SchoolCount(Schooling.Elementary)));

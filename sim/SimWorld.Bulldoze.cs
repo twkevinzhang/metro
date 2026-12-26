@@ -10,8 +10,8 @@ public sealed class Doomed
     public readonly HashSet<Interchange> Interchanges = [];
     public readonly HashSet<Roundabout> Roundabouts = [];
     public readonly HashSet<Ramp> Ramps = [];
-    /// <summary>Cells that lose their elevated road, their street, their zoning, their bus stop, their bus lane.</summary>
-    public readonly List<int> Decks = [], Streets = [], Zones = [], Stops = [], BusLanes = [];
+    /// <summary>Cells that lose their elevated road, their street, their zoning, their bus stop, their bus lane, their crosswalk.</summary>
+    public readonly List<int> Decks = [], Streets = [], Zones = [], Stops = [], BusLanes = [], Crosswalks = [];
     /// <summary>Every cell something goes from: whole lots, ramps and interchanges.</summary>
     public readonly HashSet<Int2> Cells = [];
     public long Cost;
@@ -21,9 +21,16 @@ public sealed class Doomed
 public sealed partial class SimWorld
 {
     /// <summary>What would go from a rectangle, and for how much; <paramref name="only"/> null for whatever is there. Stops and bus lanes go for nothing, as with their own tools.</summary>
-    public Doomed Doomed(Int2 a, Int2 b, Scope? only)
+    /// <param name="byHand">The player points at it: on a single cell with a crosswalk only that goes, and the street the next time.</param>
+    public Doomed Doomed(Int2 a, Int2 b, Scope? only, bool byHand = false)
     {
         var d = new Doomed();
+        if (byHand && a == b && only is null or { Roads: true } && Grid.InBounds(a) && Crossings.Midway(Grid.Index(a)))
+        {
+            d.Crosswalks.Add(Grid.Index(a));
+            d.Cells.Add(a);
+            return d;
+        }
         var area = Rect(a, b).ToHashSet();
         foreach (var c in area)
         {
@@ -70,9 +77,9 @@ public sealed partial class SimWorld
         return d;
     }
 
-    public bool Bulldoze(Int2 a, Int2 b, Scope? only = null)
+    public bool Bulldoze(Int2 a, Int2 b, Scope? only = null, bool byHand = false)
     {
-        var d = Doomed(a, b, only);
+        var d = Doomed(a, b, only, byHand);
         if (only is not null && d.Cells.Count == 0)
         {
             Emit(SimEvent.Invalid);
@@ -99,6 +106,7 @@ public sealed partial class SimWorld
         DropLoose();
         foreach (var i in d.Stops) Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
         FreeBusLanes(d.BusLanes);
+        foreach (var i in d.Crosswalks) TakeCrosswalk(i);
         CityVersion++;
         if (roadsChanged) AfterRoadsChanged();
         return true;

@@ -44,6 +44,7 @@ public sealed partial class SimWorld
             return false;
         }
         Transit.Buses.AddStop(i, Clock.PhysicsSeconds);
+        ForgetCrosswalks();
         Emit(SimEvent.Built);
         return true;
     }

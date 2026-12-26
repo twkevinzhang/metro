@@ -1,8 +1,5 @@
 namespace OpenCity.Sim;
 
-/// <summary>One end of a walk: the cell of street, and the side of it (a <see cref="Dir4"/>) with the door; without a side it is a bus stop, on either kerb.</summary>
-public readonly record struct Footing(int Cell, int Side = -1);
-
 /// <summary>
 /// The shortest way on foot along the pavements of the streets on the ground. A road is crossed on a crosswalk or not at all;
 /// the highway, elevated roads and ramps are nowhere to walk.
@@ -22,8 +19,8 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <summary>Each cell has a place on the pavement on either side of each of its four arms.</summary>
     private const int PerCell = 8;
 
-    /// <summary>What leads from one place to the next: over the edge of the cell, round so many arms of it either way, or across the road.</summary>
-    private enum Step : byte { Start, Over, Round, Across }
+    /// <summary>What leads from one place to the next: over the edge of the cell, round so many arms of it either way, across the road, or across it in the middle of a street and on the same way.</summary>
+    private enum Step : byte { Start, Over, Round, Across, Onward }
 
     private readonly float[] _cost = new float[Grid.CellCount * PerCell];
     private readonly int[] _from = new int[Grid.CellCount * PerCell], _stamp = new int[Grid.CellCount * PerCell];
@@ -259,7 +256,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
             if (least > cost + Ahead(place) + 0.01f) continue;
             for (var g = 0; g < goals.Count; g++)
                 if (goals[g].Place == place && cost + goals[g].Way.Length < best) (best, last) = (cost + goals[g].Way.Length, g);
-            foreach (var step in (ReadOnlySpan<Step>)[Step.Over, Step.Round, Step.Across])
+            foreach (var step in (ReadOnlySpan<Step>)[Step.Over, Step.Round, Step.Across, Step.Onward])
             {
                 _leg.Clear();
                 _leg.Add(At(place));
@@ -306,8 +303,9 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
                 Round(cell, d, side, turns, trail);
                 to = Place(cell, arm, -side);
                 break;
-            case Step.Across:
+            case Step.Across or Step.Onward:
                 var midway = crossings.Midway(cell);
+                if (!midway && step == Step.Onward) return -1;
                 if (!midway && crossings.OnArm(cell, d) is null) return -1;
                 var along = midway ? 0 : crossings.OnArm(cell, d)!.Value;
                 const float before = 0.5f;
@@ -315,7 +313,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
                 trail.Add(At(cell, d, along, side * (Kerb(cell, d, side) + before)), new(0, 0, cell, midway ? -1 : d));
                 trail.Add(At(cell, d, along, -side * (Kerb(cell, d, -side) + before)));
                 trail.Add(At(cell, d, along, -side * Walk(cell, d, -side)));
-                to = Place(cell, d, -side);
+                to = step == Step.Onward ? Place(cell, d ^ 2, side) : Place(cell, d, -side);
                 break;
         }
         trail.Add(At(to));

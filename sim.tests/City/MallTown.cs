@@ -16,13 +16,16 @@ internal static class MallTown
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
         foreach (var (x, kind) in new[] { (90, BuildingKind.PowerPlant), (92, BuildingKind.WaterPump), (94, BuildingKind.SewagePlant), (96, BuildingKind.GarbageDump), (98, BuildingKind.PowerPlant), (100, BuildingKind.WaterPump) })
             Assert.True(w.PlaceUtility(new(x, Y + 1), kind));
-        for (var i = 0; i < homes; i++) Grow(w, new(28 + i / 2, i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Residential, 2);
-        for (var i = 0; i < factories; i++) Grow(w, new(62 + i / 2, i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Industrial, 2);
+        // with a metro, a way through to the street of the stations keeps one lot free beside each
+        int Lot(int x, int gap) => metro && x >= gap ? x + 1 : x;
+        for (var i = 0; i < homes; i++) Grow(w, new(Lot(28 + i / 2, 37), i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Residential, 2);
+        for (var i = 0; i < factories; i++) Grow(w, new(Lot(62 + i / 2, 69), i % 2 == 0 ? Y - 1 : Y + 1), ZoneType.Industrial, 2);
         foreach (var (x, level) in malls) Grow(w, new(x, Y - 1), ZoneType.Commercial, level);
         if (metro)
         {
             Int2 a = new(36, Y - 2), b = new(86, Y - 2);
             w.PlaceRoad(new(a.X, Y - 3), new(b.X, Y - 3), 2);
+            foreach (var x in new[] { 37, 69, 87 }) w.PlaceRoad(new(x, Y - 3), new(x, Y), 2);
             Assert.True(w.PlaceStation(a));
             Assert.True(w.PlaceStation(b));
             Assert.True(w.CreateMetroLine([a, b], false));

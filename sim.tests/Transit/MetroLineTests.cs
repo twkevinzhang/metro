@@ -16,6 +16,8 @@ public class MetroLineTests
         return w;
     }
 
+    /// <summary>Ticks somebody takes for the one cell that every walk has at least, and a few more.</summary>
+    private const int ToTheDoor = 90;
     private const int Day = 1440 * SimClock.TicksPerGameMinute;
     private const int NewTrains = MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
 
@@ -106,7 +108,7 @@ public class MetroLineTests
         w.CreateMetroLine([A, B, C], false);
         var line = w.Metro.Lines[0];
         Rider(w, A, C);
-        Run(w, 1);
+        Run(w, ToTheDoor);
         Assert.Equal(1, w.Metro.Waiting(St(w, A).Id));
         Assert.Equal(1, w.Metro.Waiting(St(w, A).Id, line.Id));
         Assert.Equal(1, line.Waiting);
@@ -189,7 +191,7 @@ public class MetroLineTests
         }
         Assert.False(Assert.Single(trains).AtStation);
         Rider(w, A, far);
-        Run(w, (MetroNetwork.MaxWaitMinutes - 1) * SimClock.TicksPerGameMinute);
+        Run(w, ToTheDoor + (MetroNetwork.MaxWaitMinutes - 1) * SimClock.TicksPerGameMinute);
         Assert.Equal(1, line.Waiting);
         Assert.Equal(0, w.MetroRidersGaveUp);
         Run(w, 3 * SimClock.TicksPerGameMinute);

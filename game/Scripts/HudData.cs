@@ -113,6 +113,8 @@ public sealed class HudData
         public int[] ArrivedBy = [0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
         public int[] CameBy = [0, 0, 0, 0];
+        /// <summary>The staff who live in the city, and those who live off the map; null where nobody works.</summary>
+        public int[]? StaffFrom;
         /// <summary>Schools: their stage in the whole city.</summary>
         public SchoolCount? School;
         /// <summary>Homes: how many of those who live there have got how far at school, by <see cref="Schooling"/>.</summary>
@@ -312,6 +314,11 @@ public sealed class HudData
                 Schooled = _schooled, HasWorkers = _hasWorkers,
                 Wanted = Shared.SchoolingNeeded(b.Industry),
             };
+            if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
+            {
+                var (local, outside) = w.StaffOf(b);
+                if (local + outside > 0) Selected.StaffFrom = [local, outside];
+            }
             if (Selected.Wanted != Schooling.None && !b.Abandoned)
             {
                 Selected.Short = Math.Max(0, b.Capacity - b.Occupants);

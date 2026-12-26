@@ -461,7 +461,7 @@ public partial class Hud : CanvasLayer
             new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
         Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
         Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
-        Tray("road4", road, "Streets", [.. Lanes(false), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
+        Tray("road4", road, "Streets", [.. Lanes(false), new Pick(Tool.Crosswalk, "Crosswalk", "crosswalk", SimWorld.CrosswalkCost), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
         var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
         Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Roundabout), R(Tool.Trumpet), R(Tool.Cloverleaf));
         var turn = _turn = NewButton(decks, "turn", road, 34);
@@ -943,7 +943,9 @@ public partial class Hud : CanvasLayer
         _commutes = null;
         _ramp = null;
         if (maps.ShowsCommutes) _domainBody.AddChild(_commutes = new CommutePanel { Visible = false });
-        if (view.Ramp != 0)
+        _gauge = PressureGauge.For(view.Key);
+        if (_gauge is not null) _domainBody.AddChild(_gauge);
+        else if (view.Ramp != 0)
         {
             var legend = _ramp = new VBoxContainer();
             legend.AddThemeConstantOverride("separation", 2);
@@ -983,6 +985,7 @@ public partial class Hud : CanvasLayer
 
     private CommutePanel? _commutes;
     private Control? _ramp;
+    private PressureGauge? _gauge;
 
     private void RefreshDomain()
     {
@@ -990,6 +993,7 @@ public partial class Hud : CanvasLayer
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
         _zoneTable?.Refresh();
+        _gauge?.Show(maps.Load);
         if (_commutes is not null && maps.Commute is { } watch)
         {
             // the colours mean the ways as long as there is a building to show them for

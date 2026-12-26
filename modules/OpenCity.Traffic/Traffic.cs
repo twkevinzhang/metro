@@ -144,9 +144,16 @@ public sealed partial class Traffic
         Report(c.Owner, c.TurnedBack ? TripOutcome.TurnedBack : TripOutcome.Arrived, (float)(_now - c.Started));
     }
 
+    /// <summary>Somebody on foot comes to a crosswalk between two junctions: cars wait until they are across, unless it is their turn.</summary>
+    /// <param name="across">The physics second they will be on the other side.</param>
+    public void LetAcross(int cell, double now, double across) => _streets.Crosswalks.Let(cell, now, across);
+
+    /// <summary>Whether the cars wait at such a crosswalk for as long as somebody needs to get across.</summary>
+    public bool LetsAcross(int cell, double seconds) => _streets.Crosswalks.Lets(cell, seconds);
+
     public void Step(double now, float dt)
     {
-        _now = now;
+        _now = _streets.Crosswalks.Now = now;
         if (Leaping)
         {
             StepLeap();

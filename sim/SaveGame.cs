@@ -37,6 +37,9 @@ public static class SaveGame
         public List<int>? BusStops { get; set; }
         public List<BusLineData>? BusLines { get; set; }
         public List<int>? BusLanes { get; set; }
+        /// <summary>Cells where the player laid a crosswalk, and where one that came by itself was taken away.</summary>
+        public List<int>? Crosswalks { get; set; }
+        public List<int>? NoCrosswalks { get; set; }
         /// <summary>Terrain, highway and density are null in saves made before they existed (flat land, one gate, all high density).</summary>
         public byte[]? Water { get; set; }
         public byte[]? LowDensity { get; set; }
@@ -267,6 +270,8 @@ public static class SaveGame
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
             BusStops = [.. w.Buses.Stops.Keys],
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
+            Crosswalks = [.. w.Crossings.Placed.Order()],
+            NoCrosswalks = [.. w.Crossings.Taken.Order()],
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
             LowDensity = w.LowDensity.Select(b => (byte)(b ? 1 : 0)).ToArray(),

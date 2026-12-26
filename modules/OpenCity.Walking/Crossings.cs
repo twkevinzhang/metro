@@ -1,6 +1,9 @@
 namespace OpenCity.Sim;
 
-/// <summary>Where people can cross a street: at the junctions, beside bus stops and now and then along a stretch without either.</summary>
+/// <summary>
+/// Where people can cross a street: at the junctions, beside bus stops, now and then along a stretch without either, and wherever
+/// the player has laid a crosswalk; but not where the player has taken one away.
+/// </summary>
 public sealed class Crossings(RoadNetwork roads)
 {
     /// <summary>Cells of street from one crossing to the next, about.</summary>
@@ -13,6 +16,11 @@ public sealed class Crossings(RoadNetwork roads)
     public const float BeforeRoundabout = 9.3f;
 
     private readonly bool[] _midway = new bool[Grid.CellCount];
+    private readonly HashSet<int> _placed = [], _taken = [];
+
+    /// <summary>Cells where the player has laid a crossing, and those where one that came by itself was taken away.</summary>
+    public IReadOnlyCollection<int> Placed => _placed;
+    public IReadOnlyCollection<int> Taken => _taken;
 
     /// <summary>Goes up each time they have been laid afresh.</summary>
     public int Version { get; private set; }
@@ -31,6 +39,35 @@ public sealed class Crossings(RoadNetwork roads)
         : roads.IsSmallRoundabout(cell) || roads.IsMerge(cell) || roads.Neighbor(cell, arm) is var next && (next < 0 || roads.Highway[next] || RoadNetwork.IsDeck(next)) ? null
             : roads.PaintedStopLine(cell, arm) - BeforeLine;
 
+    /// <summary>Lays a crossing here; see <see cref="HasRoom"/>. To be followed by <see cref="Lay"/>, like all that changes them.</summary>
+    public void Place(int cell)
+    {
+        _taken.Remove(cell);
+        _placed.Add(cell);
+    }
+
+    /// <summary>Has none come by itself here.</summary>
+    public void Leave(int cell) => _taken.Add(cell);
+
+    /// <summary>Takes away the crossing here, for good.</summary>
+    public void Take(int cell, ICollection<int> stops)
+    {
+        // where the player had laid it, those that come by themselves fall into place again, but not on this very cell
+        if (_placed.Remove(cell))
+        {
+            Lay(stops);
+            if (!_midway[cell]) return;
+        }
+        _taken.Add(cell);
+    }
+
+    /// <summary>Forgets what the player did where a crossing no longer can be; to be called when the roads or stops have changed.</summary>
+    public void Forget(ICollection<int> stops)
+    {
+        _placed.RemoveWhere(c => stops.Contains(c) || !HasRoom(c));
+        _taken.RemoveWhere(c => stops.Contains(c) || !HasRoom(c));
+    }
+
     /// <summary>Finds a place for the crossings between junctions; to be called again when a road or a stop has changed.</summary>
     /// <param name="stops">Cells with a bus stop.</param>
     public void Lay(IEnumerable<int> stops)
@@ -38,6 +75,8 @@ public sealed class Crossings(RoadNetwork roads)
         Version++;
         Array.Clear(_midway);
         var at = new HashSet<int>(stops);
+        foreach (var cell in _placed)
+            if (!at.Contains(cell) && HasRoom(cell)) _midway[cell] = true;
         foreach (var stop in at.Order())
         {
             if (stop >= Grid.CellCount) continue;
@@ -45,7 +84,7 @@ public sealed class Crossings(RoadNetwork roads)
             for (var d = 0; d < 4; d++)
             {
                 if (roads.Neighbor(stop, d) is not (>= 0 and < Grid.CellCount and var next) || !roads.IsRoad(next)) continue;
-                if (_midway[next] || OnArm(next, (d + 2) & 3) is not null)
+                if (_midway[next] || _taken.Contains(next) || OnArm(next, (d + 2) & 3) is not null)
                 {
                     room = -1;
                     break;
@@ -84,7 +123,8 @@ public sealed class Crossings(RoadNetwork roads)
         }
 
         int At(int k) => dir == (int)Dir4.E ? Grid.Index(k, line) : Grid.Index(line, k);
-        bool Crosses(int cell) => _midway[cell] || OnArm(cell, dir) is not null || OnArm(cell, dir ^ 2) is not null;
+        // where one was taken away none comes back, nor does one beside it
+        bool Crosses(int cell) => _midway[cell] || _taken.Contains(cell) || OnArm(cell, dir) is not null || OnArm(cell, dir ^ 2) is not null;
         bool Soon(int k)
         {
             for (var n = 1; n < TooClose && k + n < Grid.Size; n++)
@@ -94,7 +134,7 @@ public sealed class Crossings(RoadNetwork roads)
     }
 
     /// <summary>A straight stretch of ordinary street on dry land, with nothing over or beside it.</summary>
-    private bool HasRoom(int cell)
+    public bool HasRoom(int cell)
     {
         if (!roads.IsRoad(cell) || roads.Highway[cell] || roads.IsIntersection(cell) || roads.IsBeside(cell) || roads.IsRamp(cell)
             || roads.IsOverpass(cell) || roads.IsMerge(cell) || roads.IsCovered(cell) || roads.IsWidened(cell)) return false;
