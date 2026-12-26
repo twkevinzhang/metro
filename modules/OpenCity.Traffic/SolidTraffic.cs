@@ -42,6 +42,8 @@ public sealed class Car : RigidBody
     internal Leg? Then;
     internal int ThenLane;
     internal float NoRoom, Back;
+    /// <summary>Seconds it has been first in line to pull out of its lot, into the lane it is to turn left from.</summary>
+    internal float Held;
     /// <summary>The speed it eases off to while somebody alongside keeps it out of the lane it has to turn from.</summary>
     internal float Ease = float.PositiveInfinity;
     /// <summary>How it was steering when it fell asleep: what it then sees ahead lies along that curve.</summary>
@@ -84,6 +86,8 @@ public sealed class SolidTraffic
     private const float KerbAfter = 10f, LeaveLapses = 12f;
     /// <summary>Seconds of standing after which a bus turns round though somebody comes, and after which it drives on instead.</summary>
     private const float TurnBoldly = 20f, TurnNoMore = 40f;
+    /// <summary>Seconds after which one who would pull straight out into the lane to turn left from takes the outermost after all, rather than hold up those behind him.</summary>
+    private const float OutBoldly = 30f;
     /// <summary>How much of a link's speed is taken from each vehicle at each step, 15% a second, and the least it can be.</summary>
     private const float SpeedWeight = 0.15f * StepSeconds, SpeedLeast = 0.3f;
     /// <summary>How far a road nobody is on gets back to its speed limit at each refresh.</summary>
@@ -756,8 +760,15 @@ public sealed class SolidTraffic
             if (link < 0) continue;
             var leg = LegFrom(link);
             var along = _roads.IsIntersection(origin) ? _roads.HalfAcross(origin, _roads.Way(link)) + 1 + c.HalfL : 1;
-            // from outside they come in on every lane, out of a lot only into the outermost
-            for (var lane = Kerb(link, c.Kind); lane >= (Exits[origin] ? 0 : Kerb(link, c.Kind)); lane--)
+            // from outside they come in on every lane, out of a lot only into the outermost, or the one to turn left from where there is no way left to change
+            var last = Kerb(link, c.Kind);
+            var first = Exits[origin] ? 0 : last;
+            if (!Exits[origin] && last > 0 && c.Held < OutBoldly && LeftAtOnce(c, leg))
+            {
+                c.Held += DepartSteps * StepSeconds;
+                first = last = 0;
+            }
+            for (var lane = last; lane >= first; lane--)
             {
                 if (!Enter(c, leg, lane, along, Exits[origin] ? EntrySpeed : 0)) continue;
                 q.RemoveAt(0);
@@ -765,6 +776,15 @@ public sealed class SolidTraffic
                 break;
             }
         }
+    }
+
+    /// <summary>Whether the very next cell is a junction where it has to turn left, and only from the innermost lane.</summary>
+    private bool LeftAtOnce(Car c, Leg leg)
+    {
+        if (leg.Links.Length > 1 || leg.Cell == c.Dest || c.Kind == VehicleKinds.Bus) return false;
+        if (!_roads.IsIntersection(leg.Cell) || _roads.Parts(leg.Cell) || _roads.IsSmallRoundabout(leg.Cell) || _roads.AllTurn(leg.End)) return false;
+        var next = _paths(c.Kind).NextAfter(leg.End, c.Dest);
+        return next >= 0 && Turn(leg.End, next) == 3;
     }
 
     private bool Enter(Car c, Leg leg, int lane, float along, float speed)
