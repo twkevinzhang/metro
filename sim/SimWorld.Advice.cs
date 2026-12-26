@@ -6,10 +6,13 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late }
 
-/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines and missing spaces.</param>
-public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value);
+/// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
+public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
+
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road.</param>
+public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value, RoadTip Tip = RoadTip.None);
 
 /// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
 public sealed partial class SimWorld
@@ -31,7 +34,7 @@ public sealed partial class SimWorld
             case Adviser.Industry:
                 return Share(AdviceFact.Leaving, b => b.Zone == ZoneType.Industrial, b => b.Abandoned || b.BadDays > 0, 0.1f, 0.3f);
             case Adviser.Roads:
-                return AverageCommute is > 0 and var minutes ? new(Over(minutes, LongCommute, EndlessCommute), AdviceFact.Commute, minutes) : default;
+                return AdviceOnRoads();
             case Adviser.Power:
                 return Share(AdviceFact.Cut, b => !b.Abandoned, b => !b.Powered, 0, 0.1f);
             case Adviser.Water:

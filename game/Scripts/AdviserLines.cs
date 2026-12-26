@@ -6,7 +6,7 @@ namespace OpenCity.Game;
 
 /// <summary>
 /// What the advisers say. Each has a set of lines for having nothing to go by yet (start), for every grade (fine, trouble, awful),
-/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot, nospaces, notneeded).
+/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot, nospaces, notneeded, onlydoor).
 /// Those who look after homes, shops and industry speak of what the city wants instead, by what there is to do about it,
 /// unless things are awful.
 /// </summary>
@@ -21,6 +21,8 @@ public static class AdviserLines
             var market = tip.Tip is WantTip.Zone or WantTip.EmptyLand && wants is not null && Slump(wants);
             return $"{who}.{(market ? "market" : tip.Tip)}".ToLowerInvariant();
         }
+        // only of a queue that stands there now, and only while all of it waits for the same lights
+        if (said is { Fact: AdviceFact.Jam, Grade: AdviceGrade.Awful, Tip: RoadTip.OnlyDoor }) return "roads.onlydoor";
         var reason = $"{who}.{said.Fact}".ToLowerInvariant();
         if (Lines.ContainsKey(reason)) return reason;
         return $"{who}.{(said.Fact == AdviceFact.None ? "start" : said.Grade.ToString())}".ToLowerInvariant();
@@ -54,6 +56,9 @@ public static class AdviserLines
         _ => string.Format(L10n.T($"tip.{tip.Tip}"), L10n.T(NameOf(tip.About)), tip.Cells.ToString("#,0")),
     };
 
+    /// <summary>What to do about the roads.</summary>
+    public static string Tip(RoadTip tip) => tip == RoadTip.None ? "" : L10n.T($"tip.Roads.{tip}");
+
     public static string NameOf(Want w) => w switch { Want.Homes => "ZoneR.high", Want.Shops => "ZoneC.low", Want.Malls => "ZoneC.high", _ => IndustryPanel.KeyOf(Wants.KindOf(w)) };
 
     public static string Say(string set, int turn)
@@ -74,7 +79,7 @@ public static class AdviserLines
             AdviceFact.NotNeeded => L10n.T(Named()),
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
@@ -235,6 +240,12 @@ public static class AdviserLines
             ("這不是道路，是停車場，而且還沒收費。", "This is not a road. It is a car park, and you forgot to charge for it."),
             ("有人在車陣裡求婚，等車動的時候都金婚了。", "Somebody proposed in that queue. By the time it moved they were celebrating fifty years."),
             ("您畫這些路的時候，眼睛有看著螢幕嗎？", "When you drew these roads, were you looking at the screen?"),
+        ],
+        ["roads.onlydoor"] =
+        [
+            ("高速公路排隊排到看不見尾巴了，您只開一個門，是在辦演唱會嗎？", "You cannot see the end of the queue on the highway. One way in for everybody? Is there a concert on?"),
+            ("外地來的人還卡在高速公路上，他們老闆已經在寫資遣單了。", "Everybody from out of town is stuck on the highway. Their bosses are writing the notices."),
+            ("六線高速公路接一個紅綠燈，這是誰畫的？喔，是您。", "A six-lane highway that ends at one set of lights. Who draws a thing like that? Oh. You."),
         ],
         // ---- 電工 / electrician ----
         ["power.start"] =

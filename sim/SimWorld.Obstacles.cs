@@ -162,6 +162,8 @@ public sealed partial class SimWorld
         if (InterchangeAt(centre) is not null) return Obstacle.Interchange;
         if (Roads.RoundaboutAt(centre) is not null) return Obstacle.Roundabout;
         if (!Roads.HasLights(Grid.Index(centre))) return Roads.IsRoad(centre) && Roads.IsCovered(Grid.Index(centre)) ? WhyNoElevated(centre, kind, across) : Obstacle.NoLights;
+        // streets meet below the deck, so one of them runs along right under it: with that gone the deck itself could be joined
+        if (IsDeck(centre) && !Roads.IsIntersection(RoadNetwork.Deck(Grid.Index(centre)))) return Obstacle.UnderDeck;
         var it = InterchangeFor(centre, kind, across);
         var (low, high) = it.Span;
         if (!Grid.InBounds(it.OnAbove(low - 1)) || !Grid.InBounds(it.OnAbove(high + 1))) return Obstacle.Edge;

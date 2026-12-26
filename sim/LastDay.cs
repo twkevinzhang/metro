@@ -20,6 +20,8 @@ public sealed class LastDay
 
     /// <summary>Share of those due who came to work; null when nobody was.</summary>
     public float? Attendance => _sum[Due] >= 0.5f ? Math.Min(1, _sum[Arrived] / _sum[Due]) : null;
+    /// <summary>How many were due at work, and how many of them came.</summary>
+    public (float Due, float Came) Staff => (_sum[Due], Math.Min(_sum[Due], _sum[Arrived]));
     /// <summary>Average commute of those who work or live here, in game minutes; 0 when there was none.</summary>
     public float Commute => _sum[Commutes] >= 0.5f ? _sum[CommuteSum] / _sum[Commutes] : 0;
     /// <summary>How much longer than on empty streets its lorries took; null when none went out and no goods were stuck.</summary>
