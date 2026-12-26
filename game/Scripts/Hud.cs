@@ -461,7 +461,7 @@ public partial class Hud : CanvasLayer
             new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
         Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
         Pick Slope(bool down) => new(Tool.Ramp, down ? "Ramp.down" : "Ramp.up", down ? "rampDown" : "rampUp", Specs.RoadCostPer2Lanes * SimWorld.DeckCostFactor * Ramp.Length, Raised: down);
-        Tray("road4", road, "Streets", [.. Lanes(false), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
+        Tray("road4", road, "Streets", [.. Lanes(false), new Pick(Tool.Crosswalk, "Crosswalk", "crosswalk", SimWorld.CrosswalkCost), Round(Tool.SmallRoundabout), Round(Tool.LargeRoundabout)]);
         var decks = Tray("deck", road, "Decks", [.. Lanes(true), Slope(down: false), Slope(down: true)]);
         Tray("diamond", road, "Interchanges", R(Tool.Diamond), R(Tool.Roundabout), R(Tool.Trumpet), R(Tool.Cloverleaf));
         var turn = _turn = NewButton(decks, "turn", road, 34);

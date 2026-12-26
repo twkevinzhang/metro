@@ -1,45 +1,110 @@
 namespace OpenCity.Sim;
 
-/// <summary>Whether two doors are near enough to walk from one to the other, and how long that takes.</summary>
-public sealed class WalkingDistance(RoadNetwork roads)
+/// <summary>
+/// How long people take from door to door along the pavements and over the crosswalks, and who would rather not go that far round.
+/// It also tells when somebody who has set out comes to a crosswalk between two junctions.
+/// </summary>
+/// <param name="crossings">The crosswalks as they are now; the same that <paramref name="paths"/> goes by.</param>
+/// <param name="crosses">Told of everybody who is about to step on such a crosswalk: its cell, and the physics second they will be across.</param>
+public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings, Footpaths paths, Action<int, double> crosses) : IFootways
 {
     /// <summary>Cells (Manhattan) that people walk at most.</summary>
     public const int MaxCells = 8;
     /// <summary>Metres a physics second.</summary>
     public const float Speed = 1.4f;
-    /// <summary>Nobody walks where the streets lead this many times as far round, or farther.</summary>
+    /// <summary>Physics seconds before they reach a crosswalk that it is told.</summary>
+    public const double Notice = 3;
+    /// <summary>Nobody walks where the streets lead this many times as far round, and a cell more, or farther.</summary>
     private const int MostDetour = 2;
+    /// <summary>To the other side of the street people go some way round, however near it is.</summary>
+    private const int LeastCells = 3;
+    /// <summary>Metres somebody goes who is out already.</summary>
+    private const float Farthest = 2400;
 
-    private readonly Dictionary<(int, int), bool> _joined = [];
+    private readonly record struct Walk(float Seconds, Crossing[] Over);
+
+    private readonly Dictionary<(Footing, Footing), float> _seconds = [];
+    private readonly Dictionary<(Footing, Footing), Walk> _walks = [];
+    private readonly PriorityQueue<(int Cell, double Across), double> _ahead = new();
     private readonly Queue<(int Cell, int Steps)> _open = new();
     private readonly HashSet<int> _seen = [];
-    private int _version = -1;
+    private (int Roads, int Crossings) _version = (-1, -1);
 
-    /// <summary>Physics seconds on foot between two street cells, +inf where nobody would walk. Next door takes as long as one cell.</summary>
-    public float Seconds(int from, int to)
+    /// <summary>The same for people who walk all the way: not farther than <see cref="MaxCells"/>.</summary>
+    public float AllTheWay(Footing from, Footing to) => InBounds(from) && InBounds(to) && Between(from, to) <= MaxCells ? Seconds(from, to) : float.PositiveInfinity;
+
+    public float Seconds(Footing from, Footing to)
     {
-        if (from is < 0 or >= Grid.CellCount || to is < 0 or >= Grid.CellCount) return float.PositiveInfinity;
-        var cells = Math.Max(1, Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
-        return cells <= MaxCells && Joined(from, to, cells * MostDetour) ? cells * Grid.CellMeters / Speed : float.PositiveInfinity;
+        if (!InBounds(from) || !InBounds(to)) return float.PositiveInfinity;
+        Refresh();
+        if (_seconds.TryGetValue((from, to), out var known)) return known;
+        // there and back are the same: many go to one place, and from there home again
+        if (!_seconds.TryGetValue((to, from), out var seconds)) seconds = Measure(from, to);
+        return _seconds[(from, to)] = seconds;
     }
 
-    private bool Joined(int from, int to, int most)
+    public float SetOut(Footing from, Footing to, double now)
     {
-        if (_version != roads.Version)
+        if (!InBounds(from) || !InBounds(to)) return 0;
+        Refresh();
+        if (!_walks.TryGetValue((from, to), out var walk))
         {
-            _version = roads.Version;
-            _joined.Clear();
+            var path = ByRampsOnly(from, to) ? null : paths.Route(from, to, Farthest);
+            walk = _walks[(from, to)] = path is null ? new(Straight(from, to), [])
+                : new(Math.Max(Grid.CellMeters, path.Length) / Speed, path.Crossings.ToArray().Where(c => c.Midway).ToArray());
         }
-        // there and back are the same
-        var key = (Math.Min(from, to), Math.Max(from, to));
-        if (!_joined.TryGetValue(key, out var joined)) _joined[key] = joined = Search(from, to, most);
-        return joined;
+        foreach (var c in walk.Over) _ahead.Enqueue((c.Cell, now + c.To / Speed), now + Math.Max(0, c.From / Speed - Notice));
+        return walk.Seconds;
+    }
+
+    /// <summary>Tells of those who have come to a crosswalk by now.</summary>
+    public void Step(double now)
+    {
+        while (_ahead.TryPeek(out var one, out var at) && at <= now)
+        {
+            _ahead.Dequeue();
+            // it may have been taken away since they set out
+            if (crossings().Midway(one.Cell)) crosses(one.Cell, one.Across);
+        }
+    }
+
+    private static bool InBounds(Footing at) => at.Cell is >= 0 and < Grid.CellCount;
+
+    private static int Between(Footing from, Footing to) => Grid.FromIndex(from.Cell).ManhattanTo(Grid.FromIndex(to.Cell));
+
+    private static float Straight(Footing from, Footing to) => Math.Max(1, Between(from, to)) * Grid.CellMeters / Speed;
+
+    private void Refresh()
+    {
+        var version = (roads.Version, crossings().Version);
+        if (_version == version) return;
+        _version = version;
+        _seconds.Clear();
+        _walks.Clear();
+    }
+
+    private static float Limit(int cells) => (MostDetour * Math.Max(cells, LeastCells) + 1) * Grid.CellMeters;
+
+    private float Measure(Footing from, Footing to)
+    {
+        var cells = Between(from, to);
+        if (from.Cell == to.Cell && (from.Side == to.Side || from.Side < 0 || to.Side < 0) || ByRampsOnly(from, to)) return Straight(from, to);
+        // the search counts a few steps back and forth at the corners that nobody takes in the end
+        var metres = paths.Route(from, to, Limit(cells) * 1.5f) is { } path ? Math.Max(Grid.CellMeters, path.Length) : float.PositiveInfinity;
+        return metres <= Limit(cells) ? metres / Speed : float.PositiveInfinity;
+    }
+
+    /// <summary>Whether the only way leads under a ramp, where one gets through but there is no pavement.</summary>
+    private bool ByRampsOnly(Footing from, Footing to)
+    {
+        var most = Math.Max(1, Between(from, to)) * MostDetour;
+        return roads.Ramps.Count > 0 && !Joined(from.Cell, to.Cell, most, byRamps: false) && Joined(from.Cell, to.Cell, most, byRamps: true);
     }
 
     /// <summary>Along the streets on the ground, whichever way the traffic goes, crosswalk or not.</summary>
-    private bool Search(int from, int to, int most)
+    private bool Joined(int from, int to, int most, bool byRamps)
     {
-        if (!roads.Walkable(from, byRamps: true) || !roads.Walkable(to, byRamps: true)) return false;
+        if (!roads.Walkable(from, byRamps) || !roads.Walkable(to, byRamps)) return false;
         _open.Clear();
         _seen.Clear();
         _seen.Add(from);
@@ -49,7 +114,7 @@ public sealed class WalkingDistance(RoadNetwork roads)
             if (at.Cell == to) return true;
             if (at.Steps == most) continue;
             for (var d = 0; d < 4; d++)
-                if (roads.ArmOf(at.Cell, d, byRamps: true) == Arm.Street && roads.Neighbor(at.Cell, d) is var next && _seen.Add(next)) _open.Enqueue((next, at.Steps + 1));
+                if (roads.ArmOf(at.Cell, d, byRamps) == Arm.Street && roads.Neighbor(at.Cell, d) is var next && _seen.Add(next)) _open.Enqueue((next, at.Steps + 1));
         }
         return false;
     }

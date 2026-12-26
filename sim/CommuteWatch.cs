@@ -104,7 +104,7 @@ public sealed class CommuteWatch
             staff.Add(w.People.Job[r]);
             if (w.People.State[r] is ResidentState.ToWork or ResidentState.ToHome) _onTheWay.Add(w.People.Token(r));
         }
-        var now = (w.Clock.Day, (int)w.Clock.HourOfDay, w.Roads.Version, w.Buses.StopsVersion, w.Metro.StopsVersion, staff.ToHashCode());
+        var now = (w.Clock.Day, (int)w.Clock.HourOfDay, w.Crossings.Version, w.Buses.StopsVersion, w.Metro.StopsVersion, staff.ToHashCode());
         if (Centre != building || _laid != now)
         {
             (Centre, _laid) = (building, now);

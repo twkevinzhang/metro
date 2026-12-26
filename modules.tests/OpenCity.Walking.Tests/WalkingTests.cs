@@ -241,4 +241,40 @@ public class WalkingTests
         Assert.Null(_paths.Route(x, z, new(At(35), N)));
         Assert.NotNull(_paths.Route(x, z, new(At(22), S)));
     }
+
+    [Fact]
+    public void ACrosswalkTakenAway_StaysAway_AndOneLaidByHandStays()
+    {
+        East(10, 40);
+        _crossings.Lay([]);
+        var before = Midway();
+        var gone = before[1];
+        _crossings.Take(At(gone), []);
+        _crossings.Lay([]);
+        // nor does another one turn up right beside it
+        Assert.DoesNotContain(Midway(), x => Math.Abs(x - gone) < 3);
+        _crossings.Place(At(gone + 1));
+        _crossings.Lay([]);
+        Assert.Contains(gone + 1, Midway());
+        _roads.Set(At(gone + 1), 6);
+        _crossings.Forget([]);
+        Assert.Contains(At(gone + 1), _crossings.Placed);
+        _roads.Set(At(gone + 1), 0);
+        _crossings.Forget([]);
+        Assert.Empty(_crossings.Placed);
+    }
+
+    [Fact]
+    public void LaidAndTakenAwayAgain_AllIsAsBefore()
+    {
+        East(10, 40);
+        _crossings.Lay([]);
+        var before = Midway();
+        _crossings.Place(At(before[1] + 1));
+        _crossings.Lay([]);
+        Assert.NotEqual(before, Midway());
+        _crossings.Take(At(before[1] + 1), []);
+        _crossings.Lay([]);
+        Assert.Equal(before, Midway());
+    }
 }

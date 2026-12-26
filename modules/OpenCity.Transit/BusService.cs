@@ -30,6 +30,7 @@ public sealed partial class BusService
 
     private readonly RoadNetwork _roads;
     private readonly IBuildings _buildings;
+    private readonly Walk _onFoot;
     private readonly Action<TransitEvent> _report;
     /// <summary>
     /// Buses keep a fixed route: shortest by speed limit, preferring bus lanes, whatever the congestion. The traffic drives
@@ -45,9 +46,9 @@ public sealed partial class BusService
     private readonly List<int> _nearFrom = [], _nearTo = [], _leg = [];
     private int _nextBusId, _nextLineId;
 
-    internal BusService(RoadNetwork roads, IBuildings buildings, Action<TransitEvent> report)
+    internal BusService(RoadNetwork roads, IBuildings buildings, Walk onFoot, Action<TransitEvent> report)
     {
-        (_roads, _buildings, _report) = (roads, buildings, report);
+        (_roads, _buildings, _onFoot, _report) = (roads, buildings, onFoot, report);
         _paths = new Pathfinder(roads, Speed);
         _usualPaths = new Pathfinder(roads, Speed, passesClosed: true);
         Network = new BusNetwork(_paths);
@@ -444,18 +445,18 @@ public sealed partial class BusService
     // ---- riders ----
 
     /// <summary>Best door-to-door physics seconds by bus, or +inf; also the stops to walk to and from.</summary>
-    internal float Seconds(int from, int to, out RidePlan plan)
+    internal float Seconds(Footing from, Footing to, out RidePlan plan)
     {
         plan = RidePlan.ByBus(-1, -1);
         if (Network.Lines.Count == 0) return float.PositiveInfinity;
-        Network.StopsNear(from, _nearFrom);
-        Network.StopsNear(to, _nearTo);
+        Network.StopsNear(from.Cell, _nearFrom);
+        Network.StopsNear(to.Cell, _nearTo);
         var best = float.PositiveInfinity;
         foreach (var b in _nearTo)
         foreach (var a in _nearFrom)
         {
             if (a == b) continue;
-            var total = Network.Plan(a, b, out _) + Walk.Seconds(from, a) + Walk.Seconds(b, to);
+            var total = Network.Plan(a, b, out _) + _onFoot.Seconds(from, a) + _onFoot.Seconds(to, b);
             if (total < best)
             {
                 best = total;
@@ -483,7 +484,7 @@ public sealed partial class BusService
     }
 
     /// <summary>Gave up on the bus: on from the stop some other way. The time already lost stays in the commute.</summary>
-    private void Strand(BusRider r, int cell) => _report(new Stranded(r.Token, cell, r.DestCell, r.Start));
+    private void Strand(BusRider r, int cell) => _report(new Stranded(r.Token, cell, r.Dest.Cell, r.Start));
 
     private void Alight(BusRider r, int cell, double now)
     {
@@ -494,11 +495,11 @@ public sealed partial class BusService
         }
         if (r.Onward is { } plan)
         {
-            _report(new ToMetro(r.Token, cell, r.DestCell, r.Start, plan, now));
+            _report(new ToMetro(r.Token, cell, r.Dest, r.Start, plan, now));
             return;
         }
-        var walk = Walk.Seconds(cell, r.DestCell);
-        _walkFromStop.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Stop, cell), r.DestCell, now), now + walk);
+        var walk = _onFoot.SetOut((Footing)cell, r.Dest, now);
+        _walkFromStop.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Stop, cell), r.Dest.Cell, now), now + walk);
     }
 
     /// <summary>Riders queued for a line that changed pick a new way from where they stand, or give up.</summary>

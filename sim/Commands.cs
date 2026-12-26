@@ -38,7 +38,7 @@ public sealed record PlaceRoundabout(Int2 Centre, RoundaboutSize Size) : ISimCom
 
 public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);
+    public void Apply(SimWorld w) => w.Bulldoze(A, B, Only, byHand: true);
 }
 
 /// <summary>A one-way road, driven from A to B; at a single cell the road that is there is turned.</summary>
@@ -128,6 +128,11 @@ public sealed record DeleteMetroLine(int Line) : ISimCommand
 public sealed record ToggleBusStop(Int2 Cell) : ISimCommand
 {
     public void Apply(SimWorld w) => w.ToggleBusStop(Cell);
+}
+
+public sealed record ToggleCrosswalk(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ToggleCrosswalk(Cell);
 }
 
 public sealed record CreateBusLine(Int2[] Stops, bool Loop) : ISimCommand

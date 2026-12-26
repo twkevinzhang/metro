@@ -19,7 +19,7 @@ public sealed partial class MetroService
     internal void Walkers(List<OnFoot> into)
     {
         foreach (var (r, due) in _walkToStation.UnorderedItems)
-            into.Add(new(r.Token, new(r.FromStop ? WalkEndKind.Stop : WalkEndKind.Door, r.From), new(WalkEndKind.Station, r.Line), r.FootLeft, due));
+            into.Add(new(r.Token, new(r.FromStop ? WalkEndKind.Stop : WalkEndKind.Door, r.From.Cell), new(WalkEndKind.Station, r.Line), r.FootLeft, due));
         foreach (var (w, due) in Network.InTransit.UnorderedItems) into.Add(new(w.Token, w.From, new(WalkEndKind.Door, w.To), w.Left, due));
     }
 }

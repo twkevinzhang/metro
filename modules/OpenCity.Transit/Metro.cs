@@ -81,10 +81,10 @@ public sealed class MetroLine
 internal struct MetroRider
 {
     public int Token;
-    /// <summary>Cell the trip began at.</summary>
-    public int From;
+    /// <summary>Where the trip began.</summary>
+    public Footing From;
     public int DestStation;
-    public int DestCell;
+    public Footing Dest;
     /// <summary>Physics time the whole trip began (walking, waiting and riding count toward the commute).</summary>
     public double Start;
     public double WaitingSince;

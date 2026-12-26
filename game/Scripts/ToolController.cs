@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -244,7 +244,7 @@ public partial class ToolController : Node3D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Circle(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Circle(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Crosswalk or Tool.Inspect or Tool.Move or Tool.Event) Commit();
                 // the click has picked the line that is taken hold of
                 if (Tool == Tool.Inspect && Hover is { } taken) Hold(taken);
                 break;
@@ -545,6 +545,7 @@ public partial class ToolController : Node3D
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape, Across),
             _ when Circle(Tool) is { } size => new PlaceRoundabout(CrossingNear(h, size), size),
             Tool.BusStop => new ToggleBusStop(h),
+            Tool.Crosswalk => new ToggleCrosswalk(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
             _ => null,
         };
@@ -569,7 +570,7 @@ public partial class ToolController : Node3D
             var names = new List<string>();
             _main.Host.ReadLocked(w =>
             {
-                var gone = w.Doomed(a, h, Only);
+                var gone = w.Doomed(a, h, Only, byHand: true);
                 foreach (var id in gone.Buildings)
                     if (w.Buildings[id] is { } b && b.Kind != BuildingKind.Zoned && Specs.UtilityCost(b.Kind) >= DearFrom)
                     {
@@ -755,7 +756,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -911,7 +912,7 @@ public partial class ToolController : Node3D
                 HashSet<Int2> gone = [], above = [];
                 _main.Host.ReadLocked(w =>
                 {
-                    gone = w.Doomed(a, h, Only).Cells;
+                    gone = w.Doomed(a, h, Only, byHand: true).Cells;
                     if (Only is null or { Roads: true }) above = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
                 });
                 lift = c => above.Contains(c) ? Interchange.DeckHeight : 0;
@@ -1031,6 +1032,17 @@ public partial class ToolController : Node3D
                     if (blocked) return;
                     cost = BusNetwork.StopCost;
                     if (w.BusLinesThrough(h) is { Count: > 0 } past) col = new Color(Palette.BusLine(w.Buses.Line(past[0])!.Color), 0.8f);
+                });
+                break;
+            case Tool.Crosswalk:
+                cells.Add(h);
+                col = new Color(1, 1, 1, 0.55f);
+                height = 0.5f;
+                _main.Host.ReadLocked(w =>
+                {
+                    PreviewWhy = w.WhyNoCrosswalk(h);
+                    blocked = PreviewWhy != Obstacle.None;
+                    if (!blocked && !w.Crossings.Midway(Grid.Index(h))) cost = SimWorld.CrosswalkCost;
                 });
                 break;
             case Tool.BusLane:

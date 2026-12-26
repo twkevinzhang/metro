@@ -469,6 +469,30 @@ public sealed class SolidTraffic
         return _legs[link] = new Leg { Links = [.. links], Length = links.Count * RoadNetwork.LinkLength, End = at, Cell = _roads.LinkTo(at), Drifts = _roads.Parts(RoadNetwork.LinkFrom(link)) || _roads.Drifts(link) };
     }
 
+    /// <summary>Metres from the middle of a crosswalk between junctions to where cars wait before it.</summary>
+    private const float BeforeCrosswalk = 2.5f;
+    /// <summary>Metres a second lost each second at which one still stops for somebody on foot; who is nearer drives on.</summary>
+    private const float StopsInTime = 8f;
+    /// <summary>The square of the speed left over that does not count: whoever has nearly stopped does not start again.</summary>
+    private const float NearlyStopped = 12;
+
+    /// <summary>Those on foot who have the crosswalks between junctions.</summary>
+    internal Crosswalks Crosswalks { get; } = new();
+
+    /// <summary>Metres to the first crosswalk ahead with people on it, before which there is still time to stop.</summary>
+    private float ToCrosswalk(Car c, float forward)
+    {
+        var first = LinkAt(c.Leg, c.Along);
+        for (var k = first; k < Math.Min(first + 2, c.Leg.Links.Length); k++)
+        {
+            if (_roads.LinkTo(c.Leg.Links[k]) is not (< Grid.CellCount and var cell) || !Crosswalks.Held(cell)) continue;
+            var left = (k + 1) * RoadNetwork.LinkLength - BeforeCrosswalk - c.HalfL - c.Along;
+            // who stands a little over the line still waits
+            if (left > -1 && forward * forward <= 2 * StopsInTime * Math.Max(0, left) + NearlyStopped) return Math.Max(0, left);
+        }
+        return float.PositiveInfinity;
+    }
+
     /// <summary>Where the middle of a vehicle comes to rest before the junction ahead: its front behind the painted line, and clear of the road that crosses.</summary>
     private float StopAt(Leg leg, float halfL) =>
         leg.Length - Math.Max(_roads.HalfAcross(leg.Cell, _roads.Way(leg.End)) + LineSetback, _roads.PaintedStopLine(leg.Cell, (_roads.Way(leg.End) + 2) & 3) is { } line ? line + BehindLine : 0) - halfL;
@@ -1389,6 +1413,7 @@ public sealed class SolidTraffic
             if (c.Arrive < float.PositiveInfinity) left = Exits[c.Dest] ? float.PositiveInfinity : c.Arrive - c.Along + (c.Side > 0 ? 4 : 2);
             else if (!c.Granted) left = StopAt(c.Leg, c.HalfL) - c.Along;
             left = Math.Max(0, left);
+            if (Crosswalks.Any && c.Kind is not (VehicleKinds.FireEngine or VehicleKinds.Ambulance)) left = Math.Min(left, ToCrosswalk(c, forward));
             want = Math.Min(want, Math.Min(left * RollUp, MathF.Sqrt(2 * Brake * left)));
         }
         // slow down in time for a bend of the road

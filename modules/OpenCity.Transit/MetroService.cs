@@ -25,6 +25,7 @@ public sealed partial class MetroService
     private readonly RoadNetwork _roads;
     private readonly IBuildings _buildings;
     private readonly StationMap _stations;
+    private readonly Walk _onFoot;
     private readonly Action<TransitEvent> _report;
     private readonly Dictionary<int, BoardingState> _boardings = [];
     private readonly Dictionary<int, MetroTrain> _trains = [];
@@ -33,8 +34,8 @@ public sealed partial class MetroService
     private readonly List<int> _nearFrom = [], _nearTo = [];
     private int _nextTrainId, _nextLineId;
 
-    internal MetroService(RoadNetwork roads, IBuildings buildings, StationMap stations, Action<TransitEvent> report) =>
-        (_roads, _buildings, _stations, _report) = (roads, buildings, stations, report);
+    internal MetroService(RoadNetwork roads, IBuildings buildings, StationMap stations, Walk onFoot, Action<TransitEvent> report) =>
+        (_roads, _buildings, _stations, _onFoot, _report) = (roads, buildings, stations, onFoot, report);
 
     public MetroNetwork Network { get; } = new();
 
@@ -421,7 +422,7 @@ public sealed partial class MetroService
     // ---- riders ----
 
     /// <summary>Best door-to-door physics seconds by metro, or +inf; also the stations to walk to and from.</summary>
-    internal float Seconds(int from, int to, out RidePlan plan)
+    internal float Seconds(Footing from, Footing to, out RidePlan plan)
     {
         plan = RidePlan.ByMetro(-1, -1);
         if (Network.Lines.Count == 0) return float.PositiveInfinity;
@@ -429,15 +430,15 @@ public sealed partial class MetroService
         _nearTo.Clear();
         foreach (var id in Network.Served)
         {
-            if (_stations.OnFoot(from, id)) _nearFrom.Add(id);
-            if (_stations.OnFoot(to, id)) _nearTo.Add(id);
+            if (_stations.OnFoot(from.Cell, id)) _nearFrom.Add(id);
+            if (_stations.OnFoot(to.Cell, id)) _nearTo.Add(id);
         }
         var best = float.PositiveInfinity;
         foreach (var b in _nearTo)
         foreach (var a in _nearFrom)
         {
             if (a == b) continue;
-            var total = Network.Plan(a, b, out _) + Walk.Seconds(from, _stations.Cell(a)) + Walk.Seconds(to, _stations.Cell(b));
+            var total = Network.Plan(a, b, out _) + _onFoot.Seconds(from, _stations.Stop(a)!.Value) + _onFoot.Seconds(to, _stations.Stop(b)!.Value);
             if (total < best)
             {
                 best = total;
@@ -450,7 +451,7 @@ public sealed partial class MetroService
     /// <summary>A rider sets off on foot from <see cref="MetroRider.From"/>.</summary>
     internal void SetOut(MetroRider r, int station, double now) =>
         // while walking, Line holds the station being walked to
-        _walkToStation.Enqueue(r with { Line = station, FootLeft = now }, now + Walk.Seconds(r.From, _stations.Cell(station)));
+        _walkToStation.Enqueue(r with { Line = station, FootLeft = now }, now + _onFoot.SetOut(r.From, _stations.Stop(station)!.Value, now));
 
     /// <summary>On foot at a station: walk out if this is the last one, otherwise join the platform for the next train.</summary>
     private void ArriveAtStation(MetroRider r, int station, double now)
@@ -464,11 +465,11 @@ public sealed partial class MetroService
         {
             if (r.Onward is { } plan)
             {
-                _report(new ToBus(r.Token, station, DriveFrom(station, r), r.DestCell, r.Start, plan, now));
+                _report(new ToBus(r.Token, station, DriveFrom(station, r), r.Dest, r.Start, plan, now));
                 return;
             }
-            var walk = Walk.Seconds(r.DestCell, s.Cell);
-            Network.InTransit.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Station, station), r.DestCell, now), now + walk);
+            var walk = _onFoot.SetOut(s, r.Dest, now);
+            Network.InTransit.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Station, station), r.Dest.Cell, now), now + walk);
             return;
         }
         if (!float.IsFinite(Network.Plan(station, r.DestStation, out var leg)))
@@ -484,14 +485,14 @@ public sealed partial class MetroService
     }
 
     /// <summary>Gave up on the metro: on from the station some other way, like a bus rider from the stop. The time already lost stays in the commute.</summary>
-    private void Strand(MetroRider r, int station) => _report(new Stranded(r.Token, DriveFrom(station, r), r.DestCell, r.Start));
+    private void Strand(MetroRider r, int station) => _report(new Stranded(r.Token, DriveFrom(station, r), r.Dest.Cell, r.Start));
 
-    private void StrandAt(int accessCell, MetroRider r) => _report(new Stranded(r.Token, DoorOr(accessCell, r), r.DestCell, r.Start));
+    private void StrandAt(int accessCell, MetroRider r) => _report(new Stranded(r.Token, DoorOr(accessCell, r), r.Dest.Cell, r.Start));
 
     private int DriveFrom(int station, MetroRider r) => DoorOr(_stations.Station(station)?.AccessCell ?? -1, r);
 
     /// <summary>The station's road access, or where the trip began when the station has none.</summary>
-    private int DoorOr(int accessCell, MetroRider r) => accessCell >= 0 && _roads.Lanes[accessCell] > 0 ? accessCell : r.From;
+    private int DoorOr(int accessCell, MetroRider r) => accessCell >= 0 && _roads.Lanes[accessCell] > 0 ? accessCell : r.From.Cell;
 
     // ---- per tick / per minute / per day ----
 
