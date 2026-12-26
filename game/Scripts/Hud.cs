@@ -1686,7 +1686,7 @@ public partial class Hud : CanvasLayer
             _cost.Position = (tools.Pointer + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
-        else if ((tools.PreviewCost > 0 || tools.PreviewGone.Count > 0) && tools.Hover is not null && !Asking && GetViewport().GuiGetHoveredControl() is null)
+        else if ((tools.PreviewCost > 0 || tools.PreviewGone.Count > 0 || tools.PreviewSkipsVerge) && tools.Hover is not null && !Asking && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
             _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
@@ -1695,6 +1695,11 @@ public partial class Hud : CanvasLayer
             if (tools.PreviewGone.Count > 0)
             {
                 _cost.Text += (_cost.Text == "" ? "" : "\n") + Replaces(tools.PreviewGone);
+                _cost.AddThemeStyleboxOverride("normal", _whyBack);
+            }
+            if (tools.PreviewSkipsVerge)
+            {
+                _cost.Text += (_cost.Text == "" ? "" : "\n") + L10n.T("why.BesideHighway");
                 _cost.AddThemeStyleboxOverride("normal", _whyBack);
             }
             _cost.ResetSize();

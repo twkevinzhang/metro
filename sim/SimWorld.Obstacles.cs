@@ -32,15 +32,21 @@ public sealed partial class SimWorld
         for (var dy = 0; dy < size; dy++)
         for (var dx = 0; dx < size; dx++)
             if (WhyNotOn(cell + new Int2(dx, dy), moving) is var why and not Obstacle.None) return why;
-        if (Lot(cell, size).Any(IsBesideHighway)) return Obstacle.BesideHighway;
+        if (Lot(cell, size).Any(TouchesHighway) && !Lot(cell, size).Any(c => AdjacentRoad(Grid.Index(c)) >= 0)) return Obstacle.BesideHighway;
         return HasStreet(cell, kind) ? Obstacle.None : Obstacle.NoStreet;
     }
 
     /// <summary>Whether the highway itself runs here, not one of the ramps that lead to it.</summary>
     private bool Through(Int2 c) => HighwayAt(c) && Roads.OneWay[Grid.Index(c)] < 0;
 
-    /// <summary>Whether a cell touches the highway itself: nothing new is built or zoned there. Its ramps keep nobody away.</summary>
-    public bool IsBesideHighway(Int2 c)
+    /// <summary>What keeps zoning off a cell; zoned buildings give way.</summary>
+    public Obstacle WhyNoZone(Int2 c) => WhyNotOn(c) is var why and not Obstacle.None ? why : IsBesideHighway(c) ? Obstacle.BesideHighway : Obstacle.None;
+
+    /// <summary>Whether a cell has the highway beside it and no ordinary street: nothing new is built or zoned there.</summary>
+    public bool IsBesideHighway(Int2 c) => TouchesHighway(c) && AdjacentRoad(Grid.Index(c)) < 0;
+
+    /// <summary>Whether a cell touches the highway itself, not just one of its ramps.</summary>
+    private bool TouchesHighway(Int2 c)
     {
         foreach (var d in Dirs.Offsets)
             if (Through(c + d)) return true;

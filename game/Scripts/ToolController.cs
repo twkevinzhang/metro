@@ -85,6 +85,9 @@ public partial class ToolController : Node3D
     public bool PreviewAffordable { get; private set; } = true;
     /// <summary>What keeps the thing in hand from being built under the mouse.</summary>
     public Obstacle PreviewWhy { get; private set; }
+
+    /// <summary>Whether some of the land being zoned is left out for lying beside the highway without a street.</summary>
+    public bool PreviewSkipsVerge { get; private set; }
     /// <summary>The buildings that make way for the thing in hand, by the key of their name; the most frequent first.</summary>
     public IReadOnlyList<(string Name, int Count)> PreviewGone { get; private set; } = [];
     /// <summary>The name of the building it may not take the place of, when that is <see cref="PreviewWhy"/>.</summary>
@@ -785,6 +788,7 @@ public partial class ToolController : Node3D
         float[]? lifts = null;
         var blocked = false;
         PreviewWhy = Obstacle.None;
+        PreviewSkipsVerge = false;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -934,6 +938,7 @@ public partial class ToolController : Node3D
                 if (_main.Domains.ClayOn) col = new Color(col.Darkened(0.2f), 0.8f);
                 height = 0.9f;
                 _main.Host.ReadLocked(w => cost = w.QuoteIndustry(a, h, kind));
+                (tints, blocked) = Refused(cells, col);
                 break;
             }
             case Tool.ZoneR or Tool.ZoneC:
@@ -950,6 +955,7 @@ public partial class ToolController : Node3D
                     ShowReach(new Vector3((h.X + 0.5f) * Grid.CellMeters, 0, (h.Y + 0.5f) * Grid.CellMeters), (CommerceSpecs.CornerShopRadius + 0.5f) * Grid.CellMeters, true);
                     _main.Host.ReadLocked(w => w.HomesWithoutShop(h, _unserved));
                 }
+                (tints, blocked) = Refused(cells, col);
                 break;
             case var _ when (Tool == Tool.Move ? carried : Placed(Tool)) is { } kind:
             {
@@ -1150,6 +1156,18 @@ public partial class ToolController : Node3D
             _ghost.SetInstanceTransform(cells.Count + i, new Transform3D(Basis.Identity.Scaled(new Vector3(1, 1.5f, 1)), pos));
             _ghost.SetInstanceColor(cells.Count + i, Unserved);
         }
+    }
+
+    /// <summary>Colours the cells zoning cannot go on red, and says why when that is all of them.</summary>
+    private (List<Color> Tints, bool Blocked) Refused(List<Int2> cells, Color col)
+    {
+        List<Obstacle> why = [];
+        _main.Host.ReadLocked(w => why = cells.ConvertAll(w.WhyNoZone));
+        var verge = why.Contains(Obstacle.BesideHighway);
+        var none = why.Count > 0 && !why.Contains(Obstacle.None);
+        if (none) PreviewWhy = verge ? Obstacle.BesideHighway : why[0];
+        PreviewSkipsVerge = verge && !none;
+        return (why.ConvertAll(o => o == Obstacle.None ? col : new Color(1f, 0.2f, 0.2f, 0.55f)), none);
     }
 
     /// <summary>Finds out what would make way for the thing in hand, or which building will not.</summary>

@@ -96,8 +96,8 @@ public sealed partial class SimWorld
         return cells;
     }
 
-    /// <summary>Whether zoning may go on a cell: land away from the highway, no road, nothing hand-placed on it.</summary>
-    public bool CanZone(Int2 c) => Grid.InBounds(c) && IndustryCanTake(Grid.Index(c));
+    /// <summary>Whether zoning may go on a cell: no road, nothing hand-placed on it, and a street of its own if it lies beside the highway.</summary>
+    public bool CanZone(Int2 c) => WhyNoZone(c) == Obstacle.None;
 
     /// <summary>What pasting costs: the industrial land prepared afresh. Homes and shops are zoned for nothing.</summary>
     public long QuotePasteZones(Int2 at, IReadOnlyList<ZoneCell> cells)
@@ -131,8 +131,7 @@ public sealed partial class SimWorld
         return true;
     }
 
-    private bool IndustryCanTake(int i) =>
-        Roads.Lanes[i] == 0 && !Roads.IsCovered(i) && !Water[i] && InterchangeAt(Grid.FromIndex(i)) is null && Roads.RoundaboutAt(Grid.FromIndex(i)) is null && !IsBesideHighway(Grid.FromIndex(i)) && (BuildingAt[i] < 0 || Buildings[BuildingAt[i]]!.Kind == BuildingKind.Zoned);
+    private bool IndustryCanTake(int i) => WhyNoZone(Grid.FromIndex(i)) == Obstacle.None;
 
     /// <summary>What preparing the rectangle for a kind of industry costs: every cell that is not that kind yet.</summary>
     public long QuoteIndustry(Int2 a, Int2 b, IndustryKind kind)
