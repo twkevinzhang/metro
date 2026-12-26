@@ -45,6 +45,15 @@ public sealed partial class SimWorld
         _parks.Release(token => People.TryResolve(token, out var r) && People.Job[r] >= 0);
     }
 
+    /// <summary>What the cars that stopped at car parks yesterday paid. The spaces a building has of its own are free.</summary>
+    private long ParkingFees()
+    {
+        long cars = 0;
+        foreach (var b in Buildings)
+            if (b is not null && Specs.IsCarPark(b.Kind)) cars += _parks.Report(b.Id).StoppedYesterday;
+        return cars * Specs.ParkingFee;
+    }
+
     /// <summary>Those who walk to where their car is parked, and what they do then.</summary>
     private readonly Dictionary<int, (int Place, int Cell, int Destination, byte Kind)> _toTheCar = [];
 

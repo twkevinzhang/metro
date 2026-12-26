@@ -198,7 +198,7 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
         w.TheftLossYesterday = d.TheftLoss;
-        (w.ExportsToday, w.Budget.LastExports) = (d.ExportsToday, d.LastExports);
+        (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking) = (d.ExportsToday, d.LastExports, d.LastParking);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);

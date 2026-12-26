@@ -154,6 +154,8 @@ public static class Specs
     public const int CoachTerminalCost = 20_000, CoachTerminalUpkeep = 200;
     public const int CarParkCost = 8_000, CarParkUpkeep = 40, CarParkSpaces = 80;
     public const int ParkingGarageCost = 30_000, ParkingGarageUpkeep = 150, ParkingGarageSpaces = 240;
+    /// <summary>What a car pays each time it parks at a car park, whoever is in it and however long it stays.</summary>
+    public const int ParkingFee = 3;
     /// <summary>Spaces every building has for the cars of its own staff and customers, and those a mall has besides, which its staff leave to the customers.</summary>
     public const int OwnSpaces = 20, MallCustomerSpaces = 10;
     public static bool IsCarPark(BuildingKind k) => k is BuildingKind.CarPark or BuildingKind.ParkingGarage;

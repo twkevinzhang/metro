@@ -41,7 +41,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _grow = null!, _tax = null!;
     // spaces for cars
-    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesNear = null!, _spacesMissed = null!;
+    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
     private SliderRow _coaches = null!;
     private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
@@ -185,6 +185,7 @@ public partial class StatusCard : PanelContainer
         _spaces = new FactRow(spaces, "row.spaces");
         _spacesPeak = new FactRow(spaces, "row.spacesPeak");
         _spacesStopped = new FactRow(spaces, "row.spacesStopped", meter: false);
+        _spacesBalance = new FactRow(spaces, "row.spacesBalance", meter: false);
         _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
         _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
 
@@ -571,11 +572,14 @@ public partial class StatusCard : PanelContainer
         {
             Bar(_spacesPeak, p.PeakYesterday);
             _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
+            if (p.StoppedYesterday > 0) Balance(_spacesBalance, p.StoppedYesterday * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
             return;
         }
         _spacesNear.Show(s.SpacesNear is { } free ? string.Format(L10n.T("spaces.free"), free.ToString("#,0")) : L10n.T("spaces.none"));
         if (p.MissedYesterday > 0) _spacesMissed.Show(string.Format(L10n.T("people.n"), p.MissedYesterday.ToString("#,0")), Urgent);
     }
+
+    private static void Balance(FactRow row, long of) => row.Show((of < 0 ? "−$" : "+$") + Math.Abs(of).ToString("#,0"), of < 0 ? Urgent : Palette.Good.Lightened(0.25f));
 
     private void Civic(HudData.BuildingInfo s)
     {
@@ -587,7 +591,7 @@ public partial class StatusCard : PanelContainer
             _coachOutside.Show(People(c.WaitingOutside));
             _coachHere.Show(People(c.WaitingHere));
             // the terminal's own upkeep is in it
-            if (c.Balance is { } balance) _coachBalance.Show((balance < 0 ? "−$" : "+$") + Math.Abs(balance).ToString("#,0"), balance < 0 ? Urgent : Palette.Good.Lightened(0.25f));
+            if (c.Balance is { } balance) Balance(_coachBalance, balance);
             return;
         }
         if (s.Use >= 0)

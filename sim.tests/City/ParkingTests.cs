@@ -241,6 +241,33 @@ public class ParkingTests
         Assert.Equal((30_000, 150L, 150L), (Specs.UtilityCost(BuildingKind.ParkingGarage), Specs.UtilityUpkeep(BuildingKind.ParkingGarage, 1), Specs.UtilityUpkeep(BuildingKind.ParkingGarage, 5)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CarsPayAtCarParksOnly(bool leaping)
+    {
+        var t = Town(carPark: true);
+        var w = t.W;
+        if (leaping) w.BeginLeap();
+        Morning(t);
+        var beside = t.Staff.Count(r => t.SpaceOf(r) == t.Lot!.Id);
+        var parked = t.TakenBeside;
+        Assert.True(t.Taken > 0 && parked > 0 && beside > parked);
+        for (var day = w.Clock.Day; w.Clock.Day == day;) w.Step();
+        var cars = w.ParkingOf(t.Lot!.Id).StoppedYesterday;
+        // one fee for everybody in a car
+        Assert.Equal(parked, cars);
+        Assert.Equal(3L * cars, w.Budget.LastParking);
+        Assert.True(w.Budget.LastIncome >= w.Budget.LastParking);
+        using var file = new MemoryStream();
+        SaveGame.Save(w, file);
+        file.Position = 0;
+        Assert.Equal(w.Budget.LastParking, SaveGame.Load(file).Budget.LastParking);
+        w.RequireParking(false);
+        for (var day = w.Clock.Day; w.Clock.Day == day;) w.Step();
+        Assert.Equal(0, w.Budget.LastParking);
+    }
+
     [Fact]
     public void ACarThatLostItsSpace_IsGotIntoNoMore()
     {

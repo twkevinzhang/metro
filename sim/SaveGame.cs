@@ -74,6 +74,9 @@ public static class SaveGame
         public int ExportsToday { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public long LastExports { get; set; }
+        /// <summary>What cars at car parks paid over the last full day; 0 in saves made before they did.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastParking { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
         /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
@@ -340,6 +343,7 @@ public static class SaveGame
             TheftLoss = w.TheftLossYesterday,
             ExportsToday = w.ExportsToday,
             LastExports = w.Budget.LastExports,
+            LastParking = w.Budget.LastParking,
             PaidToday = w.Budget.PaidToday,
             EventsToday = w.Budget.EventsToday,
             LastEvents = w.Budget.LastEvents,

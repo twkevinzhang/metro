@@ -155,6 +155,8 @@ public sealed partial class SimWorld
         Budget.LastTickets = tickets;
         Budget.LastExports = (long)_freight.CloseExports() * FirmSpecs.ExportPay;
         income += Budget.LastExports;
+        Budget.LastParking = ParkingFees();
+        income += Budget.LastParking;
         TheftLossYesterday = stolen;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);

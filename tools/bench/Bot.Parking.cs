@@ -9,16 +9,16 @@ internal static partial class Bots
     /// <param name="Guests">The same at malls, corner shops and parks, where the game does not tell staff from customers.</param>
     /// <param name="Nobody">Open jobs nobody can take for want of a space.</param>
     /// <param name="ByCar">Of a hundred who got to work, how many came that way.</param>
-    private sealed record Spots(int Lots, int Garages, int Spaces, int Full, int Missed, int MissedShare, int Guests, int Nobody, long Upkeep, int ByCar, int ByBus, int ByMetro, int OnFoot);
+    private sealed record Spots(int Lots, int Garages, int Spaces, int Full, int Missed, int MissedShare, int Guests, int Nobody, long Upkeep, long Fees, int ByCar, int ByBus, int ByMetro, int OnFoot);
 
     private static void TellSpots(Style[] styles, Outcome[] outcomes)
     {
         Console.WriteLine("parking, average of the last seven days; car parks as they stand at the end");
-        Console.WriteLine($"{"style",-10} {"lots",9} {"garages",9} {"spaces",13} {"fullest %",11} {"staff missed",15} {"per 1000 due",13} {"guests missed",15} {"jobs nobody",13} {"upkeep",12} {"car %",9} {"bus %",9} {"metro %",9} {"on foot %",10}");
+        Console.WriteLine($"{"style",-10} {"lots",9} {"garages",9} {"spaces",13} {"fullest %",11} {"staff missed",15} {"per 1000 due",13} {"guests missed",15} {"jobs nobody",13} {"upkeep",12} {"fees",15} {"car %",9} {"bus %",9} {"metro %",9} {"on foot %",10}");
         foreach (var s in styles)
         {
             var o = outcomes.Where(x => x.Style == s.Name).Select(x => x.Spots).ToList();
-            Console.WriteLine($"{s.Name,-10} {Both(x => x.Lots),9} {Both(x => x.Garages),9} {Both(x => x.Spaces),13} {Full(),11} {Both(x => x.Missed, true),15} {Both(x => x.MissedShare, true),13} {Both(x => x.Guests, true),15} {Both(x => x.Nobody, true),13} {Both(x => x.Upkeep, true),12} {Both(x => x.ByCar),9} {Both(x => x.ByBus),9} {Both(x => x.ByMetro),9} {Both(x => x.OnFoot),10}");
+            Console.WriteLine($"{s.Name,-10} {Both(x => x.Lots),9} {Both(x => x.Garages),9} {Both(x => x.Spaces),13} {Full(),11} {Both(x => x.Missed, true),15} {Both(x => x.MissedShare, true),13} {Both(x => x.Guests, true),15} {Both(x => x.Nobody, true),13} {Both(x => x.Upkeep, true),12} {Both(x => x.Fees),15} {Both(x => x.ByCar),9} {Both(x => x.ByBus),9} {Both(x => x.ByMetro),9} {Both(x => x.OnFoot),10}");
             string Both(Func<Spots, long> of, bool high = false) => $"{Median(o.Select(of))} ({(high ? o.Max(of) : o.Min(of))})";
             // only cities that have a car park say anything about how full it is
             string Full() => o.Select(x => (long)x.Full).Where(x => x >= 0).ToList() is { Count: > 0 } any ? $"{Median(any)} ({any.Max()})" : "-";
@@ -160,7 +160,7 @@ internal static partial class Bots
             int By(ShopMode m) => (int)(came[(int)m] * 100 / Math.Max(1, came.Sum()));
             _spots.Add(new(parks.Count(b => b.Kind == BuildingKind.CarPark), parks.Count(b => b.Kind == BuildingKind.ParkingGarage), spaces, spaces == 0 ? -1 : reports.Sum(r => r.PeakYesterday) * 100 / spaces,
                 missed, missed * 1000 / Math.Max(1, Firms.Sum(b => b.DueToday)), all.Where(b => b.Zone != ZoneType.Industrial && !Specs.IsCarPark(b.Kind)).Sum(b => W.ParkingOf(b.Id).MissedYesterday),
-                Firms.Sum(b => W.NobodyCanTake(b.Id)) + all.Where(b => b.Zone == ZoneType.Commercial).Sum(b => W.NobodyCanTake(b.Id)), parks.Sum(b => (long)Specs.UtilityUpkeep(b.Kind)),
+                Firms.Sum(b => W.NobodyCanTake(b.Id)) + all.Where(b => b.Zone == ZoneType.Commercial).Sum(b => W.NobodyCanTake(b.Id)), parks.Sum(b => (long)Specs.UtilityUpkeep(b.Kind)), W.Budget.LastParking,
                 By(ShopMode.Car), By(ShopMode.Bus), By(ShopMode.Metro), By(ShopMode.Walk)));
         }
 
@@ -169,11 +169,11 @@ internal static partial class Bots
             get
             {
                 var last = _spots.TakeLast(7).ToList();
-                if (last.Count == 0) return new(0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                if (last.Count == 0) return new(0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 int Mean(Func<Spots, long> of) => (int)Math.Round(last.Average(of));
                 var full = last.Where(x => x.Full >= 0).ToList();
                 return new(last[^1].Lots, last[^1].Garages, last[^1].Spaces, full.Count == 0 ? -1 : (int)Math.Round(full.Average(x => x.Full)), Mean(x => x.Missed), Mean(x => x.MissedShare), Mean(x => x.Guests), Mean(x => x.Nobody),
-                    Mean(x => x.Upkeep), Mean(x => x.ByCar), Mean(x => x.ByBus), Mean(x => x.ByMetro), Mean(x => x.OnFoot));
+                    Mean(x => x.Upkeep), Mean(x => x.Fees), Mean(x => x.ByCar), Mean(x => x.ByBus), Mean(x => x.ByMetro), Mean(x => x.OnFoot));
             }
         }
 
