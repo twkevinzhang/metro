@@ -211,4 +211,19 @@ public class TrafficTests
         s.RunUntil(() => s.Results.Count == 7);
         Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
     }
+
+    [Theory]
+    [InlineData((byte)4)]
+    [InlineData((byte)6)]
+    public void OutOfALotRightBeforeAJunction_OneStillTurnsLeft(byte lanes)
+    {
+        int lot = Streets.At(31, 29), from = Streets.At(31, 30), to = Streets.At(30, 34);
+        // westwards, then left to the south; whoever misses the turn has to go round by x = 10
+        var s = new Streets().Lay(10, 30, 50, 30, lanes).Lay(30, 30, 30, 45, 4).Lay(10, 45, 30, 45, 4).Lay(10, 30, 10, 45, 4).Building(lot);
+        s.Traffic.FixedSignals = true;
+        s.Go(from, to, 1, VehicleKinds.Truck);
+        s.RunUntil(() => s.Results.Count == 1);
+        Assert.Equal(TripOutcome.Arrived, s.Results[0].Outcome);
+        Assert.InRange(s.Results[0].Seconds, 5, 45);
+    }
 }
