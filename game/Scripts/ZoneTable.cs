@@ -32,6 +32,7 @@ public partial class ZoneTable : VBoxContainer
             box.MouseEntered += () => { maps.Focus = index; box.AddThemeStyleboxOverride("panel", lit); };
             box.MouseExited += () => { if (maps.Focus == index) maps.Focus = -1; box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); };
             AddChild(box);
+            box.TooltipText = $"{(use ? L10n.T(Names[index]) : r < 3 ? string.Format(L10n.T("level"), r + 1) : L10n.T("block." + IndustryBlock.Customers))}\n{L10n.T(use ? "zone.cells.d" : view.EndsWith(".level") ? "zone.levels.d" : r < 3 ? "zone.footfall.d" : "zone.nobody.d")}";
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, 24) };
             row.AddThemeConstantOverride("separation", 6);
             box.AddChild(row);

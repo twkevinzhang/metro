@@ -22,8 +22,10 @@ public partial class Hud
         var title = NewLabel(head, 17);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         Localized(() => title.Text = L10n.T("demand.title"));
+        Tip(title, "demand.title");
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _wants.Visible = false;
+        Tip(close, "close");
 
         var table = new GridContainer { Columns = 3 };
         table.AddThemeConstantOverride("h_separation", 12);
@@ -39,6 +41,12 @@ public partial class Hud
             _wantValues[i] = NewLabel(table, 15);
             _wantValues[i].CustomMinimumSize = new Vector2(52, 0);
             _wantValues[i].HorizontalAlignment = HorizontalAlignment.Right;
+            var why = i switch { 0 => "demand.homes.d", 1 => "demand.corner.d", 2 => "demand.malls.d", _ => "demand.firms.d" };
+            foreach (var c in new Control[] { name, _wantLines[i], _wantValues[i] })
+            {
+                c.MouseFilter = Control.MouseFilterEnum.Stop;
+                Localized(() => c.TooltipText = $"{L10n.T(key)}\n{L10n.T(why)}");
+            }
         }
     }
 

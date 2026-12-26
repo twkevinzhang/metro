@@ -55,6 +55,15 @@ public sealed partial class SimWorld
         return false;
     }
 
+    /// <summary>How those who live in a home last got to work, by <see cref="ShopMode"/>.</summary>
+    public int[] WaysToWork(Building home)
+    {
+        var ways = new int[4];
+        for (var r = 0; r < People.Capacity; r++)
+            if (People.Alive[r] && People.Home[r] == home.Id && People.WorkRide[r] is { } way) ways[(int)way]++;
+        return ways;
+    }
+
     /// <summary>For tests: somebody new, who is given working hours of their own.</summary>
     internal int NewResident(int home, int job, bool worker = true) => Life.Add(home, job, worker);
 

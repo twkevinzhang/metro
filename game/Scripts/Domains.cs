@@ -833,7 +833,7 @@ public partial class Domains : Node3D
                 Add("school1", "stat.seats1", Seats(w.SchoolCount(Schooling.Elementary)));
                 Add("school2", "stat.seats2", Seats(w.SchoolCount(Schooling.HighSchool)));
                 Add("university", "stat.seats3", Seats(w.SchoolCount(Schooling.University)));
-                Add("clock", "stat.waiting", ByStage(s => s.Waiting));
+                Add("clock", "stat.seatQueue", ByStage(s => s.Waiting));
                 Add("cross", "stat.outOfReach", ByStage(s => s.OutOfReach));
                 string ByStage(Func<SchoolCount, int> of) => string.Join("／", new[] { Schooling.Elementary, Schooling.HighSchool, Schooling.University }.Select(stage => of(w.SchoolCount(stage)).ToString("#,0")));
                 break;

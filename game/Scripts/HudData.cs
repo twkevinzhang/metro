@@ -111,7 +111,7 @@ public sealed class HudData
         public bool Mall;
         public int Customers = -1, CustomersNeeded;
         public int[] ArrivedBy = [0, 0, 0];
-        /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>.</summary>
+        /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
         public int[] CameBy = [0, 0, 0, 0];
         /// <summary>The staff who live in the city, and those who live off the map; null where nobody works.</summary>
         public int[]? StaffFrom;
@@ -143,6 +143,7 @@ public sealed class HudData
     private SchoolCount? _school;
     private int[]? _schooled;
     private bool _hasWorkers;
+    private int[] _waysToWork = [];
 
     private void CountResidentsFor(SimWorld w, Building b)
     {
@@ -157,6 +158,7 @@ public sealed class HudData
         };
         _schooled = b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false } ? w.SchoolingOf(b) : null;
         _hasWorkers = _schooled is not null && w.HasWorkers(b);
+        _waysToWork = _schooled is not null ? w.WaysToWork(b) : [];
     }
 
     private static float UseOf(SimWorld w, Building b, SchoolCount? school)
@@ -308,7 +310,7 @@ public sealed class HudData
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
                 Upkeep = b.Kind == BuildingKind.Zoned ? 0 : (int)Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor),
                 Use = UseOf(w, b, _school), Police = w.PoliceAt(b.Cell), Fire = w.FireAt(b.Cell), Clinic = w.ClinicAt(b.Cell), NeedsServices = w.NeedsServices,
-                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = [.. b.CameByYesterday],
+                Tax = b.TaxPaid, ShopNear = w.ShopNear(b.Cell), CameBy = _schooled is not null ? _waysToWork : [.. b.CameByYesterday],
                 OutShare = b.OutShareYesterday, Leisure = b.Leisure, TurnedAway = b.TurnedAwayYesterday, Happiness = b.Happiness.Value, InProtest = w.InProtest(b),
                 School = _school,
                 Schooled = _schooled, HasWorkers = _hasWorkers,

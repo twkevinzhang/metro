@@ -32,6 +32,7 @@ public partial class Hud
         _jumpWhen = NewLabel(head, 15, new Color(0.75f, 0.82f, 0.92f));
         var close = NewButton(head, "cross", null, 14);
         close.Pressed += () => _jump.Visible = false;
+        Tip(close, "close");
 
         _jumpPick = new HBoxContainer();
         _jumpPick.AddThemeConstantOverride("separation", 10);
@@ -46,6 +47,8 @@ public partial class Hud
             _curtain.Jump(_jumpTick, TimeJump.Stops(_jumpTick).Find(s => s.Key == _jumpKey).Tick);
         };
         Tip(_jumpGo, "jump.go");
+        Tip(_jumpTo, "jump.when");
+        Tip(_jumpWhen, "jump.when");
     }
 
     private void ToggleJump()

@@ -180,8 +180,8 @@ public partial class EventPanel : VBoxContainer
         var sums = new HBoxContainer();
         sums.AddThemeConstantOverride("separation", 26);
         _plan.AddChild(sums);
-        (_, _hours) = Sum(sums, "clock", Soft);
-        (_, _people) = Sum(sums, "people", Soft);
+        (_hoursBox, _hours) = Sum(sums, "clock", Soft);
+        (_peopleBox, _people) = Sum(sums, "people", Soft);
         (var takings, _takings) = Sum(sums, "coin", new Color(1f, 0.82f, 0.3f));
         (_boostBox, _boost) = Sum(sums, "zoneC", Palette.ZoneC);
         _takingsBox = takings;
@@ -200,7 +200,7 @@ public partial class EventPanel : VBoxContainer
         AddChild(_past);
     }
 
-    private readonly Control _takingsBox;
+    private readonly Control _takingsBox, _hoursBox, _peopleBox;
 
     private static (Control Box, Label Value) Sum(Control parent, string icon, Color tint)
     {
@@ -291,6 +291,14 @@ public partial class EventPanel : VBoxContainer
         {
             _boostBox.TooltipText = L10n.T("event.boost");
             _takingsBox.TooltipText = L10n.T("event.full");
+            _hoursBox.TooltipText = L10n.T("event.when");
+            _peopleBox.TooltipText = L10n.T("event.crowd");
+            _now.MouseFilter = MouseFilterEnum.Stop;
+            _now.TooltipText = L10n.T("event.now");
+            _where.Row.MouseFilter = _when.Row.MouseFilter = MouseFilterEnum.Stop;
+            _where.Row.TooltipText = L10n.T("event.where");
+            _when.Row.TooltipText = L10n.T("event.day");
+            foreach (var s in Sizes) _sizeButtons[(int)s].TooltipText = L10n.T("event.sizes");
         }
         _firstDay = d.Day - 1 + EventSpecs.BookFromDays;
         _plan.Visible = _kind is not null;
@@ -337,7 +345,7 @@ public partial class EventPanel : VBoxContainer
                 // the fee is a matter for the button that pays it
                 var why = d.EventDays[i];
                 b.Disabled = why is not (BookRefusal.None or BookRefusal.NoMoney);
-                b.TooltipText = b.Disabled ? L10n.T("event.refuse." + why) : "";
+                b.TooltipText = L10n.T(b.Disabled ? "event.refuse." + why : "event.free");
                 if (day == _day) refusal = why;
                 if (day == _day && b.Disabled) _day = -1;
             }
@@ -398,6 +406,7 @@ public partial class EventPanel : VBoxContainer
         {
             if (d.EventOn == b) continue;
             var line = NewLine(_list, b.Kind);
+            line.TooltipText = L10n.T("event.coming");
             Hud.NewLabel(line, 15).Text = $"{L10n.Date(b.Day + 1)} {L10n.Weekday(b.Day + 1)}";
             Hud.NewLabel(line, 15, Soft).Text = Name(b.Kind, b.Size);
             line.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -409,6 +418,7 @@ public partial class EventPanel : VBoxContainer
         foreach (var r in d.Held)
         {
             var line = NewLine(_past, r.Kind);
+            line.TooltipText = L10n.T("event.gone");
             line.Modulate = new Color(1, 1, 1, 0.8f);
             Hud.NewLabel(line, 14, Soft).Text = Name(r.Kind, r.Size);
             Hud.NewLabel(line, 14).Text = $"{r.Admitted:#,0} / {r.Planned:#,0}";
@@ -434,7 +444,7 @@ public partial class EventPanel : VBoxContainer
 
     private static HBoxContainer NewLine(Control list, EventKind kind)
     {
-        var line = new HBoxContainer();
+        var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop };
         line.AddThemeConstantOverride("separation", 8);
         list.AddChild(line);
         Hud.NewIcon(line, Icon(kind), 18, Tint);
