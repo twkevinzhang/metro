@@ -25,6 +25,19 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="ResidentLife.CountByBuilding"/>
     public void CountPeople(ref int[] inside, ref int[] jobless) => Life.CountByBuilding(ref inside, ref jobless);
 
+    /// <summary>Who works in a building now: how many live in the city, and how many off the map.</summary>
+    public (int Local, int Outside) StaffOf(Building firm)
+    {
+        var (local, outside) = (0, 0);
+        for (var r = 0; r < People.Capacity; r++)
+        {
+            if (!People.Alive[r] || People.Job[r] != firm.Id) continue;
+            if (People.Home[r] == Residents.Outside) outside++;
+            else local++;
+        }
+        return (local, outside);
+    }
+
     /// <summary>How many of those who live in a home have got how far at school, by <see cref="Schooling"/>.</summary>
     public int[] SchoolingOf(Building home)
     {

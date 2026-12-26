@@ -45,7 +45,7 @@ public partial class StatusCard : PanelContainer
         new() { BgColor = color, CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
     private ShopRow _shop = null!;
     private ModeRow _staffModes = null!;
-    private CountRow _schooled = null!, _pupils = null!;
+    private CountRow _staffFrom = null!, _schooled = null!, _pupils = null!;
     private Control _talentRow = null!;
     private TextureRect _shortIcon = null!, _campusIcon = null!;
     private Label _short = null!, _campus = null!;
@@ -93,6 +93,7 @@ public partial class StatusCard : PanelContainer
         _occ = Hud.NewLabel(occ, 17);
         _occ.CustomMinimumSize = new Vector2(78, 0);
         _occBar = Hud.NewBar(occ, 96);
+        col.AddChild(_staffFrom = new CountRow(("zoneR", Palette.Good), ("highway", Colors.White)));
 
         // two rows of badges: what the building cannot do without, then what makes the place better
         var chips = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -449,6 +450,7 @@ public partial class StatusCard : PanelContainer
         }
         _barRow.Visible = false;
         _staffModes.Show(zoned && !home && !s.Vacant && !s.Abandoned ? s.CameBy : null, "card.commuters");
+        _staffFrom.ShowShares(s.StaffFrom, "card.staffFrom");
         _schooled.Show(s.Schooled, "card.schooled");
         _pupils.Show(s.School is { } stage ? [stage.Waiting, stage.OutOfReach, stage.GraduatingTomorrow] : null, "card.pupils");
         _talentRow.Visible = s.Short > 0 || s.Campus;
