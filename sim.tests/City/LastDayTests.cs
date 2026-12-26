@@ -78,15 +78,16 @@ public class LastDayTests
     [Fact]
     public void ASaveWithoutHours_StartsWithYesterday()
     {
-        var w = DemoSave.Load(DemoSize.Small);
-        var b = w.BuildingOn(new(29, 84))!;
+        var saved = Saved(DemoSave.Load(DemoSize.Small));
+        var json = JsonNode.Parse(saved)!;
+        foreach (var d in json["Buildings"]!.AsArray()) { d!.AsObject().Remove("Hours"); d.AsObject().Remove("HoursRead"); }
+        var bare = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
+        var b = SaveGame.Load(new MemoryStream(bare)).BuildingOn(new(29, 84))!;
         Assert.InRange(b.LastDay.Attendance!.Value, b.Attendance - 0.02f, b.Attendance + 0.02f);
         Assert.Equal(b.CommuteYesterday, b.LastDay.Commute, 1);
-        Assert.InRange(b.LastDay.FreightRatio!.Value, 6, 6.5f);
-        var plain = Saved(w).Length;
-        var json = JsonNode.Parse(Saved(w))!;
-        foreach (var d in json["Buildings"]!.AsArray()) { d!.AsObject().Remove("Hours"); d.AsObject().Remove("HoursRead"); }
-        var without = System.Text.Encoding.UTF8.GetByteCount(json.ToJsonString());
+        // the lorries of this morning count as well
+        Assert.InRange(b.LastDay.FreightRatio!.Value, b.FreightRatio - 0.25f, b.FreightRatio + 0.25f);
+        var (plain, without) = (saved.Length, bare.Length);
         Assert.True(plain < without * 1.6, $"{plain} against {without}");
         Console.WriteLine($"SAVE {plain} against {without}");
     }

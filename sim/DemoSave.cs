@@ -5,7 +5,7 @@ namespace OpenCity.Sim;
 /// <summary>The cities on the start screen. All were played from an empty map by the commands and the money a player has; tools/bench plays them again.</summary>
 public enum DemoSize
 {
-    /// <summary>A factory town on a Saturday morning: the works that went up on Thursday night have grown, and from Sunday on their staff from out of town jam its streets.</summary>
+    /// <summary>A factory town on a Saturday morning: new works went up on Friday night, and from Sunday on their staff from out of town jam its streets.</summary>
     Small,
     /// <summary>A city with every kind of industry, up to headquarters, that put all it had into roads: no bus and no metro.</summary>
     Roads,

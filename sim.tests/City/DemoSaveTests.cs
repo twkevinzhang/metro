@@ -75,7 +75,7 @@ public class DemoSaveTests
         var w = Load(DemoSize.Small);
         var saturday = Morning(w);
         Assert.InRange(saturday.Came, 0.9f, 1);
-        // the works that went up on Thursday night have grown, and their new staff come from out of town
+        // the works that went up on Friday night have grown, and their new staff come from out of town
         var sunday = Morning(w);
         Assert.InRange(sunday.Came, 0, saturday.Came - 0.05f);
         Assert.InRange(sunday.Minutes, saturday.Minutes * 1.5f, Specs.CommuteFailMinutes);
