@@ -26,6 +26,7 @@ public sealed partial class SimWorld
         private readonly Dictionary<(int Home, int CarPark), float> _drives = [];
 
         private readonly Dictionary<int, (int Gate, RideQuote Rides)> _waysIn = [];
+        private readonly RidesOn _ridesOn = new(w);
         private static readonly RideQuote NoRides = new(float.PositiveInfinity, default, float.PositiveInfinity, default, float.PositiveInfinity, default);
 
         public void Forget()
@@ -34,11 +35,27 @@ public sealed partial class SimWorld
             _ways.Clear();
             _rides.Clear();
             _drives.Clear();
+            _ridesOn.Forget();
         }
 
         public bool CountsSpaces => w.NeedsParking;
 
-        public bool MayDriveTo(int firm) => w._parks.Expects(firm, staff: true) || w.CarParksNear(firm).Any(s => w._parks.Expects(s.Place, staff: true));
+        public bool MayDriveTo(int firm) => w.SpaceNear(firm) || ParksAndRidesTo(firm);
+
+        /// <summary>Whether somebody new could leave the car somewhere and ride on to a firm.</summary>
+        private bool ParksAndRidesTo(int firm)
+        {
+            w.LookAround();
+            foreach (var lot in w._carParks)
+                if (w._parks.Expects(lot, staff: true) && _ridesOn.Best(lot, firm, atRush: true).Mode != ShopMode.Car) return true;
+            return false;
+        }
+
+        /// <param name="resident">Whoever asks, or the firm for somebody new from outside: those who come from there share out the gates.</param>
+        private RideLot? ParkRide(int resident, int token, int home, int firm, in TripChoice? usual, bool rode, float jam = 1) =>
+            w.BestRideLot(new(resident, token, home, firm, home == Residents.Outside ? KindCommuter : KindCar, Commute: true, CarFree: false, RememberedDrive: 0), usual, w.Traffic.Paths, _ridesOn, live: false, rode, jam);
+
+        private bool RidesTo(int resident, int firm) => w.People.Job[resident] == firm && w.People.WorkRide[resident] == ShopMode.ParkRide;
 
         public void Took(int resident, int firm, ShopMode by)
         {
@@ -48,6 +65,7 @@ public sealed partial class SimWorld
             var home = w.People.Home[resident];
             var from = home >= 0 ? w.CarDoors(home) : Doors.Street(w.GateFor(w.CarDoors(firm), token, inbound: true));
             if (by == ShopMode.Car && w.ExpectSpace(firm, token, from, drove: false, w.Traffic.Paths) is { } space) w._parks.Promise(space.Place, token);
+            else if (by == ShopMode.ParkRide && ParkRide(resident, token, home, firm, null, rode: false) is { } on) w._parks.Promise(on.Lot.Place, token);
         }
 
         public CommuteChoice? ComesFromOutside(int firm)
@@ -63,6 +81,7 @@ public sealed partial class SimWorld
                     (drive, onFoot, fee) = (w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(space.Place)) + w.GateWait(gate), space.Walk, FeeFor(space, firm));
             }
             var way = TripChooser.Choose(rides, gate, to, false, drive, TripChooser.ParkingSeconds + onFoot, prices: w.Prices, fee: fee);
+            if (ParkRide(firm, -1, Residents.Outside, firm, way, rode: false) is { } on) way = on.Trip;
             return float.IsFinite(way.Seconds) ? new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond) : null;
         }
 
@@ -87,6 +106,7 @@ public sealed partial class SimWorld
                 if (w.ExpectSpace(firm, w.People.Token(resident), w.CarDoors(home), DrivesTo(resident, firm), w.Traffic.Paths) is { } space)
                     (drive, onFoot, fee) = ((space.Place == firm ? o.Drive : DriveTo(home, space)) * jam, space.Walk, FeeFor(space, firm));
                 var way = TripChooser.Choose(o.Rides, o.From, o.To, false, drive, TripChooser.ParkingSeconds + onFoot, o.Walk, w.Prices, fee);
+                if (ParkRide(resident, w.People.Token(resident), home, firm, way, RidesTo(resident, firm), jam) is { } on) way = on.Trip;
                 return new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond);
             }
             var trip = TripChooser.Choose(o.Rides, o.From, o.To, carFree, o.Drive * jam, TripChooser.ParkingSeconds, o.Walk, w.Prices);
@@ -100,6 +120,7 @@ public sealed partial class SimWorld
             int home = w.People.Home[resident], firm = w.People.Job[resident];
             var prices = w.Prices;
             if (by == ShopMode.Walk) return 0;
+            if (by == ShopMode.ParkRide) return ParkRide(resident, w.People.Token(resident), home, firm, null, rode: true)?.Trip.Money * MinutesPerSecond ?? 0;
             if (by == ShopMode.Car)
             {
                 Space? space = w.NeedsParking ? w.ExpectSpace(firm, w.People.Token(resident), home >= 0 ? w.CarDoors(home) : Doors.Street(WayIn(firm).Gate), drove: true, w.Traffic.Paths) : null;

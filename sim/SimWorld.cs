@@ -168,9 +168,9 @@ public sealed partial class SimWorld
                 ExportsToday = bd.Exports, ExportsYesterday = bd.ExportsYesterday,
                 Packed = bd.Packed ?? -1f, LoadsWaiting = bd.Waiting,
             };
-            // those who walk were not always counted
-            if (bd.CameBy is { Length: 3 or 4 }) bd.CameBy.CopyTo(b.CameBy, 0);
-            if (bd.CameByYesterday is { Length: 3 or 4 }) bd.CameByYesterday.CopyTo(b.CameByYesterday, 0);
+            // those who walk or park and ride were not always counted
+            if (bd.CameBy is { Length: >= 3 and <= ShopModes.ToWork }) bd.CameBy.CopyTo(b.CameBy, 0);
+            if (bd.CameByYesterday is { Length: >= 3 and <= ShopModes.ToWork }) bd.CameByYesterday.CopyTo(b.CameByYesterday, 0);
             if (b.Zone == ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
             // homes used to come in a low density too: the largest of those is a small block of flats now, not a tower
             if (b.Zone == ZoneType.Residential && bd.Low == true) b.Level = Math.Min(b.Level, (byte)2);

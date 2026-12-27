@@ -33,7 +33,7 @@ public sealed class CommuteWatch
     /// <summary>The workplace or home being watched, or <see cref="Nobody"/>.</summary>
     public int Centre { get; private set; } = Nobody;
     /// <summary>How many come which way, by <see cref="ShopMode"/>, and how many there is no way for.</summary>
-    public int[] ByMode { get; } = new int[4];
+    public int[] ByMode { get; } = new int[ShopModes.ToWork];
     public int Unreachable { get; private set; }
     /// <summary>A home: how many who live there look for work.</summary>
     public int Jobless { get; private set; }
@@ -185,7 +185,9 @@ public sealed class CommuteWatch
             var from = w.People.State[r] == ResidentState.ToWork ? w.People.Home[r] : w.People.Job[r];
             var cell = from >= 0 ? w.Buildings[from]!.AccessCell : w.Gates.Count > 0 ? w.Gates[0] : -1;
             if (cell < 0) cell = Grid.Index(w.Buildings[Centre]!.Cell);
-            Put(token, w.People.Ride[r], from >= 0 ? CommuteMarkKind.Door : CommuteMarkKind.Gate, cell, WayMap.Middle(w, cell));
+            // on the way to their car or, back from it, on the way home
+            var by = w.People.Ride[r] is var ride and not ShopMode.ParkRide ? ride : w.People.State[r] == ResidentState.ToWork ? ShopMode.Car : ShopMode.Walk;
+            Put(token, by, from >= 0 ? CommuteMarkKind.Door : CommuteMarkKind.Gate, cell, WayMap.Middle(w, cell));
         }
     }
 

@@ -14,7 +14,7 @@ public interface ICommutes
     /// <summary>Whether people need a space to drive somewhere, so that there may be firms nobody new can get to.</summary>
     bool CountsSpaces { get; }
 
-    /// <summary>Whether somebody new could count on a space at a firm or near it.</summary>
+    /// <summary>Whether somebody new could count on a space at a firm or near it, or at a car park with a ride on to it.</summary>
     bool MayDriveTo(int firm);
 
     /// <summary>The way they would choose of a morning; +inf minutes when there is none.</summary>
@@ -29,7 +29,7 @@ public interface ICommutes
     /// <param name="minutes">What that took them, door to door.</param>
     float MoneyFor(int resident, ShopMode by, float minutes);
 
-    /// <summary>Somebody has got a job there and will come this way: whoever drives is promised a space.</summary>
+    /// <summary>Somebody has got a job there and will come this way: whoever drives, if only to a car park, is promised a space.</summary>
     void Took(int resident, int firm, ShopMode by);
 
     /// <summary>The way somebody new from outside would come to a firm, null when there is none.</summary>

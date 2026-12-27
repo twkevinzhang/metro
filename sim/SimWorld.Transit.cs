@@ -15,11 +15,14 @@ public sealed partial class SimWorld
         {
             case BusGo go: Dispatch(go.Trip); break;
             case BusRecall recall: Traffic.Recall(new HashSet<TripOwner> { recall.Bus }); break;
-            case RideArrived r: PersonTripEnded(r.Token, false, r.Seconds); break;
+            case RideArrived r: OnRideArrived(r.Token, r.Seconds); break;
             case Stranded s: DriveOn(s.Token, s.From, s.To, s.Start); break;
             case StationLiftChanged: RevalueLand(); break;
         }
     }
+
+    /// <summary>For tests: news from the buses and the metro, as if it had come from there.</summary>
+    internal void TellOfTransit(TransitEvent e) => OnTransit(e);
 
     /// <summary>For tests: one passenger sent on a given way.</summary>
     internal void StartTransitTrip(int token, int from, int to, RidePlan plan, double now) => Transit.Board(token, from, to, plan, now);

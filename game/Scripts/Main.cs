@@ -155,6 +155,8 @@ public partial class Main : Node3D
         if (maps is not null) _ = MapShots(maps["--maps=".Length..]);
         var walkers = Array.Find(args, a => a.StartsWith("--walkers="));
         if (walkers is not null) _ = WalkerShots(walkers["--walkers=".Length..]);
+        var parkRide = Array.Find(args, a => a.StartsWith("--park-ride="));
+        if (parkRide is not null) _ = ParkRideShots(parkRide["--park-ride=".Length..]);
         var commutes = Array.Find(args, a => a.StartsWith("--commutes="));
         if (commutes is not null) _ = CommuteShots(commutes["--commutes=".Length..]);
         var buildingMap = Array.Find(args, a => a.StartsWith("--building-map="));

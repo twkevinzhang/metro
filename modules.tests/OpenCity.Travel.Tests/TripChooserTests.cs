@@ -108,4 +108,39 @@ public class TripChooserTests
         Assert.Equal(new TripChoice(ShopMode.Walk, 220), TripChooser.Choose(Rides(metro: 200) with { MetroFares = 3 }, Here, Here, false, 150, TripChooser.ParkingSeconds, 220, Usual));
 
     [Fact] public void NoWayAtAll_CostsNoMoney() => Assert.Equal(new TripChoice(ShopMode.Car, None), TripChooser.Choose(Rides(), Here, Here, false, None, 0, prices: Usual, fee: 1.5f));
+
+    // ---- park and ride ----
+
+    private static TripChoice ParkRide(float drive, RideQuote rest, float remembered = 0, float fee = 0, TripPrices prices = default) =>
+        TripChooser.ParkRide(drive, remembered, TripChooser.BestRide(rest, prices), fee, prices);
+
+    [Theory]
+    [InlineData(0, 310)]
+    [InlineData(200, 310)]
+    [InlineData(400, 460)] // it took longer last time
+    public void ParkRide_TakesTheDrive_TheSpace_AndTheRide(float remembered, float seconds) =>
+        Assert.Equal(new TripChoice(ShopMode.ParkRide, seconds, Line), ParkRide(100, Rides(metro: 150), remembered));
+
+    [Fact] public void ParkRide_CostsFuel_HalfTheFee_AndTheFare() =>
+        Assert.Equal(20 + 15 + 30, ParkRide(100, Rides(metro: 150) with { MetroFares = 3 }, fee: 1.5f, prices: Usual).Money, 3);
+
+    [Fact] public void ParkRide_GoesOnByWhicheverRideCostsLeast()
+    {
+        var rest = new RideQuote(150, Line, 155, OtherLine, 200, Line) { MetroFares = 3, BusFares = 2, BothFares = 5 };
+        Assert.Equal(OtherLine, ParkRide(100, rest, prices: Usual).Ride);
+        Assert.Equal(Line, ParkRide(100, rest).Ride);
+    }
+
+    [Theory]
+    [InlineData(310, false)] // just as good is not good enough
+    [InlineData(311, true)]
+    [InlineData(None, true)]
+    public void ParkRide_HasToBeatTheUsualWay(float usual, bool expected) => Assert.Equal(expected, ParkRide(100, Rides(metro: 150)).Beats(new TripChoice(ShopMode.Car, usual)));
+
+    [Fact] public void ParkRide_NeedsARideAndARoad()
+    {
+        var no = new TripChoice(ShopMode.Car, None);
+        Assert.False(ParkRide(100, Rides()).Beats(no));
+        Assert.False(ParkRide(None, Rides(metro: 150)).Beats(no));
+    }
 }

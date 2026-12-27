@@ -159,9 +159,8 @@ public sealed partial class SplitRow : HBoxContainer
     public static readonly (string Icon, Color Tint, string Key)[] Ways =
     [
         ("car", Grey, "way.Car"), ("bus", Palette.Bus, "way.Bus"), ("metro", Domains.Look(Domain.Metro).tint, "way.Metro"), ("walk", Domains.Look(Domain.Parks).tint, "way.Walk"),
+        ("parkRide", CommuteRenderer.Tint[(int)ShopMode.ParkRide].Lightened(0.25f), "way.ParkRide"),
     ];
-    /// <summary>The order on the card: those on foot first.</summary>
-    private static readonly int[] WaysOrder = [(int)ShopMode.Walk, (int)ShopMode.Metro, (int)ShopMode.Bus, (int)ShopMode.Car];
     public static readonly (string Icon, Color Tint, string Key)[] Origins = [("zoneR", Palette.ZoneR, "from.city"), ("highway", Grey, "from.outside")];
     public static readonly (string Icon, Color Tint, string Key)[] Suppliers = [("zoneI", Palette.Industry(IndustryKind.Logistics), "from.park"), ("highway", Grey, "from.outside")];
     private static readonly Color Learn = new(0.72f, 0.6f, 1f);
@@ -180,7 +179,7 @@ public sealed partial class SplitRow : HBoxContainer
     public SplitRow(Control parent, string key, (string Icon, Color Tint, string Key)[] parts)
     {
         (_key, _parts) = (key, parts);
-        _order = parts == Ways ? WaysOrder : [.. Enumerable.Range(0, parts.Length)];
+        _order = parts == Ways ? [.. CommuteRenderer.Order.Select(m => (int)m)] : [.. Enumerable.Range(0, parts.Length)];
         MouseFilter = MouseFilterEnum.Pass;
         AddThemeConstantOverride("separation", 0);
         parent.AddChild(this);

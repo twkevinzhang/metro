@@ -131,7 +131,7 @@ public sealed class HudData
         public int Unschooled;
         public int[] ArrivedBy = [0, 0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
-        public int[] CameBy = [0, 0, 0, 0];
+        public int[] CameBy = new int[ShopModes.ToWork];
         /// <summary>The staff who live in the city, and those who live off the map; null where nobody works.</summary>
         public int[]? StaffFrom;
         /// <summary>Schools: their stage in the whole city.</summary>
@@ -164,6 +164,8 @@ public sealed class HudData
         public ParkingReport? Parking;
         /// <summary>Free spaces at the car parks one can walk from; null where there is no car park.</summary>
         public int? SpacesNear;
+        /// <summary>A car park with a stop or a station in walking reach that something runs from.</summary>
+        public bool HasRides;
         /// <summary>Open jobs nobody takes for want of a space.</summary>
         public int NobodyCanTake;
         /// <summary>Car parks: whether people need spaces, or will from the next midnight on; and that no car gets in from the street.</summary>
@@ -175,6 +177,7 @@ public sealed class HudData
     private SchoolCount? _school;
     private int[]? _schooled;
     private int[] _waysToWork = [];
+    private readonly List<int> _stations = [], _stops = [];
 
     private void CountResidentsFor(SimWorld w, Building b)
     {
@@ -353,7 +356,12 @@ public sealed class HudData
             };
             var carPark = Specs.IsCarPark(b.Kind);
             if (carPark || w.NeedsParking && w.SpacesOf(b.Id).All > 0) Selected.Parking = w.ParkingOf(b.Id);
-            if (carPark) (Selected.NeedsParking, Selected.NoDoor) = (w.NeedsParking, b.AccessCell < 0);
+            if (carPark)
+            {
+                (Selected.NeedsParking, Selected.NoDoor) = (w.NeedsParking, b.AccessCell < 0);
+                w.RidesBy(b.Id, _stations, _stops);
+                Selected.HasRides = _stations.Count + _stops.Count > 0;
+            }
             else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);

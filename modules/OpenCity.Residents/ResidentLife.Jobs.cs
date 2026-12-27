@@ -78,7 +78,7 @@ public sealed partial class ResidentLife
             {
                 var way = UsualWay(r);
                 // those who drove are to be held against those who rode
-                found.Add((way.Cost + (way.By == ShopMode.Car && people.LastCommute[r] > 0 ? commutes.ParkingMinutes : 0), r));
+                found.Add((way.Cost + (way.By is ShopMode.Car or ShopMode.ParkRide && people.LastCommute[r] > 0 ? commutes.ParkingMinutes : 0), r));
             }
         // of two alike, whoever came first
         found.Sort((a, b) => a.Cost != b.Cost ? a.Cost.CompareTo(b.Cost) : b.Who.CompareTo(a.Who));
@@ -306,7 +306,7 @@ public sealed partial class ResidentLife
         LookUpWaysIn();
         var open = new List<(float Cost, int Firm)>();
         foreach (var id in _vacant)
-            if (NeedOf(id) == Schooling.None && _waysIn.TryGetValue(id, out var known) && known.Way is { } way && (way.By == ShopMode.Metro || components.AnyOf(buildings.Lot(id).Doors, linked)))
+            if (NeedOf(id) == Schooling.None && _waysIn.TryGetValue(id, out var known) && known.Way is { } way && (way.By is ShopMode.Metro or ShopMode.ParkRide || components.AnyOf(buildings.Lot(id).Doors, linked)))
                 open.Add((way.Cost, id));
         open.Sort();
         foreach (var (_, id) in open)

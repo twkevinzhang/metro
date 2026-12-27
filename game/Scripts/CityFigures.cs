@@ -75,7 +75,7 @@ public sealed record CityFolk(List<Slice> Now, List<Slice> Lives, int Population
     {
         int homes = 0, shops = 0, firms = 0, parks = 0, away = 0;
         var minutes = new int[Places];
-        var ways = new int[4];
+        var ways = new int[ShopModes.ToWork];
         var people = w.People;
         for (var r = 0; r < people.Capacity; r++)
         {
@@ -114,8 +114,7 @@ public sealed record CityFolk(List<Slice> Now, List<Slice> Lives, int Population
             new("stat.jobless", "idleLand", Domains.IdleBar, w.Unemployed),
             new("folk.others", "people", Domains.HomeBar.Lerp(Colors.White, 0.55f), w.Population - w.Employed - w.Unemployed),
         ];
-        var order = new[] { ShopMode.Car, ShopMode.Bus, ShopMode.Metro, ShopMode.Walk };
-        List<Slice> by = [.. order.Select(m => new Slice("folk." + m, CommuteRenderer.Icon[(int)m], CommuteRenderer.Tint[(int)m].Lightened(0.25f), ways[(int)m]))];
+        List<Slice> by = [.. CommuteRenderer.Order.Select(m => new Slice("folk." + m, CommuteRenderer.Icon[(int)m], CommuteRenderer.Tint[(int)m].Lightened(0.25f), ways[(int)m]))];
         return new(now.FindAll(s => s.Amount > 0), lives.FindAll(s => s.Amount > 0), w.Population, minutes, w.AverageCommute,
             by.FindAll(s => s.Amount > 0), open, w.Unemployed, w.Metro.RidersToday, w.Buses.RidersToday);
     }

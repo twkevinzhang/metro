@@ -6,7 +6,8 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>
-/// The cars that stand in car parks, as many as there really are, and the lots people walk to from the car park in hand or picked.
+/// The cars that stand in car parks, as many as there really are, and the lots people walk to from the car park in hand or picked,
+/// and the stations and bus stops they can ride on from.
 /// In a garage only the bays one can see into are drawn.
 /// </summary>
 public partial class CarParkRenderer : Node3D
@@ -31,10 +32,12 @@ public partial class CarParkRenderer : Node3D
     private readonly Dictionary<(int Id, int Cell, int Access, Sides Faces), Lot> _lots = [];
     private readonly HashSet<(int, int, int, Sides)> _gone = [];
     private Mesh[] _models = [];
-    private MultiMesh _pads = null!;
+    private MultiMesh _pads = null!, _rides = null!;
+    private readonly List<int> _stations = [], _stops = [];
     private MultiMeshInstance3D _padsShown = null!;
     private readonly HashSet<int> _served = [];
-    private (int Id, Int2 At, int Door, int City) _servedBy = (-1, default, -1, -1);
+    private (int Id, Int2 At, int Door, int City, int Bus, int Metro) _servedBy = Nothing;
+    private static readonly (int, Int2, int, int, int, int) Nothing = (-1, default, -1, -1, -1, -1);
 
     /// <summary>The buildings people walk to from the car park in hand or picked; empty without one.</summary>
     public IReadOnlySet<int> Served => _served;
@@ -48,7 +51,9 @@ public partial class CarParkRenderer : Node3D
         var paint = Shaders.Make(Shaders.Clay(Shaders.Vehicle, tone: 0.8f, tint: 0f));
         _models = [VehicleModels.BuildParked(VehicleModels.Sedan, paint), VehicleModels.BuildParked(VehicleModels.Hatch, paint), VehicleModels.BuildParked(VehicleModels.Suv, paint)];
         var pad = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
-        _pads = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = new Vector3(1, 1, 1), Material = pad } };
+        MultiMesh Pads() => new() { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = new Vector3(1, 1, 1), Material = pad } };
+        (_pads, _rides) = (Pads(), Pads());
+        AddChild(new MultiMeshInstance3D { Multimesh = _rides, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         AddChild(_padsShown = new MultiMeshInstance3D { Multimesh = _pads, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
@@ -56,9 +61,9 @@ public partial class CarParkRenderer : Node3D
     {
         foreach (var lot in _lots.Values) Free(lot);
         _lots.Clear();
-        _servedBy = (-1, default, -1, -1);
+        _servedBy = Nothing;
         _served.Clear();
-        _pads.InstanceCount = 0;
+        _pads.InstanceCount = _rides.InstanceCount = 0;
         ServedVersion++;
     }
 
@@ -153,7 +158,8 @@ public partial class CarParkRenderer : Node3D
     private void Mark(SimWorld w, int picked, (Int2 At, int Door)? hand)
     {
         if (hand is null && (picked < 0 || w.Buildings[picked] is not { } one || !Specs.IsCarPark(one.Kind))) picked = -1;
-        var now = hand is var (at, door) ? (-2, at, door, w.CityVersion) : picked >= 0 ? (picked, default(Int2), -1, w.CityVersion) : (-1, default(Int2), -1, -1);
+        var now = hand is var (at, door) ? (-2, at, door, w.CityVersion, w.Buses.StopsVersion, w.Metro.StopsVersion)
+            : picked >= 0 ? (picked, default(Int2), -1, w.CityVersion, w.Buses.StopsVersion, w.Metro.StopsVersion) : Nothing;
         if (now == _servedBy) return;
         _servedBy = now;
         ServedVersion++;
@@ -162,12 +168,22 @@ public partial class CarParkRenderer : Node3D
         else _served.Clear();
         _pads.InstanceCount = _served.Count;
         var i = 0;
-        foreach (var id in _served)
-        {
-            var b = w.Buildings[id]!;
-            var side = b.Size * Grid.CellMeters - 1;
-            _pads.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(side, 1.4f, side)), CivicRenderer.Center(b.Cell, b.Size) + new Vector3(0, 0.75f, 0)));
-            _pads.SetInstanceColor(i++, Domains.SpacesTone(w.SpacesShort(id)) with { A = 0.55f });
-        }
+        foreach (var id in _served) Pad(_pads, i++, w.Buildings[id]!.Cell, w.Buildings[id]!.Size, 1.4f, Domains.SpacesTone(w.SpacesShort(id)));
+        _stations.Clear();
+        _stops.Clear();
+        if (hand is { } there) w.RidesAt(there.At, _stations, _stops);
+        else if (picked >= 0) w.RidesBy(picked, _stations, _stops);
+        _rides.InstanceCount = _stations.Count + _stops.Count;
+        i = 0;
+        foreach (var id in _stations) Pad(_rides, i++, w.Buildings[id]!.Cell, w.Buildings[id]!.Size, 1.4f, CommuteRenderer.Tint[(int)ShopMode.Metro]);
+        // on the street, flat enough for the cars to be seen
+        foreach (var stop in _stops) Pad(_rides, i++, Grid.FromIndex(stop), 1, 0.5f, CommuteRenderer.Tint[(int)ShopMode.Bus]);
+    }
+
+    private static void Pad(MultiMesh pads, int i, Int2 cell, int size, float height, Color tint)
+    {
+        var side = size * Grid.CellMeters - 1;
+        pads.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(side, height, side)), CivicRenderer.Center(cell, size) + new Vector3(0, 0.05f + height / 2, 0)));
+        pads.SetInstanceColor(i, tint with { A = 0.55f });
     }
 }

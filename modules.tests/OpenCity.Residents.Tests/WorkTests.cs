@@ -195,14 +195,14 @@ public class WorkTests
         t.Life.ChangedToCar(t.People.Token(staff[3]));
         foreach (var r in staff.Take(5)) t.Arrive(r, 20);
         t.Fail(staff[5]);
-        Assert.Equal([2, 1, 2, 1], t.StaffOf(firm).CameBy);
-        Assert.Equal([0, 0, 0, 0], t.StaffOf(home).CameBy);
+        Assert.Equal([2, 1, 2, 1, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(home).CameBy);
 
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0, 0], t.StaffOf(firm).CameBy);
-        Assert.Equal([2, 1, 2, 1], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([2, 1, 2, 1, 0], t.StaffOf(firm).CameByYesterday);
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0, 0], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(firm).CameByYesterday);
     }
 
     [Fact]

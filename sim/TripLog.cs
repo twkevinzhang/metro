@@ -89,7 +89,8 @@ internal sealed class TripLog
                 w.Write7BitEncodedInt(t.Resident);
                 WriteEnd(w, t.Home);
                 WriteEnd(w, t.Job);
-                w.Write((byte)((int)t.Way | (t.Bad ? 4 : 0)));
+                // the third bit was taken before there were more than four ways
+                w.Write((byte)((int)t.Way & 3 | (t.Bad ? 4 : 0) | ((int)t.Way & 4) << 1));
                 w.Write(t.Hour);
             }
             foreach (var list in new[] { Hauls, HaulsYesterday })
@@ -126,7 +127,7 @@ internal sealed class TripLog
         for (var n = r.Read7BitEncodedInt(); n > 0; n--)
         {
             var (who, home, job, how) = (r.Read7BitEncodedInt(), ReadEnd(r), ReadEnd(r), r.ReadByte());
-            Work.Add(new(who, home, job, (ShopMode)(how & 3), r.ReadByte(), (how & 4) != 0));
+            Work.Add(new(who, home, job, (ShopMode)(how & 3 | (how & 8) >> 1), r.ReadByte(), (how & 4) != 0));
         }
         foreach (var list in new[] { Hauls, HaulsYesterday })
             for (var n = r.Read7BitEncodedInt(); n > 0; n--)

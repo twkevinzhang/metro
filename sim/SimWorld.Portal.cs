@@ -45,6 +45,7 @@ public sealed partial class SimWorld
     {
         // a guest of an event is nobody the residents know of, and comes in a car of the guests' kind
         var guest = token < 0 && !IsOutsider(token);
+        if (token >= 0 && StuckParkAndRider(token, from, ref to, start)) return;
         if (!guest && NeedsParking && HasSpaces(BoundFor(token)))
         {
             DriveOnAndPark(token, from, start);

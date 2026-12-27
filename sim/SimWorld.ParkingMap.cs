@@ -24,8 +24,11 @@ public sealed partial class SimWorld
     public int NobodyCanTake(int building)
     {
         if (!NeedsParking || Buildings[building] is not { Kind: BuildingKind.Zoned, Abandoned: false } b || b.Zone == ZoneType.Residential || b.Occupants >= b.Capacity) return 0;
-        return _commutes.MayDriveTo(building) || HasStopNear(building) ? 0 : b.Capacity - b.Occupants;
+        return SpaceNear(building) || HasStopNear(building) ? 0 : b.Capacity - b.Occupants;
     }
+
+    /// <summary>Whether somebody new on the staff could count on a space at a building or within a walk of it.</summary>
+    private bool SpaceNear(int building) => _parks.Expects(building, staff: true) || CarParksNear(building).Any(s => _parks.Expects(s.Place, staff: true));
 
     private bool HasStopNear(int building)
     {
@@ -61,6 +64,12 @@ public sealed partial class SimWorld
         into.Clear();
         Serve(DoorsAt(at, BuildingKind.CarPark), into);
     }
+
+    /// <summary>The stations and the bus stops that people who leave their cars at a car park could ride on from.</summary>
+    public void RidesBy(int carPark, List<int> stations, List<int> stops) => Transit.StopsNear(DoorsOf(carPark), stations, stops);
+
+    /// <summary>The same for a car park that does not stand yet, or not here.</summary>
+    public void RidesAt(Int2 at, List<int> stations, List<int> stops) => Transit.StopsNear(DoorsAt(at, BuildingKind.CarPark), stations, stops);
 
     private void Serve(Doorway[] doors, HashSet<int> into)
     {

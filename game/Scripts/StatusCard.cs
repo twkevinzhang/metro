@@ -41,7 +41,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _grow = null!, _tax = null!;
     // spaces for cars
-    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
+    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
     private SliderRow _coaches = null!, _coachesRush = null!;
     private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
@@ -189,6 +189,7 @@ public partial class StatusCard : PanelContainer
         _spaces = new FactRow(spaces, "row.spaces");
         _spacesPeak = new FactRow(spaces, "row.spacesPeak");
         _spacesStopped = new FactRow(spaces, "row.spacesStopped", meter: false);
+        _spacesRode = new FactRow(spaces, "row.spacesRode", meter: false);
         _spacesBalance = new FactRow(spaces, "row.spacesBalance", meter: false);
         _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
         _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
@@ -589,6 +590,7 @@ public partial class StatusCard : PanelContainer
             if (!s.HasYesterday) return;
             Bar(_spacesPeak, p.PeakYesterday);
             _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
+            if (s.HasRides) _spacesRode.Show(string.Format(L10n.T("cars.n"), p.RodeYesterday.ToString("#,0")));
             if (p.StoppedYesterday > 0) Balance(_spacesBalance, p.StoppedYesterday * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
             return;
         }

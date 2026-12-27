@@ -151,10 +151,10 @@ public class SaveGameTests
         // nor does a save from before the staff's way to work was counted know how they came
         Assert.All(d.Buildings, b => Assert.Null(b.CameByYesterday));
         var old = SimWorld.Restore(d).Buildings[mall.Id]!;
-        Assert.Equal([0, 0, 0, 0], old.CameByYesterday);
+        Assert.Equal([0, 0, 0, 0, 0], old.CameByYesterday);
         // or that some of them walk
         foreach (var b in d.Buildings) b.CameByYesterday = [3, 2, 1];
-        Assert.Equal([3, 2, 1, 0], SimWorld.Restore(d).Buildings[mall.Id]!.CameByYesterday);
+        Assert.Equal([3, 2, 1, 0, 0], SimWorld.Restore(d).Buildings[mall.Id]!.CameByYesterday);
         Assert.Equal((1f, CommerceSpecs.GraceDays, 0), (SimWorld.CustomerRate(old), old.Grace, old.WeakDays));
     }
 

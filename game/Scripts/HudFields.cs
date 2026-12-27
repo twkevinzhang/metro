@@ -32,8 +32,7 @@ public partial class Hud
 
     private static ViewFigures WaysOf(CommuteWatch watch, string view)
     {
-        var order = new[] { ShopMode.Walk, ShopMode.Metro, ShopMode.Bus, ShopMode.Car };
-        List<Slice> ways = [.. order.Select(m => new Slice("commute." + m, CommuteRenderer.Icon[(int)m], CommuteRenderer.Tint[(int)m].Lightened(0.15f), watch.ByMode[(int)m]))];
+        List<Slice> ways = [.. CommuteRenderer.Order.Select(m => new Slice("commute." + m, CommuteRenderer.Icon[(int)m], CommuteRenderer.Tint[(int)m].Lightened(0.15f), watch.ByMode[(int)m]))];
         var chips = new List<(string, string, string)> { ("clock", "commute.now", watch.UnderWay.ToString()) };
         if (watch.Unreachable > 0) chips.Add(("cross", "commute.lost", watch.Unreachable.ToString()));
         if (watch.FromHome) chips.Add(("people", "commute.jobless", watch.Jobless.ToString()));

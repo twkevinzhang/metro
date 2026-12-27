@@ -93,7 +93,7 @@ public partial class Main
             for (var i = 0; i < SimClock.TicksPerDay * 3 / 2; i++) w.Step();
             w.EndLeap();
             firm = w.Buildings.Where(b => b is { Abandoned: false } && b.Zone is ZoneType.Commercial or ZoneType.Industrial).MaxBy(b => b!.CameByYesterday[(int)ShopMode.Walk]);
-            GD.Print($"WALKERS came by car, bus, metro, on foot: {string.Join(' ', Enumerable.Range(0, 4).Select(m => w.Buildings.Sum(b => b?.CameByYesterday[m] ?? 0)))}");
+            GD.Print($"WALKERS came by car, bus, metro, on foot, park and ride: {string.Join(' ', Enumerable.Range(0, ShopModes.ToWork).Select(m => w.Buildings.Sum(b => b?.CameByYesterday[m] ?? 0)))}");
         });
         _selected = firm!.Cell;
         await Look("card", Grid.Index(firm.Cell), 120, 40, 20);

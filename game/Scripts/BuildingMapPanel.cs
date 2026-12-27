@@ -13,7 +13,6 @@ namespace OpenCity.Game;
 public partial class BuildingMapPanel : VBoxContainer
 {
     private static readonly Color Soft = new(0.8f, 0.85f, 0.92f);
-    private static readonly ShopMode[] Order = [ShopMode.Walk, ShopMode.Metro, ShopMode.Bus, ShopMode.Car];
 
     private readonly BuildingWatch _watch;
     private int _version = -1;
@@ -40,7 +39,7 @@ public partial class BuildingMapPanel : VBoxContainer
         var ways = trips.Ways(_watch.View);
         if (_watch.View == TripView.Freight) Band(Row("truck", CommuteRenderer.Tint[(int)ShopMode.Car].Lightened(0.25f), "past.lorries", trips.Delivered + trips.Undelivered), CommuteRenderer.Tint[(int)ShopMode.Car]);
         else
-            foreach (var mode in Order)
+            foreach (var mode in CommuteRenderer.Order)
             {
                 // nobody goes to a mall by some of them
                 if (ways.ByMode[(int)mode] == 0) continue;

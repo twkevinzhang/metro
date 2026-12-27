@@ -62,7 +62,7 @@ internal sealed class WayMap
     public ShopMode? Add(SetsOut trip, ShopMode? last)
     {
         var w = _world!;
-        var o = w.Weigh(trip, _drives, live: false, drove: last == ShopMode.Car || last is null && trip.RememberedDrive > 0);
+        var o = w.Weigh(trip, _drives, live: false, drove: last == ShopMode.Car || last is null && trip.RememberedDrive > 0, rode: last == ShopMode.ParkRide);
         if (WayOf(w, last, o) is not var (mode, plan)) return null;
         if (mode == ShopMode.Car)
         {
@@ -70,15 +70,23 @@ internal sealed class WayMap
             if (o.Space is { } space && space.Place != trip.To) Walk(w, new(WalkEndKind.Door, o.To), new(WalkEndKind.Door, o.End.Cell), space.Place, trip.To);
         }
         else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, o.End.Cell), trip.From, trip.To);
-        else
+        else if (mode == ShopMode.ParkRide)
         {
-            w.Transit.Legs(o.Start.Cell, o.End.Cell, plan, _legs, atRush: trip.Commute);
-            foreach (var leg in _legs)
-                if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, trip.From, trip.To);
-                else if (leg.Mode == ShopMode.Bus) RideBus(w, leg);
-                else RideMetro(w, leg);
+            var at = o.RideLot!.Value;
+            Drive(at.From, at.To);
+            Ride(w, at.To, o.End.Cell, plan, trip.Commute, at.Lot.Place, trip.To);
         }
+        else Ride(w, o.Start.Cell, o.End.Cell, plan, trip.Commute, trip.From, trip.To);
         return mode;
+    }
+
+    private void Ride(SimWorld w, int start, int end, RidePlan plan, bool atRush, int from, int to)
+    {
+        w.Transit.Legs(start, end, plan, _legs, atRush);
+        foreach (var leg in _legs)
+            if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, from, to);
+            else if (leg.Mode == ShopMode.Bus) RideBus(w, leg);
+            else RideMetro(w, leg);
     }
 
     /// <summary>Somebody drives from one road cell to another.</summary>
@@ -116,6 +124,8 @@ internal sealed class WayMap
                 return (ShopMode.Bus, rides.ByBus);
             case ShopMode.Metro when float.IsFinite(Math.Min(rides.Metro, rides.Both)):
                 return (ShopMode.Metro, w.Prices.BusToMetro(rides) ? rides.ByBoth : rides.ByMetro);
+            case ShopMode.ParkRide when o.RideLot is { } lot:
+                return (ShopMode.ParkRide, lot.Trip.Ride);
         }
         return o.Trip.Mode == ShopMode.Car && !o.Drivable ? null : (o.Trip.Mode, o.Trip.Ride);
     }

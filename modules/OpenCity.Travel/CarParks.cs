@@ -4,10 +4,11 @@ namespace OpenCity.Sim;
 public readonly record struct Spaces(int All, int Staff);
 
 /// <summary>What the player gets to know of the spaces at a building. The cars that stopped there and the people who could not come for want of a space are yesterday's.</summary>
-public readonly record struct ParkingReport(int Spaces, int Taken, int PeakYesterday, int StoppedYesterday, int MissedYesterday);
+/// <param name="RodeYesterday">Of the cars that stopped, those with somebody who took a bus or a train on from there.</param>
+public readonly record struct ParkingReport(int Spaces, int Taken, int PeakYesterday, int StoppedYesterday, int MissedYesterday, int RodeYesterday = 0);
 
-/// <summary>What has to be saved of the spaces at a building: the most cars there were at a time, those of staff alone, the cars that stopped and the people who found no space, today and yesterday.</summary>
-public readonly record struct ParkingDays(int Peak, int StaffPeak, int Stopped, int Missed, int PeakYesterday, int StaffPeakYesterday, int StoppedYesterday, int MissedYesterday);
+/// <summary>What has to be saved of the spaces at a building: the most cars there were at a time, those of staff alone, the cars that stopped and the people who found no space, today and yesterday; and the cars that stopped with somebody who rode on.</summary>
+public readonly record struct ParkingDays(int Peak, int StaffPeak, int Stopped, int Missed, int PeakYesterday, int StaffPeakYesterday, int StoppedYesterday, int MissedYesterday, int Rode = 0, int RodeYesterday = 0);
 
 /// <summary>
 /// Who has parked where. A space is taken when somebody decides to drive, not when they get there, and is free again once everybody
@@ -29,7 +30,7 @@ public sealed class CarParks(Func<int, Spaces> spacesOf, CarpoolSettings carpool
     private sealed class Car
     {
         public int Place, People;
-        public bool Staff;
+        public bool Staff, Rode;
     }
 
     private readonly Dictionary<int, Lot> _lots = [];
@@ -93,13 +94,18 @@ public sealed class CarParks(Func<int, Spaces> spacesOf, CarpoolSettings carpool
     public bool Holds(int car, int place) => _cars.TryGetValue(car, out var c) && c.Place == place;
 
     /// <summary>Somebody comes in this car.</summary>
-    public void Board(int car, int who)
+    /// <param name="rides">They take a bus or a train on from there.</param>
+    public void Board(int car, int who, bool rides = false)
     {
         Leave(who);
         if (!_cars.TryGetValue(car, out var c)) return;
         c.People++;
         _carOf[who] = car;
         if (c.Staff) _usual[who] = c.Place;
+        if (!rides || c.Rode) return;
+        c.Rode = true;
+        var lot = At(c.Place);
+        lot.Days = lot.Days with { Rode = lot.Days.Rode + 1 };
     }
 
     /// <summary>Somebody has left, or is not coming after all. The last one of a car takes it along.</summary>
@@ -170,14 +176,14 @@ public sealed class CarParks(Func<int, Spaces> spacesOf, CarpoolSettings carpool
     public ParkingReport Report(int place)
     {
         var lot = _lots.GetValueOrDefault(place);
-        return new(spacesOf(place).All, lot?.Taken ?? 0, lot?.Days.PeakYesterday ?? 0, lot?.Days.StoppedYesterday ?? 0, lot?.Days.MissedYesterday ?? 0);
+        return new(spacesOf(place).All, lot?.Taken ?? 0, lot?.Days.PeakYesterday ?? 0, lot?.Days.StoppedYesterday ?? 0, lot?.Days.MissedYesterday ?? 0, lot?.Days.RodeYesterday ?? 0);
     }
 
     /// <summary>Midnight. Whoever is still parked counts for the new day too.</summary>
     public void DayEnds()
     {
         foreach (var lot in _lots.Values)
-            lot.Days = new(lot.Taken, lot.StaffTaken, 0, 0, lot.Days.Peak, lot.Days.StaffPeak, lot.Days.Stopped, lot.Days.Missed);
+            lot.Days = new(lot.Taken, lot.StaffTaken, 0, 0, lot.Days.Peak, lot.Days.StaffPeak, lot.Days.Stopped, lot.Days.Missed, 0, lot.Days.Rode);
     }
 
     /// <summary>Everything is empty, as in a city that has never looked for spaces.</summary>

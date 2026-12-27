@@ -8,8 +8,8 @@ public sealed class LastDay
 {
     private const int Hours = 24;
     private const int Due = 0, Arrived = 1, CommuteSum = 2, Commutes = 3, CameBy = 4, Ways = 4, FreightFree = 8, FreightTook = 9, FreightTrips = 10,
-        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 4, Outsiders = 19, Figures = 20;
-    /// <summary>Figures in the oldest saves: from before shoppers came from outside, and before that from before customers walked. What is missing are the last ones.</summary>
+        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 4, Outsiders = 19, ParkRode = 20, Figures = 21;
+    /// <summary>Figures in the oldest saves: from before staff parked and rode, before that from before shoppers came from outside, and before that from before customers walked. What is missing are the last ones.</summary>
     private const int FormerFigures = 18;
 
     /// <summary>What each hour of the clock added; an hour is written over a day later.</summary>
@@ -44,7 +44,7 @@ public sealed class LastDay
     public int OutsidersServed => Round(Outsiders);
     public int LeftEmpty => Round(Empty);
     /// <summary>Staff, by the way they came; see <see cref="ShopMode"/>.</summary>
-    public int[] StaffBy() => [.. Enumerable.Range(CameBy, Ways).Select(Round)];
+    public int[] StaffBy() => [.. Enumerable.Range(CameBy, Ways).Select(Round), Round(ParkRode)];
     /// <summary>Customers, those from outside included, by the way they came.</summary>
     public int[] CustomersBy() => [.. Enumerable.Range(ArrivedBy, ShopWays).Select(Round)];
 
@@ -83,6 +83,7 @@ public sealed class LastDay
         into.Clear();
         (into[Arrived], into[CommuteSum], into[Commutes]) = (b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday);
         for (var i = 0; i < Ways; i++) into[CameBy + i] = b.CameBy[i];
+        into[ParkRode] = b.CameBy[(int)ShopMode.ParkRide];
         (into[FreightTook], into[FreightTrips]) = (b.FreightActualToday, b.FreightTripsToday);
         (into[Idle], into[IdleSteps]) = (b.FirmState.StrandedSteps, b.FirmState.FreightSteps);
         (into[Customers], into[Empty]) = (b.CustomersToday, b.EmptyToday);
@@ -136,6 +137,7 @@ public sealed class LastDay
                 if (staff) Put(morning, Due, people);
                 if (staff) Put(morning, Arrived, people * b.Attendance);
                 for (var i = 0; i < Ways; i++) Put(morning, CameBy + i, b.CameByYesterday[i]);
+                Put(morning, ParkRode, b.CameByYesterday[(int)ShopMode.ParkRide]);
             }
             for (var h = hour; h < Hours; h++)
             {

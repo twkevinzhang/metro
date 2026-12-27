@@ -13,6 +13,10 @@ internal readonly record struct Outlook(int From, int To, Doorsteps Start, Doors
     public Space? Parked { get; init; }
     /// <summary>They could drive there if only there were a space.</summary>
     public bool NoSpace { get; init; }
+    /// <summary>To work: where they would leave the car and ride on, whether or not they choose to.</summary>
+    public RideLot? RideLot { get; init; }
+    /// <summary>From work: the car park their car stands in that they have to ride to, and the way there.</summary>
+    public (int Lot, TripChoice Way)? Back { get; init; }
 }
 
 /// <summary>Finds out what a trip would take, has <see cref="TripChooser"/> pick a way, and sends people off that way.</summary>
@@ -46,9 +50,10 @@ public sealed partial class SimWorld
     /// <param name="by">The ways to drive: <see cref="Traffic.Paths"/> for those who set out, others for those who only look on.</param>
     /// <param name="live">They set out now, and go by the spaces there are; others by those they may count on.</param>
     /// <param name="drove">For those who only look on: they are known to have driven there last time.</param>
-    internal Outlook Weigh(SetsOut who, Pathfinder by, bool live, bool drove = false)
+    /// <param name="rode">The same of those who left the car at a car park and rode on.</param>
+    internal Outlook Weigh(SetsOut who, Pathfinder by, bool live, bool drove = false, bool rode = false)
     {
-        var (r, token, place, destination, kind, commute, carFree, remembered) = who;
+        var (r, token, place, destination, kind, commute, carFree, remembered, _) = who;
         Doorway[] from = CarDoors(place), to = CarDoors(destination);
         if (place == Residents.Outside) from = Doors.Street(Traffic.GateFor(to, r, inbound: true, by));
         else if (destination == Residents.Outside) to = Doors.Street(Traffic.GateFor(from, r, inbound: false, by));
@@ -83,18 +88,25 @@ public sealed partial class SimWorld
         var fee = space is { } paid ? FeeFor(paid, destination) : 0;
         // whoever came by car does not leave it behind
         var trip = parked is not null && drivable ? new(ShopMode.Car, drive + parking) : TripChooser.Choose(rides, o.From, o.To, carFree && !NeedsParking, drive, parking, walk, Prices, fee);
+        if (commute && leaves && parked is null && _parks.PlaceOf(token) is >= 0 and var far && CellOf(far) >= 0 && WayToTheCar(place, far) is { } back)
+            return o with { Rides = rides, Walk = walk, Trip = new(ShopMode.ParkRide, back.Seconds, back.Ride, back.Money), Back = (far, back) };
+        if (BestRideLot(who, live ? trip : null, by, live ? _ridesOn ??= new(this) : _ridesSeen ??= new(this), live, rode) is { } lot)
+        {
+            o = o with { RideLot = lot };
+            if (lot.Trip.Beats(trip)) trip = lot.Trip;
+        }
         return o with { Rides = rides, Walk = walk, Trip = trip };
     }
 
     /// <summary>Sends somebody off: a resident, a commuter, or a shopper from outside, whose number is their token.</summary>
     private void StartTrip(SetsOut who)
     {
-        var (r, token, place, destination, kind, commute, _, _) = who;
+        var (r, token, place, destination, kind, commute, _, _, _) = who;
         var known = token >= 0;
         var o = Weigh(who, Traffic.Paths, live: true);
         if (commute && destination >= 0 && destination == People.Job[r]) _parks.Fulfil(token);
         // nobody keeps a space who leaves without the car
-        if (o.Parked is null || o.Trip.Mode != ShopMode.Car) _parks.Leave(token);
+        if (o.Back is null && (o.Parked is null || o.Trip.Mode != ShopMode.Car)) _parks.Leave(token);
         if (o.NoWayOut)
         {
             if (known) Life.NoWayOut(r);
@@ -115,6 +127,15 @@ public sealed partial class SimWorld
             else if (o.Space is { } space) DriveAndPark(token, space, o.From, destination, kind, place == Residents.Outside, commute, lost: 0, home: place);
             else if (o.Parked is { } car) WalkToTheCar(token, car, place, destination, kind);
             else _carpool.Join(o.From, o.To, new(token, Lost: 0), kind, comesIn: place == Residents.Outside, fromLot: place, toLot: destination);
+            return;
+        }
+        if (trip.Mode == ShopMode.ParkRide)
+        {
+            // nobody but staff does. What the drive alone takes is not known afterwards
+            Life.GoesWithoutCar(r, trip.Mode);
+            Life.SetOff(r, commute);
+            if (o.Back is var (car, way)) GoToTheCar(token, car, way, place, destination, kind);
+            else if (o.RideLot is { } at) DriveAndPark(token, at.Lot, at.From, destination, kind, place == Residents.Outside, staff: true, lost: 0, home: place, rides: true);
             return;
         }
         if (known) Life.GoesWithoutCar(r, trip.Mode);

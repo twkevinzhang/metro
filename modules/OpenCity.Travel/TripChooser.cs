@@ -49,4 +49,18 @@ public static class TripChooser
         if (bus < limit && bus <= metro) return new(ShopMode.Bus, o.Bus, o.ByBus, busMoney);
         return metro < railLimit ? new(ShopMode.Metro, o.Metro, o.ByMetro, metroMoney) : new(ShopMode.Car, drive + parking, Money: carMoney);
     }
+
+    /// <summary>The ride that costs least where there is no car; a car trip of endless length when there is none.</summary>
+    public static TripChoice BestRide(in RideQuote o, TripPrices prices) => Choose(o, -1, -1, carFree: false, float.PositiveInfinity, 0, prices: prices);
+
+    /// <summary>What it costs to leave the car at a car park and take a ride on from there; endless when there is none.</summary>
+    /// <param name="drive">Physics seconds at the wheel to the car park.</param>
+    /// <param name="rest">The best ride on from there, see <see cref="BestRide"/>.</param>
+    /// <param name="remembered">Physics seconds it took door to door last time, parking apart; 0 when there is nothing to remember.</param>
+    public static TripChoice ParkRide(float drive, float remembered, in TripChoice rest, float fee, TripPrices prices) =>
+        rest.Mode == ShopMode.Car || !float.IsFinite(drive) ? new(ShopMode.ParkRide, float.PositiveInfinity)
+            : new(ShopMode.ParkRide, Math.Max(drive + rest.Seconds, remembered) + ParkingSeconds, rest.Ride, prices.Drive(drive, fee) + rest.Money);
+
+    /// <summary>Whether somebody would rather go this way than the one they would take otherwise: only when it costs less.</summary>
+    public static bool Beats(this in TripChoice other, in TripChoice usual) => other.Seconds + other.Money < usual.Seconds + usual.Money;
 }

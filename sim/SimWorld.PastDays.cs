@@ -177,7 +177,7 @@ public sealed partial class SimWorld
     private TripWays LayView(Building b, TripView view, params TripSet[] sets)
     {
         _pastDrives ??= new Pathfinder(Roads, link => Roads.SpeedLimit(link) * (1 - _jamThen[link])) { OneCostPerEpoch = true };
-        var (ends, by) = (new HashSet<int>(), new int[4]);
+        var (ends, by) = (new HashSet<int>(), new int[ShopModes.ToWork]);
         Transit.Buses.Aside(() =>
         {
             _pastWays.Begin(this, _pastDrives);
@@ -230,7 +230,7 @@ public sealed partial class SimWorld
         {
             End(other);
             if (from == TripLog.Gone || to == TripLog.Gone) return;
-            if (_pastWays.Add(new SetsOut(who, 0, from, to, KindCar, commute, CarFree: false, RememberedDrive: 0), way) is { } mode) by[(int)mode]++;
+            if (_pastWays.Add(new SetsOut(who, -1, from, to, KindCar, commute, CarFree: false, RememberedDrive: 0), way) is { } mode) by[(int)mode]++;
         }
 
         void End(int building)

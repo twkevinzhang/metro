@@ -42,9 +42,9 @@ internal static partial class Bots
         private void CountRides()
         {
             var (buses, metro) = (W.Buses, W.Metro);
-            var came = new long[4];
+            var came = new long[ShopModes.ToWork];
             foreach (var b in W.Buildings)
-                if (b is { Kind: BuildingKind.Zoned }) for (var i = 0; i < 4; i++) came[i] += b.CameByYesterday[i];
+                if (b is { Kind: BuildingKind.Zoned }) for (var i = 0; i < came.Length; i++) came[i] += b.CameByYesterday[i];
             var all = Math.Max(1, came.Sum());
             var gaveUp = W.BusRidersGaveUp + W.MetroRidersGaveUp;
             _rides.Add(new(

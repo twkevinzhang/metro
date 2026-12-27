@@ -11,7 +11,8 @@ public abstract record ResidentEvent;
 /// <param name="Kind">The car they would take, one of <see cref="VehicleKinds"/>.</param>
 /// <param name="Commute">To or from work.</param>
 /// <param name="RememberedDrive">Commutes: physics seconds this drive took last time, 0 when there is nothing to remember.</param>
-public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive) : ResidentEvent;
+/// <param name="RememberedParkRide">Commutes: the same for the whole way, of somebody who last left the car at a car park and rode on.</param>
+public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive, float RememberedParkRide = 0) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this mall now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
 public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree) : ResidentEvent;

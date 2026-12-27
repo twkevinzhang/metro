@@ -39,7 +39,8 @@ public sealed partial class ResidentLife
     }
 
     private SetsOut Trip(int r, int from, int to, byte kind, bool commute) =>
-        new(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0);
+        new(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0,
+            commute && people.WorkRide[r] == ShopMode.ParkRide ? people.LastCommute[r] * 60 / (float)SimClock.CalendarPerPhysics : 0);
 
     /// <summary>The trip that somebody who has a job would set out on in the morning.</summary>
     public SetsOut TripToWork(int r) => Trip(r, people.Home[r], people.Job[r], CarOf(r), commute: true);
@@ -85,11 +86,19 @@ public sealed partial class ResidentLife
 
     public bool IsOnTheWayToWork(int token) => people.TryResolve(token, out var r) && people.State[r] == ResidentState.ToWork;
 
+    /// <summary>Whether somebody is on the way to work who leaves the car at a car park and rides on from there.</summary>
+    public bool ParksAndRides(int token) => IsOnTheWayToWork(token) && people.TryResolve(token, out var r) && people.Ride[r] == ShopMode.ParkRide;
+
     /// <summary>Somebody who set out for work is at home after all, as there was no way to get there: a day missed, and no way back in the evening.</summary>
-    public void StaysHome(int token)
+    public void StaysHome(int token) => GivesUp(token, ResidentState.Home);
+
+    /// <summary>The same for somebody who is on the way already, and has to drive home first.</summary>
+    public void TurnsBack(int token) => GivesUp(token, ResidentState.ToHome);
+
+    private void GivesUp(int token, ResidentState now)
     {
         if (!people.TryResolve(token, out var r) || people.State[r] != ResidentState.ToWork) return;
-        people.State[r] = ResidentState.Home;
+        people.State[r] = now;
         (people.Ride[r], people.Drives[r]) = (ShopMode.Car, false);
         people.LastCommute[r] = Shared.CommuteFailMinutes;
         people.LooksAround[r] = true;

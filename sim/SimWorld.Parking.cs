@@ -45,6 +45,8 @@ public sealed partial class SimWorld
 
     /// <summary>Those who walk to where their car is parked, the road cell at the door they get to, and what they do then.</summary>
     private readonly Dictionary<int, (int Place, int Cell, int Destination, byte Kind)> _toTheCar = [];
+    /// <summary>For tests: how many are on the way to where their car is parked.</summary>
+    internal int WalkingToCars => _toTheCar.Count;
 
     /// <summary>The spaces at a building: a car park's, or the few every other one has of its own. None at homes, where nobody has to look for one.</summary>
     public Spaces SpacesOf(int id)
@@ -91,24 +93,25 @@ public sealed partial class SimWorld
     private Space? FindSpace(int building, Doorway[] from, byte kind, bool comesIn, bool staff, bool alone = false)
     {
         if (CellOf(building) < 0 || from.Length == 0) return null;
-        if (At(new(building, 0)) is { } own) return own;
+        if (RoomAt(new(building, 0), from, kind, comesIn, staff, alone) is { } own) return own;
         Space? best = null;
         var soonest = float.PositiveInfinity;
         foreach (var near in CarParksNear(building))
         {
-            if (At(near) is not { } space) continue;
+            if (RoomAt(near, from, kind, comesIn, staff, alone) is not { } space) continue;
             var seconds = Traffic.Paths.Seconds(from, CarDoors(near.Place)) + near.Walk;
             if (best is null || seconds < soonest) (best, soonest) = (space, seconds);
         }
         return best;
+    }
 
-        Space? At(Space s)
-        {
-            if (!alone)
-                foreach (var door in from)
-                    if (_carpool.CarTo(door.Cell, kind, comesIn, s.Place) is >= 0 and var car && _parks.Holds(car, s.Place)) return s with { Car = car };
-            return _parks.HasRoom(s.Place, staff) ? s : null;
-        }
+    /// <summary>A space at one place for somebody who sets out now, in a car that is going there anyway if there is one; null when it is full.</summary>
+    private Space? RoomAt(Space s, Doorway[] from, byte kind, bool comesIn, bool staff, bool alone)
+    {
+        if (!alone)
+            foreach (var door in from)
+                if (_carpool.CarTo(door.Cell, kind, comesIn, s.Place) is >= 0 and var car && _parks.Holds(car, s.Place)) return s with { Car = car };
+        return _parks.HasRoom(s.Place, staff) ? s : null;
     }
 
     /// <summary>
@@ -195,10 +198,11 @@ public sealed partial class SimWorld
 
     /// <summary>Takes the space and sends them off to it.</summary>
     /// <param name="home">The building they come out of, or -1.</param>
-    private void DriveAndPark(int token, in Space space, int from, int building, byte kind, bool comesIn, bool staff, float lost, int home = -1)
+    /// <param name="rides">They take a bus or a train on from there.</param>
+    private void DriveAndPark(int token, in Space space, int from, int building, byte kind, bool comesIn, bool staff, float lost, int home = -1, bool rides = false)
     {
         var car = space.Car >= 0 ? space.Car : _parks.Take(space.Place, staff);
-        _parks.Board(car, token);
+        _parks.Board(car, token, rides);
         _carpool.Join(from, CellOf(space.Place), new(token, lost, building), kind, comesIn, car, space.Place, fromLot: home, toLot: space.Place);
     }
 
@@ -244,6 +248,12 @@ public sealed partial class SimWorld
                 continue;
             }
             var at = _parks.PlaceOf(token);
+            if (Life.ParksAndRides(token))
+            {
+                if (at < 0) RideLotGone(token, there.To, building, seconds);
+                else RidesOnFrom(token, at, DoorsOf(at) is var ways && ways.At(there.To) ? ways : there.To, building, seconds);
+                continue;
+            }
             if (at < 0 && NeedsParking)
             {
                 if (!_parks.Holds(car, place) || place != building && !CarParksNear(building).Any(s => s.Place == place))
@@ -294,6 +304,11 @@ public sealed partial class SimWorld
             return;
         }
         if (!People.TryResolve(token, out var r) && token >= 0) return;
+        if (token >= 0 && Life.IsOnTheWayToWork(token))
+        {
+            DriveFromTheCar(token, r, leg.Place, leg.Cell, seconds);
+            return;
+        }
         var there = _parks.PlaceOf(token) == leg.Place;
         _parks.Leave(token);
         // the way out may have gone while they were walking
@@ -320,7 +335,7 @@ public sealed partial class SimWorld
     // ---- saves ----
 
     internal int[]? CaptureParking(int id) => _parks.DaysOf(id) is { } d
-        ? [d.Peak, d.StaffPeak, d.Stopped, d.Missed, d.PeakYesterday, d.StaffPeakYesterday, d.StoppedYesterday, d.MissedYesterday] : null;
+        ? [d.Peak, d.StaffPeak, d.Stopped, d.Missed, d.PeakYesterday, d.StaffPeakYesterday, d.StoppedYesterday, d.MissedYesterday, d.Rode, d.RodeYesterday] : null;
 
     /// <summary>Where somebody's car is who is kept as being at work, or where one is to be who starts a new job.</summary>
     internal (int? Space, int? Car) SpaceToKeep(in SavedResident who)
@@ -329,7 +344,7 @@ public sealed partial class SimWorld
         if (who.State == ResidentState.Home) return (_parks.PromisedAt(who.Token) is >= 0 and var promised ? promised : null, null);
         if (_parks.PlaceOf(who.Token) is >= 0 and var place) return (place, _parks.CarOf(who.Token));
         // on the way home in it, and back at work after loading
-        return (People.State[r] == ResidentState.ToHome && People.WorkRide[r] == ShopMode.Car && _parks.UsualPlace(who.Token) is >= 0 and var usual ? usual : null, null);
+        return (People.State[r] == ResidentState.ToHome && People.WorkRide[r] is ShopMode.Car or ShopMode.ParkRide && _parks.UsualPlace(who.Token) is >= 0 and var usual ? usual : null, null);
     }
 
     /// <summary>Where somebody parks to go to work. Without it everybody who drives would seem to have no space of their own any more, and look for another job.</summary>
@@ -363,6 +378,6 @@ public sealed partial class SimWorld
             if (car >= 0) _parks.Board(car, tokens[i]);
         }
         foreach (var b in d.Buildings)
-            if (b.Parking is { Length: 8 } n) _parks.RestoreDays(b.Id, new(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]));
+            if (b.Parking is { Length: 8 or 10 } n) _parks.RestoreDays(b.Id, new(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n.ElementAtOrDefault(8), n.ElementAtOrDefault(9)));
     }
 }

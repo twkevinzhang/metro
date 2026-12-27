@@ -77,4 +77,15 @@ public class CarParksTests
         _parks.Leave(0);
         Assert.Equal(0, _parks.Report(Firm).Taken);
     }
+
+    [Fact] public void ACarOfThoseWhoRideOn_CountsOnce()
+    {
+        var (rides, walks) = (_parks.Take(Firm, true), _parks.Take(Firm, true));
+        for (var who = 0; who < 3; who++) _parks.Board(rides, who, rides: who > 0);
+        _parks.Board(walks, 3);
+        _parks.DayEnds();
+        Assert.Equal(new ParkingReport(20, 2, 2, 2, 0, RodeYesterday: 1), _parks.Report(Firm));
+        _parks.DayEnds();
+        Assert.Equal(0, _parks.Report(Firm).RodeYesterday);
+    }
 }

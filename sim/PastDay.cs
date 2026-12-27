@@ -10,7 +10,7 @@ public enum TripView : byte { Commute, Freight, Customers }
 /// <param name="ByMode">How many went which way, by <see cref="ShopMode"/>; those no way was found for are left out.</param>
 public sealed record TripWays(CommuteStretch[] Stretches, int[] Ends, int[] ByMode)
 {
-    public static readonly TripWays None = new([], [], new int[4]);
+    public static readonly TripWays None = new([], [], new int[ShopModes.ToWork]);
 }
 
 /// <summary>How the trips to and from one building ended over a day.</summary>
@@ -71,7 +71,7 @@ public sealed class PastDay
             {
                 w.Write7BitEncodedInt(ways.Ends.Length);
                 foreach (var c in ways.Ends) w.Write((ushort)c);
-                foreach (var n in ways.ByMode) w.Write7BitEncodedInt(n);
+                foreach (var n in ways.ByMode.Take((int)ShopMode.ParkRide)) w.Write7BitEncodedInt(n);
                 w.Write7BitEncodedInt(ways.Stretches.Length);
                 foreach (var s in ways.Stretches)
                 {
@@ -89,6 +89,7 @@ public sealed class PastDay
         }
         // came later than the rest
         foreach (var d in days) w.Write7BitEncodedInt(d.Trips.Outside);
+        foreach (var d in days) w.Write7BitEncodedInt(d.Trips.Laid[(int)TripView.Commute].ByMode[(int)ShopMode.ParkRide]);
     });
 
     internal static void Restore(byte[]? saved, List<PastDay> into) => Packed.Read(saved, r =>
@@ -107,7 +108,7 @@ public sealed class PastDay
             {
                 var ends = new int[r.Read7BitEncodedInt()];
                 for (var i = 0; i < ends.Length; i++) ends[i] = r.ReadUInt16();
-                int[] by = [r.Read7BitEncodedInt(), r.Read7BitEncodedInt(), r.Read7BitEncodedInt(), r.Read7BitEncodedInt()];
+                int[] by = [r.Read7BitEncodedInt(), r.Read7BitEncodedInt(), r.Read7BitEncodedInt(), r.Read7BitEncodedInt(), 0];
                 var stretches = new CommuteStretch[r.Read7BitEncodedInt()];
                 for (var i = 0; i < stretches.Length; i++)
                 {
@@ -121,10 +122,11 @@ public sealed class PastDay
         try
         {
             foreach (var d in into) d.Trips.Outside = r.Read7BitEncodedInt();
+            foreach (var d in into) d.Trips.Laid[(int)TripView.Commute].ByMode[(int)ShopMode.ParkRide] = r.Read7BitEncodedInt();
         }
         catch (EndOfStreamException)
         {
-            // from before anybody came from outside
+            // from before anybody came from outside, or parked and rode
         }
 
         static Vector3 Place(BinaryReader r)

@@ -185,7 +185,7 @@ public static class SaveGame
         public int Due { get; set; }
         public float CommuteSum { get; set; }
         public int CommuteCount { get; set; }
-        /// <summary>How the staff came in today and yesterday, by car, bus and metro. Null where nobody did, and in saves made before that was counted.</summary>
+        /// <summary>How the staff came in today and yesterday, by <see cref="ShopMode"/>. Null where nobody did, and in saves made before that was counted.</summary>
         public int[]? CameBy { get; set; }
         public int[]? CameByYesterday { get; set; }
         public float FreightMean { get; set; }

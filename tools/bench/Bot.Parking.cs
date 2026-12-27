@@ -156,7 +156,7 @@ internal static partial class Bots
             var parks = all.Where(b => Specs.IsCarPark(b.Kind)).ToList();
             var reports = parks.Select(b => W.ParkingOf(b.Id)).ToList();
             int spaces = reports.Sum(r => r.Spaces), missed = Firms.Sum(b => W.ParkingOf(b.Id).MissedYesterday);
-            var came = Enumerable.Range(0, 4).Select(i => all.Where(b => b.Kind == BuildingKind.Zoned).Sum(b => (long)b.CameByYesterday[i])).ToArray();
+            var came = Enumerable.Range(0, ShopModes.ToWork).Select(i => all.Where(b => b.Kind == BuildingKind.Zoned).Sum(b => (long)b.CameByYesterday[i])).ToArray();
             int By(ShopMode m) => (int)(came[(int)m] * 100 / Math.Max(1, came.Sum()));
             _spots.Add(new(parks.Count(b => b.Kind == BuildingKind.CarPark), parks.Count(b => b.Kind == BuildingKind.ParkingGarage), spaces, spaces == 0 ? -1 : reports.Sum(r => r.PeakYesterday) * 100 / spaces,
                 missed, missed * 1000 / Math.Max(1, Firms.Sum(b => b.DueToday)), all.Where(b => b.Zone != ZoneType.Industrial && !Specs.IsCarPark(b.Kind)).Sum(b => W.ParkingOf(b.Id).MissedYesterday),
