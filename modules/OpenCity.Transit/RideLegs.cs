@@ -9,7 +9,8 @@ public readonly record struct RiderAt(int Token, ShopMode Mode, int Stop, int Ve
 public sealed partial class TransitSystem
 {
     /// <summary>Takes a ride apart, from door to door. An end that is <see cref="RidePlan.OffMap"/> has no walk.</summary>
-    public void Legs(int from, int to, in RidePlan plan, List<RideLeg> into)
+    /// <param name="atRush">As the plan was asked for, see <see cref="Quote"/>.</param>
+    public void Legs(int from, int to, in RidePlan plan, List<RideLeg> into, bool atRush = false)
     {
         into.Clear();
         WalkEnd? at = from == RidePlan.OffMap ? null : new(WalkEndKind.Door, from);
@@ -35,7 +36,7 @@ public sealed partial class TransitSystem
             WalkTo(new(WalkEndKind.Stop, stop));
             for (var guard = 0; !Buses.Network.SamePlace(stop, dest) && guard < BusNetwork.MaxLines; guard++)
             {
-                if (!float.IsFinite(Buses.Network.Plan(stop, dest, out var leg)) || Buses.Network.Line(leg.line) is not { } line) return;
+                if (!float.IsFinite(Buses.Network.Plan(stop, dest, out var leg, atRush)) || Buses.Network.Line(leg.line) is not { } line) return;
                 Ride(ShopMode.Bus, new(WalkEndKind.Stop, stop = line.Route[leg.alight]), leg);
             }
             // out of a terminal they go by the side that is nearest

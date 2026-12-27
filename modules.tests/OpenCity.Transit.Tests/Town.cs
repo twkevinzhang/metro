@@ -76,6 +76,21 @@ internal sealed class Town : IBuildings
         return done();
     }
 
+    /// <summary>Sets the clock of a town that nothing runs in yet; it starts at midnight.</summary>
+    public Town At(int minute)
+    {
+        Tick = minute * (long)Minute;
+        Buses.SetTime(minute, Now);
+        return this;
+    }
+
+    /// <summary>Goes on until the clock shows this minute of the day, today or tomorrow.</summary>
+    public void RunTo(int minute)
+    {
+        do Step();
+        while (Tick % Day != minute * (long)Minute);
+    }
+
     // ---- building ----
 
     public Town Street(Int2 a, Int2 b, byte lanes = 2)

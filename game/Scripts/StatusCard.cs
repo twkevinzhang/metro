@@ -43,7 +43,7 @@ public partial class StatusCard : PanelContainer
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
-    private SliderRow _coaches = null!;
+    private SliderRow _coaches = null!, _coachesRush = null!;
     private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>The groups of rows, each with a line above it once something stands before it.</summary>
@@ -65,6 +65,8 @@ public partial class StatusCard : PanelContainer
     public event Action? OpenBuildingMap;
     /// <summary>The player chose how many coaches the terminal shown runs.</summary>
     public event Action<int, int>? SetCoaches;
+    /// <summary>The same for the rush hours.</summary>
+    public event Action<int, int>? SetRushCoaches;
     /// <summary>The player wants to carry the building shown somewhere else.</summary>
     public event Action<int>? Move;
     internal Vector2 ClosePoint => _close.GetGlobalRect().GetCenter();
@@ -194,6 +196,8 @@ public partial class StatusCard : PanelContainer
         var coaches = Group();
         _coaches = new SliderRow(coaches, "row.coaches", BusNetwork.MinBuses, BusNetwork.MaxBuses);
         _coaches.Changed += count => SetCoaches?.Invoke(_id, count);
+        _coachesRush = new SliderRow(coaches, "row.coachesRush", BusNetwork.MinBuses, BusNetwork.MaxBuses);
+        _coachesRush.Changed += count => SetRushCoaches?.Invoke(_id, count);
         _coachRiders = new FactRow(coaches, "row.coachRiders", meter: false);
         _coachOutside = new FactRow(coaches, "row.coachOutside", meter: false);
         _coachHere = new FactRow(coaches, "row.coachHere", meter: false);
@@ -600,6 +604,7 @@ public partial class StatusCard : PanelContainer
         {
             string People(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
             _coaches.Show(c.Coaches, string.Format(L10n.T("line.count.bus"), c.Coaches));
+            _coachesRush.Show(c.RushCoaches, string.Format(L10n.T("line.count.bus"), c.RushCoaches));
             if (s.HasYesterday) _coachRiders.Show(People(c.RidersYesterday));
             _coachOutside.Show(People(c.WaitingOutside));
             _coachHere.Show(People(c.WaitingHere));

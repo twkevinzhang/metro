@@ -20,7 +20,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     }
 
     /// <summary>Best door-to-door physics seconds for a trip that uses the metro and a bus at one or both ends, or +inf.</summary>
-    public float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan)
+    public float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan, bool atRush)
     {
         plan = default;
         if (metro.Lines.Count == 0 || buses.Lines.Count + buses.Coaches.Count == 0) return float.PositiveInfinity;
@@ -29,8 +29,8 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
         buses.StopsNear(from, _nearFrom);
         buses.StopsNear(to, _nearTo);
         if (_nearFrom.Count == 0 && _nearTo.Count == 0) return float.PositiveInfinity;
-        FindAccess(from, _nearFrom, _accessIn, outbound: false);
-        FindAccess(to, _nearTo, _accessOut, outbound: true);
+        FindAccess(from, _nearFrom, _accessIn, outbound: false, atRush);
+        FindAccess(to, _nearTo, _accessOut, outbound: true, atRush);
         var best = float.PositiveInfinity;
         foreach (var o in _accessOut)
         foreach (var i in _accessIn)
@@ -45,7 +45,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     }
 
     /// <summary>Quickest way on foot and quickest by bus between a door and each station within reach.</summary>
-    private void FindAccess(Doorsteps at, List<int> near, List<Access> into, bool outbound)
+    private void FindAccess(Doorsteps at, List<int> near, List<Access> into, bool outbound, bool atRush)
     {
         into.Clear();
         foreach (var id in metro.Served)
@@ -59,7 +59,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
             foreach (var stop in near)
             {
                 var (a, b) = outbound ? (hub, stop) : (stop, hub);
-                var t = buses.Plan(a, b, out _) + walk.Seconds(hub, there) + walk.Seconds(at, stop);
+                var t = buses.Plan(a, b, out _, atRush) + walk.Seconds(hub, there) + walk.Seconds(at, stop);
                 if (t < best.Seconds) best = new Access(station, t, a, b);
             }
             if (float.IsFinite(best.Seconds)) into.Add(best);

@@ -134,6 +134,9 @@ public static class SaveGame
         public int[] Stops { get; set; } = [];
         public bool Loop { get; set; }
         public int Buses { get; set; }
+        /// <summary>How many run in the rush hours. Null where that is the same number, as in saves from before there were two.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? RushBuses { get; set; }
         public int Color { get; set; }
     }
 
@@ -239,6 +242,9 @@ public static class SaveGame
         /// <summary>Coach terminals: how many coaches it runs. Theirs and car parks: the road cell its stop is on, or where cars turn in. Null elsewhere.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Coaches { get; set; }
+        /// <inheritdoc cref="BusLineData.RushBuses"/>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? RushCoaches { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Door { get; set; }
     }
@@ -339,7 +345,7 @@ public static class SaveGame
             History = [.. w.Budget.DailyHistory],
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
             BusStops = [.. w.Buses.Stops.Keys.Where(c => !w.Buses.IsOutside(c))],
-            BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, Color = l.Color }).ToList(),
+            BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, RushBuses = l.Rush == l.Vehicles ? null : l.Rush, Color = l.Color }).ToList(),
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
@@ -390,7 +396,7 @@ public static class SaveGame
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
                 Deliveries = b.DeliveriesToday,
-                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, Door = b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind) ? b.AccessCell : null,
+                Coaches = w.Buses.CoachesOf(b.Id)?.Buses, RushCoaches = w.Buses.CoachesOf(b.Id) is { } coaches && coaches.RushBuses != coaches.Buses ? coaches.RushBuses : null, Door = b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind) ? b.AccessCell : null,
                 Parking = w.CaptureParking(b.Id),
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.GotAway,

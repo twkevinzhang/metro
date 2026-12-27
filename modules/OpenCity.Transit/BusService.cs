@@ -22,6 +22,8 @@ public sealed partial class BusService
         public readonly List<BusRider> Riders = [];
         public double DepartedAt;
         public bool Retire, Dwelling;
+        /// <summary>Not needed any more: takes nobody else on, and goes back to the depot once everybody aboard has got to their stop.</summary>
+        public bool Ending;
         /// <summary>See <see cref="BusLine.Terminal"/>.</summary>
         public int Terminal = -1;
         /// <summary>On the way from the depot to its first stop, or back to the depot.</summary>
@@ -30,6 +32,11 @@ public sealed partial class BusService
         public bool Away, Entering;
         /// <summary>A coach at its terminal: when its turn to leave comes. Until then it stands inside.</summary>
         public double Turn;
+
+        /// <summary>Whether it is there for whoever waits.</summary>
+        public bool Runs => !Retire && !Ending;
+        /// <summary>A coach that stands in its terminal.</summary>
+        public bool Inside => Terminal >= 0 && Dwelling && !Away;
 
         public TripOwner Owner => new(TripPurpose.Bus, Id);
     }
@@ -122,9 +129,9 @@ public sealed partial class BusService
         return cells;
     }
 
-    /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
-    public float HeadwayMinutes(BusLine line) =>
-        (float)(Network.CycleSeconds(line) / Math.Max(1, line.Buses) * SimClock.CalendarPerPhysics / 60);
+    /// <summary>Expected gap between buses at a stop, in game minutes: in the rush hours, or at any other time.</summary>
+    public float HeadwayMinutes(BusLine line, bool atRush = false) =>
+        (float)(Network.CycleSeconds(line) / Math.Max(1, line.Wanted(atRush)) * SimClock.CalendarPerPhysics / 60);
 
     /// <summary>A new stop; the lines that drive past it call there from now on.</summary>
     /// <param name="joins">False to leave the lines as they are.</param>
@@ -179,25 +186,48 @@ public sealed partial class BusService
         return true;
     }
 
+    private static int Allowed(int buses) => Math.Clamp(buses, BusNetwork.MinBuses, BusNetwork.MaxBuses);
+
+    /// <summary>Sets how many buses run all day. There are never fewer in the rush hours: that number goes up with it, but not down.</summary>
     public bool SetBuses(int lineId, int count, double now)
     {
         if (Network.Line(lineId) is not { } line) return false;
-        line.Buses = Math.Clamp(count, BusNetwork.MinBuses, BusNetwork.MaxBuses);
-        var active = 0;
-        foreach (var b in _buses.Values)
-            if (b.Line == lineId && !b.Retire) active++;
-        // the city's own buses come out one by one, see FillLines
-        if (active < line.Buses && line.Terminal >= 0) SpawnBuses(line, active, now);
-        else
-            foreach (var b in _buses.Values)
-            {
-                if (active <= line.Buses) break;
-                if (b.Line != lineId || b.Retire) continue;
-                b.Retire = true;
-                active--;
-            }
-        Network.LinesChanged();
+        line.Buses = Allowed(count);
+        line.RushBuses = Math.Max(line.RushBuses, line.Buses);
+        Resize(line, now);
         return true;
+    }
+
+    /// <summary>Sets how many buses run in the rush hours, no fewer than run all day.</summary>
+    public bool SetRushBuses(int lineId, int count, double now)
+    {
+        if (Network.Line(lineId) is not { } line) return false;
+        line.RushBuses = Math.Max(line.Buses, Allowed(count));
+        Resize(line, now);
+        return true;
+    }
+
+    private void Resize(BusLine line, double now)
+    {
+        Fit(line, now);
+        // the city's own buses come out one by one, see FillLines
+        if (line.Terminal >= 0 && Running(line).Count is var active && active < line.Wanted(Network.Rush)) SpawnBuses(line, active, now);
+        Network.LinesChanged();
+    }
+
+    /// <summary>Tells the lines the minute of the day: some run more buses in the rush hours.</summary>
+    public void SetTime(int minute, double now)
+    {
+        if (BusNetwork.IsRush(minute) == Network.Rush) return;
+        Network.Rush = !Network.Rush;
+        var changed = Network.All.Where(l => l.RushBuses != l.Buses).ToList();
+        if (changed.Count > 0) Network.Epoch++;
+        foreach (var line in changed)
+        {
+            Fit(line, now);
+            // the turns of coaches were given out at the distance of the few: the first of the many need not wait for those
+            if (Network.Rush && line.Terminal >= 0 && line.LastDeparture.Length > 0) line.LastDeparture[0] = Math.Min(line.LastDeparture[0], now);
+        }
     }
 
     public bool DeleteLine(int lineId)
@@ -250,7 +280,7 @@ public sealed partial class BusService
     }
 
     /// <summary>The lines the player drew; coaches belong to their terminals.</summary>
-    public SavedLine[] Capture() => Network.Lines.Select(l => new SavedLine([.. l.Stops], l.Loop, l.Buses, l.Color)).ToArray();
+    public SavedLine[] Capture() => Network.Lines.Select(l => new SavedLine([.. l.Stops], l.Loop, l.Buses, l.Color, l.RushBuses)).ToArray();
 
     /// <summary>The stops and lines of a save; what no longer has a road under it is left out.</summary>
     public void Restore(IEnumerable<int> stops, IEnumerable<SavedLine> lines, double now)
@@ -262,7 +292,7 @@ public sealed partial class BusService
             var at = saved.Stops.Where(Network.Stops.ContainsKey).ToList();
             if (at.Count < 2 || Network.Lines.Count >= BusNetwork.MaxLines) continue;
             var color = Network.Lines.Exists(l => l.Color == saved.Color) || saved.Color is < 0 or >= BusNetwork.MaxLines ? Network.FreeColor() : saved.Color;
-            var line = new BusLine { Id = _nextLineId++, Color = color, Stops = at, Loop = saved.Loop, Buses = Math.Clamp(saved.Vehicles, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
+            var line = new BusLine { Id = _nextLineId++, Color = color, Stops = at, Loop = saved.Loop, Buses = Allowed(saved.Vehicles), RushBuses = Allowed(Math.Max(saved.Vehicles, saved.Rush)) };
             line.Rebuild(_roads.Closed);
             Network.Lines.Add(line);
             SpawnBuses(line, 0, now);
@@ -292,9 +322,10 @@ public sealed partial class BusService
             if (line.Loop == was.Loop && line.Stops.SequenceEqual(was.Stops))
             {
                 if (line.Buses != was.Vehicles) SetBuses(line.Id, was.Vehicles, now);
+                if (line.RushBuses != Math.Max(was.Vehicles, was.Rush)) SetRushBuses(line.Id, was.Rush, now);
                 continue;
             }
-            (line.Stops, line.Loop, line.Buses) = ([.. was.Stops], was.Loop, was.Vehicles);
+            (line.Stops, line.Loop, line.Buses, line.RushBuses) = ([.. was.Stops], was.Loop, was.Vehicles, Math.Max(was.Vehicles, was.Rush));
             rerouted.Add(line);
         }
         foreach (var line in others) DeleteLine(line.Id);
@@ -347,11 +378,82 @@ public sealed partial class BusService
     {
         foreach (var line in Network.All)
         {
-            var active = _buses.Values.Count(b => b.Line == line.Id && !b.Retire);
-            if (active >= line.Buses) continue;
+            var wanted = line.Wanted(Network.Rush);
+            var active = _buses.Values.Count(b => b.Line == line.Id && b.Runs);
+            if (active < wanted) active += CallBack(line, wanted - active, now);
+            if (active >= wanted) continue;
             if (active == 0 || line.Terminal >= 0) SpawnBuses(line, active, now);
             else AddBus(line, now);
         }
+    }
+
+    private List<BusVehicle> Running(BusLine line) => [.. _buses.Values.Where(b => b.Line == line.Id && b.Runs)];
+
+    /// <summary>
+    /// Has a line run no more buses than it should at this time. Those it can do without take nobody else on, and go back once they are
+    /// empty. If there are too few, those that are about to go stay; whatever is still missing comes out of the depot, see <see cref="FillLines"/>.
+    /// </summary>
+    private void Fit(BusLine line, double now)
+    {
+        var running = Running(line);
+        var over = running.Count - line.Wanted(Network.Rush);
+        if (over < 0) CallBack(line, -over, now);
+        if (over <= 0) return;
+        // coaches that stand in their terminal are home already, and those behind in the queue would be the last to leave
+        var inside = running.Where(b => b.Inside).OrderByDescending(b => b.Turn).ThenByDescending(b => b.Id).ToList();
+        foreach (var bus in inside.Take(over))
+        {
+            running.Remove(bus);
+            SendHome(bus, bus.AtCell, now);
+        }
+        if (inside.Count > 0)
+        {
+            // the next one in need not wait for the turns of those that have gone
+            var pos = inside[0].Pos;
+            line.LastDeparture[pos] = Math.Min(line.LastDeparture[pos], inside.Skip(over).Select(b => b.Turn).DefaultIfEmpty(now).Max());
+        }
+        over -= inside.Count;
+        if (over <= 0) return;
+        running.Sort((a, b) => a.Id.CompareTo(b.Id));
+        var (arrives, round) = Round(line);
+        var moments = running.ConvertAll(b => arrives[b.Pos] - SecondsToStop(b, line, now));
+        for (; over > 0; over--)
+        {
+            var spare = WidestGap.Spare(moments, round);
+            running[spare].Ending = true;
+            running.RemoveAt(spare);
+            moments.RemoveAt(spare);
+        }
+    }
+
+    /// <summary>Has buses that were about to go back to the depot stay, as many as are needed. Returns how many did.</summary>
+    private int CallBack(BusLine line, int needed, double now)
+    {
+        var back = 0;
+        foreach (var b in _buses.Values)
+        {
+            if (back == needed) break;
+            // a coach that has got to its terminal is home
+            if (b.Line != line.Id || !b.Ending || b.Retire || b.Inside) continue;
+            b.Ending = false;
+            back++;
+            // it has let nobody on at the stop where it stands
+            if (b.Dwelling && !b.Away) BoardRiders(b, line, now);
+        }
+        return back;
+    }
+
+    /// <summary>When in the round a bus gets to each stop of the route, and how many seconds the round takes.</summary>
+    private (double[] Arrives, double Round) Round(BusLine line)
+    {
+        var arrives = new double[line.Route.Length];
+        double round = 0;
+        for (var i = 0; i < arrives.Length; i++)
+        {
+            arrives[i] = round;
+            round += Network.StopAndLeg(line, i);
+        }
+        return (arrives, round);
     }
 
     /// <summary>One more bus for a line that is running: to where the gap will be widest by the time it gets there from its depot.</summary>
@@ -359,16 +461,8 @@ public sealed partial class BusService
     {
         if (line.Idle) return;
         var len = line.Route.Length;
-        var arrives = new double[len];
-        double round = 0;
-        for (var i = 0; i < len; i++)
-        {
-            arrives[i] = round;
-            round += Network.StopAndLeg(line, i);
-        }
-        var running = new List<double>();
-        foreach (var b in _buses.Values)
-            if (b.Line == line.Id && !b.Retire) running.Add(arrives[b.Pos] - SecondsToStop(b, line, now));
+        var (arrives, round) = Round(line);
+        var running = Running(line).ConvertAll(b => arrives[b.Pos] - SecondsToStop(b, line, now));
         var (joining, waiting, depots) = (new double[len], new int[len], new Footing[len]);
         for (var i = 0; i < len; i++)
         {
@@ -405,10 +499,10 @@ public sealed partial class BusService
             Array.Fill(line.SegBroken, false);
             Network.Touch();
         }
-        var len = line.Route.Length;
-        for (var i = from; i < line.Buses; i++)
+        var (len, wanted) = (line.Route.Length, line.Wanted(Network.Rush));
+        for (var i = from; i < wanted; i++)
         {
-            var along = i * len / (float)line.Buses;
+            var along = i * len / (float)wanted;
             // coaches come out of the terminal one by one, each in its turn
             var pos = line.Terminal >= 0 ? 0 : (int)along % len;
             if (NearestDepot(line.Terminal, line.Route[pos], from: true) is { Cell: >= 0 } depot) SendOut(line, pos, depot, now);
@@ -444,16 +538,16 @@ public sealed partial class BusService
         if (!_buses.TryGetValue(id, out var bus)) return;
         bus.Dwelling = false;
         (bus.Entering, bus.Away) = (bus.Away, false);
-        if (bus.Retire || Network.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length)
+        if (bus.Retire || bus.Ending && bus.Riders.Count == 0 || Network.Line(bus.Line) is not { } line || bus.Pos >= line.Route.Length)
         {
             SendHome(bus, bus.AtCell, now);
             return;
         }
         var turned = bus.Terminal >= 0 && !bus.Entering;
-        if (bus.Entering || turned) BoardRiders(bus, line, now);
+        if ((bus.Entering || turned) && !bus.Ending) BoardRiders(bus, line, now);
         var from = line.Route[bus.Pos];
-        // the turns of the coaches behind it are given out already
-        if (!turned) line.LastDeparture[bus.Pos] = now;
+        // the turns of the coaches behind it are given out already, and nobody could get on one that is about to go
+        if (!turned && !bus.Ending) line.LastDeparture[bus.Pos] = now;
         // coaches wait their turn inside the terminal, not on the street before it
         var leaves = Inside(bus.Pos) ? line.Out : from;
         bus.Pos = (bus.Pos + 1) % line.Route.Length;
@@ -469,6 +563,7 @@ public sealed partial class BusService
     /// <summary>Everybody off, and back to the depot.</summary>
     private void SendHome(BusVehicle bus, int cell, double now)
     {
+        bus.Retire = true;
         foreach (var r in bus.Riders) Alight(r, cell, now);
         bus.Riders.Clear();
         // a coach at one of the doors of its terminal is home
@@ -540,10 +635,17 @@ public sealed partial class BusService
         bus.Dwelling = true;
         // on beyond the edge and back; those who wait out there board when it turns round
         bus.Away = Network.IsOutside(bus.AtCell);
+        if (bus.Ending)
+        {
+            // it keeps no distance from the others: nobody waits for it
+            _busReady.Enqueue(id, now + (bus.Away ? BusNetwork.AwaySeconds : failed ? BusNetwork.RetrySeconds : BusNetwork.DwellSeconds + BusNetwork.BoardSeconds * moved));
+            return;
+        }
+        var spacing = LeastGap * Network.CycleSeconds(line) / line.Wanted(Network.Rush);
         if (bus.Terminal >= 0 && !bus.Away)
         {
             // coaches leave their terminal in turn: with no other stops to sort them out they would all drive together for ever, and more of them would be no sooner there
-            bus.Turn = Math.Max(now + (failed ? BusNetwork.RetrySeconds : BusNetwork.DwellSeconds), line.LastDeparture[bus.Pos] + LeastGap * Network.CycleSeconds(line) / line.Buses);
+            bus.Turn = Math.Max(now + (failed ? BusNetwork.RetrySeconds : BusNetwork.DwellSeconds), line.LastDeparture[bus.Pos] + spacing);
             line.LastDeparture[bus.Pos] = bus.Turn;
             _busReady.Enqueue(id, bus.Turn);
             return;
@@ -551,7 +653,6 @@ public sealed partial class BusService
         if (!bus.Away) moved += BoardRiders(bus, line, now);
         var ready = now + (bus.Away ? BusNetwork.AwaySeconds : failed ? BusNetwork.RetrySeconds : BusNetwork.DwellSeconds + BusNetwork.BoardSeconds * moved);
         // buses bunch up on their own (the first one does all the boarding); hold a bus that has caught up with the one ahead
-        var spacing = LeastGap * Network.CycleSeconds(line) / line.Buses;
         ready = Math.Max(ready, Math.Min(line.LastDeparture[bus.Pos] + spacing, now + BusNetwork.MaxHoldSeconds));
         _busReady.Enqueue(id, ready);
     }
@@ -590,7 +691,7 @@ public sealed partial class BusService
     // ---- riders ----
 
     /// <summary>Adds the stops that buses from near this door go to.</summary>
-    internal void RidesFrom(Doorsteps door, List<RideEnd> into)
+    internal void RidesFrom(Doorsteps door, List<RideEnd> into, bool atRush)
     {
         Network.StopsNear(door, _nearFrom);
         if (_nearFrom.Count == 0) return;
@@ -598,13 +699,13 @@ public sealed partial class BusService
         {
             if (Network.IsOutside(to)) continue;
             var best = float.PositiveInfinity;
-            foreach (var from in _nearFrom) best = Math.Min(best, Network.Plan(from, to, out _) + _onFoot.Seconds(door, from));
+            foreach (var from in _nearFrom) best = Math.Min(best, Network.Plan(from, to, out _, atRush) + _onFoot.Seconds(door, from));
             if (float.IsFinite(best)) into.Add(new(Grid.FromIndex(to), BusNetwork.WalkRadiusCells, best));
         }
     }
 
     /// <summary>Best door-to-door physics seconds by bus, or +inf; also the stops to walk to and from.</summary>
-    internal float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan)
+    internal float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan, bool atRush)
     {
         plan = RidePlan.ByBus(-1, -1);
         if (Network.Lines.Count + Network.Coaches.Count == 0) return float.PositiveInfinity;
@@ -615,7 +716,7 @@ public sealed partial class BusService
         foreach (var a in _nearFrom)
         {
             if (Network.SamePlace(a, b)) continue;
-            var total = Network.Plan(a, b, out _) + _onFoot.Seconds(from, a) + _onFoot.Seconds(to, b);
+            var total = Network.Plan(a, b, out _, atRush) + _onFoot.Seconds(from, a) + _onFoot.Seconds(to, b);
             if (total < best)
             {
                 best = total;
@@ -725,6 +826,7 @@ public sealed partial class BusService
 
     public void Minute(int minute, double now)
     {
+        SetTime(minute, now);
         if (minute % ReplanMinutes == 0) Network.Epoch++;
         FillLines(now);
         foreach (var stop in Network.Stops.Values)
@@ -746,13 +848,13 @@ public sealed partial class BusService
 
     public TransitDay CloseDay()
     {
-        var day = new TransitDay((long)Network.RidersToday * BusNetwork.Fare, (long)Network.TotalBuses * BusNetwork.BusUpkeep);
+        var day = new TransitDay((long)Network.RidersToday * BusNetwork.Fare, Network.Upkeep);
         Network.RidersYesterday = Network.RidersToday;
         Network.RidersToday = 0;
         TransfersToday = 0;
         foreach (var l in Network.All)
         {
-            l.BalanceYesterday = (long)l.RidersToday * BusNetwork.Fare - (long)l.Buses * BusNetwork.BusUpkeep;
+            l.BalanceYesterday = (long)l.RidersToday * BusNetwork.Fare - l.Upkeep;
             l.RidersYesterday = l.RidersToday;
             l.RidersToday = 0;
             l.PeakLoadYesterday = l.PeakLoadToday;

@@ -52,7 +52,7 @@ internal static partial class Bots
                 buses.Lines.Count == 0 ? -1 : (int)Math.Round(buses.Lines.Average(l => l.PeakLoadYesterday) * 100),
                 metro.Lines.Count == 0 ? -1 : (int)Math.Round(metro.Lines.Average(l => l.AvgLoadYesterday) * 100),
                 metro.Lines.Count == 0 ? -1 : (int)Math.Round(metro.Lines.Average(l => l.PeakLoadYesterday) * 100),
-                (long)buses.RidersYesterday * BusNetwork.Fare - (long)buses.TotalBuses * BusNetwork.BusUpkeep - W.Buildings.Count(b => b is { Kind: BuildingKind.BusDepot }) * (long)Specs.BusDepotUpkeep,
+                (long)buses.RidersYesterday * BusNetwork.Fare - buses.Upkeep - W.Buildings.Count(b => b is { Kind: BuildingKind.BusDepot }) * (long)Specs.BusDepotUpkeep,
                 metro.Lines.Sum(l => l.IncomeYesterday - l.CostYesterday),
                 (int)(came[(int)ShopMode.Bus] * 100 / all), (int)(came[(int)ShopMode.Metro] * 100 / all), gaveUp - _gaveUp,
                 W.Buildings.Count(b => b is { IsMall: true, Abandoned: false, Stock: 0 }), W.Buildings.Count(b => b is { Abandoned: false, FirmState.Stranded: true })));
@@ -77,7 +77,7 @@ internal static partial class Bots
         // ---- what a player does about it
 
         /// <summary>Whether enough people ride for the fares to carry it: there is no more of what does not.</summary>
-        private static bool Pays(BusLine l) => l.RidersYesterday * BusNetwork.Fare >= l.Buses * BusNetwork.BusUpkeep;
+        private static bool Pays(BusLine l) => l.RidersYesterday * BusNetwork.Fare >= l.Upkeep;
         private static bool Pays(MetroLine l) => l.IncomeYesterday >= l.CostYesterday;
 
         /// <summary>More buses and trains where yesterday's were full.</summary>

@@ -62,7 +62,11 @@ public sealed partial class SimWorld
         return made;
     }
 
+    /// <inheritdoc cref="BusService.SetBuses"/>
     public bool SetLineBuses(int lineId, int count) => Transit.Buses.SetBuses(lineId, count, Clock.PhysicsSeconds);
+
+    /// <inheritdoc cref="BusService.SetRushBuses"/>
+    public bool SetLineRushBuses(int lineId, int count) => Transit.Buses.SetRushBuses(lineId, count, Clock.PhysicsSeconds);
 
     public bool DeleteBusLine(int lineId) => Transit.Buses.DeleteLine(lineId);
 
@@ -96,8 +100,8 @@ public sealed partial class SimWorld
         return changed;
     }
 
-    /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
-    public float BusHeadwayMinutes(BusLine line) => Transit.Buses.HeadwayMinutes(line);
+    /// <inheritdoc cref="BusService.HeadwayMinutes"/>
+    public float BusHeadwayMinutes(BusLine line, bool atRush = false) => Transit.Buses.HeadwayMinutes(line, atRush);
 
     /// <summary>Road cells a line's buses drive, stop to stop (for drawing).</summary>
     public void BusRoutePath(BusLine line, List<int> cells) => Transit.Buses.RoutePath(line, cells);

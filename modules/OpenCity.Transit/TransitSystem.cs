@@ -49,28 +49,30 @@ public sealed partial class TransitSystem
         Metro.Walkers(into);
     }
 
-    public TransitQuote Quote(Doorsteps from, Doorsteps to)
+    /// <param name="atRush">By the buses of the rush hours, for those who ask about their way to work; otherwise by those that run now.</param>
+    public TransitQuote Quote(Doorsteps from, Doorsteps to, bool atRush = false)
     {
         var metro = Metro.Seconds(from, to, out var byMetro);
-        var bus = Buses.Seconds(from, to, out var byBus);
-        var both = _transfers.Seconds(from, to, out var byBoth);
+        var bus = Buses.Seconds(from, to, out var byBus, atRush);
+        var both = _transfers.Seconds(from, to, out var byBoth, atRush);
         return new(metro, byMetro, bus, byBus, both, byBoth)
         {
-            BusFares = float.IsFinite(bus) ? BusFares(byBus) : 0,
-            BothFares = float.IsFinite(both) ? MetroNetwork.Fare + BusFares(byBoth) : 0,
+            BusFares = float.IsFinite(bus) ? BusFares(byBus, atRush) : 0,
+            BothFares = float.IsFinite(both) ? MetroNetwork.Fare + BusFares(byBoth, atRush) : 0,
         };
     }
 
-    private int BusFares(RidePlan plan) => BusNetwork.Fare * (Rides(plan.BusIn1, plan.BusIn2) + Rides(plan.BusOut1, plan.BusOut2));
+    private int BusFares(RidePlan plan, bool atRush) => BusNetwork.Fare * (Rides(plan.BusIn1, plan.BusIn2, atRush) + Rides(plan.BusOut1, plan.BusOut2, atRush));
 
-    private int Rides(int from, int to) => from < 0 || to < 0 ? 0 : Buses.Network.Boardings(from, to);
+    private int Rides(int from, int to, bool atRush) => from < 0 || to < 0 ? 0 : Buses.Network.Boardings(from, to, atRush);
 
     /// <summary>Finds everywhere that one ride from this door, changes between lines of its kind included, lets people off, the soonest reached first.</summary>
-    public void RidesFrom(Doorsteps door, List<RideEnd> into)
+    /// <param name="atRush">See <see cref="Quote"/>.</param>
+    public void RidesFrom(Doorsteps door, List<RideEnd> into, bool atRush = false)
     {
         into.Clear();
         Metro.RidesFrom(door, into);
-        Buses.RidesFrom(door, into);
+        Buses.RidesFrom(door, into, atRush);
         into.Sort((a, b) => (a.Seconds, a.Cell.X, a.Cell.Y, a.Reach).CompareTo((b.Seconds, b.Cell.X, b.Cell.Y, b.Reach)));
     }
 

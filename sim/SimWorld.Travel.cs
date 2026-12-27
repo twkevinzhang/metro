@@ -77,7 +77,8 @@ public sealed partial class SimWorld
         if (commute) drive = Math.Max(drive, remembered - onFoot);
         if (!drivable || leaves && parked is null) drive = float.PositiveInfinity;
         var walk = (commute || NeedsParking) && place >= 0 && destination >= 0 ? _onFootTo.AllTheWay(start, end) : float.PositiveInfinity;
-        var rides = RideBetween(start, end);
+        // by night the buses are few, but nobody goes to work then
+        var rides = RideBetween(start, end, atRush: commute && !live);
         var parking = (commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds) + onFoot;
         var fee = space is { } paid ? FeeFor(paid, destination) : 0;
         // whoever came by car does not leave it behind
@@ -134,9 +135,10 @@ public sealed partial class SimWorld
         _footCommute.Walkers(into);
     }
 
-    private RideQuote RideBetween(Doorsteps from, Doorsteps to)
+    /// <param name="atRush">By the buses of the rush hours, for those who think about their way to work; otherwise by those that run now.</param>
+    private RideQuote RideBetween(Doorsteps from, Doorsteps to, bool atRush = false)
     {
-        var o = Transit.Quote(from, to);
+        var o = Transit.Quote(from, to, atRush);
         return new(o.Metro, o.ByMetro, o.Bus, o.ByBus, o.Both, o.ByBoth) { MetroFares = o.MetroFares, BusFares = o.BusFares, BothFares = o.BothFares };
     }
 }

@@ -943,6 +943,39 @@ public partial class Main
         await Shot("6-round", a, true);
         await Wait(0.5);
         await Shot("7-built", new(65, 45), false);
+        Tools.PutAway();
+        var bus = -1;
+        Host.ReadLocked(w =>
+        {
+            Array.Clear(w.Water);
+            w.PlaceUtility(new(64, 41), BuildingKind.BusDepot);
+            if (w.Buses.Lines.Count == 0) w.CreateBusLine([a, b, c], true);
+            bus = w.Buses.Lines[0].Id;
+            foreach (var at in new Int2[] { new(57, 39), new(72, 39) }) w.PlaceStation(at);
+            GD.Print($"BUSLINE metro={w.CreateMetroLine([new(57, 39), new(72, 39)], false)}");
+        });
+        async Task Panels(string name)
+        {
+            var language = Settings.Language;
+            foreach (var said in new[] { language, 1 - language })
+            {
+                Settings.SetLanguage(said);
+                await Wait(0.6);
+                Snap(dir, $"{name}-{said}");
+            }
+            Settings.SetLanguage(language);
+        }
+        _selectedLine = bus;
+        await Panels("8-line");
+        Host.Enqueue(new SetLineRushBuses(bus, 12));
+        await Wait(0.4);
+        await Panels("9-line-rush");
+        Host.Enqueue(new SetLineRushBuses(bus, 1));
+        await Wait(0.4);
+        Host.ReadLocked(w => GD.Print($"BUSLINE never fewer {w.Buses.Lines[0].Buses}/{w.Buses.Lines[0].RushBuses}"));
+        _selectedLine = -1;
+        Host.ReadLocked(w => _selectedMetro = w.Metro.Lines[0].Id);
+        await Panels("10-metro");
         GetTree().Quit();
     }
 
@@ -1000,6 +1033,13 @@ public partial class Main
         Aim(spot, 420);
         await Wait(0.8);
         Snap(dir, "6-card");
+        Host.ReadLocked(w => Host.Enqueue(new SetRushCoaches(w.BuildingOn(spot)!.Id, 9)));
+        await Wait(0.4);
+        Snap(dir, "6-card-rush");
+        Settings.SetLanguage(1 - Settings.Language);
+        await Wait(0.6);
+        Snap(dir, "6-card-rush-other-language");
+        Settings.SetLanguage(1 - Settings.Language);
         SetSpeed(GameSpeed.Normal);
         Aim(new(Grid.Size - 3, y), 150, 38);
         for (var i = 0; i < 240; i++)

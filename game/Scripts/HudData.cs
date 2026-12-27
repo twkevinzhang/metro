@@ -55,7 +55,11 @@ public sealed class HudData
 
     public sealed class LineInfo
     {
-        public int Id, Color, Buses, Riders, Waiting, Upkeep;
+        public int Id, Color, Buses, Riders, Waiting;
+        /// <summary>Bus lines only: how many run in the rush hours, and the minutes between them then.</summary>
+        public int RushBuses;
+        public float RushHeadway;
+        public long Upkeep;
         public float PeakLoad, AvgLoad, HeadwayMinutes;
         public bool Broken;
         /// <summary>People waiting at each stop, in the line's order.</summary>
@@ -294,11 +298,11 @@ public sealed class HudData
                 if (w.Buses.Stops.TryGetValue(stopCell, out var stop)) waiting += stop.Waiting;
             Line = new LineInfo
             {
-                Id = line.Id, Color = line.Color, Buses = line.Buses, Waiting = waiting, Broken = line.Broken,
+                Id = line.Id, Color = line.Color, Buses = line.Buses, RushBuses = line.RushBuses, Waiting = waiting, Broken = line.Broken,
                 Riders = Math.Max(line.RidersToday, line.RidersYesterday),
                 PeakLoad = Math.Max(line.PeakLoadToday, line.PeakLoadYesterday),
                 AvgLoad = line.AvgLoadToday > 0 ? line.AvgLoadToday : line.AvgLoadYesterday,
-                HeadwayMinutes = w.BusHeadwayMinutes(line), Upkeep = line.Buses * BusNetwork.BusUpkeep,
+                HeadwayMinutes = w.BusHeadwayMinutes(line), RushHeadway = w.BusHeadwayMinutes(line, atRush: true), Upkeep = line.Upkeep,
             };
             foreach (var stopCell in line.Stops) Line.Stops.Add(w.Buses.Stops.TryGetValue(stopCell, out var stop) ? stop.Waiting : 0);
         }

@@ -1,7 +1,7 @@
 namespace OpenCity.Sim;
 
 /// <summary>
-/// Where one more vehicle does a running line the most good. Every vehicle is told by its moment in the round: the seconds the round
+/// Where one more vehicle does a running line the most good, and which one it can best do without. Every vehicle is told by its moment in the round: the seconds the round
 /// takes to the stop it is heading to, less the seconds until it gets there. Two vehicles stay as far apart as these moments are.
 /// </summary>
 internal static class WidestGap
@@ -33,5 +33,25 @@ internal static class WidestGap
         for (var i = 0; i < joining.Length; i++)
             if (gaps[i] >= 0 && gaps[i] >= widest * Alike && (best < 0 || (waiting[i], gaps[i]).CompareTo((waiting[best], gaps[best])) > 0)) best = i;
         return best;
+    }
+
+    /// <summary>Which of the vehicles leaves the narrowest gap when it goes; the first of those that do equally well.</summary>
+    public static int Spare(List<double> running, double round)
+    {
+        var (best, least) = (-1, double.PositiveInfinity);
+        for (var i = 0; i < running.Count; i++)
+        {
+            double ahead = round, behind = round;
+            for (var j = 0; j < running.Count; j++)
+            {
+                if (j == i) continue;
+                ahead = Math.Min(ahead, After(running[j] - running[i]));
+                behind = Math.Min(behind, After(running[i] - running[j]));
+            }
+            if (ahead + behind < least) (best, least) = (i, ahead + behind);
+        }
+        return best;
+
+        double After(double seconds) => (seconds % round + round) % round;
     }
 }

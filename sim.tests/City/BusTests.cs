@@ -28,6 +28,7 @@ public class BusTests
         {
             Assert.True(w.CreateBusLine(StopCells, loop: false));
             w.SetLineBuses(w.Buses.Lines[0].Id, buses);
+            w.SetLineRushBuses(w.Buses.Lines[0].Id, buses);
         }
         return w;
     }
@@ -199,7 +200,7 @@ public class BusTests
     }
 
     [Fact]
-    public void FewerBuses_RetireAtTheNextStop_WithoutLosingRiders()
+    public void FewerBuses_LeaveOnceTheyAreEmpty_WithoutLosingRiders()
     {
         var w = Corridor(buses: 10);
         var id = w.Buses.Lines[0].Id;

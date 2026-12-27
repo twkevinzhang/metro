@@ -36,7 +36,7 @@ public sealed record CityBooks(List<Slice> In, List<Slice> Out, long Income, lon
             else if (b.HasYesterday(w.Clock.Day)) Spend(Domains.Of(b.Kind), Specs.UtilityUpkeep(b.Kind, factor));
         }
         Spend(Domain.Metro, (long)w.Metro.TotalTrains * MetroNetwork.TrainUpkeep + (long)w.Metro.TunnelCells * MetroNetwork.TunnelUpkeepPerCell);
-        Spend(Domain.Bus, (long)w.Buses.TotalBuses * BusNetwork.BusUpkeep);
+        Spend(Domain.Bus, w.Buses.Upkeep);
 
         var budget = w.Budget;
         List<Slice> taken =

@@ -72,7 +72,7 @@ internal sealed class WayMap
         else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, o.End.Cell), trip.From, trip.To);
         else
         {
-            w.Transit.Legs(o.Start.Cell, o.End.Cell, plan, _legs);
+            w.Transit.Legs(o.Start.Cell, o.End.Cell, plan, _legs, atRush: trip.Commute);
             foreach (var leg in _legs)
                 if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, trip.From, trip.To);
                 else if (leg.Mode == ShopMode.Bus) RideBus(w, leg);

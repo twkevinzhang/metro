@@ -48,13 +48,13 @@ public partial class Hud : CanvasLayer
     private bool _lineMetro;
     /// <summary>The kind of line and the language its labels are written for.</summary>
     private (bool Metro, int Language)? _lineSaid;
-    private Label _lineTitle = null!, _lineFleet = null!;
-    private Control _lineFleetRow = null!, _lineLoadRow = null!, _lineUpkeepRow = null!;
+    private Label _lineTitle = null!, _lineFleet = null!, _lineRushName = null!;
+    private Control _lineFleetRow = null!, _lineRushRow = null!, _lineLoadRow = null!, _lineUpkeepRow = null!;
     private ColorRect _lineSwatch = null!;
     private TextureRect _lineBroken = null!;
-    private HSlider _lineBuses = null!;
+    private HSlider _lineBuses = null!, _lineRush = null!;
     private Button _lineDelete = null!;
-    private Label _lineBusCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!;
+    private Label _lineBusCount = null!, _lineRushCount = null!, _lineRiders = null!, _lineWaiting = null!, _lineLoadPct = null!, _lineHeadway = null!, _lineUpkeep = null!;
     private ProgressBar _lineLoad = null!;
     private StopBars _lineStops = null!;
     private int _lineId = -1;
@@ -1221,6 +1221,7 @@ public partial class Hud : CanvasLayer
         _card.OpenBuildingMap += _main.ShowBuildingMap;
         _card.Close += _main.ClearSelection;
         _card.SetCoaches += (id, count) => _main.Host.Enqueue(new SetCoaches(id, count));
+        _card.SetRushCoaches += (id, count) => _main.Host.Enqueue(new SetRushCoaches(id, count));
         _card.Move += id => _main.Tools.StartMove(id);
     }
 
@@ -1278,12 +1279,21 @@ public partial class Hud : CanvasLayer
         col.AddChild(_lineStops);
         Tip(_lineStops, "stopBars");
 
-        var fleet = Row();
-        _lineFleetRow = fleet;
-        _lineFleet = NewLabel(fleet, 16, new Color(0.72f, 0.76f, 0.82f));
-        _lineBuses = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(190, 24), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        fleet.AddChild(_lineBuses);
-        _lineBusCount = NewLabel(fleet, 18);
+        (HBoxContainer, Label, HSlider, Label) Fleet()
+        {
+            var r = Row();
+            var name = NewLabel(r, 16, new Color(0.72f, 0.76f, 0.82f));
+            var slider = new HSlider { MinValue = BusNetwork.MinBuses, MaxValue = BusNetwork.MaxBuses, Step = 1, CustomMinimumSize = new Vector2(190, 24), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+            r.AddChild(slider);
+            return (r, name, slider, NewLabel(r, 18));
+        }
+        (_lineFleetRow, _lineFleet, _lineBuses, _lineBusCount) = Fleet();
+        (_lineRushRow, _lineRushName, _lineRush, _lineRushCount) = Fleet();
+        _lineBusCount.HorizontalAlignment = _lineRushCount.HorizontalAlignment = HorizontalAlignment.Right;
+        _lineRush.ValueChanged += val =>
+        {
+            if (!_syncingSliders && _lineId >= 0) _main.Host.Enqueue(new SetLineRushBuses(_lineId, (int)val));
+        };
         _lineBuses.ValueChanged += val =>
         {
             if (_syncingSliders || _lineId < 0) return;
@@ -1344,6 +1354,12 @@ public partial class Hud : CanvasLayer
         _lineTitle.Text = L10n.T($"line.title.{kind}");
         _lineFleet.Text = L10n.T($"line.fleet.{kind}");
         _lineFleetRow.TooltipText = L10n.Tip($"line.fleet.{kind}");
+        _lineRushName.Text = L10n.T("line.rush");
+        _lineRushRow.TooltipText = L10n.Tip("line.rush");
+        _lineRushRow.Visible = !metro;
+        // the two sliders of a bus line begin and end at the same place
+        foreach (var name in new[] { _lineFleet, _lineRushName }) name.CustomMinimumSize = new Vector2(metro ? 0 : 84, 0);
+        foreach (var count in new[] { _lineBusCount, _lineRushCount }) count.CustomMinimumSize = new Vector2(metro ? 0 : 48, 0);
         _lineLoadRow.TooltipText = $"{L10n.T("line.load")}\n{string.Format(L10n.T("line.load.d"), metro ? MetroNetwork.TrainCapacity : BusNetwork.Capacity)}";
         _lineUpkeepRow.TooltipText = L10n.Tip($"line.upkeep.{kind}");
     }
@@ -1483,14 +1499,18 @@ public partial class Hud : CanvasLayer
             _syncingSliders = true;
             // a number the player is still choosing, or being asked about, stays put
             if (!_draggingTrains && !_pay.Visible && (int)_lineBuses.Value != line.Buses) _lineBuses.Value = line.Buses;
+            if (!line.Metro && (int)_lineRush.Value != line.RushBuses) _lineRush.Value = line.RushBuses;
             _syncingSliders = false;
+            _lineRushCount.Text = string.Format(L10n.T("line.count.bus"), (int)_lineRush.Value);
             _lineTrains = line.Buses;
             _lineBusCount.Text = string.Format(L10n.T(line.Metro ? "line.count.metro" : "line.count.bus"), (int)_lineBuses.Value);
             _lineRiders.Text = string.Format(L10n.T("line.people"), Fmt(line.Riders));
             _lineLoad.Value = line.AvgLoad;
             ((StyleBoxFlat)_lineLoad.GetThemeStylebox("fill")).BgColor = line.PeakLoad > 0.95f ? Palette.Bad : line.PeakLoad > 0.75f ? Palette.Power : Palette.Good;
             _lineLoadPct.Text = $"{line.AvgLoad * 100:0}%";
-            _lineHeadway.Text = string.Format(L10n.T("line.minutes"), line.HeadwayMinutes.ToString(line.HeadwayMinutes < 10 ? "0.0" : "0"));
+            static string Minutes(float m) => m.ToString(m < 10 ? "0.0" : "0");
+            _lineHeadway.Text = line.Metro || line.RushBuses == line.Buses ? string.Format(L10n.T("line.minutes"), Minutes(line.HeadwayMinutes))
+                : string.Format(L10n.T("line.minutes.rush"), Minutes(line.HeadwayMinutes), Minutes(line.RushHeadway));
             _lineUpkeep.Text = "−" + Fmt(line.Upkeep) + L10n.T("perDay");
             _lineBooks.Visible = line.Metro && line.Cost > 0;
             // the books below tell the whole cost, so the trains' share alone would only confuse

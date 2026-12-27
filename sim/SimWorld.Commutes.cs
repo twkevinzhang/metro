@@ -3,6 +3,12 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     private Commutes _commutes = null!;
+    /// <summary>For tests: what people who look for work are told right now.</summary>
+    internal ICommutes AskAboutCommutes()
+    {
+        _commutes.Forget();
+        return _commutes;
+    }
 
     /// <summary>
     /// Tells people who look for work what the way there would be like. Many ask at once, so what the ways take is kept
@@ -65,7 +71,7 @@ public sealed partial class SimWorld
         {
             if (_waysIn.TryGetValue(firm, out var known)) return known;
             var doors = w.DoorsOf(firm);
-            return _waysIn[firm] = (w.GateFor(Doors.ForCars(doors), firm, inbound: true), doors.Length == 0 ? NoRides : w.RideBetween(OffMap, doors));
+            return _waysIn[firm] = (w.GateFor(Doors.ForCars(doors), firm, inbound: true), doors.Length == 0 ? NoRides : w.RideBetween(OffMap, doors, atRush: true));
         }
 
         /// <summary>Whether somebody drives to a firm as it is, as far as is known.</summary>
@@ -110,7 +116,7 @@ public sealed partial class SimWorld
         {
             if (_rides.TryGetValue(home, out var known)) return known;
             var ends = new List<RideEnd>();
-            if (w.DoorsOf(home) is { Length: > 0 } doors) w.Transit.RidesFrom(doors, ends);
+            if (w.DoorsOf(home) is { Length: > 0 } doors) w.Transit.RidesFrom(doors, ends, atRush: true);
             return _rides[home] = ends;
         }
 
@@ -123,7 +129,7 @@ public sealed partial class SimWorld
             var (from, to) = (w.CellOf(home), w.CellOf(firm));
             if (from < 0 || to < 0) return _ways[(home, firm)] = new(from, to, float.PositiveInfinity, NoRides, float.PositiveInfinity);
             var (door, goal) = (w.DoorsOf(home), w.DoorsOf(firm));
-            return _ways[(home, firm)] = new(from, to, w.Traffic.Paths.Seconds(Doors.ForCars(door), Doors.ForCars(goal)), w.RideBetween(door, goal), w._onFootTo.AllTheWay(door, goal));
+            return _ways[(home, firm)] = new(from, to, w.Traffic.Paths.Seconds(Doors.ForCars(door), Doors.ForCars(goal)), w.RideBetween(door, goal, atRush: true), w._onFootTo.AllTheWay(door, goal));
         }
     }
 }

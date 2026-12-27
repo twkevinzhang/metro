@@ -8,8 +8,13 @@ public sealed class BusLine
     public int Color;
     public List<int> Stops = [];
     public bool Loop;
-    /// <summary>Target number of buses (1..20).</summary>
+    /// <summary>How many buses run all day (1..20).</summary>
     public int Buses = BusNetwork.DefaultBuses;
+    /// <summary>How many run in the rush hours, those that run all day among them: never fewer than <see cref="Buses"/>.</summary>
+    public int RushBuses = BusNetwork.DefaultBuses;
+    /// <summary>Dollars a day for them all.</summary>
+    public long Upkeep => (long)Buses * BusNetwork.BusUpkeep + (long)(RushBuses - Buses) * BusNetwork.RushUpkeep;
+    internal int Wanted(bool rush) => rush ? RushBuses : Buses;
     public int RidersToday, RidersYesterday;
     /// <summary>The coach terminal whose coaches these are, by its building; -1 for a line of the city's own buses.</summary>
     public int Terminal = -1;
@@ -119,6 +124,8 @@ public sealed class BusNetwork
     public const int StopCost = 300;
     public const int LaneCostPerCell = 20;
     public const int BusUpkeep = 80;
+    /// <summary>For a bus that runs in the rush hours only: less a day, but more an hour.</summary>
+    public const int RushUpkeep = 40;
     public const int Capacity = 40;
     public const int Fare = 2;
     public const int MinBuses = 1, MaxBuses = 20, DefaultBuses = 3;
@@ -149,13 +156,24 @@ public sealed class BusNetwork
     public int StopsVersion { get; private set; }
     public int RidersToday { get; internal set; }
     public int RidersYesterday { get; internal set; }
-    /// <summary>Buses of the city's lines, and the coaches.</summary>
-    public int TotalBuses => All.Sum(l => l.Buses);
+    /// <summary>Buses of the city's lines, and the coaches; those that only run in the rush hours too.</summary>
+    public int TotalBuses => All.Sum(l => l.RushBuses);
+    /// <summary>Dollars a day for them all.</summary>
+    public long Upkeep => All.Sum(l => l.Upkeep);
+
+    /// <summary>Whether lines run their rush-hour buses at this minute of the day: 06:00 to 09:30 and 16:00 to 19:00, half an hour before people set out, so that the buses are spread out by then.</summary>
+    public static bool IsRush(int minute) => minute is >= 6 * 60 and < 9 * 60 + 30 or >= 16 * 60 and < 19 * 60;
+
+    /// <summary>Whether it is rush hour now.</summary>
+    public bool Rush { get; internal set; }
 
     internal int Epoch;
     private readonly Dictionary<int, int> _stopIndex = [];
     private int[] _stopCells = [];
-    private Dictionary<int, Tree> _trees = [];
+    /// <summary>The quickest ways to each stop by the buses that run all day, and by those of the rush hours.</summary>
+    private Dictionary<int, Tree> _trees = [], _rushTrees = [];
+    /// <summary>Whether any line has more buses in the rush hours. While none has, there is but one kind of way.</summary>
+    private bool _extra;
     private int _indexVersion = -1;
 
     private sealed class Tree
@@ -232,8 +250,8 @@ public sealed class BusNetwork
     }
 
     /// <summary>Expected physics seconds to wait for a bus of this line.</summary>
-    private float HalfHeadway(BusLine l) =>
-        l.Buses <= 0 ? float.PositiveInfinity : CycleSeconds(l) / (2f * l.Buses);
+    private float HalfHeadway(BusLine l, bool rush) =>
+        l.Wanted(rush) <= 0 ? float.PositiveInfinity : CycleSeconds(l) / (2f * l.Wanted(rush));
 
     internal float CycleSeconds(BusLine l)
     {
@@ -257,24 +275,25 @@ public sealed class BusNetwork
     /// Seconds from stop <paramref name="fromStop"/> to stop <paramref name="destStop"/> by bus (waits included), and the first leg.
     /// At a coach terminal that may set off from another of its stops.
     /// </summary>
-    internal float Plan(int fromStop, int destStop, out (int line, int board, int alight) leg)
+    /// <param name="atRush">By the buses of the rush hours whatever the time is, not by those that run now.</param>
+    internal float Plan(int fromStop, int destStop, out (int line, int board, int alight) leg, bool atRush = false)
     {
         leg = default;
         if (SamePlace(fromStop, destStop)) return float.PositiveInfinity;
-        var t = TreeFor(destStop);
+        var t = TreeFor(destStop, atRush || Rush);
         if (t is null || !_stopIndex.TryGetValue(fromStop, out var s)) return float.PositiveInfinity;
         leg = t.Next[s];
         return t.Dist[s];
     }
 
     /// <summary>How many buses <see cref="Plan"/> has somebody get on between two stops: each takes a fare.</summary>
-    internal int Boardings(int fromStop, int destStop)
+    internal int Boardings(int fromStop, int destStop, bool atRush = false)
     {
         var n = 0;
         // no way calls at a stop twice
         for (var at = fromStop; !SamePlace(at, destStop) && n < _stopCells.Length; n++)
         {
-            if (!float.IsFinite(Plan(at, destStop, out var leg)) || Line(leg.line) is not { } line) return n;
+            if (!float.IsFinite(Plan(at, destStop, out var leg, atRush)) || Line(leg.line) is not { } line) return n;
             at = line.Route[leg.alight];
         }
         return n;
@@ -284,15 +303,15 @@ public sealed class BusNetwork
     internal void Aside(ITravelTimes drives, Action look)
     {
         Number();
-        var (usual, trees) = (_drives, _trees);
-        (_drives, _trees) = (drives, []);
+        var (usual, trees, rushTrees) = (_drives, _trees, _rushTrees);
+        (_drives, _trees, _rushTrees) = (drives, [], []);
         try
         {
             look();
         }
         finally
         {
-            (_drives, _trees) = (usual, trees);
+            (_drives, _trees, _rushTrees) = (usual, trees, rushTrees);
         }
     }
 
@@ -304,13 +323,17 @@ public sealed class BusNetwork
         _stopCells = Stops.Keys.ToArray();
         for (var i = 0; i < _stopCells.Length; i++) _stopIndex[_stopCells[i]] = i;
         _trees.Clear();
+        _rushTrees.Clear();
+        _extra = All.Any(l => l.RushBuses != l.Buses);
     }
 
-    private Tree? TreeFor(int destStop)
+    private Tree? TreeFor(int destStop, bool rush)
     {
         Number();
+        rush &= _extra;
+        var trees = rush ? _rushTrees : _trees;
         if (!_stopIndex.ContainsKey(destStop)) return null;
-        if (!_trees.TryGetValue(destStop, out var t)) _trees[destStop] = t = new Tree { Epoch = int.MinValue };
+        if (!trees.TryGetValue(destStop, out var t)) trees[destStop] = t = new Tree { Epoch = int.MinValue };
         if (t.Epoch == Epoch) return t;
 
         var n = _stopCells.Length;
@@ -328,8 +351,8 @@ public sealed class BusNetwork
             foreach (var l in All)
             {
                 var len = l.Route.Length;
-                if (l.Buses <= 0 || len < 2) continue;
-                var wait = HalfHeadway(l);
+                if (l.Wanted(rush) <= 0 || len < 2) continue;
+                var wait = HalfHeadway(l, rush);
                 for (var q = 0; q < len; q++)
                 {
                     if (l.Route[q] != xCell) continue;

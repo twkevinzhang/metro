@@ -8,10 +8,11 @@ public sealed partial class BusService
 {
     /// <summary>A terminal stands: the road at each of its doors becomes a bus stop where there is none yet, and its coaches set off.</summary>
     /// <param name="joins">Whether lines that drive past a new stop call there, which those of a save do not.</param>
-    public void AddTerminal(int id, int coaches, double now, bool joins = true)
+    /// <param name="rush">How many coaches run in the rush hours; fewer than <paramref name="coaches"/> means no more than those.</param>
+    public void AddTerminal(int id, int coaches, double now, bool joins = true, int rush = 0)
     {
         if (Network.CoachesOf(id) is not null) return;
-        var line = new BusLine { Id = _nextLineId++, Terminal = id, Color = BusNetwork.CoachColor, Buses = Math.Clamp(coaches, BusNetwork.MinBuses, BusNetwork.MaxBuses) };
+        var line = new BusLine { Id = _nextLineId++, Terminal = id, Color = BusNetwork.CoachColor, Buses = Allowed(coaches), RushBuses = Allowed(Math.Max(coaches, rush)) };
         // without a door it goes nowhere, and has to know that
         line.Rebuild();
         Network.Coaches.Add(line);

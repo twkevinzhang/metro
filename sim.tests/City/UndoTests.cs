@@ -28,7 +28,7 @@ public class UndoTests
             d.Lanes, d.OneWay, d.Zones, d.LowDensity, d.Industry, d.Highway, d.BusLanes, d.Arterials, d.Interchanges, d.InterchangeKinds, d.Roundabouts, d.Decks, d.Ramps,
             Stops = d.BusStops!.Order(), d.Crosswalks, d.NoCrosswalks,
             Buses = d.BusLines!.OrderBy(l => l.Color), Metro = d.Metro!.OrderBy(l => l.Color).Select(l => new { Stations = l.Stations.Select(s => w.Buildings[s]!.Cell.ToString()), l.Loop, l.Trains, l.Color }),
-            Buildings = d.Buildings.OrderBy(b => (b.Y, b.X)).Select(b => new { b.X, b.Y, b.Size, b.Kind, b.Zone, b.Level, b.Low, b.Seed, b.Coaches, b.Door }),
+            Buildings = d.Buildings.OrderBy(b => (b.Y, b.X)).Select(b => new { b.X, b.Y, b.Size, b.Kind, b.Zone, b.Level, b.Low, b.Seed, b.Coaches, b.RushCoaches, b.Door }),
         });
     }
 
@@ -126,6 +126,10 @@ public class UndoTests
         ThereAndBack(w, new MoveBuilding(w.BuildingOn(new(52, Y + 1))!.Id, new(44, Y + 1)));
         ThereAndBack(w, new MoveBuilding(w.BuildingOn(new(56, Y + 1))!.Id, new(56, Y - 2)));
         ThereAndBack(w, new SetCoaches(w.BuildingOn(new(56, Y + 1))!.Id, 3));
+        w.SetRushCoaches(w.BuildingOn(new(56, Y + 1))!.Id, 12);
+        ThereAndBack(w, new SetRushCoaches(w.BuildingOn(new(56, Y + 1))!.Id, 10));
+        ThereAndBack(w, new SetCoaches(w.BuildingOn(new(56, Y + 1))!.Id, 15));
+        ThereAndBack(w, new Bulldoze(new(56, Y + 1), new(57, Y + 2)));
         Assert.Equal(3, w.BuildingOn(new(45, Y + 1))!.Level);
         Assert.Equal(0, w.BuildingOn(new(45, Y + 1))!.Occupants);
     }
@@ -157,6 +161,11 @@ public class UndoTests
         var (bus, rail, other) = (w.Buses.Lines[0].Id, w.Metro.Lines[0].Id, w.Metro.Lines[1].Id);
 
         ThereAndBack(w, new SetLineBuses(bus, 9));
+        ThereAndBack(w, new SetLineRushBuses(bus, 9));
+        w.SetLineRushBuses(bus, 7);
+        // the number for the rush hours goes up with the other one, and comes back down with it
+        ThereAndBack(w, new SetLineBuses(bus, 9));
+        ThereAndBack(w, new ToggleBusStop(stops[2]));
         ThereAndBack(w, new ToggleBusStop(stops[1]));
         ThereAndBack(w, new ToggleBusStop(new(46, Y)));
         ThereAndBack(w, new Bulldoze(stops[1], stops[1]));
@@ -249,6 +258,10 @@ public class UndoTests
         for (var n = before + 1; n < before + 5; n++) w.Obey(new SetLineBuses(line.Id, n));
         Assert.True(w.Undo());
         Assert.Equal(before, line.Buses);
+        Assert.Null(w.UndoCells);
+        for (var n = before + 1; n < before + 5; n++) w.Obey(new SetLineRushBuses(line.Id, n));
+        Assert.True(w.Undo());
+        Assert.Equal((before, before), (line.Buses, line.RushBuses));
         Assert.Null(w.UndoCells);
 
         for (var i = 0; i < SimWorld.UndoSteps + 5; i++) w.Obey(new PlaceRoad(new(56 + i % 14, Y + 1 + i / 14 * 2), new(56 + i % 14, Y + 1 + i / 14 * 2), 2));
