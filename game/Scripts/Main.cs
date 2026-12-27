@@ -1276,7 +1276,8 @@ public partial class Main : Node3D
         Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.Enter });
         var brink = new Int2(0, 78);
         var (townAt, townFar) = (Rig.Target, Rig.Distance);
-        (Rig.Target, Rig.Distance) = (new Vector3(16 * 24, 0, 81 * 24), 1000);
+        // the edge of the map has to show beside the panel on the left
+        (Rig.Target, Rig.Distance) = (new Vector3(10 * 24, 0, 81 * 24), 1200);
         await Wait(0.5);
         await Mouse(brink, true);
         await Mouse(brink, false);
@@ -1320,8 +1321,11 @@ public partial class Main : Node3D
         await Click(busStops[0]); // back on the first stop: closes the loop
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
         // one diagonal drag: two runs joined by bends, with homes along it
+        Rig.Target += new Vector3(0, 0, 4 * 24); // its end has to show above the toolbar
+        await Wait(0.5);
         await Drag(Tool.Road2, new Int2(35, 87), new Int2(41, 90));
         await Drag(Tool.ZoneR, new Int2(36, 88), new Int2(40, 89));
+        Rig.Target = townAt;
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
@@ -1360,14 +1364,17 @@ public partial class Main : Node3D
         await Wait(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
 
-        // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
+        // slider: more buses on the selected line; then another line, finished with a right-click (back and forth)
         await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
+        // the stops have to show above the tray
+        (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3(36 * 24, 0, 86 * 24), 560, Mathf.DegToRad(70));
+        await Wait(0.5);
         Tools.SetTool(Tool.BusLine);
         await Click(busStops[1]);
         await Click(busStops[2]);
         await Button(Rig.Camera.UnprojectPosition(new Vector3(38 * 24, 0, 83 * 24)), MouseButton.Right);
         await Wait(0.5);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loop1={(w.Buses.Lines.Count > 1 ? w.Buses.Lines[1].Loop : null)} tool={Tools.Tool}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loops={string.Join(",", w.Buses.Lines.Select(l => l.Loop))} tool={Tools.Tool}"));
         // dragging from a painted cell takes the bus lane off again; the panel's bin deletes the selected line
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(32, 80));
         Tools.SetTool(Tool.Inspect);
@@ -1698,7 +1705,7 @@ public partial class Main : Node3D
             Building? old = null;
             // corner shops where a mall stands
             var same = tool == Tool.ZoneC && from == ZoneType.Commercial;
-            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2 && (!same || b.Low != low)));
+            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && (!same || b.Low != low)));
             var at = old!.Cell;
             Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
             Rig.Distance = 500;
