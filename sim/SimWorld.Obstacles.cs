@@ -5,7 +5,8 @@ public enum Obstacle
 {
     None, Edge, NoRoad, NoStreet, NoDeck, Junction, BusStop, OneWay, Corner, HalfRamp, RoadEnds, AlongHighway, ThroughHighway,
     Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
-    OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway, SignalsOff, TerminalStop, CrookedDoor, AgainstRamp,
+    OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway, SignalsOff, TerminalStop, AgainstRamp,
+    DoorAtJunction, DoorAtRoundabout, DoorAtRamp, DoorAtEdge, DoorAtOneWayEnd, DoorAtStub,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -34,7 +35,7 @@ public sealed partial class SimWorld
             if (WhyNotOn(cell + new Int2(dx, dy), moving) is var why and not Obstacle.None) return why;
         if (Lot(cell, size).Any(TouchesHighway) && !Lot(cell, size).Any(c => AdjacentRoad(Grid.Index(c)) >= 0)) return Obstacle.BesideHighway;
         if (!HasStreet(cell, kind)) return Obstacle.NoStreet;
-        if (Specs.IsCarPark(kind) && AccessFor(cell, kind) < 0) return Obstacle.CrookedDoor;
+        if (Specs.IsCarPark(kind)) return WhyNoCarParkDoor(cell, moving);
         return kind == BuildingKind.CoachTerminal ? WhyNoTerminalDoor(cell, moving) : Obstacle.None;
     }
 
