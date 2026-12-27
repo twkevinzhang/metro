@@ -69,5 +69,5 @@ public sealed partial class SimWorld
     }
 
     private static void RestoreMall(Building b, SaveGame.MallData d) =>
-        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays), b.Level);
+        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays, d.Outside, d.OutsideMinutes), b.Level);
 }

@@ -477,7 +477,7 @@ internal static partial class Bots
                     CountRides();
                     CountHaul();
                     CountSpots();
-                    Log.AppendLine($"day {W.Clock.Day}: {W.Population} people, {W.Jobs} jobs, {W.ExternalWorkers} from outside, {W.Unemployed} without work, {Came}% at work in {Commute} min, ${W.Budget.Money}, net {W.Budget.LastIncome - W.Budget.LastExpense}, wants R{W.DemandR:F2} C{W.DemandC:F2} I{W.DemandI:F2}, without police {W.LeftOut(BuildingKind.PoliceStation):P0} fire {W.LeftOut(BuildingKind.FireStation):P0} doctor {W.LeftOut(BuildingKind.Clinic):P0} school {W.LeftOut(BuildingKind.ElementarySchool):P0}, derelict {W.Buildings.Count(b => b is { Abandoned: true })}, happy {W.CityHappiness:P0}{(W.ProtestNow is null ? "" : ", protest")}{RidesToday}{HaulToday}{SpotsToday}");
+                    Log.AppendLine($"day {W.Clock.Day}: {W.Population} people, {W.Jobs} jobs, {W.ExternalWorkers} from outside, {W.Unemployed} without work, {Came}% at work in {Commute} min, ${W.Budget.Money}, net {W.Budget.LastIncome - W.Budget.LastExpense}, wants R{W.DemandR:F2} C{W.DemandC:F2} I{W.DemandI:F2}, without police {W.LeftOut(BuildingKind.PoliceStation):P0} fire {W.LeftOut(BuildingKind.FireStation):P0} doctor {W.LeftOut(BuildingKind.Clinic):P0} school {W.LeftOut(BuildingKind.ElementarySchool):P0}, derelict {W.Buildings.Count(b => b is { Abandoned: true })}, happy {W.CityHappiness:P0}{(W.ProtestNow is null ? "" : ", protest")}{RidesToday}{HaulToday}{SpotsToday}{TroubleToday}");
                 }
                 if (!W.Budget.Bankrupt) continue;
                 bankrupt = W.Clock.Day;

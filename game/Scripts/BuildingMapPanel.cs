@@ -64,6 +64,7 @@ public partial class BuildingMapPanel : VBoxContainer
                 break;
             default:
                 Row("bag", Palette.Good, "past.served", trips.Served);
+                if (trips.Outside > 0) Row("people", Soft, "past.outsiders", trips.Outside);
                 Row("box", Soft, "past.empty", trips.LeftEmpty);
                 Row("jam", Soft, "past.missed", trips.Missed);
                 if (_watch.Day is { Needed: > 0 } mall) Row("people", Soft, "past.needed", mall.Needed);

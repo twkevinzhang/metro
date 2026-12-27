@@ -23,6 +23,8 @@ public sealed class BuildingTrips
     public float HaulRatio;
     /// <summary>Customers of a mall: those who bought something, those who found nothing to buy, and those who never got there.</summary>
     public int Served, LeftEmpty, Missed;
+    /// <summary>How many of all these customers are from outside the map.</summary>
+    public int Outside;
 
     /// <summary>By <see cref="TripView"/>.</summary>
     internal readonly TripWays[] Laid = [TripWays.None, TripWays.None, TripWays.None];
@@ -85,6 +87,8 @@ public sealed class PastDay
                 }
             }
         }
+        // came later than the rest
+        foreach (var d in days) w.Write7BitEncodedInt(d.Trips.Outside);
     });
 
     internal static void Restore(byte[]? saved, List<PastDay> into) => Packed.Read(saved, r =>
@@ -113,6 +117,14 @@ public sealed class PastDay
                 t.Laid[v] = new(stretches, ends, by);
             }
             into.Add(d);
+        }
+        try
+        {
+            foreach (var d in into) d.Trips.Outside = r.Read7BitEncodedInt();
+        }
+        catch (EndOfStreamException)
+        {
+            // from before anybody came from outside
         }
 
         static Vector3 Place(BinaryReader r)

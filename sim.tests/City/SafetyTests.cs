@@ -186,4 +186,48 @@ public class SafetyTests
         Assert.Equal((2, 123L), (again.Buildings[shop.Id]!.CivicState.Thefts, again.TheftLossYesterday));
         Assert.Equal(0f, SimWorld.CreateEmpty(1).LeftOut(BuildingKind.Clinic));
     }
+
+    /// <summary>Two cities alike to the last building; in one of them nobody came for the sick of a firm.</summary>
+    [Fact]
+    public void PeopleNobodySaved_ComeOffTheTaxOfThatDayOnly_AndAreSaved()
+    {
+        SimWorld sad = DemoCity.Create(42, warmupDays: 1), plain = DemoCity.Create(42, warmupDays: 1);
+        var firm = sad.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Industry: not IndustryKind.None, Occupants: > 0 }).MaxBy(b => b!.Occupants)!;
+        foreach (var w in new[] { sad, plain })
+            foreach (var b in w.Buildings)
+                if (b is { Kind: BuildingKind.Zoned }) (b.CivicState.Thefts, b.CivicState.Unsaved, b.ArrivalsToday) = (0, 0, b.Occupants);
+        firm.CivicState.Unsaved = 2;
+        Assert.Equal(2, SimWorld.Restore(SaveGame.Capture(sad)).Buildings[firm.Id]!.CivicState.Unsaved);
+        foreach (var w in new[] { sad, plain })
+        {
+            w.Clock.Tick = (w.Clock.Day + 1L) * SimClock.TicksPerDay - 1;
+            w.Step();
+        }
+        var due = plain.Buildings[firm.Id]!.TaxPaid;
+        Assert.True(due > 10);
+        Assert.Equal(due * 0.8, firm.TaxPaid, 1.0);
+        Assert.Equal(due - firm.TaxPaid, sad.UnsavedLossYesterday - plain.UnsavedLossYesterday);
+        Assert.Equal(0, firm.CivicState.Unsaved);
+    }
+
+    /// <summary>What counts is how many of the staff are from off the map. Without police: where they do more than enough, part of it would not show.</summary>
+    [Fact]
+    public void StaffFromOutside_RaiseCrimeAndFireRisk_AlsoOnceLoadedAgain()
+    {
+        var w = DemoCity.Create(42);
+        w.Prebuild(40);
+        Assert.True(w.NeedsServices);
+        foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.PoliceStation or BuildingKind.FireStation }).ToArray()) w.Bulldoze(b!.Cell, b.Cell);
+        var firm = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial, Abandoned: false }).MaxBy(b => w.StaffOf(b!).Local)!;
+        w.RecomputeCivic();
+        var (before, crime, fire) = (w.OutsidersAt(firm), firm.Crime, firm.FireRisk);
+        for (var i = 0; i < 100; i++) w.NewResident(Residents.Outside, firm.Id);
+        w.RecomputeCivic();
+        Assert.Equal(before + 100, w.OutsidersAt(firm));
+        Assert.InRange(firm.Crime, Math.Min(1, crime + 0.09f), crime + 0.12f);
+        Assert.InRange(firm.FireRisk, Math.Min(1, fire + 0.045f), fire + 0.055f);
+        // the same once it is loaded again
+        var again = SimWorld.Restore(SaveGame.Capture(w)).Buildings[firm.Id]!;
+        Assert.Equal((firm.Crime, firm.FireRisk), (again.Crime, again.FireRisk));
+    }
 }

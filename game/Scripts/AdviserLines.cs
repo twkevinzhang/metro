@@ -79,7 +79,8 @@ public static class AdviserLines
             AdviceFact.NotNeeded => L10n.T(Named()),
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Outsiders => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
             AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
@@ -402,6 +403,12 @@ public static class AdviserLines
             ("巡邏圖上有幾塊空白，那不是裝飾。", "There are blank spots on my patrol map. They are not decoration."),
             ("報案的人問多久會到，我只能說『看市長』。", "People ask how soon we will be there. I tell them it depends on the Mayor."),
         ],
+        ["police.outsiders"] =
+        [
+            ("每天有一大批外地人進城上班，我一個都不認識。多蓋公寓，讓他們住下來吧。", "Crowds come in from outside to work and I know none of them. Build apartments and let them stay."),
+            ("下班就走的人，不會幫忙看著街坊。多蓋公寓，工作就會留給鄰居。", "People who leave at five do not look after the street. More apartments, and the jobs go to neighbours."),
+            ("再多警察也認不完外地來的臉。公寓比警車管用。", "No force can learn that many strange faces. Apartments would do more than patrol cars."),
+        ],
         ["police.awful"] =
         [
             ("市長，我們沒有蝙蝠俠，因此我建議您蓋一些警察局。", "Mayor, we do not have Batman. I therefore suggest you build some police stations."),
@@ -511,6 +518,12 @@ public static class AdviserLines
             ("路線有了，站牌有了，公車呢？先蓋一座公車總站吧。", "We have a route and we have stops. The bus? Build a depot first."),
             ("我在站牌等我自己的車。沒有總站，它不會來的。", "I am at the stop waiting for my own bus. Without a depot it is not coming."),
             ("沒有總站，我的公車只好停在我家客廳。", "Without a depot, I would have to park the bus in my living room."),
+        ],
+        ["bus.nomalls"] =
+        [
+            ("客運空空的。把轉運站搬到商場旁邊，外地人就會來逛街。", "The coaches run empty. Move the terminal next to the malls and people will come in to shop."),
+            ("沒人想在這裡下車。搬到三家大商場走得到的地方吧。", "Nobody wants to get off here. Move it within a walk of three big malls."),
+            ("司機比乘客還多。轉運站蓋在商場旁，才有人搭。", "More drivers than riders. A terminal by the malls would fill the seats."),
         ],
         ["bus.awful"] =
         [

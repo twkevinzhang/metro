@@ -5,6 +5,7 @@ public sealed partial class SimWorld
 {
     private readonly CivicServices _civic;
     private Conditions[] _conditions = [];
+    private int[] _staffFromOutside = [];
     private float[] _homeEducation = [];
     private float[] _stationBonus => Transit.Metro.StationLift;
 
@@ -30,10 +31,19 @@ public sealed partial class SimWorld
     private ReadOnlySpan<Conditions> ConditionsNow()
     {
         if (_conditions.Length < Buildings.Count) _conditions = new Conditions[Buildings.Count * 2];
+        if (_staffFromOutside.Length < Buildings.Count) _staffFromOutside = new int[Buildings.Count * 2];
+        Array.Clear(_staffFromOutside);
+        for (var p = 0; p < People.Capacity; p++)
+            if (People.Alive[p] && People.Home[p] == Residents.Outside && People.Job[p] is >= 0 and var job) _staffFromOutside[job]++;
         for (var i = 0; i < Buildings.Count; i++)
-            _conditions[i] = Buildings[i] is { } b ? new(b.LandValue, b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry)) : default;
+            _conditions[i] = Buildings[i] is { } b ? new(b.LandValue, b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry), OutsidersAt(b, _staffFromOutside[i])) : default;
         return _conditions.AsSpan(0, Buildings.Count);
     }
+
+    /// <summary>People from off the map at a shop or firm: those who work there and those who came to shop yesterday. They bring crime, fires and calls for an ambulance.</summary>
+    public int OutsidersAt(Building b) => b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential } ? OutsidersAt(b, StaffOf(b).Outside) : 0;
+
+    private static int OutsidersAt(Building b, int staff) => b.Abandoned || b.Zone == ZoneType.Residential ? 0 : staff + b.MallState.OutsideByYesterday.Sum();
 
     /// <summary>How far the stations' staff stretches over the whole population, 0..1.</summary>
     public float PoliceCover => _civic.Coverage.Police.Cover;

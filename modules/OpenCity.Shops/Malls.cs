@@ -107,10 +107,12 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
     {
         var s = states[mall]!;
         var full = s.OpenAllDay;
-        if (full) s.RecentCustomers = [s.CustomersToday, .. s.RecentCustomers.Take(MallState.RecentDays - 1)];
+        if (full) s.RecentCustomers = [s.CustomersToday + s.OutsideBy.Sum(), .. s.RecentCustomers.Take(MallState.RecentDays - 1)];
         s.OpenAllDay = ShopRules.IsOpen(buildings, mall);
         (s.ArrivedBy, s.ArrivedByYesterday) = (s.ArrivedByYesterday, s.ArrivedBy);
         Array.Clear(s.ArrivedBy);
+        (s.OutsideBy, s.OutsideByYesterday) = (s.OutsideByYesterday, s.OutsideBy);
+        Array.Clear(s.OutsideBy);
         (s.EmptyYesterday, s.EmptyToday) = (s.EmptyToday, 0);
         s.RecentOutsideLoads = [s.OutsideLoadsToday, .. s.RecentOutsideLoads.Take(MallState.RecentDays - 1)];
         s.RecentParkLoads = [s.ParkLoadsToday, .. s.RecentParkLoads.Take(MallState.RecentDays - 1)];

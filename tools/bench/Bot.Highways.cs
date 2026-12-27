@@ -15,16 +15,17 @@ internal static partial class Bots
     /// <param name="NearCoach">Percentage of the people from outside who work within a walk of a coach terminal.</param>
     /// <param name="Decks">Interchanges between the highway and an elevated road.</param>
     /// <param name="Priority">Junctions whose lights favour one street.</param>
-    private sealed record Haul(int Exports, long Pay, int Outsiders, int Limit, int ByCoach, long CoachRiders, long CoachNet, int NearCoach, int Decks, int Priority);
+    /// <param name="Shoppers">People from outside who bought something at a mall; <paramref name="ShoppersByCoach"/>, how many of a hundred of them came by coach.</param>
+    private sealed record Haul(int Exports, long Pay, int Outsiders, int Limit, int ByCoach, long CoachRiders, long CoachNet, int NearCoach, int Decks, int Priority, int Shoppers, int ShoppersByCoach);
 
     private static void TellHaul(Style[] styles, Outcome[] outcomes)
     {
         Console.WriteLine("the highway, average of the last seven days; decks and priority lights as they stand at the end");
-        Console.WriteLine($"{"style",-10} {"exports",12} {"paid for them",16} {"outsiders %",12} {"limit %",10} {"by coach %",11} {"coach riders",16} {"coach net",16} {"near coach %",13} {"decks",8} {"priority",10}");
+        Console.WriteLine($"{"style",-10} {"exports",12} {"paid for them",16} {"outsiders %",12} {"limit %",10} {"by coach %",11} {"coach riders",16} {"coach net",16} {"near coach %",13} {"decks",8} {"priority",10} {"shoppers",12} {"by coach %",11}");
         foreach (var s in styles)
         {
             var o = outcomes.Where(x => x.Style == s.Name).Select(x => x.Haul).ToList();
-            Console.WriteLine($"{s.Name,-10} {Both(x => x.Exports),12} {Both(x => x.Pay),16} {Both(x => x.Outsiders),12} {Both(x => x.Limit),10} {Both(x => x.ByCoach),11} {Both(x => x.CoachRiders),16} {Both(x => x.CoachNet),16} {Both(x => x.NearCoach),13} {Both(x => x.Decks),8} {Both(x => x.Priority),10}");
+            Console.WriteLine($"{s.Name,-10} {Both(x => x.Exports),12} {Both(x => x.Pay),16} {Both(x => x.Outsiders),12} {Both(x => x.Limit),10} {Both(x => x.ByCoach),11} {Both(x => x.CoachRiders),16} {Both(x => x.CoachNet),16} {Both(x => x.NearCoach),13} {Both(x => x.Decks),8} {Both(x => x.Priority),10} {Both(x => x.Shoppers),12} {Both(x => x.ShoppersByCoach),11}");
             string Both(Func<Haul, long> of) => $"{Median(o.Select(of))} ({o.Min(of)})";
         }
     }
@@ -50,8 +51,10 @@ internal static partial class Bots
 
     private sealed partial class Bot
     {
-        /// <summary>People from outside, with no coaches to where they work, that a terminal is worth building for; with fewer than that the highway needs no elevated road either.</summary>
+        /// <summary>With fewer people from outside than that the highway needs no elevated road.</summary>
         private const int ManyFromOutside = 500;
+        /// <summary>People who have to come and go by coach every day for a new terminal to pay for itself and the coaches it starts with.</summary>
+        private const int PayForATerminal = (BusNetwork.DefaultBuses * BusNetwork.BusUpkeep + Specs.CoachTerminalUpkeep) / (2 * BusNetwork.Fare);
         /// <summary>Share of those allowed in from which nobody else is counted on: people come and go every day.</summary>
         private const float NearLimit = 0.95f;
         /// <summary>Share of the last day a factory had nowhere to send its goods.</summary>
@@ -114,7 +117,7 @@ internal static partial class Bots
             return Did.Done;
         }
 
-        /// <summary>A terminal where most of those from outside work who have none yet, as long as the ones there are pay.</summary>
+        /// <summary>A terminal where most of those from outside work or would come to shop who have none yet, as long as the ones there are pay.</summary>
         private Did Coaches()
         {
             const int Walk = BusNetwork.WalkRadiusCells;
@@ -124,9 +127,12 @@ internal static partial class Bots
             for (var p = 0; p < W.People.Capacity; p++)
                 if (W.People.Alive[p] && W.People.Home[p] == Residents.Outside && W.People.Job[p] is >= 0 and var job) from[job] = from.GetValueOrDefault(job) + 1;
             var doors = there.Select(t => Grid.FromIndex(t.AccessCell)).ToList();
+            // a mall counts for as many shoppers as may come to it from outside
+            foreach (var mall in W.Buildings)
+                if (mall is { IsMall: true, Abandoned: false }) from[mall.Id] = from.GetValueOrDefault(mall.Id) + CommerceSpecs.CustomersNeeded(mall.Level);
             var work = from.Where(x => W.Buildings[x.Key] is { AccessCell: >= 0 } b && !doors.Any(d => d.ManhattanTo(Grid.FromIndex(b.AccessCell)) <= Walk))
                 .Select(x => (Door: Grid.FromIndex(W.Buildings[x.Key]!.AccessCell), People: x.Value)).ToList();
-            if (work.Sum(x => x.People) < ManyFromOutside) return Did.Nothing;
+            if (work.Sum(x => x.People) < PayForATerminal) return Did.Nothing;
             Int2? best = null;
             var most = 0;
             foreach (var c in Cells)
@@ -139,9 +145,9 @@ internal static partial class Bots
                 var gone = new[] { c, new(c.X + 1, c.Y), new(c.X, c.Y + 1), new(c.X + 1, c.Y + 1) }.Select(x => W.BuildingAt[Grid.Index(x)]).Where(id => id >= 0).Distinct().Sum(id => W.Buildings[id]!.Occupants);
                 if (walk - gone > most && W.CoachPath(road).Count > 0) (best, most) = (c, walk - gone);
             }
-            if (best is not { } at) return Did.Nothing;
+            if (best is not { } at || most < PayForATerminal) return Did.Nothing;
             if (!Put(at, BuildingKind.CoachTerminal)) return Did.Waits;
-            Say($"coach terminal at {at.X},{at.Y} for {most} from outside: {Came}% at work, {Commute} minutes");
+            Say($"coach terminal at {at.X},{at.Y} for {most} from outside, {W.MallsByCoachStop(W.BuildingOn(at)!.AccessCell).Count()} malls by it: {Came}% at work, {Commute} minutes");
             return Did.Done;
         }
 
@@ -181,9 +187,11 @@ internal static partial class Bots
         {
             var came = W.Buildings.Where(b => b is { Kind: BuildingKind.Zoned }).Sum(b => (long)b!.CameByYesterday.Sum());
             var pay = W.Budget.LastExports;
+            var shoppers = W.Buildings.Where(b => b is { IsMall: true }).Select(b => b!.MallState.OutsideByYesterday).ToList();
+            int all = shoppers.Sum(b => b.Sum()), byCoach = shoppers.Sum(b => b[(int)ShopMode.Bus]);
             _haul.Add(new((int)(pay / FirmSpecs.ExportPay), pay, W.ExternalWorkers * 100 / Math.Max(1, W.Jobs), W.OutsiderLimit * 100 / Math.Max(1, W.Jobs),
                 (int)(W.Buses.Coaches.Sum(l => (long)l.RidersYesterday) * 50 / Math.Max(1, came)), W.Buses.Coaches.Sum(l => (long)l.RidersYesterday), Terminals.Sum(t => W.CoachesOf(t.Id)?.Balance ?? 0), NearCoach(),
-                W.Roads.Interchanges.Count(i => i.Aloft != Aloft.None && W.Roads.Highway[Grid.Index(i.Centre)]), W.Roads.Arterial.Count(a => a != 0)));
+                W.Roads.Interchanges.Count(i => i.Aloft != Aloft.None && W.Roads.Highway[Grid.Index(i.Centre)]), W.Roads.Arterial.Count(a => a != 0), all, byCoach * 100 / Math.Max(1, all)));
         }
 
         private int NearCoach()
@@ -205,13 +213,17 @@ internal static partial class Bots
             get
             {
                 var last = _haul.TakeLast(7).ToList();
-                if (last.Count == 0) return new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                if (last.Count == 0) return new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 int Mean(Func<Haul, long> of) => (int)Math.Round(last.Average(of));
-                return new(Mean(x => x.Exports), Mean(x => x.Pay), Mean(x => x.Outsiders), Mean(x => x.Limit), Mean(x => x.ByCoach), Mean(x => x.CoachRiders), Mean(x => x.CoachNet), Mean(x => x.NearCoach), last[^1].Decks, last[^1].Priority);
+                return new(Mean(x => x.Exports), Mean(x => x.Pay), Mean(x => x.Outsiders), Mean(x => x.Limit), Mean(x => x.ByCoach), Mean(x => x.CoachRiders), Mean(x => x.CoachNet), Mean(x => x.NearCoach), last[^1].Decks, last[^1].Priority, Mean(x => x.Shoppers), Mean(x => x.ShoppersByCoach));
             }
         }
 
+        /// <summary>What there is to lose, and what was lost yesterday.</summary>
+        private string TroubleToday =>
+            $", {W.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false })} homes {W.Buildings.Count(b => b is { Kind: BuildingKind.PoliceStation })} police {W.Buildings.Count(b => b is { Kind: BuildingKind.FireStation })} fire stations {W.Buildings.Count(b => b is { Kind: BuildingKind.Clinic })} clinics, yesterday {W.CrimesYesterday} crimes {W.CaughtYesterday} caught ${W.TheftLossYesterday} stolen {W.FiresYesterday} fires {W.BurnedYesterday} burned {W.CallsYesterday} calls {W.MissedYesterday} missed";
+
         private string HaulToday => !_style.Highways || _haul.Count == 0 ? ""
-            : $", yesterday {_haul[^1].Exports} exports, outsiders {_haul[^1].Outsiders}% of {_haul[^1].Limit}%, coaches {_haul[^1].ByCoach}% of staff net {_haul[^1].CoachNet}, {_haul[^1].CoachRiders} riders, {_haul[^1].NearCoach}% of outsiders by a terminal";
+            : $", yesterday {_haul[^1].Exports} exports, outsiders {_haul[^1].Outsiders}% of {_haul[^1].Limit}%, coaches {_haul[^1].ByCoach}% of staff net {_haul[^1].CoachNet}, {_haul[^1].CoachRiders} riders, {_haul[^1].NearCoach}% of outsiders by a terminal, {_haul[^1].Shoppers} shoppers from outside {_haul[^1].ShoppersByCoach}% by coach";
     }
 }

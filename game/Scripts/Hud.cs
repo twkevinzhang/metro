@@ -800,6 +800,7 @@ public partial class Hud : CanvasLayer
 
     internal Vector2 MovePoint => _card.MovePoint;
     internal Vector2 BuildingMapPoint => _card.BuildingMapPoint;
+    internal string PoliceTip => _card.PoliceTip;
     internal bool ShopBadgeIsRed => _card.ShopBadgeIsRed;
     internal Vector2 CloseCardPoint => _card.ClosePoint;
     internal Vector2 LeaveMapPoint => _leaveMap!.GetGlobalRect().GetCenter();

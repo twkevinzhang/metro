@@ -43,14 +43,14 @@ public sealed partial class SimWorld
     /// </summary>
     private void DriveOn(int token, int from, int to, double start)
     {
-        // a guest of an event (below zero) is nobody the residents know of, and comes in a car of the guests' kind
-        var guest = token < 0;
-        if (!guest && NeedsParking && HasSpaces(Life.BoundFor(token)))
+        // a guest of an event is nobody the residents know of, and comes in a car of the guests' kind
+        var guest = token < 0 && !IsOutsider(token);
+        if (!guest && NeedsParking && HasSpaces(BoundFor(token)))
         {
             DriveOnAndPark(token, from, start);
             return;
         }
-        if (!guest) Life.ChangedToCar(token);
+        if (!guest) ChangedToCar(token);
         if (from == OffMap)
         {
             if (GateFor(to, token, inbound: true) is >= 0 and var gate)

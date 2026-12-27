@@ -5,8 +5,8 @@ namespace OpenCity.Sim;
 /// <param name="Heads">Everybody the services have to look after, commuters from outside included.</param>
 public readonly record struct Headcount(int Population, int Heads, int Employed, int Unemployed);
 
-/// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1.</summary>
-public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution);
+/// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1; <paramref name="Outsiders"/>, how many people from off the map work there or came to shop.</summary>
+public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution, int Outsiders = 0);
 
 /// <summary>Where a service gets to, and how far its staff stretches over the whole population, 0..1.</summary>
 public readonly record struct ServiceReach(bool[] Near, float Cover)

@@ -120,6 +120,10 @@ public sealed class HudData
         /// <summary>Malls: yesterday's customers (-1 before the first full day), how many it needs, and how they came, by <see cref="ShopMode"/>.</summary>
         public bool Mall;
         public int Customers = -1, CustomersNeeded;
+        /// <summary>Malls: people from outside the map who bought something, besides those.</summary>
+        public int Outsiders;
+        /// <summary>Shops and firms: people from off the map who bring trouble with them, staff and yesterday's shoppers.</summary>
+        public int FromOutside;
         public int[] ArrivedBy = [0, 0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
         public int[] CameBy = [0, 0, 0, 0];
@@ -344,6 +348,7 @@ public sealed class HudData
             {
                 var (local, outside) = w.StaffOf(b);
                 if (local + outside > 0) Selected.StaffFrom = [local, outside];
+                Selected.FromOutside = outside + b.MallState.OutsideByYesterday.Sum();
             }
             if (Selected.Wanted != Schooling.None && !b.Abandoned)
             {
@@ -363,6 +368,7 @@ public sealed class HudData
                 var rate = SimWorld.CustomerRate(b);
                 Selected.Mall = true;
                 Selected.Customers = b.RecentCustomers.Length > 0 ? b.LastDay.CustomersServed : -1;
+                Selected.Outsiders = b.LastDay.OutsidersServed;
                 Selected.CustomersNeeded = CommerceSpecs.CustomersNeeded(b.Level);
                 Selected.ArrivedBy = b.LastDay.CustomersBy();
                 Selected.Stock = b.Stock;

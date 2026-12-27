@@ -70,6 +70,7 @@ public sealed partial class SimWorld
         _industryDemand = new IndustryDemand(seed);
         var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
+        Outsiders = new(View, mallStates, Clock, (from, to, share) => ResidentLife.BusyMinute(from, to, Clock.Weekday, share), OnOutsider);
         _restocking = new Restocking(View, mallStates, OnHaulEnded);
         _cornerShops = new CornerShops(View, BuildingAt);
         _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
@@ -180,7 +181,7 @@ public sealed partial class SimWorld
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             (b.LandState.EmptyDays, b.LandState.MendedDays) = (bd.EmptyDays, bd.MendedDays);
-            b.CivicState.Thefts = bd.Thefts;
+            (b.CivicState.Thefts, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
             if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
@@ -198,7 +199,7 @@ public sealed partial class SimWorld
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
         w.TheftLossYesterday = d.TheftLoss;
-        (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking) = (d.ExportsToday, d.LastExports, d.LastParking);
+        (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade) = (d.ExportsToday, d.LastExports, d.LastParking, d.LastOutsideTrade);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
@@ -217,6 +218,7 @@ public sealed partial class SimWorld
         w.RecomputeCivic();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
+        w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);
         // before the outings: a park that holds an event today takes none
         w.RestoreEvents(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);

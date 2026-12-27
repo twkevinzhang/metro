@@ -147,6 +147,10 @@ public static class CivicSpecs
     public const float CrimeHeatStep = 0.03f, CrimeHeatKeep = 0.7f, CrimeHeatMax = 0.3f, CrimeHeatMin = -0.15f;
     /// <summary>Share of a day's tax that a shop or firm is short of for each theft or burglary nobody stopped, and the most it can come to.</summary>
     public const float TheftLoss = 0.1f, TheftLossMax = 0.3f;
+    /// <summary>What every hundred people from off the map add to <see cref="CivicState.Crime"/> and <see cref="CivicState.FireRisk"/> of the place they work or shop at, and to how often it calls an ambulance (1: as often as a home with health 0).</summary>
+    public const float CrimePerHundredOutsiders = 0.1f, FirePerHundredOutsiders = 0.05f, CallsPerHundredOutsiders = 0.5f;
+    /// <summary>Share of a day's tax that a shop or firm is short of for each person there no ambulance reached in time, and the most it can come to.</summary>
+    public const float UnsavedLoss = 0.1f, UnsavedLossMax = 0.3f;
     /// <summary>Game minutes until a street forgets a patrol passed.</summary>
     public const int PatrolFadeMinutes = 180;
     /// <summary>Spots a patrol car thinks of before it settles for going back to the station.</summary>

@@ -6,12 +6,12 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late, NoMalls, Outsiders }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
 
-/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road.</param>
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road, dollars lost by a coach terminal, people from off the map who work here.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value, RoadTip Tip = RoadTip.None);
 
 /// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
@@ -49,7 +49,11 @@ public sealed partial class SimWorld
                 // a village does not mind yet
                 return NeedsServices ? new(Over(1 - OutShare, 0.2f, 0.5f), AdviceFact.StayedIn, 1 - OutShare) : default;
             case Adviser.Police:
-                return Reach(BuildingKind.PoliceStation, CivicSpecs.ServicesFromPopulation);
+            {
+                var reach = Reach(BuildingKind.PoliceStation, CivicSpecs.ServicesFromPopulation);
+                // with stations everywhere it is no longer a matter of more of them
+                return reach.Grade == AdviceGrade.Fine && NeedsServices && CrimeRate > HighCrime && ExternalWorkers >= ManyOutsiders ? new(AdviceGrade.Trouble, AdviceFact.Outsiders, ExternalWorkers) : reach;
+            }
             case Adviser.Fire:
                 return Fires.Count > 0 ? new(AdviceGrade.Awful, AdviceFact.Burning, Fires.Count) : Reach(BuildingKind.FireStation, CivicSpecs.ServicesFromPopulation);
             case Adviser.Health:
@@ -72,7 +76,8 @@ public sealed partial class SimWorld
                 }
                 // without a depot no route runs at all, whatever the roads are like
                 if (ownBroken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, ownBroken);
-                return Transit(Buses.Lines.Count + Buses.Coaches.Count, broken, full);
+                var said = Transit(Buses.Lines.Count + Buses.Coaches.Count, broken, full);
+                return said.Grade == AdviceGrade.Fine && LostWithoutMalls() is > 0 and var lost ? new(AdviceGrade.Trouble, AdviceFact.NoMalls, lost) : said;
             }
             case Adviser.Events:
                 return Bookings.Recent is [{ Planned: > 0 } last, ..] ? new(Over(last.Missed / (float)last.Planned, 0.2f, 0.5f), AdviceFact.Missed, last.Missed / (float)last.Planned) : default;
@@ -91,6 +96,30 @@ public sealed partial class SimWorld
             : full > FullLoad ? new(AdviceGrade.Awful, AdviceFact.Load, full)
             : broken > 0 ? new(AdviceGrade.Trouble, AdviceFact.Broken, broken)
             : new(AdviceGrade.Fine, AdviceFact.Load, full);
+    }
+
+    /// <summary>With more crime than this, which is where buildings begin to be robbed, and so many staff from off the map, they are a good part of the reason.</summary>
+    private const float HighCrime = CivicSpecs.CrimeQuiet;
+    private const int ManyOutsiders = 500;
+
+    /// <summary>So many malls by a coach terminal bring it about the riders from outside it takes to pay for itself.</summary>
+    private const int MallsForATerminal = 3;
+
+    /// <summary>The most a coach terminal lost yesterday that has too few malls in walking reach, in dollars; 0 when there is none.</summary>
+    private long LostWithoutMalls()
+    {
+        var most = 0L;
+        foreach (var line in Buses.Coaches)
+            if (CoachesOf(line.Terminal) is { Trouble: CoachTrouble.None, Balance: < 0 and var balance } && -balance > most && line.Stops is [var door, ..] && MallsByCoachStop(door).Count() < MallsForATerminal) most = -balance;
+        return most;
+    }
+
+    /// <summary>The malls in business that people walk to from a coach stop.</summary>
+    public IEnumerable<Building> MallsByCoachStop(int stop)
+    {
+        var at = Grid.FromIndex(stop);
+        foreach (var b in Buildings)
+            if (b is { IsMall: true, Abandoned: false, AccessCell: >= 0 } && Grid.FromIndex(b.AccessCell).ManhattanTo(at) <= BusNetwork.WalkRadiusCells) yield return b;
     }
 
     /// <summary>Minutes the residents' commutes took on average over the last full day; 0 when nobody commuted.</summary>

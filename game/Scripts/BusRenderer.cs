@@ -31,7 +31,7 @@ public partial class BusRenderer : Node3D
     /// <summary>They look down the road's edge at the traffic: a quarter turn from the way a person's model faces.</summary>
     private static readonly Basis ToTheRoad = new(Vector3.Up, Mathf.Pi / 2);
 
-    private static readonly Color StopRing = Palette.Stop.SrgbToLinear();
+    private static readonly Color StopRing = Palette.Stop.SrgbToLinear(), MallMark = Palette.ZoneC.SrgbToLinear();
 
     /// <summary>A stop's shelter. Local frame: the road runs along X, the shelter stands on the +Z kerb facing the road.</summary>
     public static ArrayMesh Shelter()
@@ -221,8 +221,8 @@ public partial class BusRenderer : Node3D
                 Coaches(w, _path, SelectedLine >= 0);
             }
         if (Door >= 0) Coaches(w, w.CoachPath(Door), false);
-        if (Door >= 0) Walk(Door);
-        else if (w.Buses.CoachesOf(Terminal) is { Stops: [var door, ..] }) Walk(door);
+        if (Door >= 0) Walk(w, Door);
+        else if (w.Buses.CoachesOf(Terminal) is { Stops: [var door, ..] }) Walk(w, door);
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
     }
 
@@ -236,8 +236,8 @@ public partial class BusRenderer : Node3D
         Ribbon(cells, 0.9f, 2f, new Color(Palette.BusLine3D(BusNetwork.CoachColor), alpha), 0.03f);
     }
 
-    /// <summary>The land within a walk of a stop, edged.</summary>
-    private void Walk(int stop)
+    /// <summary>The land within a walk of a coach stop, edged, and the malls people from outside get to by it.</summary>
+    private void Walk(SimWorld w, int stop)
     {
         const float half = Grid.CellMeters / 2f, wide = 1.6f;
         var col = Palette.BusLine3D(BusNetwork.CoachColor);
@@ -258,6 +258,18 @@ public partial class BusRenderer : Node3D
                 Strip(edge - side, edge + side, wide, new Color(col, 0.95f));
             }
         }
+        foreach (var mall in w.MallsByCoachStop(stop)) Mark(mall);
+    }
+
+    /// <summary>Lights up the lot of a mall, and a frame around it that shows past the walls.</summary>
+    private void Mark(Building mall)
+    {
+        const float wide = 2.4f;
+        var from = new Vector3(mall.Cell.X * Grid.CellMeters, 0.2f, mall.Cell.Y * Grid.CellMeters);
+        var side = mall.Size * Grid.CellMeters;
+        Vector3 b = from + new Vector3(side, 0, 0), c = from + new Vector3(side, 0, side), d = from + new Vector3(0, 0, side);
+        _kit.Quad(from, b, c, d, Vector3.Up, new Color(MallMark, 0.45f));
+        foreach (var (p, q) in new[] { (from, b), (b, c), (c, d), (d, from) }) Strip(p + Vector3.Up * 0.05f, q + Vector3.Up * 0.05f, wide, MallMark);
     }
 
     /// <summary>The way the buses would drive if the line being drawn were finished at the stop under the pointer.</summary>

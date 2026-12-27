@@ -232,6 +232,7 @@ public sealed partial class SimWorld
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) Life.ForgetMall(id);
+        if (b.IsMall) Outsiders.MallGone(id);
         if (Specs.IsPark(b.Kind)) Life.ForgetPark(id);
         _parks.Close(id);
         ForgetTrips(id);

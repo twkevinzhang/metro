@@ -8,8 +8,8 @@ public sealed class LastDay
 {
     private const int Hours = 24;
     private const int Due = 0, Arrived = 1, CommuteSum = 2, Commutes = 3, CameBy = 4, Ways = 4, FreightFree = 8, FreightTook = 9, FreightTrips = 10,
-        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 4, Figures = 19;
-    /// <summary>Figures in saves from before customers walked: the last one was missing.</summary>
+        Idle = 11, IdleSteps = 12, Customers = 13, Empty = 14, ArrivedBy = 15, ShopWays = 4, Outsiders = 19, Figures = 20;
+    /// <summary>Figures in the oldest saves: from before shoppers came from outside, and before that from before customers walked. What is missing are the last ones.</summary>
     private const int FormerFigures = 18;
 
     /// <summary>What each hour of the clock added; an hour is written over a day later.</summary>
@@ -40,10 +40,12 @@ public sealed class LastDay
         }
     }
     public int CustomersServed => Round(Customers);
+    /// <summary>People from outside the map who bought something; they are not among <see cref="CustomersServed"/>.</summary>
+    public int OutsidersServed => Round(Outsiders);
     public int LeftEmpty => Round(Empty);
     /// <summary>Staff, by the way they came; see <see cref="ShopMode"/>.</summary>
     public int[] StaffBy() => [.. Enumerable.Range(CameBy, Ways).Select(Round)];
-    /// <summary>Customers, by the way they came.</summary>
+    /// <summary>Customers, those from outside included, by the way they came.</summary>
     public int[] CustomersBy() => [.. Enumerable.Range(ArrivedBy, ShopWays).Select(Round)];
 
     private int Round(int figure) => (int)MathF.Round(_sum[figure]);
@@ -84,7 +86,8 @@ public sealed class LastDay
         (into[FreightTook], into[FreightTrips]) = (b.FreightActualToday, b.FreightTripsToday);
         (into[Idle], into[IdleSteps]) = (b.FirmState.StrandedSteps, b.FirmState.FreightSteps);
         (into[Customers], into[Empty]) = (b.CustomersToday, b.EmptyToday);
-        for (var i = 0; i < ShopWays; i++) into[ArrivedBy + i] = b.ArrivedBy[i];
+        for (var i = 0; i < ShopWays; i++) into[ArrivedBy + i] = b.ArrivedBy[i] + b.MallState.OutsideBy[i];
+        into[Outsiders] = b.MallState.OutsideBy.Sum();
     }
 
     private void Add()
@@ -109,7 +112,7 @@ public sealed class LastDay
     public void Restore(float[] read, float[] hours)
     {
         var width = read.Length;
-        if (width is not (Figures or FormerFigures)) return;
+        if (width is < FormerFigures or > Figures) return;
         read.CopyTo(_read, 0);
         for (var i = 0; i + 1 < hours.Length; i += 2)
             if (hours[i] >= 0 && (int)hours[i] is var at && at < Hours * width) _hours[at / width * Figures + at % width] = hours[i + 1];
@@ -143,9 +146,11 @@ public sealed class LastDay
                 }
                 if (h is < opens or >= closes) continue;
                 const float share = 1f / (closes - opens);
-                if (b.RecentCustomers.Length > 0) Put(h, Customers, b.RecentCustomers[0] * share);
+                var outside = b.MallState.OutsideByYesterday;
+                if (b.RecentCustomers.Length > 0) Put(h, Customers, Math.Max(0, b.RecentCustomers[0] - outside.Sum()) * share);
+                Put(h, Outsiders, outside.Sum() * share);
                 Put(h, Empty, b.EmptyYesterday * share);
-                for (var i = 0; i < ShopWays; i++) Put(h, ArrivedBy + i, b.ArrivedByYesterday[i] * share);
+                for (var i = 0; i < ShopWays; i++) Put(h, ArrivedBy + i, (b.ArrivedByYesterday[i] + outside[i]) * share);
             }
         }
         // the day so far is put down to the hour before

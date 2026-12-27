@@ -30,7 +30,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _residents = null!, _happiness = null!, _homeCommute = null!, _outings = null!;
     private SplitRow _homeWays = null!, _schooled = null!;
     // malls
-    private FactRow _customers = null!, _stock = null!, _empty = null!;
+    private FactRow _customers = null!, _outsiders = null!, _stock = null!, _empty = null!;
     private SplitRow _customerWays = null!, _suppliers = null!;
     // firms with lorries
     private FactRow _freight = null!, _waiting = null!, _fleet = null!, _served = null!, _exports = null!;
@@ -70,6 +70,7 @@ public partial class StatusCard : PanelContainer
     internal Vector2 ClosePoint => _close.GetGlobalRect().GetCenter();
     internal Vector2 BuildingMapPoint => _own.GetGlobalRect().GetCenter();
     internal Vector2 MovePoint => _move.GetGlobalRect().GetCenter();
+    internal string PoliceTip => _chips[(int)Need.Police].TooltipText;
     internal bool ShopBadgeIsRed => _chips[(int)Need.Shop] is { Visible: true, IsBad: true };
 
     private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park, Shop }
@@ -161,6 +162,7 @@ public partial class StatusCard : PanelContainer
 
         var trade = Group();
         _customers = new FactRow(trade, "row.customers");
+        _outsiders = new FactRow(trade, "row.outsiders", meter: false);
         _customerWays = new SplitRow(trade, "row.customerWays", SplitRow.Ways);
         _stock = new FactRow(trade, "row.stock");
         _suppliers = new SplitRow(trade, "row.suppliers", SplitRow.Suppliers);
@@ -508,10 +510,11 @@ public partial class StatusCard : PanelContainer
         if (s.Customers >= 0)
         {
             var most = s.CustomersNeeded * CommerceSpecs.FullRate;
-            var tone = Domains.CustomerTone(s.Customers / (float)s.CustomersNeeded);
+            var tone = Domains.CustomerTone((s.Customers + s.Outsiders) / (float)s.CustomersNeeded);
             _customers.About = string.Format(L10n.T("row.customers.d"), s.CustomersNeeded, Mathf.CeilToInt(s.CustomersNeeded * CommerceSpecs.WeakRate));
-            _customers.Show(s.Customers.ToString("#,0"), s.Customers / most, tone, CommerceSpecs.WeakRate / CommerceSpecs.FullRate, of: $" / {most:#,0}");
+            _customers.Show(s.Customers.ToString("#,0"), (s.Customers + s.Outsiders) / most, tone, CommerceSpecs.WeakRate / CommerceSpecs.FullRate, of: $" / {most:#,0}");
         }
+        if (s.Outsiders > 0) _outsiders.Show("＋" + s.Outsiders.ToString("#,0"));
         _customerWays.Show(s.ArrivedBy);
         var fill = s.StockCap > 0 ? s.Stock / (float)s.StockCap : 0;
         _stock.Show(s.Stock.ToString(), fill, Domains.Grade(Mathf.Clamp(fill / CommerceSpecs.ReorderShare, 0, 1)), of: $" / {s.StockCap}", tone: s.Stock == 0 ? Urgent : null);
@@ -620,9 +623,11 @@ public partial class StatusCard : PanelContainer
         _chips[(int)Need.Trash].Set(!s.Vacant, s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
         // a missing service is a fault only once the city is big enough to need it
         Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
-        _chips[(int)Need.Police].Set(Service(s.Police));
-        _chips[(int)Need.Fire].Set(Service(s.Fire));
-        _chips[(int)Need.Clinic].Set(home, Service(s.Clinic));
+        var why = s.NeedsServices && s.FromOutside > 0 ? string.Format(L10n.T("need.outsiders"), s.FromOutside.ToString("#,0")) : "";
+        _chips[(int)Need.Police].Set(true, Service(s.Police), why);
+        _chips[(int)Need.Fire].Set(true, Service(s.Fire), why);
+        // where people from off the map are, somebody may be taken ill as well
+        _chips[(int)Need.Clinic].Set(home || why.Length > 0, Service(s.Clinic), why);
         _chips[(int)Need.School1].Set(home, s.Elementary > 0.5f ? Chip.State.Ok : s.Elementary > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.University].Set(home, s.University > 0.5f ? Chip.State.Ok : s.University > 0 ? Chip.State.Part : Chip.State.Off);
@@ -673,10 +678,11 @@ public partial class StatusCard : PanelContainer
 
         public void Set(State s) => Set(true, s);
 
-        public void Set(bool shown, State s)
+        /// <param name="why">What makes it matter more here, on a line of its own.</param>
+        public void Set(bool shown, State s, string why = "")
         {
             Visible = shown;
-            TooltipText = $"{L10n.T("need." + _name)}：{L10n.T("state." + s)}\n{L10n.T("need." + _name + ".d")}";
+            TooltipText = $"{L10n.T("need." + _name)}：{L10n.T("state." + s)}\n{L10n.T("need." + _name + ".d")}{(why.Length > 0 ? "\n" + why : "")}";
             if (s == _state) return;
             _state = s;
             QueueRedraw();

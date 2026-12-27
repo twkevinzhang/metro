@@ -27,7 +27,7 @@ public sealed partial class SimWorld
 
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, withheld = 0, upkeep = 0;
+        long income = 0, expense = 0, tickets = 0, outsiders = 0, stolen = 0, unsaved = 0, trade = 0, withheld = 0, upkeep = 0;
         ParkingDaily();
         _wants.CloseDay();
         // the clock says tomorrow already: the day that ends now is paid for at its own prices
@@ -86,6 +86,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
+                outsiders += b.MallState.OutsideBy.Sum();
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
@@ -96,7 +97,10 @@ public sealed partial class SimWorld
                 var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
                 b.CivicState.Thefts = 0;
                 stolen += lost;
-                Collect(due - lost);
+                var missed = (long)(due * CivicServices.UnsavedLoss(b.CivicState));
+                b.CivicState.Unsaved = 0;
+                unsaved += missed;
+                Collect(due - lost - missed);
             }
             // whoever would rather move has had a bad day, and nobody else has
             b.Exit = ExitReasonOf(b, Tuning.ExitAttendance);
@@ -141,6 +145,7 @@ public sealed partial class SimWorld
         Life.JoblessLeave();
         DerelictsDaily(derelicts);
         PlanShopping();
+        Outsiders.PlanDay(_malls.Standing, Clock.Day);
         PlanOutings();
         EventsDaily(trade);
 
@@ -157,7 +162,10 @@ public sealed partial class SimWorld
         income += Budget.LastExports;
         Budget.LastParking = ParkingFees();
         income += Budget.LastParking;
+        Budget.LastOutsideTrade = outsiders * CommerceSpecs.OutsiderPays;
+        income += Budget.LastOutsideTrade;
         TheftLossYesterday = stolen;
+        UnsavedLossYesterday = unsaved;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;

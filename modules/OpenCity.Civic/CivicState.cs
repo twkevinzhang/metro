@@ -15,6 +15,8 @@ public sealed class CivicState
     public float CrimeHeat;
     /// <summary>Shops and firms: thefts and burglaries today that nobody stopped.</summary>
     public int Thefts;
+    /// <summary>Shops and firms: people taken ill there today whom no ambulance reached in time.</summary>
+    public int Unsaved;
     /// <summary>Zoned buildings: how likely a fire is here, 0..1.</summary>
     public float FireRisk;
     /// <summary>Homes: how healthy life is here, 0..1.</summary>

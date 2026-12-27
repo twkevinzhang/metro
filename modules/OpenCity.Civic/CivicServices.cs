@@ -67,6 +67,9 @@ public sealed class CivicServices
     /// <summary>Share of its tax that thieves have left a building short of today.</summary>
     public static float TheftLoss(CivicState state) => Math.Min(CivicSpecs.TheftLossMax, state.Thefts * CivicSpecs.TheftLoss);
 
+    /// <summary>Share of its tax that a building is short of today for people no ambulance reached.</summary>
+    public static float UnsavedLoss(CivicState state) => Math.Min(CivicSpecs.UnsavedLossMax, state.Unsaved * CivicSpecs.UnsavedLoss);
+
     /// <summary>Land value a building of a town loses to crime, fire risk and (homes only) poor health.</summary>
     public static float LandGap(CivicState state, ZoneType zone)
     {
