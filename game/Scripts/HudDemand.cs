@@ -50,13 +50,6 @@ public partial class Hud
         }
     }
 
-    private void ToggleWants()
-    {
-        _wants.Visible = !_wants.Visible;
-        // both open beside the clock
-        if (_wants.Visible) _jump.Visible = _mood.Visible = false;
-    }
-
     private void ShowWants()
     {
         for (var i = 0; i < DemandRows.Length; i++)

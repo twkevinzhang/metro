@@ -77,17 +77,18 @@ public static class AdviserLines
         return said.Fact switch
         {
             AdviceFact.None => "",
-            AdviceFact.NotNeeded => L10n.T(Named()),
-            AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
+            AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + Service()), share),
+            AdviceFact.Stretched => string.Format(L10n.T("short." + Service()), said.Value.ToString("0")),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Outsiders => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
+            AdviceFact.Outsiders or AdviceFact.Unschooled => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
             AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
         };
 
         string Named() => $"advice.{who}.{said.Fact}";
+        string Service() => who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) };
     }
 
     /// <summary>Every set, for the pictures that show them all.</summary>
@@ -406,9 +407,21 @@ public static class AdviserLines
         ],
         ["police.outsiders"] =
         [
-            ("每天有一大批外地人進城上班，我一個都不認識。多蓋公寓，讓他們住下來吧。", "Crowds come in from outside to work and I know none of them. Build apartments and let them stay."),
-            ("下班就走的人，不會幫忙看著街坊。多蓋公寓，工作就會留給鄰居。", "People who leave at five do not look after the street. More apartments, and the jobs go to neighbours."),
-            ("再多警察也認不完外地來的臉。公寓比警車管用。", "No force can learn that many strange faces. Apartments would do more than patrol cars."),
+            ("每天有一大批外地人進城，我一個都不認識。給我更多警察局，明年也一樣。", "Crowds come in from outside and I know none of them. Give me more stations. Next year too."),
+            ("外地人不會進我們的小學，所以這班我得一直站下去。", "They will never sit in our schools, so I will be standing this watch for good."),
+            ("省下公寓的錢，記得留給警車。", "What you save on apartments, keep for patrol cars."),
+        ],
+        ["police.unschooled"] =
+        [
+            ("我抓到的人，悔過書連名字都寫錯。先蓋小學吧。", "They cannot spell their own names on the confession. Build an elementary school first."),
+            ("一間教室抵得過三台警車，而且比較安靜。", "One classroom is worth three patrol cars, and it is quieter."),
+            ("白天沒地方上課的人，晚上就來找我。", "Those with no class to go to by day come to see me by night."),
+        ],
+        ["police.stretched"] =
+        [
+            ("到處都有警察局，可是到處都只有我一個人。", "There are stations everywhere, and in every one of them there is only me."),
+            ("報案電話要抽號碼牌了，現在叫到上禮拜。", "Callers take a number now. We are serving last week."),
+            ("人手不夠。我昨天派了那隻走丟的貓去巡邏。", "We are short of hands. Yesterday I sent the lost cat on patrol."),
         ],
         ["police.awful"] =
         [
@@ -439,6 +452,12 @@ public static class AdviserLines
             ("燒起來會很壯觀，建議您先截圖。", "It will be quite a sight when it burns. Take a screenshot now."),
             ("我見過大火，也見過濃煙，沒見過這種膽量。", "I have seen flames and I have seen smoke. I have never seen nerve like yours."),
         ],
+        ["fire.stretched"] =
+        [
+            ("局蓋得夠近，人卻不夠。水管要有人拿啊。", "The stations are close enough. But somebody has to hold the hose."),
+            ("我們一天跑太多趟，消防車已經自己認得路了。", "We go out so often that the engine knows the way by itself."),
+            ("隊上輪班輪到連那隻貓都排進去了。", "The roster is so thin that the cat is on it."),
+        ],
         ["fire.burning"] =
         [
             ("失火了！您還在這裡看我說話？", "Something is on fire! And you are sitting here reading what I say?"),
@@ -467,6 +486,12 @@ public static class AdviserLines
             ("這麼多人看不到醫生。您的處方是『忍耐』嗎？", "So many people without a doctor. Is your prescription 'put up with it'?"),
             ("這座城市的病我診斷出來了，病名是市長。", "I have found out what ails this city. It is the Mayor."),
             ("您可以重新讀檔，居民只有一條命。", "You can load a save. They only get one life."),
+        ],
+        ["health.stretched"] =
+        [
+            ("診所就在巷口，隊伍也排到巷口。", "The clinic is just round the corner. So is the end of the queue."),
+            ("醫生看診一位三十秒，其中二十秒是道歉。", "Thirty seconds a patient, and twenty of them are an apology."),
+            ("護理師也需要護理師了。", "The nurses could do with a nurse."),
         ],
         // ---- 站長 / stationmaster ----
         ["metro.start"] =

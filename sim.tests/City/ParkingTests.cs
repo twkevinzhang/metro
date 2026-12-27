@@ -21,7 +21,6 @@ public class ParkingTests
     {
         var w = SimWorld.CreateNew(7);
         Array.Clear(w.Water);
-        w.RequireParking(true);
         w.Budget.Money = 50_000_000;
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
         foreach (var (x, kind) in new[] { (100, BuildingKind.PowerPlant), (102, BuildingKind.WaterPump), (104, BuildingKind.SewagePlant), (106, BuildingKind.GarbageDump) })
@@ -271,9 +270,6 @@ public class ParkingTests
         SaveGame.Save(w, file);
         file.Position = 0;
         Assert.Equal(w.Budget.LastParking, SaveGame.Load(file).Budget.LastParking);
-        w.RequireParking(false);
-        for (var day = w.Clock.Day; w.Clock.Day == day;) w.Step();
-        Assert.Equal(0, w.Budget.LastParking);
     }
 
     [Fact]
@@ -305,7 +301,6 @@ public class ParkingTests
     public void AFullMallSendsPeopleToTheNext_NeighboursWalk_AndItFillsAgain()
     {
         var w = MallTown.Create(malls: [(48, 3), (57, 3)]);
-        w.RequireParking(true);
         w.BeginLeap();
         w.RunTo(1, 0);
         Assert.True(w.NeedsParking);
@@ -382,28 +377,29 @@ public class ParkingTests
         }
     }
 
-    // ---- the switch, and saves ----
+    // ---- saves ----
 
+    /// <summary>From before there were car parks, or with them turned off: whoever is out in a car has left it at no space.</summary>
     [Fact]
-    public void SwitchedOnAtNoon_StartsAtMidnight_AndOffAtOnce()
+    public void ASaveThatKnowsOfNoSpaces_NeedsThemFromMidnightOn()
     {
-        var t = Town(carPark: true);
-        t.W.BeginLeap();
-        t.W.RequireParking(false);
-        t.W.RunTo(0, 12);
-        t.W.RequireParking(true);
-        Assert.Equal((true, false), (t.W.WantsParking, t.W.NeedsParking));
+        var before = Town(carPark: true);
+        before.W.BeginLeap();
+        before.W.RunTo(0, 5);
+        var d = SaveGame.Capture(before.W);
+        d.Parking = false;
+        var w = SimWorld.Restore(d);
+        var t = new Works(w, w.At(50), w.At(80), [.. Enumerable.Range(0, w.People.Capacity).Where(r => w.People.Alive[r] && w.People.Worker[r])]);
+        w.BeginLeap();
+        Assert.False(w.NeedsParking);
+        w.RunTo(0, 12);
+        Assert.Equal((false, 0), (w.NeedsParking, t.TakenBeside));
         Evening(t);
-        t.W.RunTo(1, 0);
-        Assert.True(t.W.NeedsParking);
-        t.W.RunTo(1, 6);
+        w.RunTo(1, 0);
+        Assert.True(w.NeedsParking);
+        w.RunTo(1, 6);
         Morning(t);
         Assert.True(t.TakenBeside > 0);
-        t.W.RequireParking(false);
-        Assert.Equal((false, 0), (t.W.NeedsParking, t.TakenBeside));
-        t.W.RunTo(1, 16);
-        Evening(t);
-        Assert.Equal(120, t.In(ResidentState.Home).Count());
     }
 
     [Theory]
@@ -421,7 +417,7 @@ public class ParkingTests
         file.Position = 0;
         var copy = SaveGame.Load(file);
         var l = new Works(copy, copy.At(50), copy.At(80), [.. Enumerable.Range(0, copy.People.Capacity).Where(r => copy.People.Alive[r] && copy.People.Worker[r])]);
-        Assert.Equal((true, true, away), (copy.NeedsParking, copy.WantsParking, l.In(ResidentState.Work).Count()));
+        Assert.Equal((true, away), (copy.NeedsParking, l.In(ResidentState.Work).Count()));
         if (hour == 12) Assert.Equal((t.Taken, t.TakenBeside), (l.Taken, l.TakenBeside));
         else Assert.True(l.Taken + l.TakenBeside >= t.Taken + t.TakenBeside);
         Assert.InRange(l.Taken, 1, 20);
@@ -446,18 +442,6 @@ public class ParkingTests
         var before = Ways(t.W);
         Assert.Contains(before, o => o is (> 0, ShopMode.Car, >= 0));
         Assert.Equal(before, Ways(copy));
-    }
-
-    [Fact]
-    public void OldSaves_NeedNoParking()
-    {
-        var w = SimWorld.CreateNew(7);
-        Assert.Equal((false, false), (w.NeedsParking, w.WantsParking));
-        using var file = new MemoryStream();
-        SaveGame.Save(w, file);
-        Assert.DoesNotContain("arking", System.Text.Encoding.UTF8.GetString(file.ToArray()));
-        file.Position = 0;
-        Assert.False(SaveGame.Load(file).NeedsParking);
     }
 
     // ---- the money for it ----

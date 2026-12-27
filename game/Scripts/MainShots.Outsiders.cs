@@ -9,7 +9,7 @@ namespace OpenCity.Game;
 
 public partial class Main
 {
-    /// <summary>People from outside. The shoppers: a mall by a coach terminal, its card and its map, the malls a terminal in hand would reach, the books and the bus driver; then the trouble they bring to a city: the card of a firm, a call for an ambulance and the policeman (<c>--outsiders=folder</c>).</summary>
+    /// <summary>People from outside. The shoppers: a mall by a coach terminal, its card and its map, the malls a terminal in hand would reach, the books and the bus driver; then the trouble people without schooling bring to a city: the cards of a firm and a home, the books, crime, a call for an ambulance and the policeman (<c>--outsiders=folder</c>).</summary>
     private async Task OutsiderShots(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -25,7 +25,6 @@ public partial class Main
         {
             w.Budget.Money += 5_000_000;
             Array.Clear(w.Water);
-            w.RequireParking(true);
             w.PlaceRoad(new(SimWorld.StreetEndX, y), new(120, y), 4);
             foreach (var (x, kind) in new[] { (100, BuildingKind.PowerPlant), (102, BuildingKind.WaterPump), (104, BuildingKind.SewagePlant), (106, BuildingKind.CarPark) }) w.PlaceUtility(new(x, y + 1), kind);
             w.PlaceUtility(new(84, y + 1), BuildingKind.CarPark);
@@ -73,18 +72,18 @@ public partial class Main
             PlayDemo(DemoSize.Small);
             await Wait(1);
             SetSpeed(GameSpeed.Paused);
-            Int2 firm = default;
+            Int2 firm = default, home = default;
             Host.ReadLocked(w =>
             {
                 // to the first working day, when the staff from outside have been hired
                 w.BeginLeap();
                 for (var from = w.Clock.Day; w.Clock.Day == from || w.Clock.HourOfDay < 12;) w.Step();
                 w.EndLeap();
-                firm = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Abandoned: false }).MaxBy(b => w.OutsidersAt(b!))!.Cell;
-                foreach (var b in w.Buildings) if (b is not null) b.CrimeHeat = 0.3f;
+                firm = w.Buildings.Where(b => b is { Zone: ZoneType.Industrial, Abandoned: false }).MaxBy(b => w.UnschooledAt(b!))!.Cell;
                 w.RecomputeCivic();
+                home = w.Buildings.Where(b => b is { Zone: ZoneType.Residential, Abandoned: false }).MaxBy(b => w.UnschooledAt(b!))!.Cell;
                 w.StartCall(firm);
-                GD.Print($"OUTSIDERS at={w.OutsidersAt(w.BuildingOn(firm)!)} crime={w.CrimeRate} external={w.ExternalWorkers} advice={w.AdviceFrom(Adviser.Police)} calls={w.Calls.Count}");
+                GD.Print($"OUTSIDERS at={w.UnschooledAt(w.BuildingOn(firm)!)} crime={w.CrimeRate} unschooled={w.Unschooled}/{w.UnschooledFromOutside} cover={w.PoliceCover:F2}/{w.FireCover:F2}/{w.ClinicCover:F2} cost={w.CrimeLossYesterday}/{w.UnsavedLossYesterday} advice={w.AdviceFrom(Adviser.Police)} calls={w.Calls.Count}");
             });
             foreach (var (language, tag) in new[] { (0, "zh"), (1, "en") })
             {
@@ -93,7 +92,14 @@ public partial class Main
                 Select(firm);
                 await Shot($"5-firm-{tag}");
                 GD.Print($"OUTSIDERS tip {_hud.PoliceTip.Replace("\n", " | ")}");
+                Select(home);
+                await Shot($"5-home-{tag}");
                 ClearSelection();
+                foreach (var (d, name) in new[] { (Domain.Money, "8-money"), (Domain.Police, "8-crime") })
+                {
+                    Domains.Set(d);
+                    await Shot($"{name}-{tag}");
+                }
                 Domains.Set(Domain.Health);
                 Domains.SetView(1);
                 await Shot($"6-call-{tag}");

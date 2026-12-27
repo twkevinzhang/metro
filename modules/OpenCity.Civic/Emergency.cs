@@ -117,9 +117,9 @@ public sealed class Emergency
     // ---- risk and health ----
 
     /// <summary>
-    /// Fire risk of every zoned building (industry, tall buildings, people from off the map, standing derelict and derelict neighbours raise it, a fire station in
+    /// Fire risk of every zoned building (industry, tall buildings, people without schooling, standing derelict and derelict neighbours raise it, a fire station in
     /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer and industry
-    /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings). Homes call an ambulance by how poor their health is, shops and firms by how many from off the map are there.
+    /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings). Everybody calls an ambulance by how many without schooling are there, homes by how poor their health is as well.
     /// </summary>
     /// <param name="blight">By cell, from the last time crime was looked at.</param>
     internal void Assess(bool town, ReadOnlySpan<Conditions> conditions, ReadOnlySpan<float> blight, ReadOnlySpan<float> parkBonus, ServiceReach fire, ServiceReach clinic)
@@ -139,14 +139,15 @@ public sealed class Emergency
             var state = _states[b.Id]!;
             var live = _map.Alive(b.Id);
             state.FireRisk = 0;
-            var outsiders = conditions[b.Id].Outsiders;
+            var unschooled = conditions[b.Id].Unschooled;
+            var calls = CivicSpecs.CallsPerHundredUnschooled * unschooled / 100;
             if (town)
             {
                 var risk = CivicSpecs.FireRiskBase + CivicSpecs.FireRiskPerLevel * (_map.Buildings.Level(b.Id) - 1)
                     + (b.Zone == ZoneType.Industrial ? CivicSpecs.FireRiskIndustry : b.Zone == ZoneType.Commercial ? CivicSpecs.FireRiskCommerce : 0)
                     + CivicSpecs.FireRiskFromBlight * Math.Min(1f, blight[i])
                     + (_map.Buildings.Abandoned(b.Id) ? CivicSpecs.FireRiskDerelict : 0)
-                    + CivicSpecs.FirePerHundredOutsiders * outsiders / 100
+                    + Math.Min(CivicSpecs.FireFromUnschooledMax, CivicSpecs.FirePerHundredUnschooled * unschooled / 100)
                     - CivicSpecs.FireStationRelief * fire.At(i);
                 state.FireRisk = Math.Clamp(risk, 0f, 1f);
                 if (CanBurn(b.Id) && state.FireRisk > 0)
@@ -158,7 +159,7 @@ public sealed class Emergency
             }
             if (b.Zone != ZoneType.Residential)
             {
-                if (town && live) MayCall(b.Id, CivicSpecs.CallsPerHundredOutsiders * outsiders / 100);
+                if (town && live) MayCall(b.Id, calls);
                 continue;
             }
             var c = conditions[b.Id];
@@ -171,7 +172,7 @@ public sealed class Emergency
             var occupants = _map.Buildings.Occupants(b.Id);
             sum += state.Health * occupants;
             people += occupants;
-            if (town && live) MayCall(b.Id, 1 - state.Health);
+            if (town && live) MayCall(b.Id, 1 - state.Health + calls);
         }
         HealthRate = people > 0 ? (float)(sum / people) : 0;
         RefreshResponseMaps();
@@ -250,7 +251,7 @@ public sealed class Emergency
             {
                 _calls.RemoveAt(i);
                 MissedToday++;
-                if (caller.Zone != ZoneType.Residential) _states[caller.Id]!.Unsaved++;
+                _states[caller.Id]!.Unsaved++;
             }
         }
         for (var n = Due(_fireWeight * CivicSpecs.FireEventRate); n > 0 && _fires.Count < MaxFires; n--)

@@ -207,9 +207,9 @@ public static class Specs
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
     public static int LandTier(float value) => LandValue.Tier(value);
 
-    public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = CivicSpecs.PoliceServes;
-    public const int FireStationCost = 12_000, FireStationUpkeep = 200, FireStationServes = CivicSpecs.FireStationServes;
-    public const int ClinicCost = 15_000, ClinicUpkeep = 260, ClinicServes = CivicSpecs.ClinicServes;
+    public const int PoliceCost = 6_000, PoliceUpkeep = 275, PoliceServes = CivicSpecs.PoliceServes;
+    public const int FireStationCost = 6_000, FireStationUpkeep = 250, FireStationServes = CivicSpecs.FireStationServes;
+    public const int ClinicCost = 7_500, ClinicUpkeep = 325, ClinicServes = CivicSpecs.ClinicServes;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = CivicSpecs.ServiceRadius;
     /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1, and at a home with <see cref="Building.Health"/> 0.</summary>

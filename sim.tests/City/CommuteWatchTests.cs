@@ -128,6 +128,9 @@ public class CommuteWatchTests
     {
         var w = Town();
         var firms = Firms(w).Select(b => b.Id).ToArray();
+        // with a space at every door they would all drive: half of the firms have none left
+        for (var i = 0; i < firms.Length; i += 2)
+            while (w.Parks.Take(firms[i], staff: false) >= 0) { }
         Look(w, firms[0]);
         Assert.Equal((0, 0), (_watch.UnderWay, _watch.Marks.Count));
         var kinds = new HashSet<CommuteMarkKind>();

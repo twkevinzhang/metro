@@ -141,8 +141,8 @@ public class CoverageTests
         t.States[home]!.Crime = t.States[home]!.FireRisk = 0.9f; // from a time when the place was larger
         t.LookOver();
         Assert.Equal(town, CivicServices.IsTown(population));
-        // 0.25 + 0.35 * (1 - 0.5) + 0.15 without a school; 0.35 for a building of level 1
-        Assert.Equal(town ? 0.575f : 0, t.States[home]!.Crime, 5);
+        // 0.25 + 0.35 * (1 - 0.5); 0.35 for a building of level 1
+        Assert.Equal(town ? 0.425f : 0, t.States[home]!.Crime, 5);
         Assert.Equal(town ? 0.35f : 0, t.States[home]!.FireRisk, 5);
         // a village does not miss its clinic
         Assert.Equal(town ? 0.6f : 0.9f, t.States[home]!.Health, 5);

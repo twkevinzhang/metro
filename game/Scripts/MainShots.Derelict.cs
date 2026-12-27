@@ -27,7 +27,7 @@ public partial class Main
         Host.ReadLocked(w =>
         {
             var b = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Occupants: > 0 })!;
-            (b.Abandoned, b.Exit, b.LandState.EmptyDays, b.LandState.MendedDays) = (true, ExitReason.Commute, 3, 2);
+            (b.Abandoned, b.Exit, b.LandState.MendedDays) = (true, ExitReason.Commute, 2);
             home = b.Cell;
         });
         (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3((home.X + 0.5f) * 24, 0, (home.Y + 0.5f) * 24), 260, Mathf.DegToRad(40));

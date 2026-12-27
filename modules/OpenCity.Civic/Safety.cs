@@ -105,7 +105,7 @@ public sealed class Safety
     // ---- crime level ----
 
     /// <summary>
-    /// Crime of every zoned building: poor land, a jobless city, unschooled homes, derelict neighbours and people from off the map raise it,
+    /// Crime of every zoned building: poor land, a jobless city, derelict neighbours and people without schooling raise it,
     /// police cover and streets that patrols really get to lower it. Villages have none.
     /// </summary>
     internal void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions, ServiceReach police)
@@ -132,11 +132,10 @@ public sealed class Safety
             var occupants = _map.Buildings.Occupants(b.Id);
             var crime = CivicSpecs.CrimeBase + CivicSpecs.CrimeFromLowValue * (1 - conditions[b.Id].LandValue) + jobless
                 + CivicSpecs.CrimeFromBlight * Math.Min(1f, _blight[i])
-                + CivicSpecs.CrimePerHundredOutsiders * conditions[b.Id].Outsiders / 100
+                + Math.Min(CivicSpecs.CrimeFromUnschooledMax, CivicSpecs.CrimePerHundredUnschooled * conditions[b.Id].Unschooled / 100)
                 - CivicSpecs.CrimePoliceRelief * police.At(i)
                 - CivicSpecs.CrimePatrolRelief * _patrolAvg[i]
                 + state.CrimeHeat;
-            if (b.Zone == ZoneType.Residential) crime += CivicSpecs.CrimeFromNoSchool * (1 - state.Education);
             state.Crime = Math.Clamp(crime, 0f, 1f);
             sum += state.Crime * occupants;
             heads += occupants;
@@ -191,7 +190,7 @@ public sealed class Safety
         {
             if (tick - _crimes[i].StartTick < CrimeTicks) continue;
             Heat(_crimes[i].Cell, CivicSpecs.CrimeHeatStep);
-            if (_crimes[i].Steals && _map.On(_crimes[i].Cell) is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial or ZoneType.Industrial } robbed) _states[robbed.Id]!.Thefts++;
+            if (_map.On(_crimes[i].Cell) is { Kind: BuildingKind.Zoned } victim) _states[victim.Id]!.GotAway++;
             _crimes.RemoveAt(i);
         }
         if (minute % CivicSpecs.RefillMinutes == 0) EnsurePatrols();

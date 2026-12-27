@@ -111,7 +111,7 @@ public partial class ToolController : Node3D
     /// <summary>Placed buildings that cost at least this much are not bulldozed without asking.</summary>
     public const int DearFrom = 5_000;
     private Main _main = null!;
-    /// <summary>World rectangle (x, z) around all the bulldozer is about to clear; the cells of the global <c>spot_map</c> in it glow.</summary>
+    /// <summary>World rectangle (x, z) around all the bulldozer is about to clear, or that would be undone; the cells of the global <c>spot_map</c> in it glow.</summary>
     public Rect2? Spot { get; private set; }
     private readonly byte[] _spotCells = new byte[Grid.CellCount];
     private ImageTexture _spotMap = null!;
@@ -247,7 +247,7 @@ public partial class ToolController : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         // a question on screen wants its answer first, and so does which city to play
-        if (_main.Asking || _main.Choosing) return;
+        if (_main.Asking || _main.Covered) return;
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:
@@ -547,8 +547,7 @@ public partial class ToolController : Node3D
         if (IsRoad(Tool))
         {
             RoadLegs(a, h, _legs);
-            foreach (var (la, lb) in _legs)
-                _main.Host.Enqueue(Tool == Tool.OneWay ? new PlaceOneWay(la, lb, Raised) : Raised ? new PlaceDeck(la, lb, Lanes(Tool)) : new PlaceRoad(la, lb, Lanes(Tool)));
+            _main.Host.Enqueue(new Together([.. _legs.Select(l => (ISimCommand)(Tool == Tool.OneWay ? new PlaceOneWay(l.Item1, l.Item2, Raised) : Raised ? new PlaceDeck(l.Item1, l.Item2, Lanes(Tool)) : new PlaceRoad(l.Item1, l.Item2, Lanes(Tool))))]));
             _lastPreviewEnd = null;
             return;
         }
@@ -736,8 +735,10 @@ public partial class ToolController : Node3D
 
     public override void _Process(double delta)
     {
-        Hover = CellUnder(Pointer);
+        // what the hand would do is out of the way while it is shown what would be undone
+        Hover = ShowsUndo ? null : CellUnder(Pointer);
         UpdatePreview();
+        LightUndo();
         if (_unbuilt is not { } due || !_model.Visible || (_rested += delta) < 0.12) return;
         _model.Mesh = Models.Build(due.Kind, due.Faces);
         _unbuilt = null;
@@ -967,13 +968,7 @@ public partial class ToolController : Node3D
                 });
                 lift = c => above.Contains(c) ? Interchange.DeckHeight : 0;
                 tints = cells.ConvertAll(c => gone.Contains(c) ? col : new Color(1, 1, 1, 0.12f));
-                Array.Clear(_spotCells);
-                Spot = null;
-                if (gone.Count == 0) break;
-                foreach (var c in gone) _spotCells[Grid.Index(c)] = 255;
-                _spotMap.Update(Image.CreateFromData(Grid.Size, Grid.Size, false, Image.Format.R8, _spotCells));
-                int x0 = gone.Min(c => c.X), y0 = gone.Min(c => c.Y), x1 = gone.Max(c => c.X), y1 = gone.Max(c => c.Y);
-                Spot = new Rect2(x0 * Grid.CellMeters, y0 * Grid.CellMeters, (x1 - x0 + 1) * Grid.CellMeters, (y1 - y0 + 1) * Grid.CellMeters);
+                LightUp(gone);
                 break;
             }
             case Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH:

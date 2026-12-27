@@ -315,6 +315,44 @@ public sealed partial class MetroService
         NetworkChanged();
     }
 
+    /// <summary>Has the lines run as they once did, by their colours. Those that do so already are left alone.</summary>
+    public void Become(IEnumerable<SavedLine> lines, double now)
+    {
+        var others = Network.Lines.ToList();
+        var changed = lines.Where(l => !others.Remove(others.Find(o => o.Color == l.Color && o.Trains == l.Vehicles && Same(o, l))!)).ToList();
+        if (changed.Count == 0 && others.Count == 0) return;
+        var stranded = new List<(MetroRider, int)>();
+        var missing = new List<SavedLine>();
+        foreach (var was in changed)
+        {
+            if (others.Find(o => o.Color == was.Color) is not { } line)
+            {
+                missing.Add(was);
+                continue;
+            }
+            others.Remove(line);
+            if (Same(line, was))
+            {
+                SetTrains(line.Id, was.Vehicles, now);
+                continue;
+            }
+            stranded.AddRange(ScrapTrains(line));
+            (line.Stations, line.Loop, line.Trains) = ([.. was.Stops], was.Loop, was.Vehicles);
+            line.Rebuild(_buildings);
+            SpawnTrains(line, now);
+        }
+        foreach (var line in others)
+        {
+            stranded.AddRange(ScrapTrains(line));
+            Network.Lines.Remove(line);
+        }
+        foreach (var was in missing) AddLine([.. was.Stops], was.Loop, was.Vehicles, was.Color, now);
+        NetworkChanged();
+        ResettleRiders(stranded, now);
+
+        static bool Same(MetroLine line, SavedLine was) => line.Loop == was.Loop && line.Stations.SequenceEqual(was.Stops);
+    }
+
     private void AddLine(List<int> ids, bool loop, int trains, int color, double now)
     {
         var line = new MetroLine { Id = _nextLineId++, Color = color, Stations = ids, Loop = loop, Trains = Math.Clamp(trains, MetroNetwork.MinTrains, MetroNetwork.MaxTrains) };

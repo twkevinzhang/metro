@@ -167,13 +167,22 @@ public sealed record SetArterial(Int2 A, Int2 B) : ISimCommand
     public void Apply(SimWorld w) => w.SetArterial(A, B);
 }
 
-/// <inheritdoc cref="SimWorld.RequireParking"/>
-public sealed record RequireParking(bool On) : ISimCommand
-{
-    public void Apply(SimWorld w) => w.RequireParking(On);
-}
-
 public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);
+}
+
+/// <summary>Orders that came from one gesture of the player, so that they are taken back as one.</summary>
+public sealed record Together(params ISimCommand[] All) : ISimCommand
+{
+    public void Apply(SimWorld w)
+    {
+        foreach (var c in All) c.Apply(w);
+    }
+}
+
+/// <inheritdoc cref="SimWorld.Undo"/>
+public sealed record Undo : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Undo();
 }

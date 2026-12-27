@@ -5,7 +5,7 @@ public sealed partial class SimWorld
 {
     private readonly CivicServices _civic;
     private Conditions[] _conditions = [];
-    private int[] _staffFromOutside = [];
+    private int[] _unschooled = [];
     private float[] _homeEducation = [];
     private float[] _stationBonus => Transit.Metro.StationLift;
 
@@ -26,24 +26,50 @@ public sealed partial class SimWorld
     /// <summary>Takes vehicles off the road wherever they are; nobody hears of their trips again.</summary>
     private void Recall(IReadOnlySet<TripOwner> owners) => Traffic.Recall(owners);
 
-    private Headcount HeadsNow => new(Population, People.AliveCount, Employed, Unemployed);
+    private Headcount HeadsNow => new(Population, People.AliveCount + _shoppersFromOutside, Employed, Unemployed, Unschooled);
+
+    private int _shoppersFromOutside;
+    /// <summary>People without schooling: residents who never finished elementary school, and everybody from off the map who works here or came to shop yesterday. As of the last time the services were looked over.</summary>
+    public int Unschooled { get; private set; }
+    /// <summary>Those of them who are from off the map, and never will be schooled.</summary>
+    public int UnschooledFromOutside { get; private set; }
+
+    /// <summary>Everybody counts once: residents at home, the others where they work or shopped.</summary>
+    private void CountUnschooled()
+    {
+        if (_unschooled.Length < Buildings.Count) _unschooled = new int[Buildings.Count * 2];
+        Array.Clear(_unschooled);
+        int all = 0, outside = 0;
+        for (var p = 0; p < People.Capacity; p++)
+        {
+            if (!People.Alive[p] || People.Schooled[p] != Schooling.None) continue;
+            all++;
+            var from = People.Home[p] == Residents.Outside;
+            if (from) outside++;
+            if ((from ? People.Job[p] : People.Home[p]) is >= 0 and var at) _unschooled[at]++;
+        }
+        _shoppersFromOutside = 0;
+        foreach (var b in Buildings)
+        {
+            if (b is not { IsMall: true, Abandoned: false }) continue;
+            var came = b.MallState.OutsideByYesterday.Sum();
+            _unschooled[b.Id] += came;
+            _shoppersFromOutside += came;
+        }
+        (Unschooled, UnschooledFromOutside) = (all + _shoppersFromOutside, outside + _shoppersFromOutside);
+    }
+
+    /// <summary>How many people without schooling are at a building, as of the last time the services were looked over. They bring crime, fires and calls for an ambulance.</summary>
+    public int UnschooledAt(Building b) => b.Id < _unschooled.Length ? _unschooled[b.Id] : 0;
 
     private ReadOnlySpan<Conditions> ConditionsNow()
     {
         if (_conditions.Length < Buildings.Count) _conditions = new Conditions[Buildings.Count * 2];
-        if (_staffFromOutside.Length < Buildings.Count) _staffFromOutside = new int[Buildings.Count * 2];
-        Array.Clear(_staffFromOutside);
-        for (var p = 0; p < People.Capacity; p++)
-            if (People.Alive[p] && People.Home[p] == Residents.Outside && People.Job[p] is >= 0 and var job) _staffFromOutside[job]++;
+        CountUnschooled();
         for (var i = 0; i < Buildings.Count; i++)
-            _conditions[i] = Buildings[i] is { } b ? new(b.LandValue, b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry), OutsidersAt(b, _staffFromOutside[i])) : default;
+            _conditions[i] = Buildings[i] is { } b ? new(b.LandValue, b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry), b.Abandoned ? 0 : _unschooled[i]) : default;
         return _conditions.AsSpan(0, Buildings.Count);
     }
-
-    /// <summary>People from off the map at a shop or firm: those who work there and those who came to shop yesterday. They bring crime, fires and calls for an ambulance.</summary>
-    public int OutsidersAt(Building b) => b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential } ? OutsidersAt(b, StaffOf(b).Outside) : 0;
-
-    private static int OutsidersAt(Building b, int staff) => b.Abandoned || b.Zone == ZoneType.Residential ? 0 : staff + b.MallState.OutsideByYesterday.Sum();
 
     /// <summary>How far the stations' staff stretches over the whole population, 0..1.</summary>
     public float PoliceCover => _civic.Coverage.Police.Cover;
@@ -105,7 +131,8 @@ public sealed partial class SimWorld
     public void RecomputeCivic()
     {
         RecomputeStationBonus();
-        _civic.Survey(People.AliveCount);
+        CountUnschooled();
+        _civic.Survey(HeadsNow);
         CoverHomes();
         RevalueLand();
         Life.HomeSchooling(ref _homeEducation);
@@ -119,6 +146,19 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
             if (b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }) b.StaffState.SickShare = NeedsServices ? CivicServices.SickLeave(b.CivicState) : 0;
     }
+
+    /// <summary>Share of the people a service fails: those it does not get to, and of the others as many as its staff is too few for. Schools have their seats counted elsewhere.</summary>
+    public float Unserved(BuildingKind service) => LeftOut(service) is var left && NeedsServices && Serves(service) > 0 ? 1 - (1 - left) * CoverOf(service) : left;
+
+    /// <summary>How many more stations it takes before their staff goes round; 0 when it does.</summary>
+    public int StationsShort(BuildingKind service) => !NeedsServices || Serves(service) is not (> 0 and var each) ? 0
+        : Math.Max(0, (HeadsNow.Load + each - 1) / each - Buildings.Count(b => b is { AccessCell: >= 0 } && b.Kind == service));
+
+    /// <summary>How many people the services have to look after, those without schooling counted <see cref="CivicSpecs.UnschooledCountAs"/> times.</summary>
+    public int ServiceLoad => HeadsNow.Load;
+
+    private float CoverOf(BuildingKind service) => service switch { BuildingKind.PoliceStation => PoliceCover, BuildingKind.FireStation => FireCover, _ => ClinicCover };
+    private static int Serves(BuildingKind service) => service switch { BuildingKind.PoliceStation => CivicSpecs.PoliceServes, BuildingKind.FireStation => CivicSpecs.FireStationServes, BuildingKind.Clinic => CivicSpecs.ClinicServes, _ => 0 };
 
     /// <summary>Share of the people in the city that a service does not get to; 0 while the city is too small to miss it. Police and fire brigade are there for staff as well as residents.</summary>
     public float LeftOut(BuildingKind service)

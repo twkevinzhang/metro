@@ -22,8 +22,6 @@ public static class MoveOut
 
     /// <summary>A derelict building fills up again after so many days in a row on which what drove everybody out was mended.</summary>
     public const int DaysToReturn = 4;
-    /// <summary>One that has stood empty this many days, with nothing looking up, is past saving.</summary>
-    public const int DaysUntilLost = 7;
     /// <summary>A derelict building has no commute of its own to go by; what goes on this many cells around stands in for it.</summary>
     public const int NearCells = 10;
 

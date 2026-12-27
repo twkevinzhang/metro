@@ -51,6 +51,9 @@ public sealed partial class SimWorld
         {
             var b = Buildings[bi];
             if (b is null) continue;
+            stolen += b.CivicState.GotAway;
+            unsaved += b.CivicState.Unsaved;
+            (b.CivicState.GotAway, b.CivicState.Unsaved) = (0, 0);
             if (b.Kind != BuildingKind.Zoned)
             {
                 expense += Specs.UtilityUpkeep(b.Kind, factor);
@@ -94,13 +97,7 @@ public sealed partial class SimWorld
                 var usual = TaxOf(b);
                 var due = b.Zone == ZoneType.Commercial ? (long)(usual * boost) : usual;
                 if (!held) trade += due - usual;
-                var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
-                b.CivicState.Thefts = 0;
-                stolen += lost;
-                var missed = (long)(due * CivicServices.UnsavedLoss(b.CivicState));
-                b.CivicState.Unsaved = 0;
-                unsaved += missed;
-                Collect(due - lost - missed);
+                Collect(due);
             }
             // whoever would rather move has had a bad day, and nobody else has
             b.Exit = ExitReasonOf(b, Tuning.ExitAttendance);
@@ -164,8 +161,9 @@ public sealed partial class SimWorld
         income += Budget.LastParking;
         Budget.LastOutsideTrade = outsiders * CommerceSpecs.OutsiderPays;
         income += Budget.LastOutsideTrade;
-        TheftLossYesterday = stolen;
-        UnsavedLossYesterday = unsaved;
+        CrimeLossYesterday = (long)Math.Round(stolen * CivicSpecs.CrimeCost * factor);
+        UnsavedLossYesterday = (long)Math.Round(unsaved * CivicSpecs.UnsavedCost * factor);
+        expense += CrimeLossYesterday + UnsavedLossYesterday;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;

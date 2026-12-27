@@ -130,7 +130,7 @@ public partial class Main : Node3D
             _ => Sfx.Click,
         });
 
-        Host = new SimHost(EmptyLand()) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
+        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
         // nothing has changed yet, but the plain view has its own rules too
@@ -175,6 +175,18 @@ public partial class Main : Node3D
         if (autosaves is not null) _ = AutosaveShots(autosaves["--autosaves=".Length..]);
         var start = Array.Find(args, a => a.StartsWith("--start="));
         if (start is not null) _ = StartShots(start["--start=".Length..]);
+        var wall = Array.Find(args, a => a.StartsWith("--save-wall="));
+        if (wall is not null) _ = SaveWallShots(wall["--save-wall=".Length..]);
+        var panels = Array.Find(args, a => a.StartsWith("--panels="));
+        if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
+        var care = Array.Find(args, a => a.StartsWith("--care="));
+        var fields = Array.Find(args, a => a.StartsWith("--fields="));
+        if (care is not null) _ = CareShots(care["--care=".Length..]);
+        if (fields is not null) _ = FieldShots(fields["--fields=".Length..], false);
+        var words = Array.Find(args, a => a.StartsWith("--field-words="));
+        if (words is not null) _ = FieldShots(words["--field-words=".Length..], true);
+        var onePanel = Array.Find(args, a => a.StartsWith("--one-panel="));
+        if (onePanel is not null) _ = PanelSteps(onePanel["--one-panel=".Length..]);
         var pictures = Array.Find(args, a => a.StartsWith("--start-pictures="));
         if (pictures is not null) _ = StartPictures(pictures["--start-pictures=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
@@ -189,6 +201,8 @@ public partial class Main : Node3D
         if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
         var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
         if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
+        var undo = Array.Find(args, a => a.StartsWith("--undo="));
+        if (undo is not null) _ = UndoShots(undo["--undo=".Length..]);
         var arterial = Array.Find(args, a => a.StartsWith("--arterial="));
         if (arterial is not null) _ = ArterialShots(arterial["--arterial=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
@@ -260,17 +274,9 @@ public partial class Main : Node3D
             w = DemoCity.Create(Seed());
             w.Prebuild(40);
         }
-        else w = EmptyLand();
+        else w = SimWorld.CreateNew(Seed());
         Enter(w, demo);
     });
-
-    /// <summary>A city that is only beginning, by all of today's rules.</summary>
-    private static SimWorld EmptyLand()
-    {
-        var w = SimWorld.CreateNew(Seed());
-        w.RequireParking(true);
-        return w;
-    }
 
     public async void PlayDemo(DemoSize size) => await Leave(() => Enter(DemoSave.Load(size), built: true));
 
@@ -445,7 +451,14 @@ public partial class Main : Node3D
                 if (n >= 0 && w.Buses.Stops.ContainsKey(n)) line = _bus.LineAt(n, previousLine);
             }
         });
+        // the card of a line goes with the maps that draw lines; on any other a station is a building like all the rest
+        if (Domains.Current is not (Domain.None or Domain.Metro or Domain.Bus))
+        {
+            rail = -1;
+            if (line >= 0) Tools.SetTool(Tool.Inspect);
+        }
         ClearSelection();
+        if (building || land || line >= 0 || rail >= 0) _hud.ShutPanels();
         _selectedLine = line;
         if (line >= 0) return;
         _selectedMetro = rail;
@@ -455,7 +468,20 @@ public partial class Main : Node3D
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } k || Choosing) return;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (k.Keycode == Key.Escape && !Asking && _hud.ShutPanels())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_hud.Covered)
+        {
+            if (k.Keycode != Key.Escape) return;
+            _hud.Back();
+            // or the tool in hand would be put down as well
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         switch (k.Keycode)
         {
             case Key.Space: SetSpeed(Host.Speed == GameSpeed.Paused ? _lastRunningSpeed : GameSpeed.Paused); break;
@@ -464,6 +490,7 @@ public partial class Main : Node3D
             case Key.Key3: SetSpeed(GameSpeed.Fastest); break;
             case Key.F5: SaveCity(); break;
             case Key.F9: LoadCity(); break;
+            case Key.Z when k.IsCommandOrControlPressed(): Tools.StepBack(); break;
         }
     }
 
@@ -503,7 +530,6 @@ public partial class Main : Node3D
                 Domains.Invalidate();
             }
             w.Traffic.FixedSignals = Settings.Signals;
-            w.ClearDerelicts = Settings.ClearDerelicts;
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _signals.Sync(w);
@@ -515,7 +541,7 @@ public partial class Main : Node3D
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             _protest.Sync(w);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
-            _metro.SelectedLine = _selectedMetro;
+            _metro.SelectedLine = Tools.Tool == Tool.Station && Tools.Lit >= 0 ? Tools.Lit : _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
             _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
             Tools.SyncLines(w);
@@ -525,7 +551,7 @@ public partial class Main : Node3D
             (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
-            _bus.SelectedLine = _selectedLine;
+            _bus.SelectedLine = Tools.Tool == Tool.BusStop && Tools.Lit >= 0 ? Tools.Lit : _selectedLine;
             _bus.Doors = Tools.CoachDoors;
             _bus.Terminal = _selected is { } chosen && w.BuildingOn(chosen) is { Kind: BuildingKind.CoachTerminal } terminal ? terminal.Id : -1;
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
@@ -560,16 +586,16 @@ public partial class Main : Node3D
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
-        var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
+        var spotTint = Tools.ShowsUndo ? new Vector4(1f, 0.8f, 0.25f, 1f) : new Vector4(1f, 0.25f, 0.2f, 1f);
         // but for one whose people's ways are being shown: the map gives it a colour
         if (spot is null && _commute.Watch.Centre < 0 && _commute.Building.Centre < 0 && _data.Selected is { } lit)
         {
             spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
             spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);
         }
-        if (spot != _spot)
+        if ((spot, spotTint) != (_spot, _spotTint))
         {
-            _spot = spot;
+            (_spot, _spotTint) = (spot, spotTint);
             var r = spot ?? default;
             // a hair inside the lot, so the street next to it stays dark
             RenderingServer.GlobalShaderParameterSet("spot_rect", new Vector4(r.Position.X + 0.3f, r.Position.Y + 0.3f, r.End.X - 0.3f, r.End.Y - 0.3f));
@@ -1700,11 +1726,12 @@ public partial class Main : Node3D
     private void SetOverlay(bool on) => Domains.Set(on ? Domain.Roads : Domain.None, 1);
 
     private Rect2? _spot;
+    private Vector4 _spotTint;
 
     public bool Asking => _hud.Asking;
 
-    /// <summary>The start screen is up: no city is being played yet.</summary>
-    public bool Choosing => _hud.Choosing;
+    /// <summary>A city is being chosen, on the start screen or among the saves: the one behind cannot be touched.</summary>
+    public bool Covered => _hud.Covered;
 
     public void AskPay(MetroQuote quote, Action<bool> yes) => _hud.AskPay(quote, yes);
 
@@ -1729,7 +1756,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Trash => d == Domain.Garbage,
             Bubbles.Problem.Jam => d == Domain.Roads,
             Bubbles.Problem.Theft => d == Domain.Police,
-            Bubbles.Problem.Protest => d is Domain.Homes or Domain.Roads or Domain.Money,
+            Bubbles.Problem.Protest => d is Domain.Mood or Domain.Homes or Domain.Roads or Domain.Money,
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Coaches => d is Domain.Bus or Domain.Roads,
             Bubbles.Problem.Parking => d is Domain.Parking or Domain.Roads,

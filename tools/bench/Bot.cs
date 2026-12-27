@@ -5,11 +5,10 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--parking=off] [--dollar=1] [--fuel=0.2] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--dollar=1] [--fuel=0.2] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
 ///   --without  what nobody gets to build, to see which of it makes the difference; all but parking is Frank's alone
-///   --parking  off: everybody parks at the door, as in cities from before there were car parks
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
 ///   --log      what each player did, day by day
@@ -54,8 +53,7 @@ internal static partial class Bots
         int games = int.Parse(Option("games") ?? "10"), days = int.Parse(Option("days") ?? "60"), first = int.Parse(Option("seed") ?? "1"), real = int.Parse(Option("real") ?? "3");
         var styles = Option("styles") is { } names ? names.Split(',').Select(n => Styles.First(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToArray() : Styles;
         var without = (Option("without") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Means.None, (all, name) => all | Enum.Parse<Means>(name, true));
-        var parking = Option("parking") != "off";
-        styles = [.. styles.Select(s => s with { Means = s.Means & ~without & ~(parking ? Means.None : Means.Parking) })];
+        styles = [.. styles.Select(s => s with { Means = s.Means & ~without })];
         float dollar = float.Parse(Option("dollar") ?? TripPrices.MinutesPerDollar.ToString(Inv), Inv), fuel = float.Parse(Option("fuel") ?? TripPrices.FuelPerMinute.ToString(Inv), Inv);
         var clock = Stopwatch.StartNew();
         var plays = styles.SelectMany(s => Enumerable.Range(0, games).Select(g => (Style: s, Seed: first + g, Real: g == 0 ? real : 0))).ToArray();
@@ -63,7 +61,7 @@ internal static partial class Bots
         // a city is nobody's business but its own: which of them is played on which core changes nothing
         Parallel.For(0, plays.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 2) }, i =>
         {
-            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, parking, dollar, fuel);
+            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, dollar, fuel);
             Console.Error.WriteLine($"[{clock.Elapsed.TotalSeconds:F0} s] {plays[i].Style.Name} {plays[i].Seed}: {outcomes[i].Population} people");
         });
         if (args.Contains("--log")) foreach (var o in outcomes) Console.WriteLine($"==== {o.Style} {o.Seed}\n{o.Log}");
@@ -77,8 +75,8 @@ internal static partial class Bots
         }
         TellRides(styles, outcomes);
         TellHaul(styles, outcomes);
-        if (parking) TellSpots(styles, outcomes);
-        if (days == JudgedDays && without == Means.None && parking) TellEven(outcomes);
+        TellSpots(styles, outcomes);
+        if (days == JudgedDays && without == Means.None) TellEven(outcomes);
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:F0} s");
         if (days == JudgedDays && Judged.All(styles.Contains)) return Judge([.. outcomes.Where(o => Judged.Any(s => s.Name == o.Style))]) ? 0 : 1;
@@ -116,11 +114,9 @@ internal static partial class Bots
 
     private static long Median(IEnumerable<long> of) { var s = of.Order().ToArray(); return s[s.Length / 2]; }
 
-    private static Outcome Play(Style style, int seed, int days, int real, bool parking, float dollar, float fuel)
+    private static Outcome Play(Style style, int seed, int days, int real, float dollar, float fuel)
     {
         var city = SimWorld.CreateNew(seed);
-        // as in a new game
-        city.RequireParking(parking);
         (city.Tuning.MinutesPerDollar, city.Tuning.FuelPerMinute) = (dollar, fuel);
         var bot = new Bot(city, style);
         int bankrupt = 0, peak = 0;
@@ -284,9 +280,14 @@ internal static partial class Bots
                 if (park == Did.Waits) return;
                 if (park == Did.Rides) continue;
                 if (_style.Roads && Relieve() is var relief and not Did.Nothing) { if (relief == Did.Waits) return; continue; }
+                if (Strained) { Say($"no new block: net {Net}"); return; }
                 if (!Grow() || Blocks >= _style.Blocks) return;
             }
         }
+
+        private long Net => W.Budget.LastIncome - W.Budget.LastExpense;
+        /// <summary>A grown town that earns this little a day gets no new block: every one makes all the others dearer to keep.</summary>
+        private bool Strained => _style.Highways && W.Population > 10_000 && Net < 20_000;
 
         /// <summary>Nothing derelict comes down by itself: whoever looks after a town has it pulled down, and the land is his to zone again.</summary>
         private void Clear()
@@ -321,8 +322,10 @@ internal static partial class Bots
         /// <summary>The service most people are without, where they are.</summary>
         private Did Serve()
         {
-            var call = new[] { BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool }.Select(k => (Kind: k, Out: W.LeftOut(k))).MaxBy(c => c.Out);
+            var call = new[] { BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool }.Select(k => (Kind: k, Out: W.Unserved(k))).MaxBy(c => c.Out);
             if (call.Out > CivicSpecs.LeftOutTolerated) return Build(call.Kind, Without(call.Kind));
+            // three days a class: another school once the queue would take the ones there are longer than that
+            if (W.Population > 2_000 && W.SchoolCount(Schooling.Elementary) is var first && first.Waiting > first.Seats) return Build(BuildingKind.ElementarySchool, null);
             // the larger schools once there are people for them and nothing more pressing
             if (_style.Balanced && W.Population > 8_000 && W.SchoolCount(Schooling.HighSchool) is var high && high.OutOfReach + high.Waiting > Specs.HighSchoolSeats) return Build(BuildingKind.HighSchool, null);
             if (_style.Balanced && W.Population > 12_000 && W.SchoolSeats(Schooling.University) == 0) return Build(BuildingKind.University, null);

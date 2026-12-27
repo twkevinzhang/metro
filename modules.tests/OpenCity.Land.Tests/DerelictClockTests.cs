@@ -53,14 +53,6 @@ public class DerelictClockTests
         var s = Derelict(true, true, true, true);
         s.Level = 3;
         DerelictClock.Reopen(s);
-        Assert.Equal((false, 0, -1, ExitReason.None, 0, 0, (byte)3), (s.Abandoned, s.BadDays, s.GoodDays, s.Exit, s.EmptyDays, s.MendedDays, s.Level));
-    }
-
-    [Fact]
-    public void AfterSevenDaysEmpty_ItIsPastSaving_UnlessThingsAreLookingUp()
-    {
-        Assert.False(DerelictClock.IsLost(Derelict(false, false, false, false, false, false)));
-        Assert.True(DerelictClock.IsLost(Derelict(false, false, false, false, false, false, false)));
-        Assert.False(DerelictClock.IsLost(Derelict(false, false, false, false, false, false, true)));
+        Assert.Equal((false, 0, -1, ExitReason.None, 0, (byte)3), (s.Abandoned, s.BadDays, s.GoodDays, s.Exit, s.MendedDays, s.Level));
     }
 }

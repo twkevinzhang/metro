@@ -6,20 +6,19 @@ public class DoorTests
     private static readonly int Y = MallTown.Y;
     private const int X = 60;
 
-    private static SimWorld Land(bool parking = false)
+    private static SimWorld Land()
     {
         var w = SimWorld.CreateNew(7);
         Array.Clear(w.Water);
-        if (parking) w.RequireParking(true);
         w.Budget.Money = 50_000_000;
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
         return w;
     }
 
     /// <summary>A block on the main street: streets north and south of it and one in the west, all joined. The street in the east only ends at it.</summary>
-    private static SimWorld Block(bool parking = false)
+    private static SimWorld Block()
     {
-        var w = Land(parking);
+        var w = Land();
         w.PlaceRoad(new(X - 1, Y - 10), new(X - 1, Y), 2);
         w.PlaceRoad(new(X - 1, Y - 10), new(X + 8, Y - 10), 2);
         w.PlaceRoad(new(X + 8, Y - 10), new(X + 8, Y), 2);
@@ -135,9 +134,9 @@ public class DoorTests
     // ---- driving ----
 
     /// <summary>A shop in the upper right corner of the block, with a door to the north and one to the east.</summary>
-    private static (SimWorld W, Building Shop, Doorway North, Doorway East) Corner(bool parking = false)
+    private static (SimWorld W, Building Shop, Doorway North, Doorway East) Corner()
     {
-        var w = Block(parking);
+        var w = Block();
         var shop = MallTown.Grow(w, new(X + 7, Y - 9), ZoneType.Commercial, 1);
         Assert.Equal([Dir4.N, Dir4.E], Sides(shop));
         return (w, shop, shop.Doors[0], shop.Doors[1]);
@@ -204,7 +203,7 @@ public class DoorTests
     [Fact]
     public void ACarParkWithTwoDoors_HasItsSpacesOnce_AndIsLeftByTheNearerDoor()
     {
-        var w = Block(parking: true);
+        var w = Block();
         Assert.True(w.PlaceUtility(new(X, Y - 2), BuildingKind.CarPark));
         var park = w.BuildingOn(new(X, Y - 2))!;
         Assert.Equal([Dir4.W, Dir4.S], Sides(park));

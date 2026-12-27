@@ -7,14 +7,14 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>A field of city life the player can look at on its own: picking one of its tools opens its map.</summary>
-public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Parking, Money, People, Events, Building }
+public enum Domain { None, Roads, Homes, Shops, Industry, Power, Water, Sewage, Garbage, Education, Parks, Police, Fire, Health, Metro, Bus, Parking, Money, People, Mood, Events, Building }
 
 /// <summary>
 /// One way of looking at a domain. <paramref name="Clay"/>: the city turns pale and is coloured by the data;
-/// <paramref name="Ramp"/>: 0 no scale, 1 a bad-to-good scale, 2 a "how much" scale in the domain's colour, 3 a good-to-bad scale;
+/// <paramref name="Lifts"/>: it shows what does its surroundings good, and so is green;
 /// <paramref name="Highlight"/>: the vehicle kind that keeps its colour.
 /// </summary>
-public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, int Ramp = 0, byte Highlight = 255, bool Live = false, bool Crisp = false);
+public sealed record MapView(string Key, bool Clay = true, bool Traffic = false, int Pipes = 0, bool Routes = false, bool Lifts = false, byte Highlight = 255, bool Live = false, bool Crisp = false);
 
 /// <summary>
 /// The domain maps: paints one colour per city cell into the texture every pale surface reads, and keeps the figures,
@@ -38,26 +38,27 @@ public partial class Domains : Node3D
     public static readonly Dictionary<Domain, MapView[]> Views = new()
     {
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
-        [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute", Ramp: 1), new("people.work")],
-        [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true, Ramp: 1), new("roads.commute", Ramp: 1)],
-        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value", Ramp: 1), new("homes.happiness", Ramp: 1), new("homes.fill", Ramp: 1), new("homes.commute", Ramp: 1)],
-        [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute", Ramp: 1), new("shops.freight", Ramp: 1, Live: true)],
-        [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute", Ramp: 1), new("industry.freight", Ramp: 1)],
-        [Domain.Power] = [new("power.normal", Clay: false), new("power.reach", Ramp: 1)],
-        [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Ramp: 1, Pipes: 1)],
-        [Domain.Sewage] = [new("sewage.normal", Clay: false), new("sewage.reach", Ramp: 1, Pipes: 2)],
-        [Domain.Garbage] = [new("garbage.normal", Clay: false), new("garbage.piles", Ramp: 1, Highlight: SimWorld.KindGarbage, Live: true)],
-        [Domain.Education] = [new("edu.normal", Clay: false), new("edu.level", Ramp: 1), new("edu.school1", Ramp: 2), new("edu.school2", Ramp: 2), new("edu.campus", Ramp: 2)],
-        [Domain.Parks] = [new("parks.normal", Clay: false), new("parks.reach", Ramp: 2), new("parks.value", Ramp: 1), new("parks.visitors", Ramp: 2), new("parks.traffic", Highlight: KindVisitor, Live: true)],
-        [Domain.Police] = [new("police.normal", Clay: false), new("police.crime", Ramp: 1), new("police.reach", Ramp: 2), new("police.patrol", Ramp: 2, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
-        [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk", Ramp: 1), new("fire.minutes", Ramp: 1), new("fire.reach", Ramp: 2)],
-        [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level", Ramp: 1), new("health.minutes", Ramp: 1), new("health.reach", Ramp: 2)],
-        [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Ramp: 2), new("metro.value", Ramp: 2), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute"), new("people.work")],
+        [Domain.Mood] = [new("mood.normal", Clay: false), new("mood.all"), new("mood.commute"), new("mood.health"), new("mood.leisure"), new("mood.utilities")],
+        [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true), new("roads.commute")],
+        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
+        [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute"), new("shops.freight", Live: true)],
+        [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute"), new("industry.freight")],
+        [Domain.Power] = [new("power.normal", Clay: false), new("power.reach")],
+        [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Pipes: 1)],
+        [Domain.Sewage] = [new("sewage.normal", Clay: false), new("sewage.reach", Pipes: 2)],
+        [Domain.Garbage] = [new("garbage.normal", Clay: false), new("garbage.piles", Highlight: SimWorld.KindGarbage, Live: true)],
+        [Domain.Education] = [new("edu.normal", Clay: false), new("edu.level"), new("edu.school1", Lifts: true), new("edu.school2", Lifts: true), new("edu.campus", Lifts: true)],
+        [Domain.Parks] = [new("parks.normal", Clay: false), new("parks.reach", Lifts: true), new("parks.value"), new("parks.visitors", Lifts: true), new("parks.traffic", Highlight: KindVisitor, Live: true)],
+        [Domain.Police] = [new("police.normal", Clay: false), new("police.crime"), new("police.reach", Lifts: true), new("police.patrol", Lifts: true, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
+        [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk"), new("fire.minutes"), new("fire.reach", Lifts: true)],
+        [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level"), new("health.minutes"), new("health.reach", Lifts: true)],
+        [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Lifts: true), new("metro.value", Lifts: true), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
         [Domain.Parking] = [new("parking.normal", Clay: false), new("parking.reach", Live: true)],
         [Domain.Events] = [new("events.normal", Clay: false), new("events.venues", Highlight: KindVisitor, Live: true)],
         // in the order of TripView
         [Domain.Building] = [new("building.commute"), new("building.freight"), new("building.customers")],
-        [Domain.Bus] = [new("bus.normal", Clay: false), new("bus.routes", Routes: true, Ramp: 2, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
+        [Domain.Bus] = [new("bus.normal", Clay: false), new("bus.routes", Routes: true, Lifts: true, Highlight: SimWorld.KindBus, Live: true), new("bus.waiting", Routes: true, Highlight: SimWorld.KindBus, Live: true)],
     };
 
     public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
@@ -131,7 +132,7 @@ public partial class Domains : Node3D
     /// <summary>What the bulldozer is kept to while a domain's map is open; null, for everything, without one or on those about the whole city.</summary>
     public static Scope? ScopeOf(Domain d) => d switch
     {
-        Domain.None or Domain.Money or Domain.People or Domain.Events or Domain.Building => null,
+        Domain.None or Domain.Money or Domain.People or Domain.Mood or Domain.Events or Domain.Building => null,
         Domain.Homes => new Scope(Zone: ZoneType.Residential),
         Domain.Shops => new Scope(Zone: ZoneType.Commercial),
         Domain.Industry => new Scope(Zone: ZoneType.Industrial),
@@ -158,6 +159,7 @@ public partial class Domains : Node3D
         Domain.Parking => ("parking", Palette.Parking),
         Domain.Money => ("coin", new Color(1f, 0.82f, 0.3f)),
         Domain.People => ("people", new Color(0.62f, 0.85f, 1f)),
+        Domain.Mood => ("smile", new Color(0.55f, 0.88f, 0.6f)),
         Domain.Events => ("event", EventPanel.Tint),
         Domain.Building => ("pin", new Color(0.55f, 0.95f, 1f)),
         _ => ("inspect", Colors.White),
@@ -170,16 +172,16 @@ public partial class Domains : Node3D
     public bool ClayOn => Active is { Clay: true };
     public event Action? Changed;
 
-    /// <summary>Figures for the panel: icon, text key, value.</summary>
-    public readonly List<(string icon, string key, string value)> Stats = new();
-    /// <summary>Figures of every kind of industry, by <see cref="IndustryKind"/>; kept up to date while its map is open.</summary>
-    public readonly IndustryFigures[] Industry = new IndustryFigures[IndustrySpecs.Kinds];
     /// <summary>The cell under the mouse, and on the zoning and industry maps what keeps everybody off it.</summary>
     public Int2? Pointer;
     public IndustryBlock PointedBlock { get; private set; }
-    /// <summary>What the open map's service has to carry; rewritten along with <see cref="Stats"/>.</summary>
-    public Pressure Load { get; private set; }
-    /// <summary>Bumped whenever <see cref="Stats"/> is rewritten.</summary>
+    /// <summary>What the charts of each panel show, rewritten twice a second while their map is open.</summary>
+    public CityBooks? Books { get; private set; }
+    public CityFolk? Folk { get; private set; }
+    public CityMood? Mood { get; private set; }
+    public CityCare? Care { get; private set; }
+    public FieldFigures? Field { get; private set; }
+    /// <summary>Bumped whenever they are.</summary>
     public int StatsVersion { get; private set; }
 
     /// <summary>Placed buildings on the land value map: brighter than any grade a home can have.</summary>
@@ -187,24 +189,30 @@ public partial class Domains : Node3D
     /// <summary>How far something that does its surroundings good reaches, on every map that shows that.</summary>
     public static readonly Color Boon = new(0.16f, 0.70f, 0.32f);
     /// <summary>The columns of people: metro, bus and parks, and those one vehicle cannot take.</summary>
-    private static readonly Color MetroBar = new(0.05f, 0.45f, 1f), BusBar = new(1f, 0.5f, 0f), ParkBar = new(0.05f, 0.72f, 0.2f), CrowdBar = new(1f, 0.1f, 0.08f);
+    internal static readonly Color MetroBar = new(0.05f, 0.45f, 1f), BusBar = new(1f, 0.5f, 0f), ParkBar = new(0.05f, 0.72f, 0.2f), CrowdBar = new(1f, 0.1f, 0.08f);
     public static readonly Color Good = new(0.30f, 0.76f, 0.46f), Mid = new(0.98f, 0.80f, 0.25f), Bad = new(0.93f, 0.30f, 0.25f), Vacant = new(0.36f, 0.41f, 0.48f);
 
     /// <summary>Columns on homes, shops and workplaces, and of people without work and posts without people.</summary>
     public static readonly Color HomeBar = new(0.1f, 0.75f, 0.25f), ShopBar = new(0.1f, 0.5f, 1f), FirmBar = new(1f, 0.6f, 0.05f), IdleBar = new(1f, 0.1f, 0.08f), OpenBar = new(0.1f, 0.5f, 1f);
 
-    private static Color BarOf(Building b) => b.Zone switch { ZoneType.Residential => HomeBar, ZoneType.Commercial => ShopBar, _ => FirmBar };
+    /// <summary>What a service costs, in its own colour: on its buildings and in the bar of all that is spent.</summary>
+    public static Color CostTint(Domain d) => Look(d).tint is var c ? Color.FromHsv(c.H, Mathf.Min(1, c.S * 1.25f), c.V * 0.92f) : default;
 
-    /// <summary>What the colours of a view's columns stand for; empty when a scale or nothing explains them.</summary>
-    public static (Color color, string key)[] Legend(string view) => view switch
+    /// <summary>A way to work of so many minutes: the shorter, the greener.</summary>
+    public static Color CommuteTone(float minutes) => Grade(1 - minutes / 80f);
+    /// <summary>The same for how long help takes to come.</summary>
+    public static Color ResponseTone(float minutes) => Grade(1 - minutes / 30f);
+
+    /// <summary>The minutes to work as each of the maps of them grades them.</summary>
+    public static Func<float, Color> MinutesTone(string view) => view switch
     {
-        "money.tax" or "people.now" => [(HomeBar, "key.homes"), (ShopBar, "key.shops"), (FirmBar, "key.firms")],
-        "money.cost" => [(IdleBar, "key.cost")],
-        "people.homes" => [(HomeBar, "key.residents")],
-        "people.work" => [(IdleBar, "key.jobless"), (OpenBar, "key.open")],
-        "parking.reach" => [(Palette.Parking, "key.parkReach"), (SpacesTone(ManyShort), "key.parkShort")],
-        _ => [],
+        // as it counts towards happiness: best within 15 minutes, worst from 45, and beyond the middle they want to leave
+        "homes.commute" => minutes => Grade(1.5f - minutes / 30f),
+        "shops.commute" or "industry.commute" => minutes => Grade(SimWorld.CommuteScoreOf(minutes)),
+        _ => CommuteTone,
     };
+
+    private static Color BarOf(Building b) => b.Zone switch { ZoneType.Residential => HomeBar, ZoneType.Commercial => ShopBar, _ => FirmBar };
 
     /// <summary>So many missing spaces are drawn as dark as it gets: a car park on the ground has twice as many.</summary>
     private const int ManyShort = 40;
@@ -218,14 +226,8 @@ public partial class Domains : Node3D
     /// <summary>How a mall does with this share of the customers it needs: red below half, green from enough.</summary>
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
 
-    /// <summary>Cells per land use, in the order of <see cref="Palette.Use"/>.</summary>
-    public readonly int[] UseCells = new int[7];
-    /// <summary>Buildings at each level.</summary>
-    public readonly int[] LevelCounts = new int[3];
-    /// <summary>Cells that have customers for a mall of level 1, 2 and 3, and those that have not.</summary>
-    public readonly int[] FootfallCells = new int[4];
     private int _focus = -1;
-    /// <summary>The row of the panel's table under the mouse: only its class stays lit; -1 for all.</summary>
+    /// <summary>The class of land or buildings pointed at in the panel: only that stays lit; -1 for all.</summary>
     public int Focus
     {
         get => _focus;
@@ -330,10 +332,10 @@ public partial class Domains : Node3D
                 // a mall that took nobody in still shows a red stump
                 "shops.footfall" when b.IsMall && b.RecentCustomers.Length > 0 && SimWorld.CustomerRate(b) is var rate => (Math.Clamp(rate, 0.01f, CommerceSpecs.TopTrade), CustomerTone(rate)),
                 "money.tax" when zoned => (b.TaxPaid, BarOf(b)),
-                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor), IdleBar),
-                "people.now" when zoned => (_inside[b.Id], BarOf(b)),
+                "money.cost" when !zoned => (Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor), CostTint(Of(b.Kind))),
+                "people.now" => (_inside[b.Id], zoned ? BarOf(b) : CostTint(Domain.Parks)),
                 "people.homes" when home => (b.Occupants, HomeBar),
-                "people.commute" when zoned => (b.LastDay.Commute, Grade(1 - b.LastDay.Commute / 80f)),
+                "people.commute" when zoned => (b.LastDay.Commute, CommuteTone(b.LastDay.Commute)),
                 "people.work" when home => (_jobless[b.Id], IdleBar),
                 "people.work" when zoned => (b.Capacity - b.Occupants, OpenBar),
                 _ => (0f, default(Color)),
@@ -421,7 +423,6 @@ public partial class Domains : Node3D
         if (_sinceStats >= 0.5)
         {
             _sinceStats = 0;
-            Stats.Clear();
             if (view is not null) Figures(w);
             StatsVersion++;
         }
@@ -505,7 +506,7 @@ public partial class Domains : Node3D
         Array.Clear(_buf);
         var key = view.Key;
         // what does its surroundings good is green whatever the field; what lacks it, or is harmed, is red
-        var tint = view.Ramp == 2 ? Boon : Look(Current).tint.Darkened(0.12f);
+        var tint = view.Lifts ? Boon : Look(Current).tint.Darkened(0.12f);
         var strong = tint.Darkened(0.3f);
         var needs = w.NeedsServices;
 
@@ -544,7 +545,6 @@ public partial class Domains : Node3D
             foreach (var one in w.Buildings)
                 if (one is not null && w.FreeNear(one.Id) is not null) _reached.Add(one.Id);
         }
-        if (key == "shops.footfall") Array.Clear(FootfallCells);
         for (var i = 0; i < Grid.CellCount; i++)
         {
             var id = w.BuildingAt[i];
@@ -556,7 +556,7 @@ public partial class Domains : Node3D
             switch (key)
             {
                 case "roads.commute":
-                    if (home && b!.LastDay.Commute > 0) Put(i, Grade(1 - b.LastDay.Commute / 80f), 1);
+                    if (home && b!.LastDay.Commute > 0) Put(i, CommuteTone(b.LastDay.Commute), 1);
                     break;
                 case "homes.value" or "parks.value":
                     if (zoned && (home || key == "parks.value")) Put(i, Grade((b!.LandValue - 0.2f) / 0.7f), 1);
@@ -569,8 +569,11 @@ public partial class Domains : Node3D
                     // how far that reaches over streets and empty land
                     else if (w.LandLiftAt(cell) is not 0 and var lift) Put(i, lift > 0 ? Lifts : Spoils, 0.12f + 0.5f * Mathf.Min(1, Mathf.Abs(lift) / 0.4f));
                     break;
-                case "homes.happiness":
+                case "mood.all":
                     if (home && b!.Happiness.Value >= 0) Put(i, Grade(b.Happiness.Value), 1);
+                    break;
+                case "mood.commute" or "mood.health" or "mood.leisure" or "mood.utilities":
+                    if (home && CityMood.DayOf(b!, w.ProtestNow is not null) is { } lived) Put(i, Grade(CityMood.Marks(lived)[ViewIndex - 2]), 1);
                     break;
                 case "homes.fill":
                     if (home) Put(i, Grade(b!.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0), 1);
@@ -594,9 +597,8 @@ public partial class Domains : Node3D
                 case "building.commute" or "building.freight" or "building.customers" when Building is { Centre: >= 0 } its:
                     if (b is not null && (b.Id == its.Centre || its.Ends.Contains(Grid.Index(b.Cell)))) Put(i, CommuteRenderer.BuildingTint(b.Zone, b.Id == its.Centre), 1);
                     break;
-                // as it counts towards happiness: best within 15 minutes, worst from 45, and beyond the middle they want to leave
                 case "homes.commute":
-                    if (home) Put(i, b!.LastDay.Commute > 0 ? Grade(1.5f - b.LastDay.Commute / 30f) : Vacant, 1);
+                    if (home) Put(i, b!.LastDay.Commute > 0 ? MinutesTone(key)(b.LastDay.Commute) : Vacant, 1);
                     break;
                 case "shops.commute":
                     if (zoned && b!.Zone == ZoneType.Commercial) Put(i, b.LastDay.Commute > 0 ? Grade(SimWorld.CommuteScoreOf(b.LastDay.Commute)) : Vacant, 1);
@@ -612,7 +614,6 @@ public partial class Domains : Node3D
                     var level = w.MallLevelAt(i);
                     if (level < 0) break;
                     var row = level == 0 ? 3 : level - 1;
-                    FootfallCells[row]++;
                     if (Focus < 0 || row == Focus) Put(i, level == 0 ? Bad : Palette.Level(level), 1);
                     break;
                 }
@@ -749,7 +750,7 @@ public partial class Domains : Node3D
                     else if (fire ? zoned : home)
                     {
                         var minutes = fire ? w.FireMinutesAt(cell) : w.AmbulanceMinutesAt(cell);
-                        Put(i, float.IsFinite(minutes) ? Grade(1 - minutes / 30f) : Bad, 1);
+                        Put(i, float.IsFinite(minutes) ? ResponseTone(minutes) : Bad, 1);
                     }
                     break;
                 }
@@ -810,191 +811,23 @@ public partial class Domains : Node3D
 
     private void Figures(SimWorld w)
     {
-        void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
-        static string Pct(float v) => $"{v * 100:0}%";
-        // the plants leave out whoever they cannot supply any more, but it is asked of them all the same
-        void Usage(string icon, BuildingKind plant, int spare, Func<Building, bool> served, Func<int, bool> reaches)
-        {
-            var (capacity, unmet) = (0, 0);
-            foreach (var b in w.Buildings)
-            {
-                if (b is null) continue;
-                if (b.Kind == plant) capacity += Specs.UtilityCapacity;
-                else if (!served(b) && b.AccessCell >= 0 && reaches(b.AccessCell)) unmet += UtilitySpecs.Load(b.Kind, b.Zone, b.Industry, b.Level, b.Abandoned);
-            }
-            Load = new(capacity - spare + unmet, capacity);
-            Add(icon, "stat.usage", $"{Load.Used:#,0} / {capacity:#,0}");
-        }
-        static string Seats(SchoolCount s) => $"{s.Studying:#,0}／{s.Seats:#,0}";
-        static string Minutes(float v) => v > 0 ? $"{v:0} {L10n.T("minutes")}" : "–";
         switch (Current)
         {
-            case Domain.Roads:
-                Add("car", "stat.cars", w.Traffic.UnderWay.ToString("#,0"));
-                Add("oneway", "stat.through", w.ThroughToday.ToString("#,0"));
-                break;
-            case Domain.Homes or Domain.Shops:
-            {
-                var zone = Current == Domain.Homes ? ZoneType.Residential : ZoneType.Commercial;
-                Array.Clear(UseCells);
-                Array.Clear(LevelCounts);
-                for (var i = 0; i < Grid.CellCount; i++)
-                    if (w.Zones[i] != ZoneType.None) UseCells[Palette.UseRow(w.Zones[i], w.LowDensity[i], w.Industry[i])]++;
-                foreach (var b in w.Buildings)
-                    if (b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == zone) LevelCounts[b.Level - 1]++;
-                if (zone == ZoneType.Residential) Add("zoneR", "stat.demandR", Pct(w.DemandR));
-                else
-                {
-                    Add("zoneC", "stat.demandCorner", Pct(w.DemandCorner));
-                    Add("zoneC", "stat.demandC", Pct(w.DemandC));
-                }
-                break;
-            }
-            case Domain.Industry:
-                IndustryFigures.Read(w, Industry);
-                Add("zoneI", "stat.demandI", Pct(w.DemandI));
-                Add("car", "stat.outsiders", $"{w.ExternalWorkers:N0} / {w.OutsiderLimit:N0}");
-                break;
-            case Domain.Power:
-                Usage("power", BuildingKind.PowerPlant, w.PowerSpare, b => b.Powered, w.PowerReaches);
-                break;
-            case Domain.Water:
-                Usage("water", BuildingKind.WaterPump, w.WaterSpare, b => b.Watered, w.WaterReaches);
-                break;
-            case Domain.Sewage:
-                Usage("sewage", BuildingKind.SewagePlant, w.SewerSpare, b => b.Sewered, w.SewerReaches);
-                break;
-            case Domain.Garbage:
-            {
-                var (piles, all) = (0, 0);
-                foreach (var b in w.Buildings)
-                {
-                    if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
-                    all++;
-                    if (b.TrashPile) piles++;
-                }
-                Load = new(piles, all);
-                Add("garbage", "stat.piles", $"{piles:#,0} / {all:#,0}");
-                Add("car", "stat.trucks", w.GarbageTrucksOut.ToString());
-                break;
-            }
-            case Domain.Education:
-                Add("university", "stat.edu", Pct(w.Education));
-                Add("school1", "stat.seats1", Seats(w.SchoolCount(Schooling.Elementary)));
-                Add("school2", "stat.seats2", Seats(w.SchoolCount(Schooling.HighSchool)));
-                Add("university", "stat.seats3", Seats(w.SchoolCount(Schooling.University)));
-                Add("clock", "stat.seatQueue", ByStage(s => s.Waiting));
-                Add("cross", "stat.outOfReach", ByStage(s => s.OutOfReach));
-                string ByStage(Func<SchoolCount, int> of) => string.Join("／", new[] { Schooling.Elementary, Schooling.HighSchool, Schooling.University }.Select(stage => of(w.SchoolCount(stage)).ToString("#,0")));
-                break;
-            case Domain.Parks:
-            {
-                var visitors = 0;
-                foreach (var b in w.Buildings)
-                    if (b is not null && Specs.IsPark(b.Kind)) visitors += b.VisitorsYesterday;
-                Add("people", "stat.visitors", visitors.ToString("#,0"));
-                Add("parkL", "stat.outShare", Pct(w.OutShare));
-                Add("car", "stat.visitorCars", w.VisitorCarsOut.ToString());
-                break;
-            }
-            case Domain.Police:
-                Add("police", "stat.crime", Pct(w.CrimeRate));
-                Add("crime", "stat.crimesToday", w.CrimesToday.ToString("#,0"));
-                Add("police", "stat.caught", w.CaughtToday.ToString("#,0"));
-                Add("car", "stat.patrols", w.PatrolCarsOut.ToString());
-                break;
-            case Domain.Fire:
-                Add("fire", "stat.firesToday", w.FiresToday.ToString("#,0"));
-                Add("water", "stat.firesOut", w.FiresOutToday.ToString("#,0"));
-                Add("abandoned", "stat.burned", w.BurnedToday.ToString("#,0"));
-                Add("clock", "stat.response", Minutes(w.FireResponseToday > 0 ? w.FireResponseToday : w.FireResponseYesterday));
-                Add("car", "stat.engines", w.FireEnginesOut.ToString());
-                Add("fire", "stat.cover", Pct(w.FireCover));
-                break;
-            case Domain.Health:
-                Add("clinic", "stat.health", Pct(w.HealthRate));
-                Add("people", "stat.callsToday", w.CallsToday.ToString("#,0"));
-                Add("clinic", "stat.treated", w.TreatedToday.ToString("#,0"));
-                Add("cross", "stat.missed", w.MissedToday.ToString("#,0"));
-                Add("clock", "stat.response", Minutes(w.AmbulanceResponseToday > 0 ? w.AmbulanceResponseToday : w.AmbulanceResponseYesterday));
-                Add("car", "stat.ambulances", w.AmbulancesOut.ToString());
-                Add("clinic", "stat.cover", Pct(w.ClinicCover));
-                break;
-            case Domain.Metro:
-                Add("metro", "stat.riders", w.Metro.RidersToday.ToString("#,0"));
-                Add("people", "stat.waiting", w.Metro.WaitingTotal.ToString("#,0"));
-                Add("metroLine", "stat.lines", w.Metro.Lines.Count.ToString());
-                Add("metro", "stat.trains", w.Metro.TotalTrains.ToString());
-                break;
-            case Domain.Parking:
-            {
-                int spaces = 0, taken = 0, missing = 0;
-                foreach (var b in w.Buildings)
-                {
-                    if (b is null) continue;
-                    missing += w.SpacesShort(b.Id);
-                    if (Specs.IsCarPark(b.Kind) && w.ParkingOf(b.Id) is var lot) (spaces, taken) = (spaces + lot.Spaces, taken + lot.Taken);
-                }
-                Add("parking", "stat.spaces", $"{taken:#,0} / {spaces:#,0}");
-                Add("car", "stat.spacesShort", missing.ToString("#,0"));
-                break;
-            }
-            case Domain.Events:
-                if (w.Crowd.Running is not null) Add("people", "stat.event.in", $"{w.Crowd.Admitted:#,0} / {w.Crowd.Planned:#,0}");
-                Add("event", "stat.event.booked", w.Bookings.Booked.Count.ToString());
-                Add("coin", "stat.event.takings", w.Budget.LastEvents.ToString("#,0"));
-                break;
-            case Domain.Bus:
-            {
-                Add("bus", "stat.riders", w.Buses.RidersToday.ToString("#,0"));
-                var waiting = 0;
-                foreach (var stop in w.Buses.Stops.Values) waiting += stop.Waiting;
-                Add("people", "stat.waiting", waiting.ToString("#,0"));
-                Add("bus", "stat.buses", w.Buses.TotalBuses.ToString());
-                break;
-            }
             case Domain.Money:
-            {
-                long homes = 0, shops = 0, firms = 0, places = 0;
-                foreach (var b in w.Buildings)
-                {
-                    if (b is null) continue;
-                    if (b.Kind != BuildingKind.Zoned) places += Specs.UtilityUpkeep(b.Kind, w.UpkeepFactor);
-                    else if (b.Zone == ZoneType.Residential) homes += b.TaxPaid;
-                    else if (b.Zone == ZoneType.Commercial) shops += b.TaxPaid;
-                    else firms += b.TaxPaid;
-                }
-                Add("zoneR", "stat.taxHomes", homes.ToString("#,0"));
-                Add("zoneC", "stat.taxShops", shops.ToString("#,0"));
-                Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
-                if (w.Budget.LastExports > 0) Add("truck", "stat.exports", w.Budget.LastExports.ToString("#,0"));
-                if (w.Budget.LastParking > 0) Add("parking", "stat.parkingFees", w.Budget.LastParking.ToString("#,0"));
-                if (w.Budget.LastOutsideTrade > 0) Add("bag", "stat.outsideTrade", w.Budget.LastOutsideTrade.ToString("#,0"));
-                Add("power", "stat.places", places.ToString("#,0"));
-                Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
-                Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");
-                if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
-                if (w.UnsavedLossYesterday > 0) Add("clinic", "stat.unsavedLoss", w.UnsavedLossYesterday.ToString("−#,0"));
-                if (w.ProtestLossYesterday > 0) Add("protest", "stat.protestLoss", w.ProtestLossYesterday.ToString("−#,0"));
+                Books = CityBooks.Read(w);
                 break;
-            }
             case Domain.People:
-            {
-                var open = 0;
-                foreach (var b in w.Buildings)
-                {
-                    if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
-                    if (b.Zone != ZoneType.Residential) open += b.Capacity - b.Occupants;
-                }
-                Add("people", "stat.people", w.Population.ToString("#,0"));
-                Add("job", "stat.employed", w.Employed.ToString("#,0"));
-                Add("idleLand", "stat.jobless", w.Unemployed.ToString("#,0"));
-                Add("empty", "stat.open", open.ToString("#,0"));
-                Add("clock", "stat.commute", Minutes(w.AverageCommute));
-                Add("metro", "stat.metroRiders", w.Metro.RidersToday.ToString("#,0"));
-                Add("bus", "stat.busRiders", w.Buses.RidersToday.ToString("#,0"));
+                Folk = CityFolk.Read(w);
                 break;
-            }
+            case Domain.Mood:
+                Mood = CityMood.Read(w);
+                break;
+            case Domain.Police or Domain.Fire or Domain.Health:
+                Care = CityCare.Read(w, Current);
+                break;
+            default:
+                Field = FieldFigures.Read(w, Current);
+                break;
         }
     }
 }

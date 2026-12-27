@@ -26,6 +26,8 @@ public sealed class HudData
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
     public bool Bankrupt;
+    /// <summary>Whether there is a step to take back.</summary>
+    public bool CanUndo;
     public int NegativeDays;
     /// <summary>Metro bonds: paid per day, owed in all, and days until the longest one is paid off.</summary>
     public long BondDaily, BondOwed;
@@ -50,7 +52,6 @@ public sealed class HudData
     public BuildingInfo? Selected;
     public LineInfo? Line;
     /// <summary>Whether the player wants people to need a space for the car in this city.</summary>
-    public bool WantsParking;
 
     public sealed class LineInfo
     {
@@ -122,8 +123,8 @@ public sealed class HudData
         public int Customers = -1, CustomersNeeded;
         /// <summary>Malls: people from outside the map who bought something, besides those.</summary>
         public int Outsiders;
-        /// <summary>Shops and firms: people from off the map who bring trouble with them, staff and yesterday's shoppers.</summary>
-        public int FromOutside;
+        /// <summary>People without schooling, who bring trouble with them; see <see cref="SimWorld.UnschooledAt"/>.</summary>
+        public int Unschooled;
         public int[] ArrivedBy = [0, 0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
         public int[] CameBy = [0, 0, 0, 0];
@@ -162,7 +163,7 @@ public sealed class HudData
         /// <summary>Open jobs nobody takes for want of a space.</summary>
         public int NobodyCanTake;
         /// <summary>Car parks: whether people need spaces, or will from the next midnight on; and that no car gets in from the street.</summary>
-        public bool NeedsParking, WantsParking, NoDoor;
+        public bool NeedsParking, NoDoor;
     }
 
     /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
@@ -196,7 +197,7 @@ public sealed class HudData
         }
         float Plants(int spare) => 1 - spare / (float)(Count(b.Kind) * Specs.UtilityCapacity);
         float Pupils() => school is { Seats: > 0 } s ? s.Studying / (float)s.Seats : 0;
-        float Served(int serves) => w.Population / (float)(Count(b.Kind) * serves);
+        float Served(int serves) => w.ServiceLoad / (float)(Count(b.Kind) * serves);
         return b.Kind switch
         {
             BuildingKind.PowerPlant => Plants(w.PowerSpare),
@@ -212,7 +213,9 @@ public sealed class HudData
         };
     }
 
-    /// <summary>The services the toolbar has a button for, with the share of the people each does not get to.</summary>
+    /// <summary>Of those services: how many more stations it takes, where it is only their staff that does not go round.</summary>
+    public readonly Dictionary<BuildingKind, int> Short = [];
+    /// <summary>The services the toolbar has a button for, with the share of the people each fails.</summary>
     public readonly Dictionary<BuildingKind, float> LeftOut = new() { [BuildingKind.PoliceStation] = 0, [BuildingKind.FireStation] = 0, [BuildingKind.Clinic] = 0, [BuildingKind.ElementarySchool] = 0 };
 
     public void Capture(SimWorld w, Int2? selected, int selectedLine, int selectedMetro = -1)
@@ -223,10 +226,9 @@ public sealed class HudData
         UpkeepFactor = w.UpkeepFactor;
         Population = w.Population;
         Jobs = w.Jobs;
-        WantsParking = w.WantsParking;
         (Happiness, HappinessBefore, Protest) = (w.CityHappiness, w.CityHappinessBefore, w.ProtestNow);
         (HappinessParts[0], HappinessParts[1], HappinessParts[2], HappinessParts[3]) = w.HappinessParts;
-        foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
+        foreach (var k in LeftOut.Keys) (LeftOut[k], Short[k]) = (w.Unserved(k), w.LeftOut(k) > CivicSpecs.LeftOutTolerated ? 0 : w.StationsShort(k));
         Day = w.Clock.Day + 1;
         Hour = w.Clock.HourOfDay;
         DemandR = w.DemandR;
@@ -243,6 +245,7 @@ public sealed class HudData
         }
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
+        CanUndo = w.UndoCells is not null;
         NegativeDays = w.Budget.NegativeDays;
         BondDaily = w.Budget.BondDaily;
         BondOwed = w.Budget.BondOutstanding;
@@ -346,15 +349,15 @@ public sealed class HudData
             };
             var carPark = Specs.IsCarPark(b.Kind);
             if (carPark || w.NeedsParking && w.SpacesOf(b.Id).All > 0) Selected.Parking = w.ParkingOf(b.Id);
-            if (carPark) (Selected.NeedsParking, Selected.WantsParking, Selected.NoDoor) = (w.NeedsParking, w.WantsParking, b.AccessCell < 0);
+            if (carPark) (Selected.NeedsParking, Selected.NoDoor) = (w.NeedsParking, b.AccessCell < 0);
             else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
+            if (b is { Kind: BuildingKind.Zoned, Abandoned: false }) Selected.Unschooled = w.UnschooledAt(b);
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
             {
                 var (local, outside) = w.StaffOf(b);
                 if (local + outside > 0) Selected.StaffFrom = [local, outside];
-                Selected.FromOutside = outside + b.MallState.OutsideByYesterday.Sum();
             }
             if (Selected.Wanted != Schooling.None && !b.Abandoned)
             {
