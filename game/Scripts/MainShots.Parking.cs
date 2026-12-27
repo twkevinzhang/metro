@@ -119,4 +119,52 @@ public partial class Main
         await Models("night");
         GetTree().Quit();
     }
+
+    /// <summary>Cars on their way into and out of car parks where a street ends and where it bends (<c>--gates=folder</c>).</summary>
+    private async Task GateShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        var y = Grid.Size / 2;
+        var sites = new[] { (Name: "end", Lot: new Int2(70, y - 20), Door: new Int2(69, y - 20)), (Name: "bend", Lot: new Int2(95, y - 20), Door: new Int2(94, y - 20)) };
+        Host.ReadLocked(w =>
+        {
+            Array.Clear(w.Water);
+            w.Budget.Money += 1_000_000;
+            w.PlaceRoad(new(SimWorld.StreetEndX, y), new(120, y), 4);
+            w.PlaceRoad(new(60, y - 20), new(60, y), 2);
+            w.PlaceRoad(new(60, y - 20), new(69, y - 20), 2);
+            w.PlaceRoad(new(85, y - 20), new(94, y - 20), 2);
+            w.PlaceRoad(new(94, y - 20), new(94, y), 2);
+            foreach (var (name, lot, door) in sites)
+                GD.Print($"GATES {name} why={w.WhyNoLot(lot, BuildingKind.CarPark)} placed={w.PlaceUtility(lot, BuildingKind.CarPark)} door={Grid.FromIndex(w.BuildingOn(lot)?.AccessCell ?? 0)}");
+        });
+        SetSpeed(GameSpeed.Normal);
+        foreach (var (name, _, door) in sites)
+        {
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (110, Mathf.DegToRad(58), 0);
+            Rig.Target = new Vector3((door.X + 1) * 24, 0, (door.Y + 0.7f) * 24);
+            var gate = Grid.Index(door);
+            var from = Grid.Index(new Int2(door.X - 5, door.Y));
+            var south = Grid.Index(new Int2(94, y - 14));
+            Host.ReadLocked(w =>
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_000 + i), SimWorld.KindCar, from, gate, DepotCell: gate), w.Clock.PhysicsSeconds);
+                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_010 + i), SimWorld.KindCar, name == "bend" && i == 1 ? south : gate, name == "bend" && i == 1 ? gate : from, DepotCell: gate), w.Clock.PhysicsSeconds);
+                }
+            });
+            for (var i = 0; i < 14; i++)
+            {
+                await Wait(0.35);
+                Snap(dir, $"{name}-{i:00}");
+            }
+        }
+        GetTree().Quit();
+    }
 }

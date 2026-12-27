@@ -209,15 +209,19 @@ public class ParkingTests
     // ---- the car park itself ----
 
     [Fact]
-    public void CarParksNeedAStraightStreet()
+    public void ACarParkOpensOntoACornerOrAnEnd_ButNotOntoAJunction()
     {
         var w = Street();
         Assert.True(w.PlaceRoad(new(60, Y - 10), new(60, Y), 2));
         Assert.True(w.PlaceRoad(new(60, Y - 10), new(70, Y - 10), 2));
         Assert.Equal(Obstacle.None, w.WhyNoLot(new(62, Y - 2), BuildingKind.CarPark));
-        // beyond the end of a street, and at its corner
-        Assert.Equal(Obstacle.CrookedDoor, w.WhyNoLot(new(71, Y - 10), BuildingKind.ParkingGarage));
-        Assert.Equal(Obstacle.CrookedDoor, w.WhyNoLot(new(59, Y - 12), BuildingKind.CarPark));
+        // beyond the end of a street, at its corner, and where a straight stretch is to be had as well
+        Assert.Equal((Obstacle.None, Grid.Index(70, Y - 10)), (w.WhyNoLot(new(71, Y - 10), BuildingKind.ParkingGarage), w.AccessFor(new(71, Y - 10), BuildingKind.ParkingGarage)));
+        Assert.Equal((Obstacle.None, Grid.Index(60, Y - 10)), (w.WhyNoLot(new(59, Y - 12), BuildingKind.CarPark), w.AccessFor(new(59, Y - 12), BuildingKind.CarPark)));
+        Assert.Equal(Grid.Index(61, Y - 10), w.AccessFor(new(60, Y - 12), BuildingKind.CarPark));
+        // a one-way street that ends there lets nobody out again
+        Assert.True(w.PlaceOneWay(new(67, Y - 10), new(70, Y - 10), false));
+        Assert.Equal(Obstacle.DoorAtOneWayEnd, w.WhyNoLot(new(71, Y - 10), BuildingKind.CarPark));
         Assert.Equal(Obstacle.NoStreet, w.WhyNoLot(new(75, Y - 8), BuildingKind.CarPark));
     }
 
@@ -228,10 +232,14 @@ public class ParkingTests
         Assert.True(w.PlaceUtility(new(62, Y - 2), BuildingKind.CarPark));
         var lot = w.BuildingOn(new(62, Y - 2))!;
         Assert.Equal((Grid.Index(62, Y), 80), (lot.AccessCell, w.SpacesOf(lot.Id).All));
+        Assert.True(w.LandLiftAt(new(61, Y - 2)) > 0);
         Assert.True(w.PlaceRoad(new(62, Y), new(62, Y + 6), 2));
         Assert.Equal(Grid.Index(63, Y), lot.AccessCell);
         Assert.True(w.PlaceRoad(new(63, Y), new(63, Y + 6), 2));
         Assert.Equal((-1, 0), (lot.AccessCell, w.SpacesOf(lot.Id).All));
+        Assert.Equal(Obstacle.DoorAtJunction, w.WhyNoLot(lot.Cell, BuildingKind.CarPark, lot.Id));
+        w.RecomputeCivic();
+        Assert.Equal(0f, w.LandLiftAt(new(61, Y - 2)));
     }
 
     [Fact]

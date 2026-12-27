@@ -414,6 +414,21 @@ public partial class Main
                 GD.Print($"bright {q} {hour} {bright}");
             }
         }
+        // the plain view's slider and the one in the settings are one setting: moving either moves the other
+        if (_only.Length == 0 || "panel".StartsWith(_only))
+        {
+            Domains.Set(Domain.Roads);
+            Domains.Light = 2;
+            _hud.ShowSettings();
+            foreach (var (inView, to) in new[] { (true, 1f), (false, 0.3f) })
+            {
+                _hud.SlideBrightness(inView, to);
+                await Wait(1.5);
+                RenderingServer.ForceDraw();
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"bright-panel-{(inView ? "view" : "settings")}.png"));
+                GD.Print($"bright panel {inView} {to} -> {Settings.NightLight}");
+            }
+        }
         Settings.SetQuality(quality);
         Settings.SetNightLight(light);
         GetTree().Quit();

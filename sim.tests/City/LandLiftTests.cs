@@ -28,6 +28,8 @@ public class LandLiftTests
     [InlineData(BuildingKind.PoliceStation, 1)]
     [InlineData(BuildingKind.FireStation, 1)]
     [InlineData(BuildingKind.Clinic, 1)]
+    [InlineData(BuildingKind.CarPark, 1)]
+    [InlineData(BuildingKind.ParkingGarage, 1)]
     [InlineData(BuildingKind.WaterPump, 0)]
     [InlineData(BuildingKind.PowerPlant, -1)]
     [InlineData(BuildingKind.SewagePlant, -1)]
