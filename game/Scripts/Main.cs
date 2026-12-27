@@ -177,6 +177,16 @@ public partial class Main : Node3D
         if (start is not null) _ = StartShots(start["--start=".Length..]);
         var wall = Array.Find(args, a => a.StartsWith("--save-wall="));
         if (wall is not null) _ = SaveWallShots(wall["--save-wall=".Length..]);
+        var panels = Array.Find(args, a => a.StartsWith("--panels="));
+        if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
+        var care = Array.Find(args, a => a.StartsWith("--care="));
+        var fields = Array.Find(args, a => a.StartsWith("--fields="));
+        if (care is not null) _ = CareShots(care["--care=".Length..]);
+        if (fields is not null) _ = FieldShots(fields["--fields=".Length..], false);
+        var words = Array.Find(args, a => a.StartsWith("--field-words="));
+        if (words is not null) _ = FieldShots(words["--field-words=".Length..], true);
+        var onePanel = Array.Find(args, a => a.StartsWith("--one-panel="));
+        if (onePanel is not null) _ = PanelSteps(onePanel["--one-panel=".Length..]);
         var pictures = Array.Find(args, a => a.StartsWith("--start-pictures="));
         if (pictures is not null) _ = StartPictures(pictures["--start-pictures=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
@@ -445,7 +455,14 @@ public partial class Main : Node3D
                 if (n >= 0 && w.Buses.Stops.ContainsKey(n)) line = _bus.LineAt(n, previousLine);
             }
         });
+        // the card of a line goes with the maps that draw lines; on any other a station is a building like all the rest
+        if (Domains.Current is not (Domain.None or Domain.Metro or Domain.Bus))
+        {
+            rail = -1;
+            if (line >= 0) Tools.SetTool(Tool.Inspect);
+        }
         ClearSelection();
+        if (building || land || line >= 0 || rail >= 0) _hud.ShutPanels();
         _selectedLine = line;
         if (line >= 0) return;
         _selectedMetro = rail;
@@ -456,6 +473,11 @@ public partial class Main : Node3D
     public override void _UnhandledKeyInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (k.Keycode == Key.Escape && !Asking && _hud.ShutPanels())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (_hud.Covered)
         {
             if (k.Keycode != Key.Escape) return;
@@ -1737,7 +1759,7 @@ public partial class Main : Node3D
             Bubbles.Problem.Trash => d == Domain.Garbage,
             Bubbles.Problem.Jam => d == Domain.Roads,
             Bubbles.Problem.Theft => d == Domain.Police,
-            Bubbles.Problem.Protest => d is Domain.Homes or Domain.Roads or Domain.Money,
+            Bubbles.Problem.Protest => d is Domain.Mood or Domain.Homes or Domain.Roads or Domain.Money,
             Bubbles.Problem.Fire => d == Domain.Fire,
             Bubbles.Problem.Coaches => d is Domain.Bus or Domain.Roads,
             Bubbles.Problem.Parking => d is Domain.Parking or Domain.Roads,

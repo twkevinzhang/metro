@@ -18,7 +18,7 @@ public partial class Hud : CanvasLayer
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
     private Button _gear = null!;
     private MoneyGraph _graph = null!;
-    private Label _income = null!, _expense = null!, _eventTakings = null!;
+    private Label _eventTakings = null!;
     private HBoxContainer _eventRow = null!;
     /// <summary>Loans a save from before they were done away with may carry.</summary>
     private const int OldLoansAtMost = 3;
@@ -37,13 +37,9 @@ public partial class Hud : CanvasLayer
     private Button? _tray;
     /// <summary>The red cross on the domain panel.</summary>
     private Button? _leaveMap;
-    private ZoneTable? _zoneTable;
     private readonly Dictionary<(Tool, bool variant), Button> _cards = new();
     private PanelContainer _domain = null!;
     private VBoxContainer _domainBody = null!;
-    private VBoxContainer? _domainFigures;
-    private IndustryPanel? _industry;
-    private readonly List<Label> _domainValues = new();
     private int _domainStats = -1;
 
     // bus or metro line panel
@@ -85,7 +81,6 @@ public partial class Hud : CanvasLayer
         BuildTopLeft(_city);
         BuildJump(_city);
         BuildWants(_city);
-        BuildMood(_city);
         BuildAdviser(_city);
         BuildToolbar(_city);
         BuildDomain(_city);
@@ -293,7 +288,7 @@ public partial class Hud : CanvasLayer
         BuildMoodDoor(row);
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
         row.AddChild(new VSeparator());
-        var wants = Door(row, "open.demand", ToggleWants);
+        var wants = Door(row, "open.demand", () => OpenOrShut(_wants));
         _demand = new DemandBars { CustomMinimumSize = new Vector2(98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         wants.AddChild(_demand);
 
@@ -301,7 +296,7 @@ public partial class Hud : CanvasLayer
         var trow = new HBoxContainer();
         trow.AddThemeConstantOverride("separation", 6);
         t.AddChild(trow);
-        var watch = Door(trow, "open.jump", ToggleJump, () => Settings.TimeJump);
+        var watch = Door(trow, "open.jump", () => OpenOrShut(_jump), () => Settings.TimeJump);
         _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
         _clock = NewLabel(watch, 18);
         Both(_dayIcon, _clock, "clock");
@@ -381,7 +376,7 @@ public partial class Hud : CanvasLayer
             mute.Icon = Icons.Texture(Settings.Muted ? "muted" : "sound", 52);
         };
         var gear = _gear = NewButton(row, "gear", toggle: true);
-        gear.Toggled += on => _settings.Visible = on;
+        gear.Pressed += () => OpenOrShut(_settings);
         var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = _loadButton = NewButton(row, "load");
@@ -642,7 +637,8 @@ public partial class Hud : CanvasLayer
     private void ShowSoon(HudData d)
     {
         var key = $"{Settings.Language};{d.Day};{string.Join(',', d.Booked)}";
-        _eventsSoon.Visible = d.Booked.Count > 0;
+        // the settings open in the same corner
+        _eventsSoon.Visible = d.Booked.Count > 0 && !_settings.Visible;
         if (key == _soon) return;
         _soon = key;
         foreach (var c in _eventsSoonRow.GetChildren())
@@ -831,6 +827,7 @@ public partial class Hud : CanvasLayer
     public void OnToolChanged(Tool t)
     {
         if (t != Tool.Event) _events.Drop();
+        if (t != Tool.Inspect || _main.Tools.Choosing) ShutPanels();
         if (!_toolButtons.TryGetValue((t == Tool.Move ? Tool.Inspect : t, _main.Tools.Variant), out var b)) return;
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
@@ -850,6 +847,10 @@ public partial class Hud : CanvasLayer
         _domainBody.AddThemeConstantOverride("separation", 8);
         _domain.AddChild(_domainBody);
         _main.Domains.Changed += FillDomain;
+        _main.Domains.Changed += () =>
+        {
+            if (_main.Domains.Current != Domain.None) ShutPanels();
+        };
         Localized(FillDomain);
     }
 
@@ -857,8 +858,8 @@ public partial class Hud : CanvasLayer
     {
         var maps = _main.Domains;
         foreach (var c in _domainBody.GetChildren()) c.QueueFree();
-        _domainValues.Clear();
         _domainStats = -1;
+        _light = null;
         _building = null;
         _domain.Visible = maps.Current != Domain.None;
         if (maps.Current == Domain.None) return;
@@ -876,6 +877,20 @@ public partial class Hud : CanvasLayer
         close.TooltipText = L10n.T("close");
         _leaveMap = close;
 
+        _commutes = null;
+        // all but the map of a single building: charts, each the switch for its own map
+        if (maps.Current != Domain.Building)
+        {
+            if (maps.Current == Domain.Money) FillBooks(head);
+            else if (maps.Current == Domain.People) FillFolk(head);
+            else if (maps.Current == Domain.Mood) FillMood(head);
+            else if (maps.Current is Domain.Police or Domain.Fire or Domain.Health) FillCare();
+            else FillField();
+            if (!maps.ClayOn) _light = Brightness(_domainBody, 18, 120);
+            ShowFigures();
+            return;
+        }
+
         var views = Domains.Views[maps.Current];
         if (views.Length > 1)
         {
@@ -887,8 +902,8 @@ public partial class Hud : CanvasLayer
             {
                 var index = i;
                 // a building only has the maps that mean something for it
-                if (maps.Current == Domain.Building && Array.IndexOf(maps.BuildingViews, (TripView)i) < 0) continue;
-                var name = views[i].Clay ? views[i].Key : "normal";
+                if (Array.IndexOf(maps.BuildingViews, (TripView)i) < 0) continue;
+                var name = views[i].Key;
                 if (name == "building.commute" && maps.BuildingIsHome) name = "building.commute.home";
                 var b = new Button { Text = L10n.T("view." + name), ToggleMode = true, ButtonGroup = group, ButtonPressed = i == maps.ViewIndex, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 30) };
                 b.AddThemeFontSizeOverride("font_size", 15);
@@ -909,67 +924,8 @@ public partial class Hud : CanvasLayer
             }
         }
 
-        _light = null;
-        if (!maps.Active!.Clay)
-        {
-            _light = Brightness(_domainBody, 18, 120);
-        }
-
-        if (maps.Current == Domain.Industry)
-        {
-            _industry = new IndustryPanel();
-            _domainBody.AddChild(_industry);
-        }
-        else _industry = null;
-
-        // figures: filled in by RefreshDomain once the sim has been read
-        var stats = _domainFigures = new VBoxContainer();
-        stats.AddThemeConstantOverride("separation", 3);
-        _domainBody.AddChild(stats);
-
-        var view = maps.Active!;
-        _zoneTable = null;
-        if (view.Key is "homes.use" or "homes.level" or "shops.use" or "shops.level" or "shops.footfall") _domainBody.AddChild(_zoneTable = new ZoneTable(maps, view.Key));
-        var keys = new HBoxContainer();
-        keys.AddThemeConstantOverride("separation", 14);
-        foreach (var (color, key) in Domains.Legend(view.Key))
-        {
-            if (keys.GetParent() is null) _domainBody.AddChild(keys);
-            var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip(key) };
-            row.AddThemeConstantOverride("separation", 6);
-            keys.AddChild(row);
-            row.AddChild(new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore, Color = color, CustomMinimumSize = new Vector2(14, 14), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
-            NewLabel(row, 13, new Color(0.8f, 0.85f, 0.92f)).Text = L10n.T(key);
-        }
-        if (keys.GetParent() is null) keys.Free();
-        _commutes = null;
-        _ramp = null;
         if (maps.ShowsCommutes) _domainBody.AddChild(_commutes = new CommutePanel { Visible = false });
-        if (maps.Current == Domain.Building && maps.Building is { } its) _domainBody.AddChild(_building = new BuildingMapPanel(its) { Visible = false });
-        _gauge = PressureGauge.For(view.Key);
-        if (_gauge is not null) _domainBody.AddChild(_gauge);
-        else if (view.Ramp != 0)
-        {
-            var legend = _ramp = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip("view." + view.Key) };
-            legend.AddThemeConstantOverride("separation", 2);
-            _domainBody.AddChild(legend);
-            var graded = view.Ramp != 2;
-            var from = view.Ramp switch { 1 => Domains.Bad, 3 => Domains.Good, _ => Domains.Boon.Lightened(0.6f) };
-            var to = view.Ramp switch { 1 => Domains.Good, 3 => Domains.Bad, _ => Domains.Boon.Darkened(0.3f) };
-            var ramp = new Gradient { Offsets = graded ? [0f, 0.5f, 1f] : [0f, 1f], Colors = graded ? [from, Domains.Mid, to] : [from, to] };
-            legend.AddChild(new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, Texture = new GradientTexture1D { Gradient = ramp, Width = 64 }, CustomMinimumSize = new Vector2(0, 10), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale });
-            var ends = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            legend.AddChild(ends);
-            var lo = NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f));
-            lo.Text = L10n.T("view." + view.Key + ".lo");
-            lo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            NewLabel(ends, 12, new Color(0.75f, 0.79f, 0.85f)).Text = L10n.T("view." + view.Key + ".hi");
-        }
-        if (maps.Current == Domain.Money)
-        {
-            _domainBody.AddChild(new HSeparator());
-            FillBudget(_domainBody);
-        }
+        if (maps.Building is { } its) _domainBody.AddChild(_building = new BuildingMapPanel(its) { Visible = false });
     }
 
     private HSlider? _light, _nightLight;
@@ -1002,8 +958,6 @@ public partial class Hud : CanvasLayer
 
     private CommutePanel? _commutes;
     private BuildingMapPanel? _building;
-    private Control? _ramp;
-    private PressureGauge? _gauge;
 
     private void RefreshDomain()
     {
@@ -1012,102 +966,14 @@ public partial class Hud : CanvasLayer
         _building?.Refresh();
         if (maps.Current == Domain.None || maps.StatsVersion == _domainStats) return;
         _domainStats = maps.StatsVersion;
-        _zoneTable?.Refresh();
-        _gauge?.Show(maps.Load);
-        if (_commutes is not null && maps.Commute is { } watch)
+        if (maps.Current != Domain.Building)
         {
-            // the colours mean the ways as long as there is a building to show them for
-            _commutes.Visible = watch.Centre >= 0;
-            if (_ramp is not null) _ramp.Visible = !_commutes.Visible;
-            if (_commutes.Visible) _commutes.Show(watch);
+            ShowFigures();
+            return;
         }
-        if (maps.Industry[1].Market is not null) _industry?.Show(maps.Industry);
-        var stats = _domainFigures;
-        if (stats is null || !IsInstanceValid(stats)) return;
-        if (_domainValues.Count != maps.Stats.Count)
-        {
-            foreach (var c in stats.GetChildren()) c.QueueFree();
-            _domainValues.Clear();
-            foreach (var (icon, key, _) in maps.Stats)
-            {
-                var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, TooltipText = L10n.Tip(key) };
-                row.AddThemeConstantOverride("separation", 8);
-                stats.AddChild(row);
-                NewIcon(row, icon, 18, new Color(0.8f, 0.85f, 0.92f));
-                var name = NewLabel(row, 14, new Color(0.8f, 0.85f, 0.92f));
-                name.Text = L10n.T(key);
-                name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                _domainValues.Add(NewLabel(row, 16));
-            }
-        }
-        for (var i = 0; i < _domainValues.Count; i++) _domainValues[i].Text = maps.Stats[i].value;
-    }
-
-    /// <summary>Balance, taxes, bonds and loans: the lower half of the money map's panel, made anew with it.</summary>
-    private void FillBudget(Control parent)
-    {
-        static void Hint(Control c, string key)
-        {
-            c.MouseFilter = Control.MouseFilterEnum.Stop;
-            c.TooltipText = L10n.Tip(key);
-        }
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 8);
-        parent.AddChild(col);
-
-        _graph = new MoneyGraph { CustomMinimumSize = new Vector2(310, 96) };
-        col.AddChild(_graph);
-        Hint(_graph, "money.graph");
-
-        var io = new HBoxContainer();
-        io.AddThemeConstantOverride("separation", 8);
-        col.AddChild(io);
-        Hint(NewIcon(io, "arrowUp", 14, Palette.Good), "money.in");
-        _income = NewLabel(io, 18, Palette.Good);
-        Hint(_income, "money.in");
-        io.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        Hint(NewIcon(io, "arrowDown", 14, Palette.Bad), "money.out");
-        _expense = NewLabel(io, 18, Palette.Bad);
-        Hint(_expense, "money.out");
-
-        _eventRow = new HBoxContainer();
-        _eventRow.AddThemeConstantOverride("separation", 8);
-        col.AddChild(_eventRow);
-        Hint(NewIcon(_eventRow, "event", 18, EventPanel.Tint), "event.takings");
-        _eventRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _eventTakings = NewLabel(_eventRow, 18, Palette.Good);
-        Hint(_eventTakings, "event.takings");
-
-        _bonds = new HBoxContainer();
-        _bonds.AddThemeConstantOverride("separation", 10);
-        col.AddChild(_bonds);
-        NewIcon(_bonds, "metro", 22, new Color(0.45f, 0.75f, 1f));
-        _bondDaily = NewLabel(_bonds, 18, Palette.Bad);
-        Hint(_bondDaily, "bond.daily");
-        _bonds.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _bondLeft = NewLabel(_bonds, 16);
-        Hint(_bondLeft, "bond.left");
-
-        _broke = new HBoxContainer();
-        _broke.AddThemeConstantOverride("separation", 10);
-        col.AddChild(_broke);
-        NewIcon(_broke, "broken", 22, Palette.Bad);
-        _brokeDays = NewLabel(_broke, 18, Palette.Bad);
-        Hint(_broke, "broke.days");
-
-        // only a city loaded with loans from before they were done away with has this row
-        var loans = _loans = new HBoxContainer { Visible = false };
-        loans.AddThemeConstantOverride("separation", 10);
-        col.AddChild(loans);
-        Hint(NewIcon(loans, "bank", 22), "loans");
-        _loanPips = new HBoxContainer();
-        loans.AddChild(_loanPips);
-        for (var i = 0; i < OldLoansAtMost; i++)
-            _loanPips.AddChild(new ColorRect { CustomMinimumSize = new Vector2(18, 18), Color = new Color(1, 1, 1, 0.15f) });
-        loans.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        var repay = NewButton(loans, "minus", px: 18);
-        repay.TooltipText = L10n.Tip("loan.repay");
-        repay.Pressed += () => _main.Host.Enqueue(new RepayLoan());
+        if (_commutes is null || maps.Commute is not { } watch) return;
+        _commutes.Visible = watch.Centre >= 0;
+        if (_commutes.Visible) _commutes.Show(watch);
     }
 
     private CheckBox _autoLink = null!, _needParking = null!;
@@ -1530,9 +1396,9 @@ public partial class Hud : CanvasLayer
     /// <summary>Moves the open metro line's train slider, as the player would (for the automated tour).</summary>
     internal void AskTrains(int count) => _lineBuses.Value = count;
 
-    public void ShowSettings() => _settings.Visible = true;
+    public void ShowSettings() => Open(_settings);
 
-    public void HideSettings() => _settings.Visible = false;
+    public void HideSettings() => Shut(_settings);
 
     /// <summary>Drags one of the two brightness sliders, for screenshots.</summary>
     public void SlideBrightness(bool inView, float to) => (inView ? _light : _nightLight)!.Value = to;
@@ -1592,8 +1458,6 @@ public partial class Hud : CanvasLayer
         if (_main.Domains.Current == Domain.Money)
         {
             _graph.Set(d.History, d.Money);
-            _income.Text = Fmt(d.Income);
-            _expense.Text = Fmt(d.Expense);
             _eventRow.Visible = d.EventTakings > 0;
             _eventTakings.Text = Fmt(d.EventTakings);
             _bonds.Visible = d.BondOwed > 0;
@@ -1622,6 +1486,7 @@ public partial class Hud : CanvasLayer
         if (d.Line is { } line)
         {
             _line.Visible = true;
+            _domain.Visible = false;
             _lineId = line.Id;
             if (_lineMetro != line.Metro || _lineKind.Texture is null)
             {
@@ -1666,6 +1531,7 @@ public partial class Hud : CanvasLayer
         else
         {
             _line.Visible = false;
+            _domain.Visible = _main.Domains.Current != Domain.None;
             _lineId = -1;
             _draggingTrains = false;
         }
@@ -1728,7 +1594,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _settings, _line, _bankrupt, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -1736,7 +1602,6 @@ public partial class Hud : CanvasLayer
         _settings.Position = new Vector2(vp.X - _settings.Size.X - m, m + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
         _wants.Position = new Vector2(Mathf.Max(_doors["open.demand"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
-        _mood.Position = new Vector2(Mathf.Max(_doors["open.happiness"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8), m + _stats.Size.Y + 8);
         _domain.Position = new Vector2(m, m + _stats.Size.Y + 8 + _time.Size.Y + 8);
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
@@ -1762,10 +1627,7 @@ public partial class Hud : CanvasLayer
             _card.Position = pos;
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }
-        // beside the domain panel when there is no room left under it
-        var under = Bottom(_line) - _line.Size.Y;
-        var beside = _domain.Visible && under < _domain.Position.Y + _domain.Size.Y + 8;
-        _line.Position = new Vector2(beside ? _domain.Position.X + _domain.Size.X + 8 : m, beside ? _toolbar.Position.Y - 8 - _line.Size.Y : under);
+        _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;

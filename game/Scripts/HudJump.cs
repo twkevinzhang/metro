@@ -51,12 +51,6 @@ public partial class Hud
         Tip(_jumpWhen, "jump.when");
     }
 
-    private void ToggleJump()
-    {
-        _jump.Visible = !_jump.Visible;
-        if (_jump.Visible) _wants.Visible = _mood.Visible = false;
-    }
-
     private void BuildCurtain(Control root)
     {
         _curtain = new JumpCurtain(_main);

@@ -412,7 +412,8 @@ public partial class RoadRenderer : Node3D
         return h;
     }
 
-    private static Color Heat(float c)
+    /// <summary>A stretch on the congestion map, from 0, clear, to 1, at a standstill.</summary>
+    internal static Color Heat(float c)
     {
         var g = new Color(0.25f, 0.75f, 0.35f);
         var y = new Color(0.98f, 0.8f, 0.2f);

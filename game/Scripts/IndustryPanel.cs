@@ -39,150 +39,78 @@ public struct IndustryFigures
     }
 }
 
-/// <summary>The industry map's table: a row per kind with its market, jobs and vacancies, then the city's worst commute and freight.</summary>
-public partial class IndustryPanel : VBoxContainer
+/// <summary>The kinds of industry, a row each: how the market went, how much firms want to come, and the posts there are, the filled ones solid.</summary>
+public sealed partial class IndustryPanel() : Chart(Head + 4 * Row)
 {
-    private sealed class Row
-    {
-        public Control Figures = null!, Closed = null!;
-        public MarketLine Market = null!;
-        public Label Demand = null!, Jobs = null!, Open = null!, Why = null!;
-        public TextureRect Arrow = null!;
-    }
-
-    private static readonly Color Soft = new(0.8f, 0.85f, 0.92f);
-    private readonly Row[] _rows = new Row[IndustrySpecs.Kinds];
-    private readonly TextureRect _commuteFace, _freightFace;
-    private readonly Label _commute, _freight;
-
-    public IndustryPanel()
-    {
-        AddThemeConstantOverride("separation", 6);
-        foreach (var k in IndustrySpecs.All) _rows[(int)k] = NewRow(k);
-
-        var foot = new HBoxContainer();
-        foot.AddThemeConstantOverride("separation", 22);
-        AddChild(foot);
-        (_commuteFace, _commute) = Worst(foot, "car", "ind.commute");
-        (_freightFace, _freight) = Worst(foot, "truck", "ind.freight");
-    }
-
-    private static T Hint<T>(T c, string key) where T : Control
-    {
-        c.MouseFilter = MouseFilterEnum.Pass;
-        c.TooltipText = L10n.Tip(key);
-        return c;
-    }
-
-    private static HBoxContainer Pair(Control parent, string icon, string tip, float width, out Label label)
-    {
-        var box = Hint(new HBoxContainer { CustomMinimumSize = new Vector2(width, 0) }, tip);
-        box.AddThemeConstantOverride("separation", 5);
-        parent.AddChild(box);
-        Hud.NewIcon(box, icon, 16, Soft);
-        label = Hud.NewLabel(box, 15);
-        return box;
-    }
-
-    private static (TextureRect face, Label value) Worst(Control parent, string icon, string tip)
-    {
-        var box = Pair(parent, icon, tip, 0, out var value);
-        var face = Hud.NewIcon(box, "faceGood", 20);
-        box.MoveChild(face, 1);
-        return (face, value);
-    }
-
-    private Row NewRow(IndustryKind k)
-    {
-        var row = new Row();
-        var line = new HBoxContainer { CustomMinimumSize = new Vector2(0, 30) };
-        line.AddThemeConstantOverride("separation", 10);
-        AddChild(line);
-        var swatch = Hint(new HBoxContainer { CustomMinimumSize = new Vector2(138, 0) }, KeyOf(k));
-        swatch.AddThemeConstantOverride("separation", 6);
-        line.AddChild(swatch);
-        Hud.NewIcon(swatch, "zoneI", 20, Palette.Industry(k));
-        Hud.NewLabel(swatch, 15).Text = L10n.T(KeyOf(k));
-
-        var figures = new HBoxContainer();
-        figures.AddThemeConstantOverride("separation", 10);
-        line.AddChild(figures);
-        row.Figures = figures;
-        row.Market = Hint(new MarketLine { CustomMinimumSize = new Vector2(64, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter }, "ind.market");
-        figures.AddChild(row.Market);
-        var demand = Hint(new HBoxContainer { CustomMinimumSize = new Vector2(62, 0) }, "ind.demand");
-        demand.AddThemeConstantOverride("separation", 4);
-        figures.AddChild(demand);
-        row.Arrow = Hud.NewIcon(demand, "arrowUp", 14);
-        row.Demand = Hud.NewLabel(demand, 15);
-        Pair(figures, "job", "ind.jobs", 74, out row.Jobs);
-        Pair(figures, "empty", "ind.open", 60, out row.Open);
-        var closed = Hint(new HBoxContainer { Visible = false }, "ind.closed");
-        closed.AddThemeConstantOverride("separation", 6);
-        line.AddChild(closed);
-        row.Closed = closed;
-        Hud.NewIcon(closed, "cross", 18);
-        row.Why = Hud.NewLabel(closed, 15, Soft);
-        return row;
-    }
+    private const float Head = 18, Row = 26, Market = 28, MarketWide = 84, Demand = 124, DemandWide = 60, Posts = 196;
+    private static readonly IndustryKind[] Kinds = [.. IndustrySpecs.All];
+    private IndustryFigures[] _all = [];
 
     /// <summary>The text key a kind shares with its tool.</summary>
     public static string KeyOf(IndustryKind k) => k switch { IndustryKind.Logistics => "IndL", IndustryKind.Electronics => "IndE", IndustryKind.Headquarters => "IndH", _ => "IndM" };
 
-    public static (string icon, Color tint) Face(float score) =>
-        (score >= 0.67f ? "faceGood" : score >= 0.34f ? "faceMid" : "faceBad", Domains.Grade(score).Lightened(0.15f));
-
-    public void Show(IndustryFigures[] all)
+    public void Set(IndustryFigures[] all)
     {
-        float commute = 0, freight = 1;
-        foreach (var k in IndustrySpecs.All)
-        {
-            var f = all[(int)k];
-            var row = _rows[(int)k];
-            commute = Math.Max(commute, f.Commute);
-            freight = Math.Max(freight, f.Freight);
-            // firms that are already here keep their figures even when no more would come
-            var closed = f.Block != IndustryBlock.None && f.Jobs == 0;
-            row.Closed.Visible = closed;
-            row.Figures.Visible = !closed;
-            row.Why.Text = closed ? L10n.T("block." + f.Block) : "";
-            row.Market.Set(f.Market);
-            var growing = f.Demand > 0;
-            row.Arrow.Texture = Icons.Texture(growing ? "arrowUp" : "arrowDown", 28, growing ? Palette.Good : Palette.Bad.Lightened(0.2f));
-            row.Demand.Text = $"{f.Demand * 100:0}%";
-            row.Jobs.Text = f.Jobs.ToString("#,0");
-            row.Open.Text = f.Jobs > 0 ? $"{(f.Jobs - f.Staff) * 100f / f.Jobs:0}%" : "–";
-        }
-        Put(_commuteFace, _commute, SimWorld.CommuteScoreOf(commute), commute > 0 ? $"{commute:0} {L10n.T("minutes")}" : "–");
-        Put(_freightFace, _freight, SimWorld.FreightScoreOf(freight), $"{freight:0.0}×");
+        _all = all;
+        QueueRedraw();
     }
 
-    private static void Put(TextureRect face, Label label, float score, string text)
+    /// <summary>Firms that are already here keep their figures even when no more would come.</summary>
+    private static bool Closed(in IndustryFigures f) => f.Block != IndustryBlock.None && f.Jobs == 0;
+
+    protected override string? At(Vector2 at)
     {
-        var (icon, tint) = Face(score);
-        face.Texture = Icons.Texture(icon, 40, tint);
-        label.Text = text;
+        var i = (int)Mathf.Floor((at.Y - Head) / Row);
+        if (_all.Length == 0) return null;
+        if (i < 0 || i >= Kinds.Length) return L10n.Tip(at.X < Demand - 6 ? "ind.market" : at.X < Posts - 6 ? "ind.demand" : "ind.jobs");
+        var f = _all[(int)Kinds[i]];
+        var name = L10n.T(KeyOf(Kinds[i]));
+        if (at.X < Market) return L10n.Tip(KeyOf(Kinds[i]));
+        if (at.X < Demand - 6) return $"{name}\n{L10n.Tip("ind.market")}";
+        if (Closed(f)) return $"{name}\n{L10n.T("ind.closed")}\n{L10n.T("block." + f.Block)}";
+        if (at.X < Posts - 6) return $"{name}  {f.Demand * 100:+0;-0;0}%\n{L10n.Tip("ind.demand")}";
+        return $"{name}\n{L10n.T("ind.jobs")}  {f.Jobs:#,0}\n{L10n.T("ind.open")}  {(f.Jobs > 0 ? $"{(f.Jobs - f.Staff) * 100f / f.Jobs:0}%" : "–")}\n{L10n.T("ind.open.d")}";
     }
 
-    /// <summary>A small line of the market over the last month, today's end marked.</summary>
-    private sealed partial class MarketLine : Control
+    public override void _Draw()
     {
-        private float[] _values = [];
-
-        public void Set(float[] values)
+        void Icon(string icon, float x, float y, float size, Color color) => DrawTextureRect(Icons.Texture(icon, 32, color), new Rect2(x, y, size, size), false);
+        Icon("globe", Market, 0, 14, Pale);
+        Icon("arrowUp", Demand + DemandWide / 2 - 7, 0, 14, Pale);
+        Icon("job", Posts, 0, 14, Pale);
+        if (_all.Length == 0) return;
+        var most = 1;
+        foreach (var k in Kinds) most = Math.Max(most, _all[(int)k].Jobs);
+        var room = Size.X - Posts - WidthOf("88,888") - 6;
+        for (var i = 0; i < Kinds.Length; i++)
         {
-            _values = values;
-            QueueRedraw();
-        }
-
-        public override void _Draw()
-        {
-            DrawRect(new Rect2(Vector2.Zero, Size), new Color(1, 1, 1, 0.05f));
-            if (_values.Length < 2) return;
-            Vector2 At(int i) => new(3 + i * (Size.X - 6) / (_values.Length - 1), Size.Y - 3 - Mathf.Clamp((_values[i] - 0.6f) / 0.4f, 0, 1) * (Size.Y - 6));
-            var c = Domains.Grade((_values[^1] - 0.6f) / 0.4f);
-            for (var i = 1; i < _values.Length; i++) DrawLine(At(i - 1), At(i), c, 2, true);
-            DrawCircle(At(_values.Length - 1), 2.6f, Colors.White);
+            ref var f = ref _all[(int)Kinds[i]];
+            var color = Palette.Industry(Kinds[i]);
+            var top = Head + i * Row + 3;
+            var high = Row - 6;
+            Icon("zoneI", 0, top, 20, color);
+            var box = new Rect2(Market, top, MarketWide, high);
+            DrawRect(box, new Color(1, 1, 1, 0.05f));
+            for (var d = 1; d < f.Market.Length; d++) DrawLine(Of(f, d - 1, box), Of(f, d, box), Domains.Grade((f.Market[^1] - 0.6f) / 0.4f), 2, true);
+            DrawCircle(Of(f, f.Market.Length - 1, box), 2.6f, Colors.White);
+            if (Closed(f))
+            {
+                Icon("minus", Demand, top + 2, 15, Pale);
+                Write(L10n.T("block." + f.Block), Demand + 20, top + 14, Pale);
+                continue;
+            }
+            var mid = Demand + DemandWide / 2;
+            DrawRect(new Rect2(Demand, top, DemandWide, high), new Color(1, 1, 1, 0.05f));
+            var wide = Mathf.Clamp(f.Demand, -1, 1) * DemandWide / 2;
+            DrawRect(new Rect2(wide < 0 ? mid + wide : mid, top, Mathf.Abs(wide), high), wide < 0 ? color.Darkened(0.35f) : color);
+            DrawLine(new Vector2(mid, top), new Vector2(mid, top + high), new Color(1, 1, 1, 0.5f), 1);
+            var (all, staff) = (room * f.Jobs / most, room * f.Staff / most);
+            if (f.Jobs > 0) DrawRect(new Rect2(Posts, top, Mathf.Max(2, all), high).Grow(-0.5f), color, false, 1);
+            DrawRect(new Rect2(Posts, top, staff, high), color);
+            Write(f.Jobs.ToString("#,0"), Posts + all + 6, top + 14, Colors.White);
         }
     }
+
+    private static Vector2 Of(in IndustryFigures f, int day, Rect2 box) =>
+        new(box.Position.X + 3 + day * (box.Size.X - 6) / (f.Market.Length - 1), box.End.Y - 3 - Mathf.Clamp((f.Market[day] - 0.6f) / 0.4f, 0, 1) * (box.Size.Y - 6));
 }

@@ -64,7 +64,7 @@ public partial class Main
             await Wait(0.3);
             _selected = shop;
             await Shot("3-shop-money-" + tag, shop, 260);
-            Domains.Set(Domain.Homes, "homes.happiness");
+            Domains.Set(Domain.Mood, "mood.all");
             await Wait(0.3);
             _selected = home;
             await Shot("4-homes-" + tag, home, 700);

@@ -122,7 +122,7 @@ public partial class Hud
             _speedBefore = _main.Host.Speed;
             _main.SetSpeed(GameSpeed.Paused);
         }
-        _gear.ButtonPressed = false;
+        ShutPanels();
         ShowSaveList();
         _saves.Visible = true;
         Cover();
