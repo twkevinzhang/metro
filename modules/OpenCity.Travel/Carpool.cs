@@ -10,8 +10,9 @@ public sealed class CarpoolSettings
 /// <summary>A shared car sets off. The answer, <see cref="Carpool.Arrived"/>, may come before this has been dealt with.</summary>
 /// <param name="ComesIn">From outside, through the gate <paramref name="From"/>, which may have gone while they were waiting for each other.</param>
 /// <param name="Kind">One of <see cref="VehicleKinds"/>.</param>
-/// <param name="Lot">The road cell before the car park it drives into or out of, -1 without one.</param>
-public readonly record struct CarLeaves(int PartyId, int From, int To, bool ComesIn, byte Kind, int Lot = -1);
+/// <param name="FromLot">The building it comes out of, -1 when it does not come out of any.</param>
+/// <param name="ToLot">The building it goes into, or -1.</param>
+public readonly record struct CarLeaves(int PartyId, int From, int To, bool ComesIn, byte Kind, int FromLot = -1, int ToLot = -1);
 
 /// <summary>Somebody in a shared car, by the token of their trip, and the physics seconds they had already lost before getting in.</summary>
 /// <param name="Goal">The building they walk to once the car is parked, -1 when it takes them all the way.</param>
@@ -39,8 +40,10 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
     private sealed class Party
     {
         public int Id, From, To;
-        /// <summary>The space it has been given and the building that is at, and the road cell before the car park at either end; -1 without.</summary>
+        /// <summary>The space it has been given and the building that is at, and the car park it stands in before it sets off; -1 without.</summary>
         public int Car, Place, Lot;
+        /// <summary>The buildings it comes out of and goes into: those of whoever was first.</summary>
+        public int FromLot, ToLot;
         public byte Kind;
         /// <summary>Comes from outside, through a gate.</summary>
         public bool ComesIn;
@@ -69,8 +72,10 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
     /// <summary>Somebody drives from one road cell to another: with those already waiting to go the same way, or else as the first of a new party. A car that is full sets off at once.</summary>
     /// <param name="car">The space they have been given, or share: nobody but those with the same one gets in. -1 where none is needed.</param>
     /// <param name="place">The building that space is at.</param>
-    /// <param name="lot">The road cell before the car park they drive into or out of.</param>
-    public void Join(int from, int to, Rider rider, byte kind, bool comesIn, int car = -1, int place = -1, int lot = -1)
+    /// <param name="lot">The car park their car stands in, -1 when it is at the door.</param>
+    /// <param name="fromLot">The building it is that they drive out of, when it is not a car park.</param>
+    /// <param name="toLot">The building they drive into.</param>
+    public void Join(int from, int to, Rider rider, byte kind, bool comesIn, int car = -1, int place = -1, int lot = -1, int fromLot = -1, int toLot = -1)
     {
         Int2 a = Grid.FromIndex(from), b = Grid.FromIndex(to);
         var component = components.Of(from);
@@ -79,7 +84,7 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
             : _gathering.Find(p => p.Car < 0 && p.Lot == lot && SetsOutLike(p, kind, comesIn, a, component) && Near(p.To, b));
         if (party is null)
         {
-            party = new Party { Id = _nextParty, From = from, To = to, Car = car, Place = place, Lot = lot, Kind = kind, ComesIn = comesIn, Leaves = clock.Tick + ShareMinutes * SimClock.TicksPerGameMinute };
+            party = new Party { Id = _nextParty, From = from, To = to, Car = car, Place = place, Lot = lot, FromLot = lot >= 0 ? lot : fromLot, ToLot = toLot, Kind = kind, ComesIn = comesIn, Leaves = clock.Tick + ShareMinutes * SimClock.TicksPerGameMinute };
             _nextParty = (_nextParty + 1) % PartyIdWrap;
             _gathering.Add(party);
         }
@@ -137,7 +142,13 @@ public sealed class Carpool(RoadComponents components, SimClock clock, CarpoolSe
     private void SetOff(Party party)
     {
         _parties[party.Id] = party;
-        send(new CarLeaves(party.Id, party.From, party.To, party.ComesIn, party.Kind, party.Lot));
+        send(new CarLeaves(party.Id, party.From, party.To, party.ComesIn, party.Kind, party.FromLot, party.ToLot));
+    }
+
+    /// <summary>The door a car that sets off has left by.</summary>
+    public void TookDoor(int partyId, int from)
+    {
+        if (_parties.TryGetValue(partyId, out var party)) party.From = from;
     }
 
     /// <summary>A car is where it was going, or failed to get there: who was in it, in the order they got in. Nobody when it is not known (any more).</summary>

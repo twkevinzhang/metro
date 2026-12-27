@@ -44,13 +44,16 @@ public sealed partial class SimWorld
     private void Restock(Building mall)
     {
         // the gate first, then every park in the order of the buildings: looking up a drive settles it until the next refresh
-        var gate = GateFor(mall.AccessCell, mall.Id, inbound: true);
-        var outside = Offer.FromOutside(gate, gate >= 0 ? Traffic.Paths.TravelSeconds(gate, mall.AccessCell) + GateWait(gate) : float.PositiveInfinity);
+        var doors = Doors.ForCars(mall.Doors);
+        var gate = GateFor(doors, mall.Id, inbound: true);
+        var in_ = Traffic.Paths.Quickest(Doors.Street(gate), doors);
+        var outside = Offer.FromOutside(gate, gate >= 0 ? in_.Seconds + GateWait(gate) : float.PositiveInfinity, in_.To.Cell);
         _parkOffers.Clear();
         foreach (var p in Buildings)
         {
             if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || !_freight.CanServe(p.Id)) continue;
-            _parkOffers.Add(new(p.Id, p.Seed, p.AccessCell, Traffic.Paths.TravelSeconds(p.AccessCell, mall.AccessCell) * p.LastDeliveryRatio));
+            var way = Traffic.Paths.Quickest(Doors.ForCars(p.Doors), doors);
+            _parkOffers.Add(new(p.Id, p.Seed, way.From.Cell, way.Seconds * p.LastDeliveryRatio, way.To.Cell));
         }
         if (_restocking.Order(mall.Id, outside, CollectionsMarshal.AsSpan(_parkOffers)) is not { } load) return;
         if (load.Park >= 0)
@@ -81,7 +84,7 @@ public sealed partial class SimWorld
     {
         var loads = _restocking.Cancel(mallId);
         if (loads.Count == 0) return;
-        Traffic.Redirect(loads.Select(l => l.Dest).Distinct().ToArray(),
-            loads.ToDictionary(l => l.Lorry, l => l.Park < 0 ? Traffic.NearestGate : Buildings.ElementAtOrDefault(l.Park)?.AccessCell ?? -1));
+        // one whose park is gone as well goes on to where the mall was
+        Traffic.Redirect(loads.Where(l => l.Park < 0 || DoorsOf(l.Park).Length > 0).ToDictionary(l => l.Lorry, l => DoorsOf(l.Park)));
     }
 }

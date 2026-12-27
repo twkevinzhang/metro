@@ -38,6 +38,6 @@ public sealed partial class SimWorld
     {
         Transit.Buses.Restore(d.BusStops ?? [], (d.BusLines ?? []).Select(l => new SavedLine(l.Stops, l.Loop, l.Buses, l.Color)), Clock.PhysicsSeconds);
         foreach (var b in d.Buildings)
-            if (b.Kind == (byte)BuildingKind.CoachTerminal) Transit.Buses.AddTerminal(b.Id, b.Coaches ?? BusNetwork.DefaultBuses, Clock.PhysicsSeconds);
+            if (b.Kind == (byte)BuildingKind.CoachTerminal) Transit.Buses.AddTerminal(b.Id, b.Coaches ?? BusNetwork.DefaultBuses, Clock.PhysicsSeconds, joins: false);
     }
 }

@@ -2,10 +2,9 @@ namespace OpenCity.Sim;
 
 /// <summary>A space for a car.</summary>
 /// <param name="Place">The building it is at: the one they go to, or a car park near it.</param>
-/// <param name="Cell">The road cell where the car turns in.</param>
-/// <param name="Walk">Physics seconds on foot between that and the door they go to or come from.</param>
+/// <param name="Walk">Physics seconds on foot between that and where they go to or come from, by the doors that are nearest.</param>
 /// <param name="Car">The car to get into that is going there anyway, by its number in <see cref="CarParks"/>; -1 when it takes a space of its own.</param>
-internal readonly record struct Space(int Place, int Cell, float Walk, int Car = -1);
+internal readonly record struct Space(int Place, float Walk, int Car = -1);
 
 /// <summary>
 /// Where people leave their cars. Whoever wants to drive to a building needs a space there, or at a car park they can walk from; nobody
@@ -54,7 +53,7 @@ public sealed partial class SimWorld
         return cars * Specs.ParkingFee;
     }
 
-    /// <summary>Those who walk to where their car is parked, and what they do then.</summary>
+    /// <summary>Those who walk to where their car is parked, the road cell at the door they get to, and what they do then.</summary>
     private readonly Dictionary<int, (int Place, int Cell, int Destination, byte Kind)> _toTheCar = [];
 
     /// <summary>The spaces at a building: a car park's, or the few every other one has of its own. None at homes, where nobody has to look for one.</summary>
@@ -89,32 +88,37 @@ public sealed partial class SimWorld
     internal IEnumerable<Space> CarParksNear(int building)
     {
         LookAround();
-        if (_carParks.Count == 0 || CellOf(building) is not (>= 0 and var cell)) yield break;
-        var door = Door(building, cell);
+        var doors = DoorsOf(building);
+        if (_carParks.Count == 0 || doors.Length == 0) yield break;
         foreach (var id in _carParks)
-            if (CellOf(id) is >= 0 and var at && _onFootTo.AllTheWay(Door(id, at), door) is var walk && float.IsFinite(walk)) yield return new(id, at, walk);
+            if (_onFootTo.AllTheWay(DoorsOf(id), doors) is var walk && float.IsFinite(walk)) yield return new(id, walk);
     }
 
     /// <summary>The space somebody gets who sets out now: at the building itself, or else at the car park that gets them there soonest. Null when there is none.</summary>
-    /// <param name="from">The road cell they drive from.</param>
+    /// <param name="from">The doors they can drive from.</param>
     /// <param name="staff">They work there.</param>
     /// <param name="alone">They get into nobody else's car.</param>
-    private Space? FindSpace(int building, int from, byte kind, bool comesIn, bool staff, bool alone = false)
+    private Space? FindSpace(int building, Doorway[] from, byte kind, bool comesIn, bool staff, bool alone = false)
     {
-        if (CellOf(building) is not (>= 0 and var cell) || from < 0) return null;
-        if (At(new(building, cell, 0)) is { } own) return own;
+        if (CellOf(building) < 0 || from.Length == 0) return null;
+        if (At(new(building, 0)) is { } own) return own;
         Space? best = null;
         var soonest = float.PositiveInfinity;
         foreach (var near in CarParksNear(building))
         {
             if (At(near) is not { } space) continue;
-            var seconds = Traffic.Paths.TravelSeconds(from, near.Cell) + near.Walk;
+            var seconds = Traffic.Paths.Seconds(from, CarDoors(near.Place)) + near.Walk;
             if (best is null || seconds < soonest) (best, soonest) = (space, seconds);
         }
         return best;
 
-        Space? At(Space s) =>
-            !alone && _carpool.CarTo(from, kind, comesIn, s.Place) is >= 0 and var car && _parks.Holds(car, s.Place) ? s with { Car = car } : _parks.HasRoom(s.Place, staff) ? s : null;
+        Space? At(Space s)
+        {
+            if (!alone)
+                foreach (var door in from)
+                    if (_carpool.CarTo(door.Cell, kind, comesIn, s.Place) is >= 0 and var car && _parks.Holds(car, s.Place)) return s with { Car = car };
+            return _parks.HasRoom(s.Place, staff) ? s : null;
+        }
     }
 
     /// <summary>
@@ -123,10 +127,10 @@ public sealed partial class SimWorld
     /// </summary>
     /// <param name="token">Who it is, below 0 for nobody in particular.</param>
     /// <param name="drove">They are known to have driven there last time.</param>
-    private Space? ExpectSpace(int building, int token, int from, bool drove, Pathfinder by)
+    private Space? ExpectSpace(int building, int token, Doorway[] from, bool drove, Pathfinder by)
     {
-        if (CellOf(building) is not (>= 0 and var cell) || from < 0) return null;
-        var own = new Space(building, cell, 0);
+        if (CellOf(building) < 0 || from.Length == 0) return null;
+        var own = new Space(building, 0);
         var mine = token < 0 ? -1 : _parks.PromisedAt(token) is >= 0 and var promised ? promised : drove ? _parks.UsualPlace(token) : -1;
         if (mine == building) return own;
         if (mine >= 0)
@@ -138,7 +142,7 @@ public sealed partial class SimWorld
         foreach (var near in CarParksNear(building))
         {
             if (!_parks.Expects(near.Place, staff: true)) continue;
-            var seconds = by.TravelSeconds(from, near.Cell) + near.Walk;
+            var seconds = by.Seconds(from, CarDoors(near.Place)) + near.Walk;
             if (best is null || seconds < soonest) (best, soonest) = (near, seconds);
         }
         return best ?? (drove ? CarParksNear(building).OrderBy(s => s.Walk).Cast<Space?>().FirstOrDefault() ?? own : null);
@@ -147,10 +151,9 @@ public sealed partial class SimWorld
     /// <summary>Whether somebody at home could get to a mall or a park right now: on foot, by a ride, or by car as there is a space.</summary>
     private bool GetsTo(int home, int building, byte kind)
     {
-        int from = CellOf(home), to = CellOf(building);
-        if (from < 0 || to < 0) return false;
-        if (FindSpace(building, from, kind, comesIn: false, staff: false) is not null) return true;
-        Footing door = Door(home, from), goal = Door(building, to);
+        Doorway[] door = DoorsOf(home), goal = DoorsOf(building);
+        if (door.Length == 0 || goal.Length == 0) return false;
+        if (FindSpace(building, Doors.ForCars(door), kind, comesIn: false, staff: false) is not null) return true;
         if (float.IsFinite(_onFootTo.AllTheWay(door, goal))) return true;
         var rides = RideBetween(door, goal);
         return float.IsFinite(Math.Min(Math.Min(rides.Metro, rides.Bus), rides.Both));
@@ -159,8 +162,7 @@ public sealed partial class SimWorld
     /// <summary>Somebody wanted to go to a mall or a park and could not: when they would have driven had there been a space, that is told there, even if they go to another one instead.</summary>
     private void KeptAway(int home, int building)
     {
-        int from = CellOf(home), to = CellOf(building);
-        if (from >= 0 && to >= 0 && float.IsFinite(Traffic.Paths.TravelSeconds(from, to))) _parks.Missed(building);
+        if (float.IsFinite(Traffic.Paths.Seconds(CarDoors(home), CarDoors(building)))) _parks.Missed(building);
     }
 
     // ---- visitors of a park who come by car of an afternoon ----
@@ -168,17 +170,17 @@ public sealed partial class SimWorld
     /// <summary>Such a visitor's car among all the others: those of residents are numbered from 0 up.</summary>
     private static int VisitorCar(int trip) => ~trip;
 
-    /// <summary>A visitor sets out for a park: the road cell they drive to and the car park door there, if it is one. -1 when there is no space, and they stay at home.</summary>
-    private (int Cell, int Lot) VisitorComes(int trip, int park, int from)
+    /// <summary>A visitor sets out from home for a park: the road cell they drive to and the building there. -1 when there is no space, and they stay at home.</summary>
+    private (int Cell, int Lot) VisitorComes(int trip, int park, int home)
     {
-        if (!NeedsParking) return (CellOf(park), -1);
-        if (FindSpace(park, from, VehicleKinds.Visitor, comesIn: false, staff: false, alone: true) is not { } space)
+        if (!NeedsParking) return (CellOf(park), park);
+        if (FindSpace(park, CarDoors(home), VehicleKinds.Visitor, comesIn: false, staff: false, alone: true) is not { } space)
         {
             _parks.Missed(park);
             return (-1, -1);
         }
         _parks.Board(_parks.Take(space.Place, staff: false), VisitorCar(trip));
-        return (space.Cell, LotAt(space.Place, space.Cell));
+        return (CellOf(space.Place), space.Place);
     }
 
     /// <summary>The visitor who came on this trip leaves, or never got there: where their car is.</summary>
@@ -186,30 +188,28 @@ public sealed partial class SimWorld
     {
         var at = _parks.PlaceOf(VisitorCar(trip));
         _parks.Leave(VisitorCar(trip));
-        return CellOf(at) is >= 0 and var cell ? (cell, LotAt(at, cell)) : (CellOf(park), -1);
+        return CellOf(at) is >= 0 and var cell ? (cell, at) : (CellOf(park), park);
     }
 
     /// <summary>The car somebody came in, and the way to it from the door of where they are now; null when they did not drive, or cannot get to it.</summary>
     private Space? CarOf(int token, int place)
     {
         var at = _parks.PlaceOf(token);
-        if (at < 0 || CellOf(at) is not (>= 0 and var cell)) return null;
-        if (at == place) return new(at, cell, 0);
-        var walk = CellOf(place) is >= 0 and var door ? _onFootTo.AllTheWay(Door(place, door), Door(at, cell)) : float.PositiveInfinity;
-        return float.IsFinite(walk) ? new(at, cell, walk) : null;
+        if (at < 0 || CellOf(at) < 0) return null;
+        if (at == place) return new(at, 0);
+        var walk = _onFootTo.AllTheWay(DoorsOf(place), DoorsOf(at));
+        return float.IsFinite(walk) ? new(at, walk) : null;
     }
-
-    /// <summary>The road cell before a car park, for a car that turns in or out there; -1 at any other building.</summary>
-    private int LotAt(int place, int cell) => place >= 0 && Buildings[place] is { } b && Specs.IsCarPark(b.Kind) ? cell : -1;
 
     // ---- there ----
 
     /// <summary>Takes the space and sends them off to it.</summary>
-    private void DriveAndPark(int token, in Space space, int from, int building, byte kind, bool comesIn, bool staff, float lost)
+    /// <param name="home">The building they come out of, or -1.</param>
+    private void DriveAndPark(int token, in Space space, int from, int building, byte kind, bool comesIn, bool staff, float lost, int home = -1)
     {
         var car = space.Car >= 0 ? space.Car : _parks.Take(space.Place, staff);
         _parks.Board(car, token);
-        _carpool.Join(from, space.Cell, new(token, lost, building), kind, comesIn, car, space.Place, LotAt(space.Place, space.Cell));
+        _carpool.Join(from, CellOf(space.Place), new(token, lost, building), kind, comesIn, car, space.Place, fromLot: home, toLot: space.Place);
     }
 
     /// <summary>Somebody could only have driven, and there is no space: they do not set out.</summary>
@@ -228,9 +228,9 @@ public sealed partial class SimWorld
         var building = BoundFor(token);
         var comesIn = from == OffMap;
         var kind = comesIn ? KindCommuter : KindCar;
-        if (comesIn) from = GateFor(CellOf(building), token, inbound: true);
+        if (comesIn) from = GateFor(CarDoors(building), token, inbound: true);
         var staff = Life.IsOnTheWayToWork(token);
-        if (from < 0 || FindSpace(building, from, kind, comesIn, staff) is not { } space)
+        if (from < 0 || FindSpace(building, Doors.Street(from), kind, comesIn, staff) is not { } space)
         {
             NoSpaceAt(building, token);
             return;
@@ -259,7 +259,7 @@ public sealed partial class SimWorld
                 if (!_parks.Holds(car, place) || place != building && !CarParksNear(building).Any(s => s.Place == place))
                 {
                     var staff = Life.IsOnTheWayToWork(token);
-                    if (FindSpace(building, there.To, KindCar, false, staff, alone: true) is not { } space)
+                    if (FindSpace(building, Doors.Street(there.To), KindCar, false, staff, alone: true) is not { } space)
                     {
                         NoSpaceAt(building, token);
                         continue;
@@ -270,31 +270,29 @@ public sealed partial class SimWorld
                 at = place;
             }
             // parked at the door, unless that is somewhere else by now
-            if (!NeedsParking || at == building && CellOf(building) == there.To)
+            if (!NeedsParking || at == building && DoorsOf(building).At(there.To))
             {
                 PersonTripEnded(token, false, seconds);
                 continue;
             }
-            var cell = CellOf(building);
-            Footing from = at >= 0 ? Door(at, there.To) : there.To, door = Door(building, cell);
-            if (cell < 0 || !float.IsFinite(_onFootTo.AllTheWay(from, door)))
+            Doorsteps from = DoorsOf(at) is var doors && doors.At(there.To) ? doors : there.To, door = DoorsOf(building);
+            if (!float.IsFinite(_onFootTo.AllTheWay(from, door)))
             {
                 NoSpaceAt(building, token);
                 continue;
             }
-            _footCommute.SetOut(token, there.To, cell, _onFootTo.SetOut(from, door, Clock.PhysicsSeconds), Clock.PhysicsSeconds, seconds);
+            WalkThere(token, from, door, seconds);
         }
     }
 
     // ---- and back ----
 
     /// <summary>Somebody leaves by the car they came in: on foot to where it is parked first.</summary>
-    /// <param name="start">The road cell at the door they come out of.</param>
-    private void WalkToTheCar(int token, in Space car, int start, int place, int destination, byte kind)
+    private void WalkToTheCar(int token, in Space car, int place, int destination, byte kind)
     {
-        _toTheCar[token] = (car.Place, car.Cell, destination, kind);
+        var at = car.Place == place ? CellOf(place) : WalkThere(token, DoorsOf(place), DoorsOf(car.Place)).Cell;
+        _toTheCar[token] = (car.Place, at, destination, kind);
         if (car.Place == place) OnWalked(token, 0);
-        else _footCommute.SetOut(token, start, car.Cell, _onFootTo.SetOut(Door(place, start), Door(car.Place, car.Cell), Clock.PhysicsSeconds), Clock.PhysicsSeconds);
     }
 
     /// <summary>Somebody has walked as far as they were going to: all the way, or to their car.</summary>
@@ -309,24 +307,24 @@ public sealed partial class SimWorld
         var there = _parks.PlaceOf(token) == leg.Place;
         _parks.Leave(token);
         // the way out may have gone while they were walking
-        var to = leg.Destination == Residents.Outside ? GateFor(leg.Cell, token >= 0 ? r : token, inbound: false) : CellOf(leg.Destination);
+        var to = leg.Destination == Residents.Outside ? GateFor(there && CarDoors(leg.Place) is { Length: > 0 } doors ? doors : Doors.Street(leg.Cell), token >= 0 ? r : token, inbound: false) : CellOf(leg.Destination);
         if (!there && NeedsParking)
         {
             // the car is gone with the car park
-            Footing from = leg.Cell, end = leg.Destination == Residents.Outside ? OffMap : Door(leg.Destination, to);
+            Doorsteps from = leg.Cell, end = leg.Destination == Residents.Outside ? OffMap : DoorsOf(leg.Destination);
             var walk = leg.Destination >= 0 ? _onFootTo.AllTheWay(from, end) : float.PositiveInfinity;
             var trip = TripChooser.Choose(RideBetween(from, end), leg.Cell, to, carFree: false, float.PositiveInfinity, 0, walk, Prices);
             if (trip.Mode != ShopMode.Car)
             {
                 if (token >= 0) Life.GoesWithoutCar(r, trip.Mode);
-                if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, leg.Cell, to, _onFootTo.SetOut(from, end, Clock.PhysicsSeconds), Clock.PhysicsSeconds, seconds);
+                if (trip.Mode == ShopMode.Walk) WalkThere(token, from, end, seconds);
                 else Transit.Board(token, from, end, trip.Ride, Clock.PhysicsSeconds);
                 if (token >= 0) Life.SetOff(r, commute: false);
                 return;
             }
         }
         if (to < 0) PersonTripEnded(token, true, 0);
-        else _carpool.Join(leg.Cell, to, new(token, seconds), leg.Kind, comesIn: false, lot: there ? LotAt(leg.Place, leg.Cell) : -1);
+        else _carpool.Join(leg.Cell, to, new(token, seconds), leg.Kind, comesIn: false, lot: there ? leg.Place : -1, toLot: leg.Destination);
     }
 
     // ---- saves ----

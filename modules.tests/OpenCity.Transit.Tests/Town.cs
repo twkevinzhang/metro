@@ -95,6 +95,17 @@ internal sealed class Town : IBuildings
         return id;
     }
 
+    /// <summary>The same with several doors, by the road cells before them, the main one first.</summary>
+    public int Build(BuildingKind kind, Int2 cell, params Int2[] doors)
+    {
+        var id = Build(kind, cell, Grid.Index(doors[0]));
+        Doors(id, doors);
+        return id;
+    }
+
+    public void Doors(int id, params Int2[] at) =>
+        _lots[id] = Lot(id) with { AccessCell = Grid.Index(at[0]), AllDoors = [.. at.Select(d => new Doorway(Grid.Index(d), OpenCity.Sim.Doors.SideOf(Lot(id).Cell, 1, Grid.Index(d)), true))] };
+
     /// <summary>A coach terminal with this many coaches, whose door is the road cell at <paramref name="access"/>.</summary>
     public int Terminal(Int2 cell, int access, int coaches = BusNetwork.DefaultBuses)
     {

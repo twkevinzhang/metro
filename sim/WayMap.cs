@@ -67,12 +67,12 @@ internal sealed class WayMap
         if (mode == ShopMode.Car)
         {
             Drive(o.From, o.To);
-            if (o.Space is { } space && space.Place != trip.To) Walk(w, new(WalkEndKind.Door, space.Cell), new(WalkEndKind.Door, o.End), space.Place, trip.To);
+            if (o.Space is { } space && space.Place != trip.To) Walk(w, new(WalkEndKind.Door, o.To), new(WalkEndKind.Door, o.End.Cell), space.Place, trip.To);
         }
-        else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start), new(WalkEndKind.Door, o.End), trip.From, trip.To);
+        else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, o.End.Cell), trip.From, trip.To);
         else
         {
-            w.Transit.Legs(o.Start, o.End, plan, _legs);
+            w.Transit.Legs(o.Start.Cell, o.End.Cell, plan, _legs);
             foreach (var leg in _legs)
                 if (leg.Mode == ShopMode.Walk) Walk(w, leg.From, leg.To, trip.From, trip.To);
                 else if (leg.Mode == ShopMode.Bus) RideBus(w, leg);
@@ -105,7 +105,7 @@ internal sealed class WayMap
     /// <summary>The way somebody last came, or where that is gone or not known yet, the one they would take now; null when there is none.</summary>
     private static (ShopMode Mode, RidePlan Plan)? WayOf(SimWorld w, ShopMode? last, in Outlook o)
     {
-        if (o.Start == -1 || o.End == -1) return null;
+        if (o.NoWayOut) return null;
         var rides = o.Rides;
         switch (last)
         {
@@ -178,16 +178,16 @@ internal sealed class WayMap
 
     private void Walk(SimWorld w, WalkEnd from, WalkEnd to, int home, int firm)
     {
-        var way = (End(w, from, home), End(w, to, firm));
+        var way = w.NearestDoors(End(w, from, home), End(w, to, firm));
         _walks[way] = _walks.GetValueOrDefault(way) + 1;
     }
 
     /// <summary>A place without a pavement at its door is taken for the middle of its cell.</summary>
-    private static Footing End(SimWorld w, WalkEnd end, int building) => end.Kind switch
+    private static Doorsteps End(SimWorld w, WalkEnd end, int building) => end.Kind switch
     {
         WalkEndKind.Stop => new(end.At),
-        WalkEndKind.Station => StreetLife.DoorOf(w, end.At) ?? new(Grid.Index(w.Buildings[end.At]!.Cell)),
-        _ => StreetLife.DoorOf(w, building) ?? new(end.At),
+        WalkEndKind.Station => w.DoorsOf(end.At) is { Length: > 0 } entries ? entries : Grid.Index(w.Buildings[end.At]!.Cell),
+        _ => w.DoorsOf(building) is { Length: > 0 } doors ? doors : end.At,
     };
 
     private void Tread(SimWorld w, Footing from, Footing to, int people)

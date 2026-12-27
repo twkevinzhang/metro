@@ -87,17 +87,18 @@ public sealed class MetroLine
 internal struct MetroRider
 {
     public int Token;
-    /// <summary>Where the trip began.</summary>
-    public Footing From;
+    /// <summary>Where the trip began: at a bus stop if <see cref="FromStop"/>.</summary>
+    public Doorsteps From;
     public int DestStation;
-    public Footing Dest;
+    public Doorsteps Dest;
     /// <summary>Physics time the whole trip began (walking, waiting and riding count toward the commute).</summary>
     public double Start;
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
-    /// <summary>When the walk to the station began, and whether that was at a bus stop.</summary>
-    public double FootLeft;
     public bool FromStop;
+    /// <summary>The walk to the station: when it began, and between which doors it goes.</summary>
+    public double FootLeft;
+    public WalkEnd FootFrom, FootTo;
     /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
     public bool Paid;
     /// <summary>Set when a bus ride follows after <see cref="DestStation"/>.</summary>

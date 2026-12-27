@@ -1,9 +1,9 @@
 namespace OpenCity.Sim;
 
-/// <summary>What a trip would take each way, and the way to choose. The ends are road cells: From and To for a car, Start and End for anybody else.</summary>
-internal readonly record struct Outlook(int From, int To, int Start, int End, RideQuote Rides, float Walk, TripChoice Trip)
+/// <summary>What a trip would take each way, and the way to choose. From and To are the road cells at the doors a car goes by; anybody else picks from all of Start and End.</summary>
+internal readonly record struct Outlook(int From, int To, Doorsteps Start, Doorsteps End, RideQuote Rides, float Walk, TripChoice Trip)
 {
-    public bool NoWayOut => Start == -1 || End == -1;
+    public bool NoWayOut => Start.Cell == -1 || End.Cell == -1;
     public bool Road => From >= 0 && To >= 0;
     /// <summary>Whether a car gets from one end to the other: both may be on roads that do not meet.</summary>
     public bool Drivable { get; init; }
@@ -29,14 +29,18 @@ public sealed partial class SimWorld
     private readonly WalkingDistance _onFootTo;
     private readonly FootCommute _footCommute;
 
-    /// <summary>The door of a building on this street cell; without a building there, either side of the street.</summary>
-    private Footing Door(int place, int cell) => cell >= 0 && StreetLife.DoorOf(this, place) is { } door && door.Cell == cell ? door : cell;
+    /// <summary>The two doors that people walk between.</summary>
+    internal (Footing From, Footing To) NearestDoors(Doorsteps from, Doorsteps to) => _onFootTo.Nearest(from, to);
 
-    /// <summary>Road cells a trip between two places starts and ends at; whichever of them lies outside is a gate.</summary>
-    private (int from, int to) TripBetween(int from, int to, int who, Pathfinder by) =>
-        from == Residents.Outside ? (Traffic.GateFor(CellOf(to), who, inbound: true, by), CellOf(to))
-        : to == Residents.Outside ? (CellOf(from), Traffic.GateFor(CellOf(from), who, inbound: false, by))
-        : (CellOf(from), CellOf(to));
+    /// <summary>Somebody sets out on foot all the way.</summary>
+    /// <param name="before">Physics seconds they have been on the way already.</param>
+    /// <returns>Where they will be.</returns>
+    private Footing WalkThere(int token, Doorsteps from, Doorsteps to, float before = 0)
+    {
+        var seconds = _onFootTo.SetOut(from, to, Clock.PhysicsSeconds, out var left, out var reached);
+        _footCommute.SetOut(token, left, reached, seconds, Clock.PhysicsSeconds, before);
+        return reached;
+    }
 
     /// <summary>What a trip would take each way, and the way somebody would choose.</summary>
     /// <param name="by">The ways to drive: <see cref="Traffic.Paths"/> for those who set out, others for those who only look on.</param>
@@ -45,10 +49,12 @@ public sealed partial class SimWorld
     internal Outlook Weigh(SetsOut who, Pathfinder by, bool live, bool drove = false)
     {
         var (r, token, place, destination, kind, commute, carFree, remembered) = who;
-        var (from, to) = TripBetween(place, destination, r, by);
+        Doorway[] from = CarDoors(place), to = CarDoors(destination);
+        if (place == Residents.Outside) from = Doors.Street(Traffic.GateFor(to, r, inbound: true, by));
+        else if (destination == Residents.Outside) to = Doors.Street(Traffic.GateFor(from, r, inbound: false, by));
         // by transit, an end outside is not a gate but any portal
-        int start = place == Residents.Outside ? OffMap : from, end = destination == Residents.Outside ? OffMap : to;
-        var o = new Outlook(from, to, start, end, default, float.PositiveInfinity, default);
+        Doorsteps start = place == Residents.Outside ? OffMap : DoorsOf(place), end = destination == Residents.Outside ? OffMap : DoorsOf(destination);
+        var o = new Outlook(-1, -1, start, end, default, float.PositiveInfinity, default);
         if (o.NoWayOut) return o;
         Space? space = null, parked = null;
         bool needsSpace = NeedsParking && HasSpaces(destination), leaves = NeedsParking && live && !needsSpace && HasSpaces(place);
@@ -56,8 +62,9 @@ public sealed partial class SimWorld
         else if (leaves) parked = CarOf(token, place);
         // by car they go from or to where the car is parked, and walk between that and the door
         var onFoot = space?.Walk ?? parked?.Walk ?? 0;
-        o = o with { From = parked?.Cell ?? from, To = space?.Cell ?? to, Space = space, Parked = parked };
-        var drive = o.Road ? by.TravelSeconds(o.From, o.To) + (place == Residents.Outside ? GateWait(from) : 0) : float.PositiveInfinity;
+        var way = by.Quickest(parked is { } car ? CarDoors(car.Place) : from, space is { } free ? CarDoors(free.Place) : to);
+        o = o with { From = way.From.Cell, To = way.To.Cell, Space = space, Parked = parked };
+        var drive = o.Road ? way.Seconds + (place == Residents.Outside ? GateWait(o.From) : 0) : float.PositiveInfinity;
         var drivable = float.IsFinite(drive);
         if (needsSpace && space is null)
         {
@@ -69,8 +76,8 @@ public sealed partial class SimWorld
         // pick the car every morning and jam it again
         if (commute) drive = Math.Max(drive, remembered - onFoot);
         if (!drivable || leaves && parked is null) drive = float.PositiveInfinity;
-        var walk = (commute || NeedsParking) && place >= 0 && destination >= 0 ? _onFootTo.AllTheWay(Door(place, start), Door(destination, end)) : float.PositiveInfinity;
-        var rides = RideBetween(Door(place, start), Door(destination, end));
+        var walk = (commute || NeedsParking) && place >= 0 && destination >= 0 ? _onFootTo.AllTheWay(start, end) : float.PositiveInfinity;
+        var rides = RideBetween(start, end);
         var parking = (commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds) + onFoot;
         var fee = space is { } paid ? FeeFor(paid, destination) : 0;
         // whoever came by car does not leave it behind
@@ -104,22 +111,21 @@ public sealed partial class SimWorld
             if (known) Life.GoesByCar(r, o.Road);
             else ChangedToCar(token);
             if (!o.Road) PersonTripEnded(token, true, 0);
-            else if (o.Space is { } space) DriveAndPark(token, space, o.From, destination, kind, place == Residents.Outside, commute, lost: 0);
-            else if (o.Parked is { } car) WalkToTheCar(token, car, o.Start, place, destination, kind);
-            else _carpool.Join(o.From, o.To, new(token, Lost: 0), kind, comesIn: place == Residents.Outside);
+            else if (o.Space is { } space) DriveAndPark(token, space, o.From, destination, kind, place == Residents.Outside, commute, lost: 0, home: place);
+            else if (o.Parked is { } car) WalkToTheCar(token, car, place, destination, kind);
+            else _carpool.Join(o.From, o.To, new(token, Lost: 0), kind, comesIn: place == Residents.Outside, fromLot: place, toLot: destination);
             return;
         }
         if (known) Life.GoesWithoutCar(r, trip.Mode);
         else Outsiders.GoesBy(OutsiderOf(token), trip.Mode);
-        var (door, goal) = (Door(place, o.Start), Door(destination, o.End));
-        if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, o.Start, o.End, _onFootTo.SetOut(door, goal, Clock.PhysicsSeconds), Clock.PhysicsSeconds);
-        else Transit.Board(token, door, goal, trip.Ride, Clock.PhysicsSeconds);
+        if (trip.Mode == ShopMode.Walk) WalkThere(token, o.Start, o.End);
+        else Transit.Board(token, o.Start, o.End, trip.Ride, Clock.PhysicsSeconds);
         if (known) Life.SetOff(r, commute);
     }
 
     /// <inheritdoc cref="TripChooser.Choose"/>
     /// <param name="start">Where a ride would start; <paramref name="from"/> is where a car would, -1 for nowhere. Likewise the ends.</param>
-    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking, prices: Prices);
+    internal TripChoice ChooseTrip(Doorsteps start, Doorsteps end, int from, int to, bool carFree, float drive, float parking) => TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking, prices: Prices);
 
     /// <summary>Finds everybody who is on foot right now, all the way or to, from or between rides.</summary>
     internal void OnFoot(List<OnFoot> into)
@@ -128,7 +134,7 @@ public sealed partial class SimWorld
         _footCommute.Walkers(into);
     }
 
-    private RideQuote RideBetween(Footing from, Footing to)
+    private RideQuote RideBetween(Doorsteps from, Doorsteps to)
     {
         var o = Transit.Quote(from, to);
         return new(o.Metro, o.ByMetro, o.Bus, o.ByBus, o.Both, o.ByBoth) { MetroFares = o.MetroFares, BusFares = o.BusFares, BothFares = o.BothFares };

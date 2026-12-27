@@ -242,4 +242,113 @@ public class CoachTests
         t.Buses.Standing(standing);
         Assert.Empty(standing);
     }
+
+    // ---- several doors ----
+
+    private static readonly Int2 North = new(30, Y), South = new(30, Y + 2), Between = new(30, Y + 1);
+
+    /// <summary>A second street south of the terminal, which joins the main one in the east; a city line runs along it from the terminal, with its depot on it too.</summary>
+    private static (Town Town, int Terminal) TwoStreets()
+    {
+        var t = Street().Street(new(30, Y + 2), new(42, Y + 2)).Street(new(42, Y), new(42, Y + 2));
+        t.Build(BuildingKind.BusDepot, new(35, Y + 3), Grid.Index(35, Y + 2));
+        var id = t.Build(BuildingKind.CoachTerminal, Between, North, South);
+        t.Buses.AddTerminal(id, 2, t.Now);
+        t.BusLine(false, South, new(39, Y + 2));
+        return (t, id);
+    }
+
+    [Fact]
+    public void WhoComesToOneSideByBus_BoardsTheCoachOnTheOther()
+    {
+        var (t, id) = TwoStreets();
+        var line = t.Buses.Network.CoachesOf(id)!;
+        Assert.Equal(Cells(North, Gate), line.Stops);
+        Assert.Equal(Cells(North, South), line.Doors);
+        Assert.Equal(line.Doors, t.Buses.Network.StationOf(Grid.Index(South)));
+        Assert.True(t.Buses.IsTerminalDoor(Grid.Index(South)));
+        // more than a walk from either side of the terminal
+        var home = Grid.Index(40, Y + 2);
+        var (out_, in_) = (t.Transit.Quote(home, OffMap), t.Transit.Quote(OffMap, home));
+        Assert.True(float.IsFinite(out_.Bus) && float.IsFinite(in_.Bus));
+        Board(t, home, OffMap, out_.ByBus, 1);
+        Board(t, OffMap, home, in_.ByBus, 2);
+        var most = 0;
+        Assert.True(t.RunUntil(() =>
+        {
+            most = Math.Max(most, t.Buses.WaitingFor(line).Here);
+            return Ends(t).Count == 2;
+        }, 30_000));
+        Assert.All(Ends(t), e => Assert.IsType<RideArrived>(e));
+        Assert.Equal(1, most);
+        Assert.Equal(4 * BusNetwork.Fare, t.Buses.CloseDay().Income);
+    }
+
+    [Fact]
+    public void WhenTheirSideOfTheTerminalGoes_CoachesTakeTheOther_AndEverybodysTripEndsOnce()
+    {
+        var (t, id) = TwoStreets();
+        for (var i = 0; i < 6; i++) Board(t, Grid.Index(40, Y + 2), OffMap, t.Transit.Quote(Grid.Index(40, Y + 2), OffMap).ByBus, i);
+        for (var i = 6; i < 9; i++) Board(t, Grid.Index(31, Y), OffMap, t.Transit.Quote(Grid.Index(31, Y), OffMap).ByBus, i);
+        var line = t.Buses.Network.CoachesOf(id)!;
+        Assert.True(t.RunUntil(() => t.Buses.WaitingFor(line).Here > 0, 20_000));
+        // a way round the piece that is taken up
+        t.Street(new(28, Y - 2), new(32, Y - 2)).Street(new(28, Y - 2), new(28, Y)).Street(new(32, Y - 2), new(32, Y));
+        t.Roads.Set(Grid.Index(North), 0);
+        t.Doors(id, South);
+        t.Buses.RoadsChanged(t.Now);
+        Assert.Equal(Cells(South, Gate), line.Stops);
+        Assert.Equal(CoachTrouble.None, t.Buses.TroubleOf(line));
+        Assert.False(t.Buses.Network.Stops.ContainsKey(Grid.Index(North)));
+        t.Run(30_000);
+        Assert.Equal(Enumerable.Range(0, 9), Ends(t).Select(e => e is RideArrived a ? a.Token : ((Stranded)e).Token).Order());
+        Assert.Equal(0, t.Buses.TripsInProgress);
+    }
+
+    [Fact]
+    public void TwoTerminalsWithAStopBetweenThem_LoseItOnlyTogether()
+    {
+        var t = Street();
+        var south = t.Build(BuildingKind.CoachTerminal, Between, North);
+        t.Buses.AddTerminal(south, 2, t.Now);
+        var other = t.Build(BuildingKind.CoachTerminal, North + new Int2(0, -1), North);
+        t.Buses.AddTerminal(other, 2, t.Now);
+        t.Demolish(south);
+        Assert.Equal(Cells(North, Gate), t.Buses.Network.CoachesOf(other)!.Stops);
+        Assert.True(t.Buses.Network.Stops.ContainsKey(Grid.Index(North)));
+        var heard = t.Heard.Count;
+        Assert.True(t.RunUntil(() => t.Heard.Skip(heard).Any(e => e is BusGo { Trip.FromOutside: true }), 20_000));
+        t.Demolish(other);
+        Assert.Empty(t.Buses.Network.Stops);
+    }
+
+    [Fact]
+    public void FromASave_TheOtherSidesGetTheirStops_AndNoLineIsChanged()
+    {
+        var t = Street().Street(new(30, Y + 2), new(42, Y + 2)).Street(new(42, Y), new(42, Y + 2));
+        t.Build(BuildingKind.BusDepot, new(35, Y + 3), Grid.Index(35, Y + 2));
+        var id = t.Build(BuildingKind.CoachTerminal, new(34, Y + 1), new(34, Y), new(34, Y + 2));
+        int[] stops = Cells(new(34, Y), new(31, Y + 2), new(39, Y + 2));
+        t.Buses.Restore(stops, [new SavedLine(stops[1..], false, 2, 0)], t.Now);
+        t.Buses.AddTerminal(id, 2, t.Now, joins: false);
+        Assert.True(t.Buses.Network.Stops.ContainsKey(Grid.Index(34, Y + 2)));
+        Assert.Equal(stops[1..], t.Buses.Network.Lines[0].Stops);
+    }
+
+    [Fact]
+    public void ADepotOnTwoStreets_SendsItsBusesOutOnEither_AndTakesThemBackIn()
+    {
+        var t = Street().Street(new(20, Y + 2), new(42, Y + 2)).Street(new(42, Y), new(42, Y + 2));
+        var depot = t.Build(BuildingKind.BusDepot, new(20, Y + 1), new Int2(20, Y), new Int2(20, Y + 2));
+        t.BusLine(false, new(22, Y), new(26, Y));
+        t.BusLine(false, new(22, Y + 2), new(26, Y + 2));
+        var from = t.Heard.OfType<BusGo>().Select(g => (g.Trip.From, g.Trip.FromSide)).Distinct().Order().ToArray();
+        Assert.Equal(t.Lot(depot).Doors.Select(d => (d.Cell, d.Side)).Order(), from);
+        t.Run(500);
+        var heard = t.Heard.Count;
+        foreach (var line in t.Buses.Network.Lines.ToArray()) Assert.True(t.Buses.DeleteLine(line.Id));
+        Assert.True(t.RunUntil(() => t.Buses.BusesOut == 0, 5_000));
+        t.Run(500);
+        Assert.Equal(t.Lot(depot).Doors.Select(d => (d.Cell, d.Side)).Order(), t.Heard.Skip(heard).OfType<BusGo>().Where(g => g.Trip.ToSide >= 0).Select(g => (g.Trip.To, g.Trip.ToSide)).Distinct().Order());
+    }
 }

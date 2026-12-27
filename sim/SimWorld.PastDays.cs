@@ -242,7 +242,7 @@ public sealed partial class SimWorld
     private void OnHaulEnded(HaulEnded h) => Trips.Add(h with { From = Still(h.From, h.FromCell), To = Still(h.To, h.ToCell) });
 
     /// <summary>The number of a building, unless something else goes by it since the lorry set out.</summary>
-    private int Still(int id, int door) => id < 0 || Buildings.ElementAtOrDefault(id)?.AccessCell == door ? id : TripLog.Gone;
+    private int Still(int id, int door) => id < 0 || DoorsOf(id).At(door) ? id : TripLog.Gone;
 
     private void NoteVisit(int resident, int mall, ShopMode by, VisitEnd end)
     {

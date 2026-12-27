@@ -76,7 +76,7 @@ internal sealed class CarParks(Player p, Func<IEnumerable<Int2>> lots, int patie
             // what a lot may be worth at most is known before anybody walks
             if (!Better(Gain(near))) continue;
             var serves = new HashSet<int>();
-            W.ServedFrom(at, Grid.Index(door), serves);
+            W.ServedFrom(at, serves);
             var spaces = needs.Where(n => serves.Contains(n.Key)).Sum(n => n.Value);
             if (spaces < WorthACarPark || !Better(Gain(spaces))) continue;
             (best, most) = ((at, spaces, gone, serves), (there.Count == 0, Gain(spaces)));

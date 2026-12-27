@@ -95,7 +95,11 @@ public sealed partial class BusService
     }
 
     /// <summary>Roads a line's buses drive, stop to stop, with -1 after each leg; those on the deck have numbers of their own.</summary>
-    public void RoutePath(BusLine line, List<int> cells) => RoutePath(line.Route, _paths, cells);
+    public void RoutePath(BusLine line, List<int> cells)
+    {
+        if (line.Terminal >= 0 && line.Stops.Count > 1) CoachPath(line.Out.Cell, line.Stops[1], line.In.Cell, cells);
+        else RoutePath(line.Route, _paths, cells);
+    }
 
     private void RoutePath(int[] route, Pathfinder paths, List<int> cells)
     {
@@ -123,9 +127,10 @@ public sealed partial class BusService
         (float)(Network.CycleSeconds(line) / Math.Max(1, line.Buses) * SimClock.CalendarPerPhysics / 60);
 
     /// <summary>A new stop; the lines that drive past it call there from now on.</summary>
-    public void AddStop(int cell, double now)
+    /// <param name="joins">False to leave the lines as they are.</param>
+    public void AddStop(int cell, double now, bool joins = true)
     {
-        var joining = Network.Lines.Select(l => (line: l, leg: LegThrough(l, cell))).Where(j => j.leg >= 0).ToList();
+        var joining = !joins ? [] : Network.Lines.Select(l => (line: l, leg: LegThrough(l, cell))).Where(j => j.leg >= 0).ToList();
         Network.Stops[cell] = new BusStop { Cell = cell };
         foreach (var (line, leg) in joining) line.Stops.Insert(leg + 1, cell);
         RestartLines(joining.ConvertAll(j => j.line), now);
@@ -267,17 +272,20 @@ public sealed partial class BusService
 
     // ---- buses ----
 
-    /// <summary>The road cell of the depot that is the shortest drive from a road cell, or -1. Coaches know but one: their terminal.</summary>
-    private int NearestDepot(int terminal, int cell, bool from)
+    /// <summary>Of all doors of all depots the one that is the shortest drive from a road cell, or to it; cell -1 without one. Coaches know but one place: their terminal.</summary>
+    private Footing NearestDepot(int terminal, int cell, bool from)
     {
-        if (terminal >= 0) return Network.CoachesOf(terminal) is { Stops: [var door, ..] } ? door : -1;
-        var best = -1;
+        if (terminal >= 0) return TerminalDoor(terminal, from);
+        Footing best = new(-1);
         var least = float.PositiveInfinity;
         for (var id = 0; id < _buildings.Count; id++)
         {
-            if (!_buildings.Exists(id) || _buildings.Lot(id) is not { Kind: BuildingKind.BusDepot, AccessCell: >= 0 and var depot }) continue;
-            var t = depot == cell ? 0 : from ? _paths.TravelSeconds(depot, cell) : _paths.TravelSeconds(cell, depot);
-            if (t < least) (least, best) = (t, depot);
+            if (!_buildings.Exists(id) || _buildings.Lot(id) is not { Kind: BuildingKind.BusDepot } lot) continue;
+            foreach (var d in Doors.ForCars(lot.Doors))
+            {
+                var t = d.Cell == cell ? 0 : from ? _paths.TravelSeconds(d.Cell, cell) : _paths.TravelSeconds(cell, d.Cell);
+                if (t < least) (least, best) = (t, d.Foot);
+            }
         }
         return best;
     }
@@ -327,12 +335,12 @@ public sealed partial class BusService
         var running = new List<double>();
         foreach (var b in _buses.Values)
             if (b.Line == line.Id && !b.Retire) running.Add(arrives[b.Pos] - SecondsToStop(b, line, now));
-        var (joining, waiting, depots) = (new double[len], new int[len], new int[len]);
+        var (joining, waiting, depots) = (new double[len], new int[len], new Footing[len]);
         for (var i = 0; i < len; i++)
         {
             var stop = line.Route[i];
             depots[i] = NearestDepot(line.Terminal, stop, from: true);
-            joining[i] = depots[i] < 0 ? double.NaN : arrives[i] - DriveFrom(depots[i], stop);
+            joining[i] = depots[i].Cell < 0 ? double.NaN : arrives[i] - DriveFrom(depots[i].Cell, stop);
             if (Network.Stops.TryGetValue(stop, out var here)) waiting[i] = here.Queue.Count(r => r.Line == line.Id && r.BoardPos == i);
         }
         if (WidestGap.Find(joining, waiting, running, round) is >= 0 and var pos) SendOut(line, pos, depots[pos], now);
@@ -351,7 +359,7 @@ public sealed partial class BusService
     /// <summary>Sends the buses a line lacks out of the nearest depot, spread over its stops. Without a depot, or with its stops closed, the line does not run.</summary>
     private void SpawnBuses(BusLine line, int from, double now)
     {
-        if (line.Idle || NearestDepot(line.Terminal, line.Route[0], from: true) < 0)
+        if (line.Idle || NearestDepot(line.Terminal, line.Route[0], from: true).Cell < 0)
         {
             if (from > 0 || line.SegBroken.All(b => b)) return;
             Array.Fill(line.SegBroken, true);
@@ -369,24 +377,27 @@ public sealed partial class BusService
             var along = i * len / (float)line.Buses;
             // coaches come out of the terminal one by one, each in its turn
             var pos = line.Terminal >= 0 ? 0 : (int)along % len;
-            if (NearestDepot(line.Terminal, line.Route[pos], from: true) is >= 0 and var depot) SendOut(line, pos, depot, now);
+            if (NearestDepot(line.Terminal, line.Route[pos], from: true) is { Cell: >= 0 } depot) SendOut(line, pos, depot, now);
         }
     }
 
-    private void SendOut(BusLine line, int pos, int depot, double now)
+    private void SendOut(BusLine line, int pos, Footing depot, double now)
     {
         var bus = new BusVehicle
         {
             Id = _nextBusId++, Line = line.Id, Terminal = line.Terminal, Color = line.Color, Pos = pos,
-            AtCell = depot, Heading = line.Route[pos], DepartedAt = now, Fresh = true,
+            AtCell = depot.Cell, Heading = line.Route[pos], DepartedAt = now, Fresh = true,
         };
         // it may be there before Go returns, so it has to be known by then
         _buses[bus.Id] = bus;
-        Go(bus, depot, depot);
+        Go(bus, depot);
     }
 
-    private void Go(BusVehicle bus, int from, int depot = -1) =>
-        _report(new BusGo(new TripRequest(bus.Owner, VehicleKinds.Bus, from, bus.Heading, FromOutside: bus.Entering, DepotCell: depot, ToOutside: !bus.Home && Network.IsOutside(bus.Heading))));
+    /// <summary>Off to where it is heading.</summary>
+    /// <param name="from">Where it stands: in the street, or if there is a side to it in the building there.</param>
+    /// <param name="into">The side of the road cell it is heading to with the building it goes into, -1 when it stops in the street.</param>
+    private void Go(BusVehicle bus, Footing from, int into = -1) =>
+        _report(new BusGo(new TripRequest(bus.Owner, VehicleKinds.Bus, from.Cell, bus.Heading, FromOutside: bus.Entering, ToOutside: !bus.Home && Network.IsOutside(bus.Heading), FromSide: from.Side, ToSide: into)));
 
     private void RetireBuses(int lineId)
     {
@@ -409,12 +420,16 @@ public sealed partial class BusService
         var from = line.Route[bus.Pos];
         // the turns of the coaches behind it are given out already
         if (!turned) line.LastDeparture[bus.Pos] = now;
+        // coaches wait their turn inside the terminal, not on the street before it
+        var leaves = Inside(bus.Pos) ? line.Out : from;
         bus.Pos = (bus.Pos + 1) % line.Route.Length;
-        bus.Heading = line.Route[bus.Pos];
+        var goes = Inside(bus.Pos) ? line.In : line.Route[bus.Pos];
+        bus.Heading = goes.Cell;
         // like anybody's drive, the leg is timed from the gate
         bus.DepartedAt = bus.Entering ? now + Shared.ApproachSeconds : now;
-        // coaches wait their turn inside the terminal, not on the street before it
-        Go(bus, from, bus.Terminal >= 0 ? line.Stops[0] : -1);
+        Go(bus, leaves, goes.Side);
+
+        bool Inside(int pos) => bus.Terminal >= 0 && !Network.IsOutside(line.Route[pos]);
     }
 
     /// <summary>Everybody off, and back to the depot.</summary>
@@ -422,13 +437,19 @@ public sealed partial class BusService
     {
         foreach (var r in bus.Riders) Alight(r, cell, now);
         bus.Riders.Clear();
-        if (NearestDepot(bus.Terminal, cell, from: false) is not (>= 0 and var depot) || bus.Entering && !Network.Gates.Contains(cell))
+        // a coach at one of the doors of its terminal is home
+        if (bus.Terminal >= 0 && !bus.Entering && Network.CoachesOf(bus.Terminal) is { } own && Array.IndexOf(own.Doors, cell) >= 0)
         {
             TakeOff(bus);
             return;
         }
-        (bus.Home, bus.Fresh, bus.AtCell, bus.Heading) = (true, false, cell, depot);
-        Go(bus, cell, depot);
+        if (NearestDepot(bus.Terminal, cell, from: false) is not { Cell: >= 0 } depot || bus.Entering && !Network.Gates.Contains(cell))
+        {
+            TakeOff(bus);
+            return;
+        }
+        (bus.Home, bus.Fresh, bus.AtCell, bus.Heading) = (true, false, cell, depot.Cell);
+        Go(bus, cell, depot.Side);
     }
 
     private void TakeOff(BusVehicle bus)
@@ -535,9 +556,9 @@ public sealed partial class BusService
     // ---- riders ----
 
     /// <summary>Adds the stops that buses from near this door go to.</summary>
-    internal void RidesFrom(Footing door, List<RideEnd> into)
+    internal void RidesFrom(Doorsteps door, List<RideEnd> into)
     {
-        Network.StopsNear(door.Cell, _nearFrom);
+        Network.StopsNear(door, _nearFrom);
         if (_nearFrom.Count == 0) return;
         foreach (var to in Network.Stops.Keys)
         {
@@ -549,17 +570,17 @@ public sealed partial class BusService
     }
 
     /// <summary>Best door-to-door physics seconds by bus, or +inf; also the stops to walk to and from.</summary>
-    internal float Seconds(Footing from, Footing to, out RidePlan plan)
+    internal float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan)
     {
         plan = RidePlan.ByBus(-1, -1);
         if (Network.Lines.Count + Network.Coaches.Count == 0) return float.PositiveInfinity;
-        Network.StopsNear(from.Cell, _nearFrom);
-        Network.StopsNear(to.Cell, _nearTo);
+        Network.StopsNear(from, _nearFrom);
+        Network.StopsNear(to, _nearTo);
         var best = float.PositiveInfinity;
         foreach (var b in _nearTo)
         foreach (var a in _nearFrom)
         {
-            if (a == b) continue;
+            if (Network.SamePlace(a, b)) continue;
             var total = Network.Plan(a, b, out _) + _onFoot.Seconds(from, a) + _onFoot.Seconds(to, b);
             if (total < best)
             {
@@ -584,31 +605,38 @@ public sealed partial class BusService
         }
         (r.Line, r.BoardPos, r.AlightPos) = leg;
         r.WaitingSince = now;
-        stop.Queue.Add(r);
+        QueueFor(leg, stop).Queue.Add(r);
     }
+
+    /// <summary>Where one waits for the bus of the next leg: at a terminal, the stop it leaves from.</summary>
+    private BusStop QueueFor((int line, int board, int alight) leg, BusStop here) =>
+        Network.Line(leg.line) is { } line && Network.Stops.TryGetValue(line.Route[leg.board], out var stop) ? stop : here;
 
     /// <summary>Gave up on the bus: on from the stop some other way. The time already lost stays in the commute.</summary>
     private void Strand(BusRider r, int cell) => _report(new Stranded(r.Token, Network.IsOutside(cell) ? RidePlan.OffMap : cell, r.Dest.Cell, r.Start));
 
     private void Alight(BusRider r, int cell, double now)
     {
-        if (cell != r.DestStop)
+        if (!Network.SamePlace(cell, r.DestStop))
         {
             ArriveAtStop(r, cell, now);
             return;
         }
+        // out of a terminal they go by the side that is nearest
+        cell = r.DestStop;
         if (r.Onward is { } plan)
         {
             _report(new ToMetro(r.Token, cell, r.Dest, r.Start, plan, now));
             return;
         }
-        var walk = _onFoot.SetOut((Footing)cell, r.Dest, now);
-        _walkFromStop.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Stop, cell), r.Dest.Cell, now), now + walk);
+        var (walk, _, door) = _onFoot.SetOut(cell, r.Dest, now);
+        _walkFromStop.Enqueue(new(r.Token, (float)(now + walk - r.Start), new(WalkEndKind.Stop, cell), new(WalkEndKind.Door, door.Cell, door.Side), now), now + walk);
     }
 
     /// <summary>Riders queued for a line that changed pick a new way from where they stand, or give up.</summary>
     private void ReplanWaiters(int lineId)
     {
+        List<(BusStop Stop, BusRider Rider)>? moved = null;
         foreach (var stop in Network.Stops.Values)
         {
             var q = stop.Queue;
@@ -625,11 +653,17 @@ public sealed partial class BusService
                         continue;
                     }
                     (r.Line, r.BoardPos, r.AlightPos) = leg;
+                    if (QueueFor(leg, stop) is var other && other != stop)
+                    {
+                        (moved ??= []).Add((other, r));
+                        continue;
+                    }
                 }
                 q[keep++] = r;
             }
             q.RemoveRange(keep, q.Count - keep);
         }
+        foreach (var (stop, r) in moved ?? []) stop.Queue.Add(r);
     }
 
     // ---- per tick / per minute / per day ----

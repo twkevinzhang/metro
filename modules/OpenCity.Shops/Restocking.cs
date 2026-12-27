@@ -4,11 +4,12 @@ namespace OpenCity.Sim;
 /// <param name="Park">The logistics park's building number; -1 for goods from beyond the edge of the map.</param>
 /// <param name="Seed">Tells the park from a later building under the same number.</param>
 /// <param name="Cell">The road cell the lorry would start from: the park's, or a gate. -1 when there is none.</param>
+/// <param name="To">The road cell at the door of the mall that is quickest from there, -1 for the main one.</param>
 /// <param name="Seconds">What the trip to the mall takes just now, any wait at the gate included. A park's is already made longer by how its last one went.</param>
-public readonly record struct Offer(int Park, int Seed, int Cell, float Seconds)
+public readonly record struct Offer(int Park, int Seed, int Cell, float Seconds, int To = -1)
 {
     /// <summary>From outside, by way of this gate; -1 when none leads to the mall.</summary>
-    public static Offer FromOutside(int gate, float seconds) => new(-1, 0, gate, seconds);
+    public static Offer FromOutside(int gate, float seconds, int to = -1) => new(-1, 0, gate, seconds, to);
 }
 
 /// <summary>A load that has been ordered, for somebody to send.</summary>
@@ -22,9 +23,8 @@ public readonly record struct Shipment(TripRequest Trip, int Park, float Free);
 public readonly record struct ParkTrip(int Park, int Seed, int Mall, bool Failed, float Seconds, float Ratio);
 
 /// <summary>A load nobody wants any more, still on the road.</summary>
-/// <param name="Dest">The road cell it is bound for.</param>
 /// <param name="Park">The park it came from, -1 for one from outside.</param>
-public readonly record struct VoidLoad(TripOwner Lorry, int Dest, int Park);
+public readonly record struct VoidLoad(TripOwner Lorry, int Park);
 
 /// <summary>Malls order lorries once stock runs low, from a logistics park or from outside, whichever is quicker.</summary>
 /// <param name="states">What is kept about each mall, by building number.</param>
@@ -75,7 +75,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
         if (!float.IsFinite(Math.Min(gateEstimate, parkEstimate))) return null;
 
         var load = ShopSpecs.LoadSize(buildings.Level(mall));
-        var delivery = new Delivery { Mall = mall, Load = load, Dest = buildings.Lot(mall).AccessCell };
+        var delivery = new Delivery { Mall = mall, Load = load };
         var id = _nextId++;
         _deliveries[id] = delivery;
         states[mall]!.OnTheWay += load;
@@ -83,9 +83,9 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
         var from = inside ? park!.Value : outside;
         if (inside) (delivery.Park, delivery.ParkSeed) = (from.Park, from.Seed);
         else delivery.Gate = from.Cell;
-        delivery.From = from.Cell;
+        (delivery.From, delivery.Dest) = (from.Cell, from.To >= 0 ? from.To : buildings.Lot(mall).AccessCell);
         delivery.Free = FreeSeconds(from.Cell, delivery.Dest);
-        return new(new TripRequest(new(TripPurpose.Delivery, id), VehicleKinds.Truck, from.Cell, delivery.Dest, FromOutside: !inside), delivery.Park, delivery.Free);
+        return new(new TripRequest(new(TripPurpose.Delivery, id), VehicleKinds.Truck, from.Cell, delivery.Dest, FromOutside: !inside, FromLot: delivery.Park, ToLot: mall), delivery.Park, delivery.Free);
     }
 
     private static float FreeSeconds(int from, int to) =>
@@ -143,7 +143,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
         {
             if (d.Mall != mall || d.Void) continue;
             d.Void = true;
-            mine.Add(new(new(TripPurpose.Delivery, id), d.Dest, d.Park));
+            mine.Add(new(new(TripPurpose.Delivery, id), d.Park));
         }
         if (mine.Count > 0 && buildings.Exists(mall)) states[mall]!.OnTheWay = 0;
         return mine;

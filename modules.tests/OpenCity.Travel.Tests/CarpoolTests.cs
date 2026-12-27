@@ -150,7 +150,7 @@ public class CarpoolTests
     [Fact] public void PeopleShareACar_OnlyToTheSameCarPark()
     {
         const int here = 5, there = 6;
-        void Park(int token, int car, int place, int to) => _pool.Join(At(30), At(to), new(token, 0, 9), VehicleKinds.Car, false, car, place, At(to));
+        void Park(int token, int car, int place, int to) => _pool.Join(At(30), At(to), new(token, 0, 9), VehicleKinds.Car, false, car, place, toLot: place);
 
         Park(1, 40, here, 100);
         Assert.Equal((40, -1), (_pool.CarTo(At(35), VehicleKinds.Car, false, here), _pool.CarTo(At(35), VehicleKinds.Car, false, there)));
@@ -162,7 +162,7 @@ public class CarpoolTests
         Assert.Empty(_left);
 
         for (var i = 4; i < 7; i++) Park(i, 40, here, 100);
-        Assert.Equal(At(100), Assert.Single(_left).Lot);
+        Assert.Equal(here, Assert.Single(_left).ToLot);
         Assert.Equal(-1, _pool.CarTo(At(30), VehicleKinds.Car, false, here));
         var there4 = _pool.Arrived(_left[0].PartyId);
         Assert.Equal([1, 4, 5, 6], there4.Riders.Select(r => r.Token));

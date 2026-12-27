@@ -22,7 +22,7 @@ public class TrafficTests
     {
         var s = Road();
         s.Go(At(10, 10), At(10, 10), 7);
-        Assert.Equal(new TripResult(Person(7), TripOutcome.Arrived, 0), Assert.Single(s.Results));
+        Assert.Equal(new TripResult(Person(7), TripOutcome.Arrived, 0, At(10, 10)), Assert.Single(s.Results));
     }
 
     [Theory]
@@ -189,15 +189,39 @@ public class TrafficTests
     }
 
     [Fact]
-    public void WhoIsRedirected_GoesThere_IfBoundForTheGivenPlace()
+    public void WhoIsRedirected_GoesToTheQuickestDoorThere_AndNobodyElse()
     {
         var s = Road();
         s.Go(At(12, 10), At(30, 10), 1);
         s.Go(At(14, 10), At(28, 10), 2);
         s.Go(At(16, 10), At(30, 10), 3);
         s.Run(30);
-        s.Traffic.Redirect([At(30, 10)], new Dictionary<TripOwner, int> { [Person(1)] = At(22, 10), [Person(2)] = At(22, 10) });
+        s.Traffic.Redirect(new Dictionary<TripOwner, Doorway[]> { [Person(1)] = [new(At(35, 10), 1, true), new(At(22, 10), 1, true)] });
         Assert.Equal([(1, At(22, 10)), (2, At(28, 10)), (3, At(30, 10))], s.Traffic.Cars.Select(c => (c.Owner, c.Dest)).Order());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADoorThatGoes_SendsThoseBoundForIt_AndThoseWaitingInIt_ToAnotherOfTheSameBuilding(bool leaping)
+    {
+        // a ring with a building inside its lower right corner
+        const int Lot = 7;
+        var s = new Streets().Lay(10, 10, 30, 10, 2).Lay(10, 20, 30, 20, 2).Lay(10, 10, 10, 20, 2).Lay(30, 10, 30, 20, 2).Building(At(29, 19), Lot);
+        s.Traffic.FixedSignals = true;
+        Doorway east = new(At(30, 19), (int)Dir4.W, true), south = new(At(29, 20), (int)Dir4.N, true);
+        if (leaping) s.Traffic.BeginLeap(s.Now);
+        for (var i = 0; i < 3; i++) s.Traffic.Send(new TripRequest(Person(i), VehicleKinds.Car, At(12, 10), east.Cell, ToSide: east.Side, ToLot: Lot), s.Now);
+        for (var i = 3; i < 9; i++) s.Traffic.Send(new TripRequest(Person(i), VehicleKinds.Car, east.Cell, At(12, 10), FromSide: east.Side, FromLot: Lot), s.Now);
+        s.Run(20);
+        Assert.True(s.Traffic.WaitToLeave(east.Cell) > 0);
+        s.Roads.Set(east.Cell, 0);
+        s.Components.Recompute();
+        s.Traffic.OnRoadsChanged(() => new Dictionary<Footing, Doorway[]> { [east.Foot] = [south] });
+        s.RunUntil(() => s.Results.Count == 9);
+        Assert.All(s.Results.Where(r => r.Owner.Id < 3), r => Assert.Equal((TripOutcome.Arrived, south.Cell), (r.Outcome, r.At)));
+        // whoever stood on the road that was taken up is gone with it
+        Assert.True(s.Results.Count(r => r.Owner.Id >= 3 && r.Outcome == TripOutcome.Arrived) >= 4);
     }
 
     [Fact]
@@ -207,7 +231,7 @@ public class TrafficTests
         for (var id = 0; id < 6; id++) s.Go(At(12, 10), At(30, 10), id);
         s.Go(At(12, 10), At(28, 10), 6);
         Assert.True(s.Traffic.PendingCount > 1);
-        s.Traffic.Redirect([At(30, 10)], Enumerable.Range(0, 6).ToDictionary(Person, _ => At(12, 10)));
+        s.Traffic.Redirect(Enumerable.Range(0, 6).ToDictionary(Person, _ => Doors.Street(At(12, 10))));
         s.RunUntil(() => s.Results.Count == 7);
         Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
     }

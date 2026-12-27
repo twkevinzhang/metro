@@ -143,11 +143,11 @@ internal static partial class Bots
                 if (walk <= most) continue;
                 // whoever works on the lot itself loses the job
                 var gone = new[] { c, new(c.X + 1, c.Y), new(c.X, c.Y + 1), new(c.X + 1, c.Y + 1) }.Select(x => W.BuildingAt[Grid.Index(x)]).Where(id => id >= 0).Distinct().Sum(id => W.Buildings[id]!.Occupants);
-                if (walk - gone > most && W.CoachPath(road).Count > 0) (best, most) = (c, walk - gone);
+                if (walk - gone > most && W.CoachPath([road]).Count > 0) (best, most) = (c, walk - gone);
             }
             if (best is not { } at || most < PayForATerminal) return Did.Nothing;
             if (!Put(at, BuildingKind.CoachTerminal)) return Did.Waits;
-            Say($"coach terminal at {at.X},{at.Y} for {most} from outside, {W.MallsByCoachStop(W.BuildingOn(at)!.AccessCell).Count()} malls by it: {Came}% at work, {Commute} minutes");
+            Say($"coach terminal at {at.X},{at.Y} for {most} from outside, {W.MallsByCoachStop(W.Buses.CoachesOf(W.BuildingOn(at)!.Id)!.Doors).Count()} malls by it: {Came}% at work, {Commute} minutes");
             return Did.Done;
         }
 

@@ -101,15 +101,15 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <summary>The logistics park this firm ships to, the one it reaches soonest whatever its load, as long as it has room. -1 for a park itself, whose goods go out of town, and when there is no such park in reach.</summary>
     public int ParkFor(int firm)
     {
-        if (buildings.Lot(firm) is not { Industry: not IndustryKind.Logistics, AccessCell: var from }) return -1;
+        if (buildings.Lot(firm) is not { Industry: not IndustryKind.Logistics } from) return -1;
         var best = float.PositiveInfinity;
         var found = -1;
         for (var id = 0; id < buildings.Count; id++)
         {
-            if (!buildings.Exists(id) || buildings.Lot(id) is not { Industry: IndustryKind.Logistics, AccessCell: >= 0 and var park }) continue;
+            if (!buildings.Exists(id) || buildings.Lot(id) is not { Industry: IndustryKind.Logistics, AccessCell: >= 0 } park) continue;
             if (buildings.Abandoned(id) || !buildings.HasUtilities(id) || buildings.Occupants(id) <= 0) continue;
             if (firms[id]!.Waiting + firms[id]!.Arriving >= buildings.Level(id) * FirmSpecs.LoadsPerLevel) continue;
-            var time = drives.TravelSeconds(from, park);
+            var time = drives.Seconds(Doors.ForCars(from.Doors), Doors.ForCars(park.Doors));
             if (time >= best) continue;
             (best, found) = (time, id);
         }
@@ -120,10 +120,11 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <param name="dest">The road cell to go to.</param>
     /// <param name="park">The logistics park there that takes the goods in, -1 when they leave town.</param>
     /// <param name="mall">The mall there that takes them in instead of a park.</param>
-    public void Send(int firm, int dest, int park = -1, int mall = -1)
+    /// <param name="door">The road cell at the door it comes out of, -1 for the main one.</param>
+    public void Send(int firm, int dest, int park = -1, int mall = -1, int door = -1)
     {
         var state = firms[firm]!;
-        var from = buildings.Lot(firm).AccessCell;
+        var from = door >= 0 ? door : buildings.Lot(firm).AccessCell;
         var round = new Round { Firm = firm, State = state, At = from, From = from, To = park >= 0 ? park : mall >= 0 ? mall : HaulEnded.Outside, Started = clock.PhysicsSeconds };
         if (buildings.Lot(firm).Industry == IndustryKind.Logistics)
         {
@@ -175,7 +176,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         round.Free += Math.Max(1, Grid.FromIndex(round.At).ManhattanTo(Grid.FromIndex(dest))) * Grid.CellMeters / Shared.FreeFlowSpeed + FirmSpecs.LegSeconds;
         var from = round.At;
         round.At = dest;
-        send(new TripRequest(new(TripPurpose.Freight, id), VehicleKinds.Truck, from, dest));
+        send(new TripRequest(new(TripPurpose.Freight, id), VehicleKinds.Truck, from, dest, FromLot: round.Firm, ToLot: Math.Max(-1, round.To)));
     }
 
     /// <summary>A lorry is where it was sent, or failed to get there.</summary>

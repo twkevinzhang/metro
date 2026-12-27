@@ -26,7 +26,7 @@ public class VisitorsTests
     {
         var t = new Town();
         var park = t.Add(BuildingKind.AmusementPark, 70, size: 3);
-        t.AddHome(76);
+        var home = t.AddHome(76);
         t.LookOver();
         t.AtMinute(599);
         t.Civic.VisitorsMinute(599);
@@ -34,7 +34,7 @@ public class VisitorsTests
         t.AtMinute(600);
         t.Civic.VisitorsMinute(600);
         var trip = Assert.Single(t.Trips);
-        Assert.Equal(new TripRequest(new(TripPurpose.Visitor, 0), VehicleKinds.Visitor, Town.Street(76), Town.Street(70)), trip);
+        Assert.Equal(new TripRequest(new(TripPurpose.Visitor, 0), VehicleKinds.Visitor, Town.Street(76), Town.Street(70), FromLot: home, ToLot: park), trip);
         Assert.Equal(["next 529"], t.Streets.Throws); // a square of 3 + 2 * 10 cells
         Assert.Equal(1, t.Civic.Visitors.CarsOut);
 

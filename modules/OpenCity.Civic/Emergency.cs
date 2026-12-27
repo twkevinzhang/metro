@@ -386,20 +386,20 @@ public sealed class Emergency
     private void SendOut(byte kind, Int2 scene)
     {
         if (_map.On(scene) is not { AccessCell: >= 0 } b) return;
-        var comp = _map.ComponentOf(b.AccessCell);
         Responder? best = null;
         var bestSeconds = float.PositiveInfinity;
         foreach (var r in _responders)
         {
-            if (r.Kind != kind || r.Duty != Duty.AtStation || OpenBase(r.Station, kind) is not { } s || _map.ComponentOf(s.AccessCell) != comp) continue;
-            var seconds = _drives.TravelSeconds(s.AccessCell, b.AccessCell);
+            if (r.Kind != kind || r.Duty != Duty.AtStation || OpenBase(r.Station, kind) is not { } s || !_map.Meet(s, b)) continue;
+            var seconds = _drives.Seconds(Doors.ForCars(s.Doors), Doors.ForCars(b.Doors));
             if (seconds < bestSeconds) (best, bestSeconds) = (r, seconds);
         }
         if (best is null) return;
         best.Duty = Duty.ToScene;
         best.Scene = scene;
         best.Dest = b.AccessCell;
-        Go(best, OpenBase(best.Station, kind)!.Value.AccessCell, best.Dest);
+        var home = OpenBase(best.Station, kind)!.Value;
+        Go(best, home.AccessCell, best.Dest, home.Id, b.Id);
     }
 
     private void SendHome(Responder r)
@@ -410,11 +410,11 @@ public sealed class Emergency
             return;
         }
         r.Duty = Duty.Returning;
-        Go(r, r.Dest, s.AccessCell);
+        Go(r, r.Dest, s.AccessCell, _map.On(r.Scene)?.Id ?? -1, s.Id);
     }
 
     /// <summary>The vehicle may be there before this returns, so its new duty has to be set by now.</summary>
-    private void Go(Responder r, int from, int to) => _send(new ServiceOrder.Go(new TripRequest(OwnerOf(r), r.Kind, from, to)));
+    private void Go(Responder r, int from, int to, int fromLot, int toLot) => _send(new ServiceOrder.Go(new TripRequest(OwnerOf(r), r.Kind, from, to, FromLot: fromLot, ToLot: toLot)));
 
     /// <param name="kind"><see cref="VehicleKinds.FireEngine"/> or <see cref="VehicleKinds.Ambulance"/>.</param>
     public void Arrived(byte kind, int id, bool failed)
@@ -481,8 +481,12 @@ public sealed class Emergency
         if (!Grid.InBounds(c)) return float.PositiveInfinity;
         var i = Grid.Index(c);
         if (_map.Roads.Lanes[i] > 0) return map[i];
-        if (_map.On(c) is { AccessCell: >= 0 } b) return map[b.AccessCell];
         var best = float.PositiveInfinity;
+        if (_map.On(c) is { AccessCell: >= 0 } b)
+        {
+            foreach (var d in b.Doors) best = Math.Min(best, map[d.Cell]);
+            return best;
+        }
         for (var d = 0; d < 4; d++)
             if (Grid.Neighbor(i, d) is >= 0 and var n && _map.Roads.Lanes[n] > 0) best = Math.Min(best, map[n]);
         return best;
@@ -501,9 +505,13 @@ public sealed class Emergency
         var pq = new PriorityQueue<int, float>();
         foreach (var b in _map.Lots())
         {
-            if (b.Kind != kind || b.AccessCell < 0 || dist[b.AccessCell] == 0) continue;
-            dist[b.AccessCell] = 0;
-            pq.Enqueue(b.AccessCell, 0);
+            if (b.Kind != kind) continue;
+            foreach (var door in Doors.ForCars(b.Doors))
+            {
+                if (dist[door.Cell] == 0) continue;
+                dist[door.Cell] = 0;
+                pq.Enqueue(door.Cell, 0);
+            }
         }
         // link costs are physics seconds
         const float minutes = (float)(SimClock.CalendarPerPhysics / 60);

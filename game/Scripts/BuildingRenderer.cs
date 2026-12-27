@@ -348,7 +348,7 @@ public partial class BuildingRenderer : Node3D
                 ChunkOf(b.Cell).Trash.Add(new Transform3D(new Basis(Vector3.Up, Rand(b.Seed, 9) * Mathf.Tau), curb));
             }
             for (var i = 0; i < PartSet.Kinds; i++) _before[i] = _far.L[i].Count;
-            var pad = _lot.Build(b, _far, ChunkOf(b.Cell).Parts);
+            var pad = _lot.Build(b, _far, ChunkOf(b.Cell).Parts, Faces.Of(w, b));
             _tops[b.Id] = Crown(b);
             _pads.Add(new Inst { T = new Transform3D(Basis.Identity, Center(b.Cell)), C = pad });
         }
@@ -369,11 +369,11 @@ public partial class BuildingRenderer : Node3D
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, false, kind, level, seed, out _);
 
     /// <param name="triangles">What it takes to draw: the silhouette, and the details that are only there from near by.</param>
-    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles)
+    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles, Face[]? faces = null)
     {
         PartSet far = new(), near = new();
         var b = new Building { Zone = zone, Low = low, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
-        var pad = new ZonedLot().Build(b, far, near);
+        var pad = new ZonedLot().Build(b, far, near, faces);
         var node = new Node3D();
         void Put(Mesh mesh, List<Inst> list, bool custom)
         {

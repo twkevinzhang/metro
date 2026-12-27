@@ -16,11 +16,10 @@ public sealed partial class SimWorld
             var corner = z == ZoneType.Commercial && LowDensity[i];
             var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
-            var road = AdjacentRoad(i);
-            if (road < 0) continue;
+            if (AdjacentRoad(i) < 0) continue;
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
-            if (!_grid.CanServe(road, load)) continue;
+            if (!_grid.CanServe(StreetsBeside(i), load)) continue;
             if (Rng.NextDouble() > demand * LandSpecs.BuildChance) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i) < CommerceSpecs.CustomersNeeded(1)) continue;
@@ -42,8 +41,8 @@ public sealed partial class SimWorld
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
         else b.Low = b.Zone == ZoneType.Commercial && LowDensity[i];
         Revalue(b);
-        var road = b.AccessCell = AdjacentRoad(i);
-        _grid.Connect(b.UtilityState, road, b.LoadPerLevel);
+        OpenDoors(b);
+        _grid.Connect(b.UtilityState, b.Doors, b.LoadPerLevel);
         return b;
     }
 

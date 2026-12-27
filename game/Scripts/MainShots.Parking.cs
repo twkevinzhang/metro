@@ -155,8 +155,8 @@ public partial class Main
             {
                 for (var i = 0; i < 3; i++)
                 {
-                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_000 + i), SimWorld.KindCar, from, gate, DepotCell: gate), w.Clock.PhysicsSeconds);
-                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_010 + i), SimWorld.KindCar, name == "bend" && i == 1 ? south : gate, name == "bend" && i == 1 ? gate : from, DepotCell: gate), w.Clock.PhysicsSeconds);
+                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_000 + i), SimWorld.KindCar, from, gate, ToSide: (int)Dir4.E), w.Clock.PhysicsSeconds);
+                    w.Traffic.Send(new TripRequest(new(TripPurpose.Visitor, 900_010 + i), SimWorld.KindCar, name == "bend" && i == 1 ? south : gate, name == "bend" && i == 1 ? gate : from, FromSide: name == "bend" && i == 1 ? -1 : (int)Dir4.E, ToSide: name == "bend" && i == 1 ? (int)Dir4.E : -1), w.Clock.PhysicsSeconds);
                 }
             });
             for (var i = 0; i < 14; i++)

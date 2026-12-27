@@ -49,7 +49,7 @@ public sealed partial class TransitSystem
         Metro.Walkers(into);
     }
 
-    public TransitQuote Quote(Footing from, Footing to)
+    public TransitQuote Quote(Doorsteps from, Doorsteps to)
     {
         var metro = Metro.Seconds(from, to, out var byMetro);
         var bus = Buses.Seconds(from, to, out var byBus);
@@ -66,7 +66,7 @@ public sealed partial class TransitSystem
     private int Rides(int from, int to) => from < 0 || to < 0 ? 0 : Buses.Network.Boardings(from, to);
 
     /// <summary>Finds everywhere that one ride from this door, changes between lines of its kind included, lets people off, the soonest reached first.</summary>
-    public void RidesFrom(Footing door, List<RideEnd> into)
+    public void RidesFrom(Doorsteps door, List<RideEnd> into)
     {
         into.Clear();
         Metro.RidesFrom(door, into);
@@ -75,10 +75,15 @@ public sealed partial class TransitSystem
     }
 
     /// <summary>A passenger sets out. Exactly one <see cref="RideArrived"/> or <see cref="Stranded"/> will follow.</summary>
-    public void Board(int token, Footing from, Footing to, RidePlan plan, double now)
+    public void Board(int token, Doorsteps from, Doorsteps to, RidePlan plan, double now)
     {
-        if (plan.BusIn1 < 0) Metro.SetOut(new MetroRider { Token = token, From = from, DestStation = plan.Station2, Dest = to, Start = now, Onward = AfterMetro(plan) }, plan.Station1, now);
-        else Buses.SetOut(new BusRider { Token = token, DestStop = plan.BusIn2, Dest = to, Start = now, Onward = plan.Station1 >= 0 ? plan : null, FootFrom = new(WalkEndKind.Door, from.Cell), FootLeft = now }, plan.BusIn1, now + _onFoot.SetOut(from, (Footing)plan.BusIn1, now));
+        if (plan.BusIn1 < 0)
+        {
+            Metro.SetOut(new MetroRider { Token = token, From = from, DestStation = plan.Station2, Dest = to, Start = now, Onward = AfterMetro(plan) }, plan.Station1, now);
+            return;
+        }
+        var (walk, door, _) = _onFoot.SetOut(from, plan.BusIn1, now);
+        Buses.SetOut(new BusRider { Token = token, DestStop = plan.BusIn2, Dest = to, Start = now, Onward = plan.Station1 >= 0 ? plan : null, FootFrom = new(WalkEndKind.Door, door.Cell, door.Side), FootLeft = now }, plan.BusIn1, now + walk);
     }
 
     private static RidePlan? AfterMetro(RidePlan plan) => plan.BusOut1 >= 0 ? plan : null;
@@ -114,6 +119,7 @@ public sealed partial class TransitSystem
             return;
         }
         Buses.TransfersToday++;
-        Buses.SetOut(new BusRider { Token = c.Token, DestStop = c.Plan.BusOut2, Dest = c.To, Start = c.Start, FootFrom = new(WalkEndKind.Station, c.Station), FootLeft = c.Now }, c.Plan.BusOut1, c.Now + _onFoot.SetOut(_stations.Stop(c.Station)!.Value, (Footing)c.Plan.BusOut1, c.Now));
+        var (walk, from, _) = _onFoot.SetOut(_stations.Stop(c.Station)!.Value, c.Plan.BusOut1, WalkEndKind.Stop, c.Now);
+        Buses.SetOut(new BusRider { Token = c.Token, DestStop = c.Plan.BusOut2, Dest = c.To, Start = c.Start, FootFrom = from, FootLeft = c.Now }, c.Plan.BusOut1, c.Now + walk);
     }
 }

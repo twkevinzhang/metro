@@ -159,11 +159,11 @@ public class PowerGridTests
     public void ANewBuilding_TakesItsShare_AndAnUpgradeMore()
     {
         var g = AllThree(out var road);
-        Assert.True(g.CanServe(road, 400));
-        Assert.False(g.CanServe(road, 401));
-        Assert.False(g.CanServe(Grid.Index(60, Y), 1));
+        Assert.True(g.CanServe(Doors.Street(road), 400));
+        Assert.False(g.CanServe(Doors.Street(road), 401));
+        Assert.False(g.CanServe(Doors.Street(Grid.Index(60, Y)), 1));
         var b = new UtilityState();
-        g.Connect(b, road, 4);
+        g.Connect(b, Doors.Street(road), 4);
         Assert.Equal((true, true, true), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((396, 396, 396), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
         g.Reserve(4);
@@ -175,7 +175,7 @@ public class PowerGridTests
     {
         var g = AllThree(out var road, sewage: false);
         var b = new UtilityState();
-        g.Connect(b, road, 4);
+        g.Connect(b, Doors.Street(road), 4);
         Assert.Equal((true, true, false), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((396, 396, 0), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
     }
@@ -185,7 +185,7 @@ public class PowerGridTests
     {
         var g = new PowerGrid();
         var b = new UtilityState();
-        g.Connect(b, -1, 4);
+        g.Connect(b, [], 4);
         Assert.Equal((true, true, false), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((-4, -4, 0), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
     }

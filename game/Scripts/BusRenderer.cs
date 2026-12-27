@@ -14,18 +14,22 @@ public partial class BusRenderer : Node3D
     private MeshInstance3D _routes = null!;
     private readonly MeshKit _kit = new();
     private readonly List<(int cell, Vector3 center, bool horizontal, float hw)> _stops = new();
+    /// <summary>Where the shelters of each stop stand, on either side of the street: beside a driveway, not in it.</summary>
+    private readonly List<(Vector3 One, Vector3 Other)> _places = new();
+    private ulong _gates;
     private readonly List<int> _path = new();
     private readonly Dictionary<int, List<int>> _lineCells = new();
     private int _version = -1, _roadVersion = -1, _pendingVersion = -1, _shownLine = -2, _waitingSig = -1;
-    private int _shownTerminal = -1, _shownDoor = -1;
+    private int _shownTerminal = -1;
+    private int[] _shownDoors = [];
     private bool _shownRoutes;
 
     /// <summary>Draw the route ribbons (a bus tool is in hand, or a line is selected).</summary>
     public bool ShowRoutes;
     /// <summary>The coach terminal selected, whose coaches' way is shown; -1 for none.</summary>
     public int Terminal = -1;
-    /// <summary>Where the terminal in hand would have its stop, to show the way its coaches would take; -1 for none.</summary>
-    public int Door = -1;
+    /// <summary>Where the terminal in hand would have its stops, to show the way its coaches would take.</summary>
+    public int[] Doors = [];
     public int SelectedLine = -1;
 
     /// <summary>They look down the road's edge at the traffic: a quarter turn from the way a person's model faces.</summary>
@@ -123,24 +127,35 @@ public partial class BusRenderer : Node3D
     /// <summary>Call under the sim lock.</summary>
     public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int pendingVersion, LinkQuote? link, int linkTo)
     {
-        var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version;
+        var gates = 17UL;
+        foreach (var cell in w.Buses.Stops.Keys) gates = gates * 1099511628211UL + Entrances.CodeOf(w, cell);
+        var changed = _version != w.Buses.Version || _roadVersion != w.Roads.Version || _gates != gates;
         if (changed)
         {
             _version = w.Buses.Version;
             _roadVersion = w.Roads.Version;
+            _gates = gates;
             _stops.Clear();
+            _places.Clear();
             foreach (var cell in w.Buses.Stops.Keys)
             {
                 if (w.Buses.IsOutside(cell)) continue;
                 var horizontal = w.Roads.IsRoad(Grid.Neighbor(cell, 0)) || w.Roads.IsRoad(Grid.Neighbor(cell, 2));
                 _stops.Add((cell, Center(cell), horizontal, w.Roads.Lanes[cell] * 3.5f / 2));
+                _places.Add((Center(cell) + Aside(1), Center(cell) + Aside(-1)));
+
+                Vector3 Aside(int side)
+                {
+                    var along = Entrances.Beside(w, cell, horizontal ? side > 0 ? 1 : 3 : side > 0 ? 0 : 2, horizontal ? 0 : 1, 0, 3.7f);
+                    return horizontal ? new Vector3(along, 0, 0) : new Vector3(0, 0, along);
+                }
             }
             _shelters.InstanceCount = _stops.Count * 2;
             for (var i = 0; i < _stops.Count; i++)
             {
-                var (_, center, horizontal, hw) = _stops[i];
-                _shelters.SetInstanceTransform(i * 2, Kerb(center, horizontal, hw, 1, Vector3.Zero));
-                _shelters.SetInstanceTransform(i * 2 + 1, Kerb(center, horizontal, hw, -1, Vector3.Zero));
+                var (_, _, horizontal, hw) = _stops[i];
+                _shelters.SetInstanceTransform(i * 2, Kerb(_places[i].One, horizontal, hw, 1, Vector3.Zero));
+                _shelters.SetInstanceTransform(i * 2 + 1, Kerb(_places[i].Other, horizontal, hw, -1, Vector3.Zero));
             }
             _lineCells.Clear();
             _heights.Clear();
@@ -164,8 +179,9 @@ public partial class BusRenderer : Node3D
             foreach (var (cell, _, _, _) in _stops) total += Mathf.Min(w.Buses.Stops[cell].Waiting, MaxFiguresPerStop);
             _people.InstanceCount = total;
             var n = 0;
-            foreach (var (cell, center, horizontal, hw) in _stops)
+            for (var i = 0; i < _stops.Count; i++)
             {
+                var (cell, _, horizontal, hw) = _stops[i];
                 var count = Mathf.Min(w.Buses.Stops[cell].Waiting, MaxFiguresPerStop);
                 for (var k = 0; k < count; k++)
                 {
@@ -173,7 +189,7 @@ public partial class BusRenderer : Node3D
                     var slot = k / 2;
                     var local = new Vector3(-1.9f + slot % 5 * 0.85f + (slot / 5) * 0.3f, 0, -0.35f - slot / 5 * 0.7f);
                     var (coat, size, custom) = PedestrianRenderer.Dress(cell * 7 + k * 13, 0, 0, 1);
-                    var at = Kerb(center, horizontal, hw, side, local);
+                    var at = Kerb(side > 0 ? _places[i].One : _places[i].Other, horizontal, hw, side, local);
                     _people.SetInstanceTransform(n, new Transform3D(at.Basis * ToTheRoad * Basis.FromScale(Vector3.One * size), at.Origin));
                     _people.SetInstanceColor(n, coat);
                     _people.SetInstanceCustomData(n, custom);
@@ -182,11 +198,11 @@ public partial class BusRenderer : Node3D
             }
         }
 
-        if (!changed && _pendingVersion == pendingVersion && _shownLine == SelectedLine && _shownRoutes == ShowRoutes && _shownTerminal == Terminal && _shownDoor == Door) return;
+        if (!changed && _pendingVersion == pendingVersion && _shownLine == SelectedLine && _shownRoutes == ShowRoutes && _shownTerminal == Terminal && _shownDoors.AsSpan().SequenceEqual(Doors)) return;
         _pendingVersion = pendingVersion;
         _shownLine = SelectedLine;
         _shownRoutes = ShowRoutes;
-        (_shownTerminal, _shownDoor) = (Terminal, Door);
+        (_shownTerminal, _shownDoors) = (Terminal, Doors);
         _kit.Clear();
         if (ShowRoutes)
         {
@@ -220,9 +236,12 @@ public partial class BusRenderer : Node3D
                 w.BusRoutePath(line, _path);
                 Coaches(w, _path, SelectedLine >= 0);
             }
-        if (Door >= 0) Coaches(w, w.CoachPath(Door), false);
-        if (Door >= 0) Walk(w, Door);
-        else if (w.Buses.CoachesOf(Terminal) is { Stops: [var door, ..] }) Walk(w, door);
+        if (Doors.Length > 0)
+        {
+            Coaches(w, w.CoachPath(Doors), false);
+            Walk(w, Doors);
+        }
+        else if (w.Buses.CoachesOf(Terminal) is { Stops.Count: > 0 } own) Walk(w, own.Doors);
         _kit.ToMesh(null, (ArrayMesh)_routes.Mesh);
     }
 
@@ -236,29 +255,31 @@ public partial class BusRenderer : Node3D
         Ribbon(cells, 0.9f, 2f, new Color(Palette.BusLine3D(BusNetwork.CoachColor), alpha), 0.03f);
     }
 
-    /// <summary>The land within a walk of a coach stop, edged, and the malls people from outside get to by it.</summary>
-    private void Walk(SimWorld w, int stop)
+    /// <summary>The land within a walk of the stops of a coach terminal, edged, and the malls people from outside get to by it.</summary>
+    private void Walk(SimWorld w, int[] stops)
     {
         const float half = Grid.CellMeters / 2f, wide = 1.6f;
         var col = Palette.BusLine3D(BusNetwork.CoachColor);
-        var at = Grid.FromIndex(stop);
-        for (var y = at.Y - BusNetwork.WalkRadiusCells; y <= at.Y + BusNetwork.WalkRadiusCells; y++)
-        for (var x = at.X - BusNetwork.WalkRadiusCells; x <= at.X + BusNetwork.WalkRadiusCells; x++)
+        Int2[] at = Array.ConvertAll(stops, Grid.FromIndex);
+        var near = new HashSet<Int2>();
+        foreach (var stop in at)
+            for (var y = -BusNetwork.WalkRadiusCells; y <= BusNetwork.WalkRadiusCells; y++)
+            for (var x = -BusNetwork.WalkRadiusCells; x <= BusNetwork.WalkRadiusCells; x++)
+                if (Math.Abs(x) + Math.Abs(y) <= BusNetwork.WalkRadiusCells && Grid.InBounds(stop + new Int2(x, y))) near.Add(stop + new Int2(x, y));
+        foreach (var cell in near)
         {
-            var cell = new Int2(x, y);
-            if (!Grid.InBounds(cell) || cell.ManhattanTo(at) > BusNetwork.WalkRadiusCells) continue;
             var c = Center(Grid.Index(cell), 0.1f);
             _kit.Quad(c + new Vector3(-half, 0, -half), c + new Vector3(half, 0, -half), c + new Vector3(half, 0, half), c + new Vector3(-half, 0, half), Vector3.Up, new Color(col, 0.22f));
             foreach (var o in Dirs.Offsets)
             {
-                if ((cell + o).ManhattanTo(at) <= BusNetwork.WalkRadiusCells) continue;
+                if (Array.Exists(at, stop => (cell + o).ManhattanTo(stop) <= BusNetwork.WalkRadiusCells)) continue;
                 var way = new Vector3(o.X, 0, o.Y);
                 var side = new Vector3(-way.Z, 0, way.X) * half;
                 var edge = c + way * (half - wide / 2) + Vector3.Up * 0.04f;
                 Strip(edge - side, edge + side, wide, new Color(col, 0.95f));
             }
         }
-        foreach (var mall in w.MallsByCoachStop(stop)) Mark(mall);
+        foreach (var mall in w.MallsByCoachStop(stops)) Mark(mall);
     }
 
     /// <summary>Lights up the lot of a mall, and a frame around it that shows past the walls.</summary>

@@ -222,16 +222,16 @@ public class EmergencyTests
     public void Fire_IsFoughtByTheEngineThatGetsThereSoonest()
     {
         var t = new Town();
-        t.AddHome(70);
+        var home = t.AddHome(70);
         t.Add(BuildingKind.FireStation, 66, size: 2);
-        t.Add(BuildingKind.FireStation, 100, size: 2);
+        var quick = t.Add(BuildingKind.FireStation, 100, size: 2);
         t.SetDrive(Town.Street(66), 90);
         t.SetDrive(Town.Street(100), 30);
         t.Civic.Emergency.StartFire(Scene);
         t.Civic.Emergency.Minute(0);
         // two engines each: 0 and 1 stand at the slow station
         var trip = Assert.Single(t.Trips);
-        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70)), trip);
+        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70), FromLot: quick, ToLot: home), trip);
         Assert.Equal(1, t.Civic.Emergency.FireEnginesOut);
 
         t.AtMinute(6);

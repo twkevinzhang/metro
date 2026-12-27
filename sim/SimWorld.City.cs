@@ -11,9 +11,7 @@ public sealed partial class SimWorld
         ForgetCrosswalks();
         _industryLand.RoadsChanged();
         _components.Recompute();
-        Traffic.OnRoadsChanged();
-        foreach (var b in Buildings)
-            if (b is not null) b.AccessCell = FindAccess(b);
+        Traffic.OnRoadsChanged(MoveDoors);
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();

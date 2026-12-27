@@ -973,7 +973,7 @@ public partial class Main
             await Wait(0.6);
             await Hold(at, false);
             Snap(dir, name);
-            GD.Print($"COACH {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} door={Tools.CoachDoor}");
+            GD.Print($"COACH {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} doors={string.Join(' ', Tools.CoachDoors)}");
             if (click) await Hold(at, true);
         }
         _hud.PressTool(Tool.CoachTerminal);

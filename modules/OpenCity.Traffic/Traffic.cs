@@ -58,7 +58,8 @@ public sealed partial class Traffic
     public ITravelTimes Drives => Paths;
     public ITravelTimes Buses => BusPaths;
 
-    private Pathfinder PathsFor(byte kind) => kind switch
+    /// <summary>The ways a kind of vehicle goes by.</summary>
+    public Pathfinder PathsFor(byte kind) => kind switch
     {
         VehicleKinds.Bus => BusPaths,
         VehicleKinds.FireEngine or VehicleKinds.Ambulance => EmergencyPaths,
@@ -66,10 +67,12 @@ public sealed partial class Traffic
     };
 
     /// <summary>
-    /// Closes these roads, and opens all others. Whoever drives there may leave, and whoever was bound for them turns back.
+    /// Closes these roads, and opens all others. Whoever drives there may leave, and whoever was bound for them takes another door of
+    /// the building or turns back.
     /// While time leaps, trips find their way anew at the next junction.
     /// </summary>
-    public void SetClosed(IReadOnlyCollection<int> cells)
+    /// <param name="doors">The doors on these roads of buildings that have others, with those.</param>
+    public void SetClosed(IReadOnlyCollection<int> cells, IReadOnlyDictionary<Footing, Doorway[]>? doors = null)
     {
         var was = 0;
         foreach (var closed in _roads.Closed)
@@ -79,6 +82,7 @@ public sealed partial class Traffic
         foreach (var c in cells) _roads.Closed[c] = true;
         SpeedsChanged();
         BusPaths.Epoch++;
+        if (doors is { Count: > 0 }) TakeOtherDoors(doors);
         if (!Leaping) _streets.Rebuild();
     }
 
@@ -123,29 +127,36 @@ public sealed partial class Traffic
     /// </summary>
     public void Send(in TripRequest trip, double now)
     {
-        if (trip.FromOutside) EnterCity(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, trip.DepotCell);
-        else Spawn(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, depotCell: trip.DepotCell, leaves: trip.ToOutside);
+        var ends = new LotEnds(trip.FromSide, _streets.LotAt(new(trip.From, trip.FromSide)), trip.ToSide, _streets.LotAt(new(trip.To, trip.ToSide)), trip.ToOutside);
+        if (trip.FromOutside) EnterCity(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, ends with { Leaves = false });
+        else Spawn(trip.From, trip.To, trip.Owner.Number, trip.Kind, now, ends: ends);
     }
 
     /// <summary>Puts a vehicle on the road as soon as there is room. Its trip is timed from <paramref name="start"/>, which may lie in the past; <paramref name="seed"/> keeps the looks of a car already seen.</summary>
-    internal void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0, int depotCell = -1, bool leaves = false)
+    internal void Spawn(int originCell, int destCell, int owner, byte kind, double start, int seed = 0, LotEnds? ends = null)
     {
-        if (originCell == destCell) Report(owner, TripOutcome.Arrived, 0);
-        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed, depotCell, leaves), _now);
-        else _streets.Send(originCell, destCell, kind, owner, start, seed, depotCell, leaves);
+        if (originCell == destCell) Report(owner, TripOutcome.Arrived, 0, destCell);
+        else if (Leaping) Plan(Add(-1, originCell, destCell, owner, kind, start, seed, ends ?? LotEnds.Street), _now);
+        else _streets.Send(originCell, destCell, kind, owner, start, seed, ends);
     }
 
-    private void Report(int owner, TripOutcome outcome, float seconds)
+    private void Report(int owner, TripOutcome outcome, float seconds, int at = -1)
     {
         if (OnArrive is { } told) told(owner, outcome != TripOutcome.Arrived, seconds);
-        else _report(new TripResult(TripOwner.Of(owner), outcome, seconds));
+        else _report(new TripResult(TripOwner.Of(owner), outcome, seconds, at));
     }
 
     private void Arrived(Car c)
     {
         if (!c.TurnedBack && Exits[c.Dest]) DriveOff(c);
-        Report(c.Owner, c.TurnedBack ? TripOutcome.TurnedBack : TripOutcome.Arrived, (float)(_now - c.Started));
+        Report(c.Owner, c.TurnedBack ? TripOutcome.TurnedBack : TripOutcome.Arrived, (float)(_now - c.Started), c.Dest);
     }
+
+    /// <summary>Physics seconds each car takes that waits to get on to the road.</summary>
+    private const float PullOutSeconds = 3;
+
+    /// <summary>Physics seconds until a car that comes to this door now gets on to the road, behind those that wait there already.</summary>
+    public float WaitToLeave(int cell) => cell < 0 ? 0 : (Leaping ? _setsOff[cell] : _streets.WaitingAt(cell)) * PullOutSeconds;
 
     /// <summary>Somebody on foot comes to a crosswalk between two junctions: cars wait until they are across, unless it is their turn.</summary>
     /// <param name="across">The physics second they will be on the other side.</param>
@@ -176,10 +187,12 @@ public sealed partial class Traffic
     }
 
     /// <summary>Call after roads change: whoever makes for a gate that is gone takes another, and vehicles on vanished links are lost, with their trip.</summary>
-    public void OnRoadsChanged()
+    /// <param name="doors">Asked once the gates are known: the doors that are gone, with those the same building has now.</param>
+    public void OnRoadsChanged(Func<IReadOnlyDictionary<Footing, Doorway[]>>? doors = null)
     {
         var gates = _gates.ToArray();
         FindGates();
+        if (doors?.Invoke() is { Count: > 0 } moved) TakeOtherDoors(moved);
         GatesAfterRoadsChanged(gates);
         EndLeap();
         _streets.Rebuild();
@@ -208,8 +221,8 @@ public sealed partial class Traffic
     /// <inheritdoc cref="SolidTraffic.LightAt"/>
     public float LightAt(int link) => _streets.LightAt(link);
 
-    /// <summary>Says what stands on a cell from now on.</summary>
-    public void SetLot(int cell, LotKind lot) => _streets.Lots[cell] = lot;
+    /// <summary>Says which building stands on a cell from now on, -1 for none.</summary>
+    public void SetLot(int cell, int building) => _streets.Lots[cell] = building;
 
     /// <inheritdoc cref="SolidTraffic.Stands"/>
     public bool Stands(int owner) => _streets.Stands(owner);
@@ -253,26 +266,52 @@ public sealed partial class Traffic
         return never.Select(TripOwner.Of).ToList();
     }
 
-    /// <summary>In <see cref="Redirect(IReadOnlyCollection{int}, IReadOnlyDictionary{TripOwner, int})"/>: out of town by whichever gate is quickest from where it is.</summary>
-    public const int NearestGate = -2;
-
     /// <summary>
-    /// Gives these owners' vehicles a new destination, or <see cref="NearestGate"/>, if they are bound for one of the cells;
-    /// -1 leaves one as it is. Estimated trips keep theirs.
+    /// Gives these owners' vehicles a new destination: the quickest of these doors from where they are, or with none at all the quickest
+    /// gate out of town. Those that have turned back already go on home, and estimated trips keep theirs.
     /// </summary>
-    public void Redirect(IReadOnlyCollection<int> dests, IReadOnlyDictionary<TripOwner, int> to)
+    public void Redirect(IReadOnlyDictionary<TripOwner, Doorway[]> to)
     {
-        Redirect(dests.ToArray(), (at, owner) => !to.TryGetValue(TripOwner.Of(owner), out var cell) ? -1 : cell == NearestGate ? GateFor(at, owner, inbound: false) : cell);
-        // called home before it pulled out: it would wait there for ever, with everybody behind it
-        var home = _streets.Parked.Where(c => c.Origin == c.Dest).Select(c => c.Owner).ToHashSet();
-        if (home.Count == 0) return;
-        _streets.Remove(c => home.Contains(c.Owner));
-        foreach (var owner in home) Report(owner, TripOutcome.Arrived, 0);
+        _streets.Redirect((c, at) => c.TurnedBack || c.Homing || !to.TryGetValue(TripOwner.Of(c.Owner), out var doors) ? -1
+            : doors.Length == 0 ? GateFor(at, c.Owner, inbound: false) : PathsFor(c.Kind).Quickest(Doors.Street(at), Doors.ForCars(doors)).To.Foot);
+        LetInWhoIsThere();
     }
 
-    /// <summary>Gives every vehicle bound for one of the cells a new destination, chosen from where it is and who owns it; -1 leaves it as it is. Comes before the streets are rebuilt, which finds them their new way.</summary>
-    private void Redirect(int[] dests, Func<int, int, int> pick) =>
-        _streets.Redirect((c, at) => Array.IndexOf(dests, c.Dest) >= 0 ? pick(at, c.Owner) : -1);
+    /// <summary>Whoever is to go where they are and has not pulled out yet would wait there for ever, with everybody behind.</summary>
+    private void LetInWhoIsThere()
+    {
+        var home = _streets.Parked.Where(c => c.Origin == c.Dest).Select(c => (c.Owner, c.Dest)).ToList();
+        if (home.Count == 0) return;
+        var owners = home.Select(c => c.Owner).ToHashSet();
+        _streets.Remove(c => c.Origin == c.Dest && owners.Contains(c.Owner));
+        foreach (var (owner, at) in home) Report(owner, TripOutcome.Arrived, 0, at);
+    }
+
+    /// <summary>Whoever was to go in or out by a door that is gone takes the quickest one the building has left. Comes before the streets are rebuilt, which finds them their new way.</summary>
+    private void TakeOtherDoors(IReadOnlyDictionary<Footing, Doorway[]> now)
+    {
+        foreach (var gate in _incoming.Keys.ToArray())
+            _incoming[gate] = new(_incoming[gate].Select(car => Other(car.Dest, car.Ends.ToSide, car.Ends.ToLot, gate, car.Kind) is { } door ? car with { Dest = door.Cell, Ends = car.Ends.Into(door.Side, car.Ends.ToLot) } : car));
+        foreach (var t in _trips)
+        {
+            if (Other(t.Dest, t.Ends.ToSide, t.Ends.ToLot, t.Cell, t.Kind) is { } door) (t.Dest, t.Ends) = (door.Cell, t.Ends.Into(door.Side, t.Ends.ToLot));
+            if (t.Link >= 0 || Other(t.Cell, t.Ends.FromSide, t.Ends.FromLot, t.Dest, t.Kind, leaves: true) is not { } out_) continue;
+            _setsOff[t.Cell]--;
+            _setsOff[t.Cell = out_.Cell]++;
+            t.Ends = t.Ends with { FromSide = out_.Side };
+        }
+        _streets.Redirect((c, at) => Other(c.Dest, c.Ends.ToSide, c.Ends.ToLot, at, c.Kind) ?? -1);
+        _streets.MoveOut(c => Other(c.Origin, c.Ends.FromSide, c.Ends.FromLot, c.Dest, c.Kind, leaves: true));
+        LetInWhoIsThere();
+
+        // null where the door is still there, or was not that building's
+        Footing? Other(int cell, int side, int lot, int at, byte kind, bool leaves = false)
+        {
+            if (lot < 0 || !now.TryGetValue(new(cell, side), out var doors) || doors.Length == 0 || _streets.LotAt(doors[0].Foot) != lot) return null;
+            var (from, to) = (Doors.Street(at), Doors.ForCars(doors));
+            return leaves ? PathsFor(kind).Quickest(to, from).From.Foot : PathsFor(kind).Quickest(from, to).To.Foot;
+        }
+    }
 
     /// <summary>Owner and current cell of every vehicle of one kind that is on a road.</summary>
     public void Locate(byte kind, List<(int owner, int cell)> output)

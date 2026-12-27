@@ -46,7 +46,7 @@ public sealed class Visitors
             var car = _parking?.Leaves(came, parkId);
             if (_map.Find(parkId) is not { AccessCell: >= 0 } park || !CivicSpecs.IsPark(park.Kind)) continue;
             if (_map.Find(homeId) is not { Zone: ZoneType.Residential, AccessCell: >= 0 } home) continue;
-            StartTrip(car is { Cell: >= 0 and var cell } ? cell : park.AccessCell, home.AccessCell, parkId, homeId, back: true, car?.Lot ?? -1);
+            StartTrip(car is { Cell: >= 0 and var cell } ? cell : park.AccessCell, home.AccessCell, parkId, homeId, back: true, car is { Cell: >= 0, Lot: var at } ? at : parkId);
         }
         if (parks.Count == 0) return;
         var walk = minute % 60 == 0 && minute / 60 >= WalkFromHour && minute / 60 < WalkFromHour + WalkHours;
@@ -68,18 +68,19 @@ public sealed class Visitors
         }
     }
 
-    /// <param name="lot">The road cell before the car park they drive out of, -1 without one.</param>
+    /// <param name="lot">Where their car is, when they leave: the park itself or a car park near it.</param>
     private void StartTrip(int from, int to, int park, int home, bool back, int lot = -1)
     {
         var trip = _nextId;
         if (!back && _parking is not null)
         {
-            (to, lot) = _parking.Comes(trip, park, from);
+            (to, lot) = _parking.Comes(trip, park, home);
             if (to < 0) return;
         }
+        else if (!back) lot = park;
         _nextId = (_nextId + 1) % VisitorIdWrap;
         _trips[trip] = (park, home, back);
-        _send(new ServiceOrder.Go(new TripRequest(new(TripPurpose.Visitor, trip), VehicleKinds.Visitor, from, to, DepotCell: lot)));
+        _send(new ServiceOrder.Go(new TripRequest(new(TripPurpose.Visitor, trip), VehicleKinds.Visitor, from, to, FromLot: back ? lot : home, ToLot: back ? home : lot)));
     }
 
     public void Arrived(int trip, bool failed)
@@ -153,14 +154,13 @@ public sealed class Visitors
     {
         var radius = CivicSpecs.ParkRadius(park.Kind);
         var side = park.Size + 2 * radius;
-        var comp = _map.ComponentOf(park.AccessCell);
         var start = _rng.Next(side * side);
         for (var k = 0; k < side * side; k++)
         {
             var at = (start + k) % (side * side);
             var c = new Int2(park.Cell.X - radius + at % side, park.Cell.Y - radius + at / side);
             if (!Reach.Covers(park.Cell, park.Size, c, radius)) continue;
-            if (_map.On(c) is { Zone: ZoneType.Residential, AccessCell: >= 0 } home && _map.Alive(home.Id) && _map.ComponentOf(home.AccessCell) == comp)
+            if (_map.On(c) is { Zone: ZoneType.Residential, AccessCell: >= 0 } home && _map.Alive(home.Id) && _map.Meet(home, park))
                 return home;
         }
         return null;

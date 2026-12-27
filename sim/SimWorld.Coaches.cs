@@ -29,6 +29,6 @@ public sealed partial class SimWorld
         return new(line.Buses, line.RidersYesterday, outside, here, line.BalanceYesterday - Specs.CoachTerminalUpkeep, Transit.Buses.TroubleOf(line));
     }
 
-    /// <summary>The roads coaches from a terminal with its stop on this cell would drive, out of the map and back; empty when they could not.</summary>
-    public List<int> CoachPath(int door) => Transit.Buses.CoachGateFrom(door) is >= 0 and var gate ? Transit.Buses.RouteThrough([door, gate], false) : [];
+    /// <summary>The roads coaches from a terminal with its stops on these cells would drive, out of the map and back; empty when they could not.</summary>
+    public List<int> CoachPath(IReadOnlyList<int> doors) => Transit.Buses.CoachPath(doors);
 }

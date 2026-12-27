@@ -35,7 +35,8 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         return b;
     }
 
-    private int NetworkOf(int building) => components.Of(buildings.Lot(building).AccessCell);
+    /// <summary>The road networks a building has a door on, each once.</summary>
+    private IEnumerable<int> NetworksOf(int building) => buildings.Lot(building).Doors.Select(d => components.Of(d.Cell)).Where(n => n >= 0).Distinct();
 
     /// <summary>Somebody new, with the working hours that are next in turn.</summary>
     /// <param name="home">Building or <see cref="Residents.Outside"/>.</param>

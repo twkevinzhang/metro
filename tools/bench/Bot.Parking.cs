@@ -124,7 +124,7 @@ internal static partial class Bots
                 {
                     if (l.Most * W.Tuning.CarSeats - l.Gone <= gain) break;
                     var serves = new HashSet<int>();
-                    W.ServedFrom(l.At, l.Door, serves);
+                    W.ServedFrom(l.At, serves);
                     var spaces = needs.Where(n => serves.Contains(n.Key)).Sum(n => n.Value);
                     if (spaces < WorthACarPark || spaces * W.Tuning.CarSeats - l.Gone <= gain) continue;
                     (best, gain) = (new(l.At, spaces, l.Down, serves), spaces * W.Tuning.CarSeats - l.Gone);

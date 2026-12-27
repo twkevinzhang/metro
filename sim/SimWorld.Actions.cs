@@ -200,7 +200,7 @@ public sealed partial class SimWorld
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
-        b.AccessCell = FindAccess(b);
+        OpenDoors(b);
         if (kind == BuildingKind.CoachTerminal) OpenTerminal(b);
         RecomputeUtilities();
         RecomputeCivic();

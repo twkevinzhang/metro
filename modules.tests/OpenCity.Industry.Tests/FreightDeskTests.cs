@@ -357,8 +357,8 @@ public class FreightDeskTests
         f.Desk.Send(b, Firms.Street(50));
         Assert.Equal(
             [
-                new TripRequest(new(TripPurpose.Freight, 0), VehicleKinds.Truck, Firms.Street(40), Gate),
-                new TripRequest(new(TripPurpose.Freight, 1), VehicleKinds.Truck, Firms.Street(41), Firms.Street(50)),
+                new TripRequest(new(TripPurpose.Freight, 0), VehicleKinds.Truck, Firms.Street(40), Gate, FromLot: a),
+                new TripRequest(new(TripPurpose.Freight, 1), VehicleKinds.Truck, Firms.Street(41), Firms.Street(50), FromLot: b),
             ], f.Trips);
     }
 

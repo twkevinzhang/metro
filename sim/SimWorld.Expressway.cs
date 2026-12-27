@@ -24,7 +24,7 @@ public sealed partial class SimWorld
         {
             var under = Grid.Index(it.Centre);
             if (it.Aloft == Aloft.None || !Roads.Highway[under]) continue;
-            doors ??= [.. Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false, AccessCell: >= 0 }).Select(b => b!.AccessCell)];
+            doors ??= [.. Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false }).SelectMany(b => b!.Doors).Select(d => d.Cell)];
             var there = DrivenOffHighway(RoadNetwork.Deck(under), back: false);
             var back = DrivenOffHighway(RoadNetwork.Deck(under), back: true);
             if (doors.Any(d => there[d] && back[d])) return true;

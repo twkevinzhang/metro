@@ -128,6 +128,7 @@ public partial class RoadRenderer : Node3D
     {
         // the congestion colours are the point of the overlay: a pale domain map must not wash them out
         ((ShaderMaterial)_mat).SetShaderParameter("clay_keep", Overlay ? 1f : 0f);
+        _gates = 0;
         for (var cy = 0; cy < Chunks; cy++)
         for (var cx = 0; cx < Chunks; cx++)
         {
@@ -137,8 +138,9 @@ public partial class RoadRenderer : Node3D
             _signature[id] = sig;
             BuildChunk(w, cx, cy, (ArrayMesh)_chunks[id].Mesh);
         }
-        if (_lightsVersion != w.Crossings.Version)
+        if (_lightsVersion != w.Crossings.Version || _lightsGates != _gates)
         {
+            _lightsGates = _gates;
             _lightsVersion = w.Crossings.Version;
             BuildBeyond(w);
             BuildDecks(w);
@@ -363,6 +365,9 @@ public partial class RoadRenderer : Node3D
         ? Math.Max(r.Lanes[Grid.Neighbor(cell, (int)Dir4.S)], r.Lanes[Grid.Neighbor(cell, (int)Dir4.N)])
         : Math.Max(r.Lanes[Grid.Neighbor(cell, (int)Dir4.E)], r.Lanes[Grid.Neighbor(cell, (int)Dir4.W)]);
 
+    /// <summary>Tells whether any driveway has come or gone: lamp posts and wooden poles stand clear of them.</summary>
+    private ulong _gates, _lightsGates;
+
     private ulong Signature(SimWorld w, int cx, int cy)
     {
         ulong h = 1469598103934665603UL ^ (Overlay ? 7UL : 0UL) ^ (Settings.Signals ? 8UL : 0UL);
@@ -385,7 +390,9 @@ public partial class RoadRenderer : Node3D
                 for (var d = 0; d < 4; d++)
                     v = v * 31 + (ulong)(w.Traffic.Congestion(RoadNetwork.LinkId(i, d)) * 6);
             // the pavements are laid after the land beside the road
-            v ^= WalkCode(w, i) << 40;
+            var gates = Entrances.CodeOf(w, i);
+            _gates += gates * (ulong)(i + 1) * 0x9E3779B97F4A7C15UL;
+            v ^= WalkCode(w, i) << 40 ^ gates << 44;
             h = (h ^ v) * 1099511628211UL;
             // a ramp in it, how the road is shared out along the whole of that, and how full it is
             if (r.IsBeside(i))
@@ -861,7 +868,7 @@ public partial class RoadRenderer : Node3D
             // pole arm points along local +Z; rotate so it reaches over the road
             var off = side * (hw + 1.2f);
             // out of the way of those who cross
-            var along = !RoadNetwork.IsDeck(i) && w.Crossings.Midway(i) ? 3 : 0;
+            var along = RoadNetwork.IsDeck(i) ? 0f : Entrances.Beside(w, i, horizontal ? side > 0 ? 1 : 3 : side > 0 ? 0 : 2, horizontal ? 0 : 1, w.Crossings.Midway(i) ? 3 : 0, 0.8f);
             var pos = new Vector3(cx, At(along), cz) + (horizontal ? new Vector3(along, 0, off) : new Vector3(off, 0, along));
             var yaw = horizontal ? side > 0 ? Mathf.Pi : 0 : side > 0 ? -Mathf.Pi / 2 : Mathf.Pi / 2;
             var stands = new Basis(Vector3.Up, yaw);
@@ -877,12 +884,13 @@ public partial class RoadRenderer : Node3D
             mm.InstanceCount = list.Count;
             for (var k = 0; k < list.Count; k++) mm.SetInstanceTransform(k, list[k]);
         }
-        BuildUtilityPoles(r, w.Crossings);
+        BuildUtilityPoles(w);
     }
 
     /// <summary>Poles on odd cells (lamps use even ones), always on the north / west side; wires span pole to pole.</summary>
-    private void BuildUtilityPoles(RoadNetwork r, Crossings crossings)
+    private void BuildUtilityPoles(SimWorld w)
     {
+        var r = w.Roads;
         var poles = new System.Collections.Generic.List<Transform3D>();
         var spans = new System.Collections.Generic.List<Transform3D>();
         for (var i = 0; i < Grid.CellCount; i++)
@@ -893,7 +901,7 @@ public partial class RoadRenderer : Node3D
             var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, 0, (p.Y + 0.5f) * Grid.CellMeters);
             var pos = horizontal ? center + new Vector3(0, 0, -(hw + 3.2f)) : center + new Vector3(-(hw + 3.2f), 0, 0);
             // out of the way of those who cross; the wires reach that much less far, or farther
-            float Aside(int cell) => crossings.Midway(cell) ? 3 : 0;
+            float Aside(int cell) => Entrances.Beside(w, cell, horizontal ? 3 : 2, horizontal ? 0 : 1, w.Crossings.Midway(cell) ? 3 : 0, 0.8f);
             pos += horizontal ? new Vector3(Aside(i), 0, 0) : new Vector3(0, 0, Aside(i));
             // crossarm across the road direction
             var basis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;

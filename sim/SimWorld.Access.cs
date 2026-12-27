@@ -7,10 +7,60 @@ public sealed partial class SimWorld
 
     public int ComponentOf(int roadCell) => _components.Of(roadCell);
 
-    internal int FindAccess(Building b) =>
-        b.Kind == BuildingKind.CoachTerminal ? TerminalDoor(b.Cell, b.AccessCell)
-        : Specs.IsCarPark(b.Kind) ? CarParkDoor(b.Cell, b.AccessCell)
-        : AccessFor(b.Cell, b.Size);
+    /// <summary>Gives a building the doors that the streets around it allow. Those it has stay the same ones when nothing has changed.</summary>
+    internal void OpenDoors(Building b)
+    {
+        var doors = DoorsAt(b.Cell, b.Kind, b.AccessCell);
+        if (!doors.AsSpan().SequenceEqual(b.Doors)) b.Doors = doors;
+    }
+
+    /// <summary>
+    /// The doors a building of this kind has here: one on each side with a street, where there are several cells of it the best for cars
+    /// and nearest to the middle. The main one, which is first, is on the side of <see cref="AccessFor(Int2, BuildingKind, int)"/>.
+    /// </summary>
+    /// <param name="had">The road cell at the main door it has now, which a car park and a coach terminal keep as long as it serves.</param>
+    public Doorway[] DoorsAt(Int2 cell, BuildingKind kind, int had = -1)
+    {
+        var size = Specs.Size(kind);
+        bool park = Specs.IsCarPark(kind), terminal = kind == BuildingKind.CoachTerminal;
+        var main = terminal ? TerminalDoor(cell, had) : park ? CarParkDoor(cell, had) : -1;
+        if ((park || terminal) && main < 0) return [];
+        Span<(Doorway Door, int Score)> best = stackalloc (Doorway, int)[4];
+        var n = 0;
+        foreach (var road in RoadsAround(cell, size))
+        {
+            var side = Doors.SideOf(cell, size, road);
+            var c = Grid.FromIndex(road);
+            // told from the streets alone, so that a saved city has the same ones
+            var cars = road == main || (terminal ? WhyNoBusStop(c) : WhyNoCarsIn(road)) == Obstacle.None;
+            if (park && !cars) continue;
+            // how far from the middle of that side, in halves of a cell
+            var off = Math.Abs(((side & 1) == 0 ? 2 * (c.Y - cell.Y) : 2 * (c.X - cell.X)) - size + 1);
+            var score = road == main ? -1 : (cars ? RunsPast(cell, size, road) ? 0 : 1 : 2) * 100 + off;
+            var at = 0;
+            while (at < n && best[at].Door.Side != side) at++;
+            if (at == n) n++;
+            else if (best[at].Score <= score) continue;
+            best[at] = (new(road, side, cars), score);
+        }
+        var doors = new Doorway[n];
+        for (var i = 0; i < n; i++) doors[i] = best[i].Door;
+        for (var i = 1; i < n; i++)
+            if (doors[i].Cell == main) (doors[0], doors[i]) = (doors[i], doors[0]);
+        return doors;
+    }
+
+    /// <summary>Whether a street runs straight past a lot here, rather than to end or bend.</summary>
+    private bool RunsPast(Int2 cell, int size, int road)
+    {
+        if (Roads.IsBend(road, out _, out _)) return false;
+        var c = Grid.FromIndex(road);
+        var beside = c.X < cell.X || c.X >= cell.X + size;
+        return beside ? Roads.IsRoad(c + new Int2(0, 1)) || Roads.IsRoad(c + new Int2(0, -1)) : Roads.IsRoad(c + new Int2(1, 0)) || Roads.IsRoad(c + new Int2(-1, 0));
+    }
+
+    /// <summary>Whether a coach terminal can have its stop on this road cell.</summary>
+    private bool TakesStop(int road) => !IsGate(road) && (Buses.Stops.ContainsKey(road) || WhyNoBusStop(Grid.FromIndex(road)) == Obstacle.None);
 
     /// <summary>The road cell a building of this kind would open onto here, or -1.</summary>
     /// <param name="moving">The building it is, if it stands somewhere already.</param>
@@ -37,7 +87,7 @@ public sealed partial class SimWorld
         {
             if (IsGate(road)) continue;
             if (road == had) return road;
-            if (door < 0 && (Buses.Stops.ContainsKey(road) || WhyNoBusStop(Grid.FromIndex(road)) == Obstacle.None)) door = road;
+            if (door < 0 && TakesStop(road)) door = road;
         }
         return door;
     }
@@ -54,20 +104,13 @@ public sealed partial class SimWorld
         {
             if (WhyNoCarsIn(road) != Obstacle.None) continue;
             if (road == had) return road;
-            if (!Roads.IsBend(road, out _, out _) && RunsPast(road))
+            if (RunsPast(cell, size, road))
             {
                 if (door < 0) door = road;
             }
             else if (end < 0) end = road;
         }
         return door >= 0 ? door : end;
-
-        bool RunsPast(int road)
-        {
-            var c = Grid.FromIndex(road);
-            var beside = c.X < cell.X || c.X >= cell.X + size;
-            return beside ? Roads.IsRoad(c + new Int2(0, 1)) || Roads.IsRoad(c + new Int2(0, -1)) : Roads.IsRoad(c + new Int2(1, 0)) || Roads.IsRoad(c + new Int2(-1, 0));
-        }
     }
 
     /// <summary>What keeps cars from turning in at a car park from this road cell and coming out there again.</summary>
@@ -121,6 +164,15 @@ public sealed partial class SimWorld
 
     /// <summary>Nobody pulls out on to the highway or the ring of a roundabout.</summary>
     private bool OpensOnto(int road) => !Roads.Highway[road] && !Roads.IsRing(road);
+
+    /// <summary>The streets that a building on this one cell would open onto.</summary>
+    private Doorway[] StreetsBeside(int cell)
+    {
+        var doors = new List<Doorway>(4);
+        for (var d = 0; d < 4; d++)
+            if (Grid.Neighbor(cell, d) is >= 0 and var n && Roads.Lanes[n] > 0 && OpensOnto(n)) doors.Add(new(n, (d + 2) & 3, true));
+        return [.. doors];
+    }
 
     private int AdjacentRoad(int cell)
     {

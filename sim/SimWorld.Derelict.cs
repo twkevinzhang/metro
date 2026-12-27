@@ -30,7 +30,7 @@ public sealed partial class SimWorld
     /// <summary>Whether what drove everybody out of a derelict building would do so no longer. The plants must have room for it as well: while it is empty it takes nothing.</summary>
     private bool IsMended(Building b)
     {
-        if (!_grid.CanServe(b.AccessCell, b.Level * b.LoadPerLevel)) return false;
+        if (!_grid.CanServe(b.Doors, b.Level * b.LoadPerLevel)) return false;
         if (b.Exit == ExitReason.Customers) return ExpectedCustomers(Grid.Index(b.Cell)) >= CommerceSpecs.CustomersNeeded(b.Level) * CommerceSpecs.WeakRate;
         if (b.Exit is not (ExitReason.Commute or ExitReason.Attendance or ExitReason.Freight)) return true;
         // with nobody anywhere to go by, they give it a try

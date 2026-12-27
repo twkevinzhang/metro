@@ -36,8 +36,8 @@ public sealed partial class Traffic
         public int Links;
         /// <summary>The last link of that stretch, -1 before it sets off; and the cell where it leaves it.</summary>
         public int Link, Cell;
-        public int Dest, Owner, Seed, Index, DepotCell;
-        public bool Leaves;
+        public int Dest, Owner, Seed, Index;
+        public LotEnds Ends;
         public byte Kind;
         public double Start, Entered, Drives, BlockedSince = -1;
         /// <summary>Its turn at the junction has come, rather than it having just driven up.</summary>
@@ -67,6 +67,8 @@ public sealed partial class Traffic
     /// <summary>Per link: the road its traffic runs along up to the next junction, itself included.</summary>
     private readonly int[][] _stretch = new int[LinkSlots][];
     private int _stretchVersion = -1;
+    /// <summary>Per road cell: how many are still to set off from there.</summary>
+    private readonly int[] _setsOff = new int[RoadNetwork.NodeCount];
     private double _now;
 
     public bool Leaping { get; private set; }
@@ -91,9 +93,9 @@ public sealed partial class Traffic
             // a bus at its stop sets off from there when the time comes
             if (c.Standing) continue;
             var link = SolidTraffic.LinkOf(c);
-            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell, c.Leaves), link, now, c.Along % RoadNetwork.LinkLength);
+            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.Ends), link, now, c.Along % RoadNetwork.LinkLength);
         }
-        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell, c.Leaves), now);
+        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.Ends), now);
         _streets.Remove(_ => true);
     }
 
@@ -107,7 +109,7 @@ public sealed partial class Traffic
         // who came first stands at the front, the others further and further back
         var trips = _trips.OrderBy(t => t.Entered).ThenBy(t => t.Index).Select(t => (trip: t, at: t.Link < 0 ? t.Cell : QueuesAt(t))).ToArray();
         ForgetTrips();
-        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed, t.DepotCell, t.Leaves);
+        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed, t.Ends);
 
         int QueuesAt(Trip t)
         {
@@ -126,10 +128,11 @@ public sealed partial class Traffic
         return RoadNetwork.LinkFrom(t.Road[i]);
     }
 
-    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed, int depotCell, bool leaves)
+    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed, in LotEnds ends)
     {
-        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count, DepotCell = depotCell, Leaves = leaves };
+        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count, Ends = ends };
         _trips.Add(t);
+        if (link < 0) _setsOff[cell]++;
         return t;
     }
 
@@ -228,6 +231,7 @@ public sealed partial class Traffic
     /// <summary>On to a stretch of road, <paramref name="along"/> metres down its first link, as far as the next junction or the end of the journey.</summary>
     private void Enter(Trip t, int link, double at, float along)
     {
+        if (t.Link < 0) _setsOff[t.Cell]--;
         t.Entered = at;
         t.HasTurn = t.Holds = false;
         t.BlockedSince = -1;
@@ -361,11 +365,12 @@ public sealed partial class Traffic
     {
         Leave(t, at);
         Drop(t);
-        Report(t.Owner, outcome, (float)(at - t.Start));
+        Report(t.Owner, outcome, (float)(at - t.Start), t.Dest);
     }
 
     private void Drop(Trip t)
     {
+        if (t.Link < 0) _setsOff[t.Cell]--;
         t.Stamp++;
         _trips[t.Index] = _trips[^1];
         _trips[t.Index].Index = t.Index;
@@ -375,6 +380,7 @@ public sealed partial class Traffic
     private void ForgetTrips()
     {
         _trips.Clear();
+        Array.Clear(_setsOff);
         _moves.Clear();
         foreach (var q in _line) q?.Clear();
         foreach (var q in _waiting) q?.Clear();

@@ -33,11 +33,13 @@ public sealed partial class TransitSystem
         void ByBus(int stop, int dest)
         {
             WalkTo(new(WalkEndKind.Stop, stop));
-            for (var guard = 0; stop != dest && guard < BusNetwork.MaxLines; guard++)
+            for (var guard = 0; !Buses.Network.SamePlace(stop, dest) && guard < BusNetwork.MaxLines; guard++)
             {
                 if (!float.IsFinite(Buses.Network.Plan(stop, dest, out var leg)) || Buses.Network.Line(leg.line) is not { } line) return;
                 Ride(ShopMode.Bus, new(WalkEndKind.Stop, stop = line.Route[leg.alight]), leg);
             }
+            // out of a terminal they go by the side that is nearest
+            at = new(WalkEndKind.Stop, dest);
         }
 
         void ByMetro(int station, int dest)

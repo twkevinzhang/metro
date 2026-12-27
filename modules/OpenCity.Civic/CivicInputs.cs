@@ -34,6 +34,9 @@ internal sealed class CityMap(IBuildings buildings, int[] buildingAt, RoadNetwor
 
     public int ComponentOf(int roadCell) => components.Of(roadCell);
 
+    /// <summary>Whether one can drive between two buildings, by any of their doors.</summary>
+    public bool Meet(in Lot a, in Lot b) => components.Meet(a.Doors, b.Doors);
+
     /// <summary>Whether somebody is in a building that has not been given up.</summary>
     public bool Alive(int id) => !buildings.Abandoned(id) && buildings.Occupants(id) > 0;
 }

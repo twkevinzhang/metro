@@ -117,16 +117,15 @@ public sealed partial class SimWorld
     {
         var most = 0L;
         foreach (var line in Buses.Coaches)
-            if (Buildings[line.Terminal]!.HasFullDay(Clock.Day) && CoachesOf(line.Terminal) is { Trouble: CoachTrouble.None, Balance: < 0 and var balance } && -balance > most && line.Stops is [var door, ..] && MallsByCoachStop(door).Count() < MallsForATerminal) most = -balance;
+            if (Buildings[line.Terminal]!.HasFullDay(Clock.Day) && CoachesOf(line.Terminal) is { Trouble: CoachTrouble.None, Balance: < 0 and var balance } && -balance > most && line.Stops.Count > 0 && MallsByCoachStop(line.Doors).Count() < MallsForATerminal) most = -balance;
         return most;
     }
 
-    /// <summary>The malls in business that people walk to from a coach stop.</summary>
-    public IEnumerable<Building> MallsByCoachStop(int stop)
+    /// <summary>The malls in business that people walk to from the stops of a coach terminal.</summary>
+    public IEnumerable<Building> MallsByCoachStop(IReadOnlyList<int> stops)
     {
-        var at = Grid.FromIndex(stop);
         foreach (var b in Buildings)
-            if (b is { IsMall: true, Abandoned: false, AccessCell: >= 0 } && Grid.FromIndex(b.AccessCell).ManhattanTo(at) <= BusNetwork.WalkRadiusCells) yield return b;
+            if (b is { IsMall: true, Abandoned: false } && Array.Exists(b.Doors, d => stops.Any(s => Grid.FromIndex(d.Cell).ManhattanTo(Grid.FromIndex(s)) <= BusNetwork.WalkRadiusCells))) yield return b;
     }
 
     /// <summary>Minutes the residents' commutes took on average over the last full day; 0 when nobody commuted.</summary>

@@ -12,13 +12,17 @@ namespace OpenCity.Game;
 /// ground, and faces +Z: gates, entrances and driveways are on the +Z edge.
 /// Built like a model kit: many small parts, each painted (vertex colour) and given a surface kind (see ModelShaders).
 /// </summary>
-public static class Models
+public static partial class Models
 {
-    private static readonly Dictionary<BuildingKind, ArrayMesh> Cache = new();
+    private static readonly Dictionary<(BuildingKind, Sides), ArrayMesh> Cache = new();
 
-    public static ArrayMesh Build(BuildingKind kind)
+    public static bool Has(BuildingKind kind, Face[]? faces) => Cache.ContainsKey(KeyOf(kind, faces));
+
+    /// <param name="faces">What it has on its four sides; as it is for show, with one street in front, when left out.</param>
+    public static ArrayMesh Build(BuildingKind kind, Face[]? faces = null)
     {
-        if (Cache.TryGetValue(kind, out var m)) return m;
+        var key = KeyOf(kind, faces);
+        if (Cache.TryGetValue(key, out var m)) return m;
         _k = new MeshKit();
         _g = new MeshKit();
         _r = new Random(1000 + (int)kind);
@@ -30,8 +34,8 @@ public static class Models
             case BuildingKind.GarbageDump: GarbageDump(); break;
             case BuildingKind.BusDepot: BusDepot(); break;
             case BuildingKind.CoachTerminal: CoachTerminal(); break;
-            case BuildingKind.CarPark: CarPark(); break;
-            case BuildingKind.ParkingGarage: ParkingGarage(); break;
+            case BuildingKind.CarPark: CarPark(faces ?? InFront); break;
+            case BuildingKind.ParkingGarage: ParkingGarage(faces ?? InFront); break;
             case BuildingKind.MetroStation: MetroStation(); break;
             case BuildingKind.MetroPortal: MetroPortal(); break;
             case BuildingKind.ElementarySchool: ElementarySchool(); break;
@@ -50,31 +54,36 @@ public static class Models
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));
                 break;
         }
+        if (faces is not null && !Specs.IsCarPark(kind)) Entrances(kind, faces);
         var paint = KitMaterial(allNight: kind is BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic);
         var mesh = new ArrayMesh();
         _k.AppendSurface(mesh, paint);
         _g.AppendSurface(mesh, GlowMaterial());
         Triangles[kind] = _k.Triangles + _g.Triangles;
-        Lean[kind] = Array.ConvertAll(LeanSizes, size =>
+        Lean[key] = Array.ConvertAll(LeanSizes, size =>
         {
             var lean = new ArrayMesh();
             _k.Without(size).AppendSurface(lean, paint);
             _g.Without(size).AppendSurface(lean, GlowMaterial());
             return lean;
         });
-        return Cache[kind] = mesh;
+        return Cache[key] = mesh;
     }
 
     /// <summary>Parts thinner than this many metres are left off the models seen from the middle distance and from far away.</summary>
     private static readonly float[] LeanSizes = { 0.7f, 1.8f };
-    private static readonly Dictionary<BuildingKind, ArrayMesh[]> Lean = new();
+    private static readonly Dictionary<(BuildingKind, Sides), ArrayMesh[]> Lean = new();
 
     /// <summary>The model without its small parts: 0 for the middle distance, 1 for far away.</summary>
-    public static ArrayMesh BuildLean(BuildingKind kind, int level)
+    public static ArrayMesh BuildLean(BuildingKind kind, int level, Face[]? faces = null)
     {
-        Build(kind);
-        return Lean[kind][level];
+        Build(kind, faces);
+        return Lean[KeyOf(kind, faces)][level];
     }
+
+    private static readonly Face[] InFront = [new(FaceKind.Full, 0, 0), default, default, default];
+
+    private static (BuildingKind, Sides) KeyOf(BuildingKind kind, Face[]? faces) => (kind, Faces.CodeOf(faces));
 
     /// <summary>Triangle count of each model built so far.</summary>
     public static readonly Dictionary<BuildingKind, int> Triangles = new();
@@ -2399,129 +2408,6 @@ public static class Models
         Box(-4, 8.4f, 20.3f, 4, 10.7f, 20.36f, As(C(0xffffff), Sign));
         for (var i = 0; i < 4; i++) Box(-3.6f + i * 1.8f, 9.4f, 20.36f, -2.1f + i * 1.8f, 10.4f, 20.4f, As(C(0x2f6fb0), Sign));
         foreach (var x in new[] { -2.5f, 2.5f }) _k.Tube(V(x, 8.4f, 20.2f), V(x, 8.4f, 20.45f), 0.6f, 10, DarkSteel);
-    }
-
-    // ---- car parks: where the bays are, for the cars that CarParkRenderer puts in them
-
-    public const float BayWidth = 2.7f, BayDepth = 5f;
-    public const int CarParkBays = 16, GarageBays = 15, GarageFloors = 4;
-    private const float FloorHeight = 3.3f;
-    /// <summary>Rows of bays: where cars drive in, and whether towards the street (1) or away from it (-1).</summary>
-    public static readonly (float From, int In)[] CarParkRows = [(-17.6f, -1), (-6.6f, -1), (-6.6f, 1), (9.4f, -1), (9.4f, 1)], GarageRows = [(-15.6f, -1), (-4.6f, -1), (-4.6f, 1), (6.4f, 1)];
-
-    public static float FloorAt(bool garage, int floor) => garage ? 0.12f + floor * FloorHeight : 0.05f;
-
-    /// <summary>A mast with the white P on blue.</summary>
-    private static void ParkingSign(float x, float z, float top)
-    {
-        Color blue = As(C(0x2456b8), Sign), white = As(C(0xffffff), Sign);
-        Box(x - 0.2f, 0, z - 0.2f, x + 0.2f, top - 3, z + 0.2f, Steel);
-        Box(x - 1.7f, top - 3.4f, z - 0.25f, x + 1.7f, top, z + 0.25f, blue, bottom: true);
-        foreach (var s in new[] { 1, -1 })
-        {
-            float a = z + s * 0.25f, b = z + s * 0.3f;
-            void Part(float x0, float y0, float x1, float y1) => Box(x + x0 * s, top - 3.4f + y0, a, x + x1 * s, top - 3.4f + y1, b, white);
-            Part(-0.75f, 0.45f, -0.3f, 2.95f);
-            Part(-0.3f, 2.5f, 0.55f, 2.95f);
-            Part(-0.3f, 1.3f, 0.55f, 1.75f);
-            Part(0.4f, 1.5f, 0.85f, 2.75f);
-        }
-    }
-
-    /// <summary>The barrier and the pay booth at the way in and out.</summary>
-    private static void ParkingGate(float z)
-    {
-        Box(-1.1f, 0, z - 1.6f, 1.1f, 0.2f, z + 1.6f, Conc);
-        Box(-0.7f, 0.2f, z - 0.9f, 0.7f, 2.5f, z + 0.9f, C(0xe9e6dc));
-        Box(-0.74f, 1.1f, z - 0.6f, 0.74f, 2, z + 0.6f, C(0x9fc6d8, Gloss));
-        Box(-1, 2.5f, z - 1.2f, 1, 2.7f, z + 1.2f, C(0x2456b8, Metal));
-        foreach (var s in new[] { -1, 1 })
-        {
-            Box(s * 0.95f, 0, z - 0.15f, s * 1.2f, 1.1f, z + 0.15f, Yellow);
-            for (var i = 0; i < 4; i++) Box(s * (1.2f + i * 0.9f), 0.95f, z - 0.05f, s * (2.1f + i * 0.9f), 1.07f, z + 0.05f, i % 2 == 0 ? Red : White);
-        }
-    }
-
-    private static void CarPark()
-    {
-        Lot(23.6f, Asph, Conc);
-        const float side = CarParkBays * BayWidth / 2;
-        foreach (var (from, dir) in CarParkRows) ParkingRow(-side, from, CarParkBays, dir, 0);
-        // a kerb where two rows meet nose to nose
-        foreach (var z in new[] { -6.6f, 9.4f }) Box(-side, 0, z - 0.12f, side, 0.14f, z + 0.12f, Conc);
-        // the lamps stand between the rows
-        foreach (var x in new[] { -13.5f, 0, 13.5f })
-            foreach (var z in new[] { -6.6f, 9.4f })
-            {
-                Box(x - 0.12f, 0, z - 0.12f, x + 0.12f, 6.6f, z + 0.12f, Steel);
-                Box(x - 0.25f, 6.45f, z - 1.6f, x + 0.25f, 6.65f, z + 1.6f, LampCool, bottom: true);
-                _g.Fan(V(x, 0.09f, z), 9f, 12, new Color(0.42f, 0.45f, 0.48f), Colors.Black, 1.2f, 0.8f);
-            }
-        // arrows on the way in and out
-        foreach (var s in new[] { -1, 1 })
-        {
-            Box(s * 2.7f - 0.1f, 0.04f, 16.5f, s * 2.7f + 0.1f, 0.07f, 18.7f, Line);
-            for (var i = 0; i < 3; i++) Box(s * 2.7f - 0.6f + i * 0.2f, 0.04f, (s > 0 ? 16.5f : 18.7f) - s * i * 0.25f, s * 2.7f + 0.6f - i * 0.2f, 0.07f, (s > 0 ? 16.5f : 18.7f) - s * (i + 1) * 0.25f, Line);
-        }
-        foreach (var s in new[] { -1, 1 })
-        {
-            Box(s * 6.2f, 0, 21.4f, s * 23, 0.3f, 23.2f, Soil);
-            Box(s * 6.4f, 0.3f, 21.7f, s * 19.6f, 1.1f, 22.9f, C(0x4f8f45, Grass));
-        }
-        Tree(21.6f, 21.8f, 0.7f);
-        ParkingGate(21.8f);
-        ParkingSign(-21.2f, 22.2f, 8.4f);
-    }
-
-    /// <summary>Three storeys and the roof, open on all sides behind white fins, with a stair tower at the front.</summary>
-    private static void ParkingGarage()
-    {
-        Lot(23.6f, C(0xb0ab9e, Concrete), Conc);
-        const float side = GarageBays * BayWidth / 2, x0 = -side - 0.6f, x1 = side + 0.6f, z0 = -21.4f, z1 = 12.2f;
-        var slab = C(0xcfcbc0, Concrete);
-        var blue = C(0x2456b8, Metal);
-        Rect(-6, 12, 6, 23.3f, 0.07f, Asph);
-        for (var floor = 0; floor < GarageFloors; floor++)
-        {
-            var y = FloorAt(true, floor);
-            if (floor > 0) Box(x0, y - 0.45f, z0, x1, y - 0.02f, z1, slab, bottom: true);
-            Rect(x0 + 0.2f, z0 + 0.2f, x1 - 0.2f, z1 - 0.2f, y, C(0x74777a, Concrete));
-            foreach (var (from, dir) in GarageRows)
-                for (var i = 0; i <= GarageBays; i++) Box(-side + i * BayWidth - 0.05f, y, from, -side + i * BayWidth + 0.05f, y + 0.025f, from + dir * BayDepth, Line);
-            // a low wall all round, with the way in left open on the ground
-            const float wall = 0.95f;
-            Box(x0, y, z0, x1, y + wall, z0 + 0.25f, slab);
-            Box(x0, y, z0, x0 + 0.25f, y + wall, z1, slab);
-            Box(x1 - 0.25f, y, z0, x1, y + wall, z1, slab);
-            if (floor > 0) Box(x0, y, z1 - 0.25f, x1, y + wall, z1, slab);
-            else foreach (var s in new[] { -1, 1 }) Box(s * 5.4f, y, z1 - 0.25f, s * x1, y + wall, z1, slab);
-            if (floor > 0) Box(x0 - 0.05f, y - 0.45f, z1, x1 + 0.05f, y - 0.1f, z1 + 0.12f, blue);
-            if (floor == GarageFloors - 1) break;
-            foreach (var x in new[] { -13.5f, 0, 13.5f }) Box(x - 0.15f, y + FloorHeight - 0.62f, -13, x + 0.15f, y + FloorHeight - 0.5f, 4, LampCool, bottom: true);
-            for (var i = 0; i <= 5; i++)
-                foreach (var z in new[] { z0 + 0.3f, -10.1f, 0.9f, z1 - 0.8f }) Box(-side + i * 8.1f - 0.25f, y, z, -side + i * 8.1f + 0.25f, y + FloorHeight, z + 0.5f, slab);
-        }
-        // white fins on both sides
-        var top = FloorAt(true, GarageFloors - 1) + 0.6f;
-        for (var i = 0; i < 12; i++)
-            foreach (var x in new[] { x0 - 0.35f, x1 + 0.05f }) Box(x, 3, z0 + 1.2f + i * 2.8f, x + 0.3f, top, z0 + 1.6f + i * 2.8f, White);
-        // the roof has lamps of its own
-        var roof = FloorAt(true, GarageFloors - 1);
-        foreach (var x in new[] { -10f, 10f })
-        {
-            Box(x - 0.12f, roof, -4.7f, x + 0.12f, roof + 5, -4.5f, Steel);
-            Box(x - 0.25f, roof + 4.9f, -6.2f, x + 0.25f, roof + 5.1f, -3, LampCool, bottom: true);
-        }
-        // the stairs, glass towards the street
-        Box(15.4f, 0, 12.2f, 21, roof + 3.4f, 17.4f, C(0xe6e3da, Concrete));
-        for (var i = 0; i < GarageFloors; i++) Box(16, 0.5f + i * FloorHeight, 17.4f, 20.4f, 3 + i * FloorHeight, 17.5f, C(0x9fc6d8, Gloss));
-        Box(15.2f, roof + 3.4f, 12, 21.2f, roof + 3.8f, 17.6f, blue);
-        foreach (var s in new[] { -1, 1 }) Box(s * 6.4f, 0, 20.6f, s * 22.8f, 0.7f, 22.9f, C(0x4f8f45, Grass));
-        Tree(-12, 17, 0.9f);
-        Tree(-19.5f, 16.5f, 0.8f);
-        Tree(11, 17.5f, 0.75f);
-        ParkingGate(18.6f);
-        ParkingSign(-8.2f, 21.8f, 9.5f);
     }
 
     /// <summary>Three platforms side by side under one curved white roof, open all round, with coaches between them and a hall at the back.</summary>

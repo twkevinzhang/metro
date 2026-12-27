@@ -14,7 +14,7 @@ public class MoreVehiclesTests
         return (t, t.BusLine(false, Stops));
     }
 
-    private static List<TripRequest> SentOut(Town t) => [.. t.Heard.OfType<BusGo>().Select(g => g.Trip).Where(g => g.DepotCell >= 0 && g.From == g.DepotCell)];
+    private static List<TripRequest> SentOut(Town t) => [.. t.Heard.OfType<BusGo>().Select(g => g.Trip).Where(g => g.FromSide >= 0)];
 
     [Theory]
     [InlineData(false)]

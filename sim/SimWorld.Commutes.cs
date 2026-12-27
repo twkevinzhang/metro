@@ -40,7 +40,7 @@ public sealed partial class SimWorld
             var token = w.People.Token(resident);
             w._parks.Fulfil(token);
             var home = w.People.Home[resident];
-            var from = home >= 0 ? w.CellOf(home) : w.GateFor(w.CellOf(firm), token, inbound: true);
+            var from = home >= 0 ? w.CarDoors(home) : Doors.Street(w.GateFor(w.CarDoors(firm), token, inbound: true));
             if (by == ShopMode.Car && w.ExpectSpace(firm, token, from, drove: false, w.Traffic.Paths) is { } space) w._parks.Promise(space.Place, token);
         }
 
@@ -52,9 +52,9 @@ public sealed partial class SimWorld
             float drive = float.PositiveInfinity, onFoot = 0, fee = 0;
             if (gate >= 0)
             {
-                if (!w.NeedsParking) drive = w.Traffic.Paths.TravelSeconds(gate, to) + w.GateWait(gate);
-                else if (w.ExpectSpace(firm, -1, gate, drove: false, w.Traffic.Paths) is { } space)
-                    (drive, onFoot, fee) = (w.Traffic.Paths.TravelSeconds(gate, space.Cell) + w.GateWait(gate), space.Walk, FeeFor(space, firm));
+                if (!w.NeedsParking) drive = w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(firm)) + w.GateWait(gate);
+                else if (w.ExpectSpace(firm, -1, Doors.Street(gate), drove: false, w.Traffic.Paths) is { } space)
+                    (drive, onFoot, fee) = (w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(space.Place)) + w.GateWait(gate), space.Walk, FeeFor(space, firm));
             }
             var way = TripChooser.Choose(rides, gate, to, false, drive, TripChooser.ParkingSeconds + onFoot, prices: w.Prices, fee: fee);
             return float.IsFinite(way.Seconds) ? new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond) : null;
@@ -64,8 +64,8 @@ public sealed partial class SimWorld
         private (int Gate, RideQuote Rides) WayIn(int firm)
         {
             if (_waysIn.TryGetValue(firm, out var known)) return known;
-            var cell = w.CellOf(firm);
-            return _waysIn[firm] = (w.GateFor(cell, firm, inbound: true), cell < 0 ? NoRides : w.RideBetween(OffMap, w.Door(firm, cell)));
+            var doors = w.DoorsOf(firm);
+            return _waysIn[firm] = (w.GateFor(Doors.ForCars(doors), firm, inbound: true), doors.Length == 0 ? NoRides : w.RideBetween(OffMap, doors));
         }
 
         /// <summary>Whether somebody drives to a firm as it is, as far as is known.</summary>
@@ -78,8 +78,8 @@ public sealed partial class SimWorld
             if (w.NeedsParking)
             {
                 float drive = float.PositiveInfinity, onFoot = 0, fee = 0;
-                if (w.ExpectSpace(firm, w.People.Token(resident), o.From, DrivesTo(resident, firm), w.Traffic.Paths) is { } space)
-                    (drive, onFoot, fee) = ((space.Place == firm ? o.Drive : DriveTo(home, o.From, space)) * jam, space.Walk, FeeFor(space, firm));
+                if (w.ExpectSpace(firm, w.People.Token(resident), w.CarDoors(home), DrivesTo(resident, firm), w.Traffic.Paths) is { } space)
+                    (drive, onFoot, fee) = ((space.Place == firm ? o.Drive : DriveTo(home, space)) * jam, space.Walk, FeeFor(space, firm));
                 var way = TripChooser.Choose(o.Rides, o.From, o.To, false, drive, TripChooser.ParkingSeconds + onFoot, o.Walk, w.Prices, fee);
                 return new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond);
             }
@@ -96,7 +96,7 @@ public sealed partial class SimWorld
             if (by == ShopMode.Walk) return 0;
             if (by == ShopMode.Car)
             {
-                Space? space = w.NeedsParking ? w.ExpectSpace(firm, w.People.Token(resident), home >= 0 ? w.CellOf(home) : WayIn(firm).Gate, drove: true, w.Traffic.Paths) : null;
+                Space? space = w.NeedsParking ? w.ExpectSpace(firm, w.People.Token(resident), home >= 0 ? w.CarDoors(home) : Doors.Street(WayIn(firm).Gate), drove: true, w.Traffic.Paths) : null;
                 var wheel = Math.Max(0, minutes / MinutesPerSecond - (space?.Walk ?? 0));
                 return prices.Drive(wheel, space is { } s ? FeeFor(s, firm) : 0) * MinutesPerSecond;
             }
@@ -110,20 +110,20 @@ public sealed partial class SimWorld
         {
             if (_rides.TryGetValue(home, out var known)) return known;
             var ends = new List<RideEnd>();
-            if (w.CellOf(home) is >= 0 and var cell) w.Transit.RidesFrom(w.Door(home, cell), ends);
+            if (w.DoorsOf(home) is { Length: > 0 } doors) w.Transit.RidesFrom(doors, ends);
             return _rides[home] = ends;
         }
 
-        private float DriveTo(int home, int from, in Space space) =>
-            _drives.TryGetValue((home, space.Place), out var known) ? known : _drives[(home, space.Place)] = w.Traffic.Paths.TravelSeconds(from, space.Cell);
+        private float DriveTo(int home, in Space space) =>
+            _drives.TryGetValue((home, space.Place), out var known) ? known : _drives[(home, space.Place)] = w.Traffic.Paths.Seconds(w.CarDoors(home), w.CarDoors(space.Place));
 
         private Ways Between(int home, int firm)
         {
             if (_ways.TryGetValue((home, firm), out var known)) return known;
             var (from, to) = (w.CellOf(home), w.CellOf(firm));
             if (from < 0 || to < 0) return _ways[(home, firm)] = new(from, to, float.PositiveInfinity, NoRides, float.PositiveInfinity);
-            var (door, goal) = (w.Door(home, from), w.Door(firm, to));
-            return _ways[(home, firm)] = new(from, to, w.Traffic.Paths.TravelSeconds(from, to), w.RideBetween(door, goal), w._onFootTo.AllTheWay(door, goal));
+            var (door, goal) = (w.DoorsOf(home), w.DoorsOf(firm));
+            return _ways[(home, firm)] = new(from, to, w.Traffic.Paths.Seconds(Doors.ForCars(door), Doors.ForCars(goal)), w.RideBetween(door, goal), w._onFootTo.AllTheWay(door, goal));
         }
     }
 }

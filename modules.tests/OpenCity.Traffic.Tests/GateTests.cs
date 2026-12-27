@@ -140,7 +140,7 @@ public class GateTests
         s.Go(At(20, Y), At(80, Y), 1);
         s.Go(At(140, Y), At(80, Y), 2);
         s.Run(20);
-        s.Traffic.Redirect([At(80, Y)], new Dictionary<TripOwner, int> { [Person(1)] = Traffic.NearestGate, [Person(2)] = Traffic.NearestGate });
+        s.Traffic.Redirect(new Dictionary<TripOwner, Doorway[]> { [Person(1)] = [], [Person(2)] = [] });
         Assert.Equal([(1, At(0, Y)), (2, At(East, Y))], s.Traffic.Cars.Select(c => (c.Owner, c.Dest)).Order());
     }
 
@@ -206,15 +206,15 @@ public class GateTests
     {
         int gate = At(East, Y), door = At(East - 20, Y);
         var s = new Streets().Lay(East - 30, Y, East, Y, 2);
-        s.Traffic.SetLot(At(East - 20, Y + 1), LotKind.BusDepot);
+        s.Building(At(East - 20, Y + 1));
         if (leaping) s.Traffic.BeginLeap(s.Now);
         var coach = new TripOwner(TripPurpose.Bus, 0);
-        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, door, gate, DepotCell: door, ToOutside: true), s.Now);
+        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, door, gate, ToOutside: true, FromSide: s.Door(door)), s.Now);
         s.RunUntil(() => s.Results.Count == 1);
         Assert.Equal((0, false), (s.Traffic.Count, s.Traffic.Stands(coach.Number)));
 
         for (var i = 1; i <= 6; i++) s.Enter(gate, At(East - 28, Y), i);
-        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, gate, door, FromOutside: true, DepotCell: door), s.Now);
+        s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, gate, door, FromOutside: true, ToSide: s.Door(door)), s.Now);
         s.Run(Approach);
         Assert.True(s.Traffic.QueuedOutside(s.Now) >= 5);
         s.RunUntil(() => s.Traffic.QueuedOutside(s.Now) == 1);

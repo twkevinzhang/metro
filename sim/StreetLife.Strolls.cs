@@ -36,7 +36,7 @@ public sealed partial class StreetLife
     {
         if (!w.People.Alive[r] || w.People.State[r] != ResidentState.Home || w.Life.IsSick(r)) return;
         var home = w.People.Home[r];
-        if (DoorOf(w, home) is not { } door || DoorOf(w, target) is not { } there) return;
+        if (w.NearestDoors(w.DoorsOf(home), w.DoorsOf(target)) is not ({ Cell: >= 0 } door, { Cell: >= 0 } there)) return;
         var park = Specs.IsPark(w.Buildings[target]!.Kind);
         if (!park && !ShopRules.IsOpen(w.View, target)) return;
         var p = new Walker { Token = w.People.Token(r), Resident = r, From = door, To = there, Target = target, Home = home, Stay = (park ? ParkMinutes : ShopMinutes) * PerMinute, Left = at };
@@ -49,9 +49,18 @@ public sealed partial class StreetLife
     private bool Gone(SimWorld w, Walker p)
     {
         if (p.Lost || !w.People.TryResolve(p.Token, out var r) || w.People.State[r] != ResidentState.Home || w.People.Home[r] != p.Home) return true;
-        if (DoorOf(w, p.Home) != p.From || !p.Back && DoorOf(w, p.Target) != p.To) return true;
+        if (!HasDoor(w, p.Home, p.From) || !p.Back && !HasDoor(w, p.Target, p.To)) return true;
         // one whose way was never looked for may be out for as long as the farthest there is takes
         return p.Path is null ? _now >= p.Left + p.Stay + 2 * Farthest(p) / Pace : p.Back && _now >= p.Due;
+    }
+
+    /// <summary>Cells between the two doors that are nearest to each other.</summary>
+    private static int Apart(Doorway[] a, Doorway[] b)
+    {
+        var least = int.MaxValue;
+        foreach (var x in a)
+        foreach (var y in b) least = Math.Min(least, Grid.FromIndex(x.Cell).ManhattanTo(Grid.FromIndex(y.Cell)));
+        return least;
     }
 
     /// <summary>
@@ -81,9 +90,9 @@ public sealed partial class StreetLife
             if (b is null) continue;
             shopOf[b.Id] = -1;
             if (b is not { Zone: ZoneType.Residential, Abandoned: false, AccessCell: >= 0 }) continue;
-            var (door, nearest) = (Grid.FromIndex(b.AccessCell), int.MaxValue);
+            var nearest = int.MaxValue;
             foreach (var s in shops)
-                if (Sim.Reach.Covers(s.Cell, s.Size, b.Cell, ShopSpecs.CornerShopRadius) && Grid.FromIndex(s.AccessCell).ManhattanTo(door) is var far && far < nearest)
+                if (Sim.Reach.Covers(s.Cell, s.Size, b.Cell, ShopSpecs.CornerShopRadius) && Apart(s.Doors, b.Doors) is var far && far < nearest)
                     (nearest, shopOf[b.Id]) = (far, s.Id);
             foreach (var p in parks)
                 if (Sim.Reach.Covers(p.Cell, p.Size, b.Cell, Specs.ParkRadius(p.Kind))) (parksOf[b.Id] ??= []).Add(p);

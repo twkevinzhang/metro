@@ -211,6 +211,8 @@ public partial class Main : Node3D
         if (parking is not null) _ = ParkingShots(parking["--parking=".Length..]);
         var outsiders = Array.Find(args, a => a.StartsWith("--outsiders="));
         if (outsiders is not null) _ = OutsiderShots(outsiders["--outsiders=".Length..]);
+        var doors = Array.Find(args, a => a.StartsWith("--doors="));
+        if (doors is not null) _ = DoorShots(doors["--doors=".Length..]);
         var gates = Array.Find(args, a => a.StartsWith("--gates="));
         if (gates is not null) _ = GateShots(gates["--gates=".Length..]);
         var coach = Array.Find(args, a => a.StartsWith("--coach="));
@@ -524,7 +526,7 @@ public partial class Main : Node3D
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
             _bus.SelectedLine = _selectedLine;
-            _bus.Door = Tools.CoachDoor;
+            _bus.Doors = Tools.CoachDoors;
             _bus.Terminal = _selected is { } chosen && w.BuildingOn(chosen) is { Kind: BuildingKind.CoachTerminal } terminal ? terminal.Id : -1;
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
             _carParks.Marks = !Domains.ClayOn;

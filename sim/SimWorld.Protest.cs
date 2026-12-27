@@ -57,8 +57,8 @@ public sealed partial class SimWorld
     /// <summary>How the city lived on average before the protest, for homes that are newer.</summary>
     private Wellbeing _usual;
 
-    /// <summary>Whether people stand on the road at a building's door: then it pays no tax.</summary>
-    public bool InProtest(Building b) => ProtestNow is not null && b.AccessCell >= 0 && Roads.Closed[b.AccessCell];
+    /// <summary>Whether people stand on the road at every door of a building: then it pays no tax.</summary>
+    public bool InProtest(Building b) => ProtestNow is not null && b.Doors.Length > 0 && Array.TrueForAll(b.Doors, d => Roads.Closed[d.Cell]);
 
     /// <summary>Midnight: whether the coming morning changes anything.</summary>
     internal void DecideProtest()
@@ -97,11 +97,11 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Has the people stand on these cells and nowhere else; null sends them home.</summary>
-    private void Hold(int[]? cells)
+    internal void Hold(int[]? cells)
     {
         ProtestNow = cells is null ? null : new(cells, ProtestNow?.SinceDay ?? Clock.Day);
         if (cells is null) RememberUsual(false);
-        Traffic.SetClosed(cells ?? []);
+        Traffic.SetClosed(cells ?? [], cells is null ? null : DoorsShut(cells));
         Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
         CityVersion++;
     }
@@ -158,7 +158,7 @@ public sealed partial class SimWorld
             var shut = new bool[RoadNetwork.NodeCount];
             foreach (var c in cells) shut[c] = true;
             var still = Linked(shut);
-            var lost = Buildings.Count(b => b is { AccessCell: >= 0 } && !shut[b.AccessCell] && linked(b.AccessCell) && !still(b.AccessCell));
+            var lost = Buildings.Count(b => b is not null && Array.Exists(b.Doors, d => !shut[d.Cell]) && Array.Exists(b.Doors, d => linked(d.Cell)) && !Array.Exists(b.Doors, d => still(d.Cell)));
             if (lost >= fewest) continue;
             (best, fewest) = (cells, lost);
             if (lost == 0) break;

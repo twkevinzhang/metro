@@ -28,8 +28,8 @@ public partial class CarParkRenderer : Node3D
         new(0.06f, 0.17f, 0.45f), new(0.08f, 0.36f, 0.38f), new(0.26f, 0.28f, 0.31f), new(0.93f, 0.93f, 0.92f),
     ];
 
-    private readonly Dictionary<(int Id, int Cell, int Access), Lot> _lots = [];
-    private readonly HashSet<(int, int, int)> _gone = [];
+    private readonly Dictionary<(int Id, int Cell, int Access, Sides Faces), Lot> _lots = [];
+    private readonly HashSet<(int, int, int, Sides)> _gone = [];
     private Mesh[] _models = [];
     private MultiMesh _pads = null!;
     private MultiMeshInstance3D _padsShown = null!;
@@ -71,8 +71,9 @@ public partial class CarParkRenderer : Node3D
         foreach (var b in w.Buildings)
         {
             if (b is null || !Specs.IsCarPark(b.Kind)) continue;
-            var key = (b.Id, Grid.Index(b.Cell), b.AccessCell);
-            if (!_gone.Remove(key)) _lots[key] = New(b);
+            var faces = Faces.Of(w, b);
+            var key = (b.Id, Grid.Index(b.Cell), b.AccessCell, Faces.CodeOf(faces));
+            if (!_gone.Remove(key)) _lots[key] = New(b, faces);
             var lot = _lots[key];
             var taken = Math.Min(w.ParkingOf(b.Id).Taken, lot.Shown.Length - 1);
             if (taken == lot.Taken) continue;
@@ -92,9 +93,9 @@ public partial class CarParkRenderer : Node3D
         foreach (var cars in lot.Cars) cars.QueueFree();
     }
 
-    private Lot New(Building b)
+    private Lot New(Building b, Face[] faces)
     {
-        var bays = Bays(b.Kind);
+        var bays = Bays(b.Kind, faces);
         // everybody parks where they like: the same bays fill up first every day, but not in a row
         var random = new Random(b.Seed * 31 + 7);
         random.Shuffle(bays);
@@ -131,16 +132,18 @@ public partial class CarParkRenderer : Node3D
     /// <summary>A bay as it lies in the model: its middle, which way a car drives in, the floor, and whether one can see it from outside.</summary>
     private readonly record struct Bay(Vector3 At, int In, int Floor, bool Seen);
 
-    private static Bay[] Bays(BuildingKind kind)
+    private static Bay[] Bays(BuildingKind kind, Face[] faces)
     {
         var bays = new List<Bay>();
         var garage = kind == BuildingKind.ParkingGarage;
         var rows = garage ? Models.GarageRows : Models.CarParkRows;
         var (across, floors) = garage ? (Models.GarageBays, Models.GarageFloors) : (Models.CarParkBays, 1);
+        var ways = Models.Ways(garage, faces);
         for (var floor = 0; floor < floors; floor++)
         for (var r = 0; r < rows.Length; r++)
         for (var i = 0; i < across; i++)
         {
+            if (floor == 0 && Models.InTheWay(ways, (i + 0.5f - across / 2f) * Models.BayWidth, rows[r].From, rows[r].In)) continue;
             var edge = r == 0 || r == rows.Length - 1 || i == 0 || i == across - 1;
             bays.Add(new(new Vector3((i + 0.5f - across / 2f) * Models.BayWidth, Models.FloorAt(garage, floor), rows[r].From + rows[r].In * Models.BayDepth / 2), rows[r].In, floor, !garage || floor == floors - 1 || edge));
         }
@@ -154,7 +157,7 @@ public partial class CarParkRenderer : Node3D
         if (now == _servedBy) return;
         _servedBy = now;
         ServedVersion++;
-        if (hand is { } held) w.ServedFrom(held.At, held.Door, _served);
+        if (hand is { } held) w.ServedFrom(held.At, _served);
         else if (picked >= 0) w.ServedBy(picked, _served);
         else _served.Clear();
         _pads.InstanceCount = _served.Count;

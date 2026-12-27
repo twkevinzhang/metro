@@ -16,7 +16,10 @@ public sealed class Building
     /// <summary>A corner shop rather than a mall.</summary>
     public bool Low;
     public int Seed;
-    public int AccessCell = -1;
+    /// <summary>All its doors, at most one to a side, the main one first; none when it has no street.</summary>
+    public Doorway[] Doors = [];
+    /// <summary>The road cell at its main door, or -1: its address, wherever one is all that is asked for. Setting it leaves it no other.</summary>
+    public int AccessCell { get => Doors is [var main, ..] ? main.Cell : -1; set => Doors = OpenCity.Sim.Doors.Only(Cell, Size, value); }
     /// <summary>The day it was put up, or came back into use; long ago when nobody noted it.</summary>
     public int OpenedDay = LongAgo;
     private const int LongAgo = -1000;
@@ -26,7 +29,7 @@ public sealed class Building
     /// <summary>Whether it has been through a day from midnight to midnight, and can be judged by it.</summary>
     public bool HasFullDay(int today) => today > OpenedDay + 1;
 
-    public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell);
+    public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell, Doors);
 
     public LandState LandState { get; } = new();
     public byte Level { get => LandState.Level; set => LandState.Level = value; }

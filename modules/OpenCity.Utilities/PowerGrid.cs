@@ -86,17 +86,18 @@ public sealed class PowerGrid
         }
     }
 
-    /// <summary>Whether a new building on this road cell would get power and water; it can do without a sewer.</summary>
-    public bool CanServe(int roadCell, int load) => _powerReach[roadCell] && _waterReach[roadCell] && PowerSpare >= load && WaterSpare >= load;
+    /// <summary>Whether a new building with these doors would get power and water, be it by different ones; it can do without a sewer.</summary>
+    public bool CanServe(Doorway[] doors, int load) =>
+        Array.Exists(doors, d => _powerReach[d.Cell]) && Array.Exists(doors, d => _waterReach[d.Cell]) && PowerSpare >= load && WaterSpare >= load;
 
     /// <summary>Supplies a new building. Power and water it gets in any case: whoever builds asks <see cref="CanServe"/> first.</summary>
-    /// <param name="roadCell">The road it opens onto, or -1.</param>
-    public void Connect(UtilityState building, int roadCell, int load)
+    /// <param name="doors">Where it opens onto a road.</param>
+    public void Connect(UtilityState building, Doorway[] doors, int load)
     {
         PowerSpare -= load;
         WaterSpare -= load;
         building.Powered = building.Watered = true;
-        if (roadCell >= 0 && _sewerReach[roadCell] && SewerSpare >= load)
+        if (Array.Exists(doors, d => _sewerReach[d.Cell]) && SewerSpare >= load)
         {
             SewerSpare -= load;
             building.Sewered = true;

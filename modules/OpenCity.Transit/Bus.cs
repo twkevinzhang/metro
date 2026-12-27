@@ -13,6 +13,10 @@ public sealed class BusLine
     public int RidersToday, RidersYesterday;
     /// <summary>The coach terminal whose coaches these are, by its building; -1 for a line of the city's own buses.</summary>
     public int Terminal = -1;
+    /// <summary>The stops at the doors of that terminal, the main one first: whoever is at one of them is at all of them.</summary>
+    public int[] Doors = [];
+    /// <summary>The doors its coaches leave the terminal by, and come back in by.</summary>
+    internal Footing Out = new(-1), In = new(-1);
     /// <summary>Yesterday's fares less what its vehicles cost; null before it has seen a midnight.</summary>
     public long? BalanceYesterday;
     /// <summary>Fullest any bus of the line got (0..1), today so far and over yesterday.</summary>
@@ -73,7 +77,7 @@ internal struct BusRider
 {
     public int Token;
     public int DestStop;
-    public Footing Dest;
+    public Doorsteps Dest;
     /// <summary>Physics time the whole trip began (waiting and riding count toward the commute).</summary>
     public double Start;
     public double WaitingSince;
@@ -187,18 +191,44 @@ public sealed class BusNetwork
         return -1;
     }
 
-    /// <summary>The stops within a walk of a cell; for somebody outside, those where buses leave the map, which nobody else can walk to.</summary>
-    internal void StopsNear(int cell, List<int> into)
+    private readonly Dictionary<int, int[]> _places = [];
+
+    /// <summary>To be called when a terminal has got other doors: terminals that share a stop make one place.</summary>
+    internal void Regroup()
+    {
+        _places.Clear();
+        foreach (var line in Coaches)
+        {
+            if (line.Doors.Length < 2) continue;
+            int[] all = [.. line.Doors.SelectMany(StationOf).Distinct()];
+            foreach (var stop in all) _places[stop] = all;
+        }
+    }
+
+    /// <summary>All the stops of the coach terminal this one is at; of any other stop just itself.</summary>
+    public IReadOnlyList<int> StationOf(int stop) => _places.TryGetValue(stop, out var all) ? all : [stop];
+
+    /// <summary>Whether somebody at one stop need not go anywhere to be at the other.</summary>
+    internal bool SamePlace(int a, int b) => a == b || _places.TryGetValue(a, out var all) && Array.IndexOf(all, b) >= 0;
+
+    /// <summary>The stops within a walk of any of these doors; for somebody outside, those where buses leave the map, which nobody else can walk to.</summary>
+    internal void StopsNear(Doorsteps from, List<int> into)
     {
         into.Clear();
-        if (cell == RidePlan.OffMap)
+        if (from.Cell == RidePlan.OffMap)
         {
             into.AddRange(_outside);
             return;
         }
-        var c = Grid.FromIndex(cell);
         foreach (var stop in Stops.Keys)
-            if (!IsOutside(stop) && Grid.FromIndex(stop).ManhattanTo(c) <= WalkRadiusCells) into.Add(stop);
+            if (!IsOutside(stop) && Near(Grid.FromIndex(stop))) into.Add(stop);
+
+        bool Near(Int2 stop)
+        {
+            for (var i = 0; i < from.Count; i++)
+                if (from[i].Cell >= 0 && Grid.FromIndex(from[i].Cell).ManhattanTo(stop) <= WalkRadiusCells) return true;
+            return false;
+        }
     }
 
     /// <summary>Expected physics seconds to wait for a bus of this line.</summary>
@@ -223,11 +253,14 @@ public sealed class BusNetwork
         return float.IsFinite(est) ? est : NoRoadSeconds;
     }
 
-    /// <summary>Seconds from stop <paramref name="fromStop"/> to stop <paramref name="destStop"/> by bus (waits included), and the first leg.</summary>
+    /// <summary>
+    /// Seconds from stop <paramref name="fromStop"/> to stop <paramref name="destStop"/> by bus (waits included), and the first leg.
+    /// At a coach terminal that may set off from another of its stops.
+    /// </summary>
     internal float Plan(int fromStop, int destStop, out (int line, int board, int alight) leg)
     {
         leg = default;
-        if (fromStop == destStop) return float.PositiveInfinity;
+        if (SamePlace(fromStop, destStop)) return float.PositiveInfinity;
         var t = TreeFor(destStop);
         if (t is null || !_stopIndex.TryGetValue(fromStop, out var s)) return float.PositiveInfinity;
         leg = t.Next[s];
@@ -239,7 +272,7 @@ public sealed class BusNetwork
     {
         var n = 0;
         // no way calls at a stop twice
-        for (var at = fromStop; at != destStop && n < _stopCells.Length; n++)
+        for (var at = fromStop; !SamePlace(at, destStop) && n < _stopCells.Length; n++)
         {
             if (!float.IsFinite(Plan(at, destStop, out var leg)) || Line(leg.line) is not { } line) return n;
             at = line.Route[leg.alight];
@@ -276,7 +309,7 @@ public sealed class BusNetwork
     private Tree? TreeFor(int destStop)
     {
         Number();
-        if (!_stopIndex.TryGetValue(destStop, out var target)) return null;
+        if (!_stopIndex.ContainsKey(destStop)) return null;
         if (!_trees.TryGetValue(destStop, out var t)) _trees[destStop] = t = new Tree { Epoch = int.MinValue };
         if (t.Epoch == Epoch) return t;
 
@@ -284,15 +317,14 @@ public sealed class BusNetwork
         t.Dist = new float[n];
         t.Next = new (int, int, int)[n];
         Array.Fill(t.Dist, float.PositiveInfinity);
-        t.Dist[target] = 0;
         var pq = new PriorityQueue<int, float>();
-        pq.Enqueue(target, 0);
+        Reach(destStop, 0, default);
         while (pq.TryDequeue(out var x, out var d))
         {
             if (d > t.Dist[x]) continue;
             var xCell = _stopCells[x];
             // nobody rides out of the city to come back into it
-            if (x != target && IsOutside(xCell)) continue;
+            if (d > 0 && IsOutside(xCell)) continue;
             foreach (var l in All)
             {
                 var len = l.Route.Length;
@@ -309,14 +341,7 @@ public sealed class BusNetwork
                         ride += Seg(l, p) + (k > 1 ? DwellSeconds : 0);
                         var sCell = l.Route[p];
                         if (sCell == xCell) break;
-                        var s = _stopIndex[sCell];
-                        var cand = d + wait + ride;
-                        if (cand < t.Dist[s])
-                        {
-                            t.Dist[s] = cand;
-                            t.Next[s] = (l.Id, p, q);
-                            pq.Enqueue(s, cand);
-                        }
+                        Reach(sCell, d + wait + ride, (l.Id, p, q));
                         if (IsOutside(sCell)) break;
                     }
                 }
@@ -324,5 +349,20 @@ public sealed class BusNetwork
         }
         t.Epoch = Epoch;
         return t;
+
+        void Reach(int stop, float seconds, (int, int, int) leg)
+        {
+            if (!_places.TryGetValue(stop, out var all)) To(_stopIndex[stop]);
+            else
+                foreach (var one in all)
+                    if (_stopIndex.TryGetValue(one, out var i)) To(i);
+
+            void To(int s)
+            {
+                if (seconds >= t.Dist[s]) return;
+                (t.Dist[s], t.Next[s]) = (seconds, leg);
+                pq.Enqueue(s, seconds);
+            }
+        }
     }
 }

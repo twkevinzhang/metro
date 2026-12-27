@@ -145,14 +145,14 @@ public class SafetyTests
     public void PatrolCar_ChasesACrimeInReach_OneCarOnly_AndTheOthersCruise()
     {
         var t = new Town();
-        t.Add(BuildingKind.PoliceStation, 60, size: 2);
-        t.AddHome(68, 81);
+        var station = t.Add(BuildingKind.PoliceStation, 60, size: 2);
+        var home = t.AddHome(68, 81);
         t.AddHome(110, 81);
         t.Civic.Safety.Minute(0);
         t.Civic.Safety.StartCrime(new(68, 81), CrimeEvent.Theft);
         t.Civic.Safety.StartCrime(new(110, 81), CrimeEvent.Theft); // too far from the station
         t.Civic.Safety.StepPatrols([]);
-        Assert.Equal(new TripRequest(new(TripPurpose.Patrol, 0), VehicleKinds.Police, Town.Street(60), Town.Street(68)), t.Trips[0]);
+        Assert.Equal(new TripRequest(new(TripPurpose.Patrol, 0), VehicleKinds.Police, Town.Street(60), Town.Street(68), FromLot: station, ToLot: home), t.Trips[0]);
         Assert.DoesNotContain(t.Trips.Skip(1), trip => trip.To == Town.Street(68));
         Assert.All(t.Trips.Skip(1), trip => Assert.InRange(Grid.FromIndex(trip.To).X, 46, 75));
         Assert.NotEmpty(t.Streets.Throws); // only cruising is left to the dice

@@ -120,7 +120,7 @@ public class OutsideShopperTests
     {
         var (w, mall) = Town(terminal: true);
         var line = w.Buses.Coaches[0];
-        Assert.Equal([mall], w.MallsByCoachStop(line.Stops[0]));
+        Assert.Equal([mall], w.MallsByCoachStop(line.Doors));
         line.BalanceYesterday = 1000;
         Assert.NotEqual(AdviceFact.NoMalls, w.AdviceFrom(Adviser.Bus).Fact);
         line.BalanceYesterday = -240;

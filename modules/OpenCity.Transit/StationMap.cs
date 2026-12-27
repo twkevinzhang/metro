@@ -1,12 +1,11 @@
 namespace OpenCity.Sim;
 
 /// <summary>A stop of the metro: a station, or the portal where a line leaves the map.</summary>
-/// <param name="AccessCell">The road cell at its door, or -1.</param>
-/// <param name="Side">The side of that cell it is on.</param>
-internal readonly record struct Station(int Id, Int2 Cell, bool IsPortal, int AccessCell, int Side)
+/// <param name="Doors">Where people step in and out of it; none without a street.</param>
+internal readonly record struct Station(int Id, Int2 Cell, bool IsPortal, Doorway[] Doors)
 {
-    /// <summary>Where people step out of it.</summary>
-    public Footing Door => new(AccessCell, Side);
+    /// <summary>The road cell at its main door, or -1.</summary>
+    public int AccessCell => Doors is [var main, ..] ? main.Cell : -1;
 }
 
 /// <summary>Where the stations stand. Looked up each time: a station can move, and new streets give it another door.</summary>
@@ -15,14 +14,7 @@ internal sealed class StationMap(IBuildings buildings)
     /// <summary>A station or portal; both are stops of a line.</summary>
     public Station? Stop(int id) =>
         buildings.Exists(id) && buildings.Lot(id) is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal } b
-            ? new Station(id, b.Cell, b.Kind == BuildingKind.MetroPortal, b.AccessCell, SideOf(b)) : null;
-
-    private static int SideOf(Lot b)
-    {
-        for (var d = 0; b.AccessCell >= 0 && d < 4; d++)
-            if (Grid.FromIndex(b.AccessCell) + Dirs.Offsets[d] is var at && at.X >= b.Cell.X && at.Y >= b.Cell.Y && at.X < b.Cell.X + b.Size && at.Y < b.Cell.Y + b.Size) return d;
-        return -1;
-    }
+            ? new Station(id, b.Cell, b.Kind == BuildingKind.MetroPortal, b.Doors) : null;
 
     /// <summary>A station, which people in the city can walk to; not a portal.</summary>
     public Station? Station(int id) => Stop(id) is { IsPortal: false } s ? s : null;
@@ -33,28 +25,56 @@ internal sealed class StationMap(IBuildings buildings)
     public Int2 Cell(int id) => id < 0 ? Grid.FromIndex(~id) : buildings.Lot(id).Cell;
 
     /// <summary>Whether someone at this end of a trip can walk to the stop: from outside that is every portal, from within the city never one.</summary>
-    public bool OnFoot(int cell, int stop) =>
-        cell == RidePlan.OffMap ? IsPortal(stop)
-            : Station(stop) is { } s && s.Cell.ManhattanTo(Grid.FromIndex(cell)) <= MetroNetwork.WalkRadiusCells;
+    public bool OnFoot(Doorsteps from, int stop)
+    {
+        if (from.Cell == RidePlan.OffMap) return IsPortal(stop);
+        if (Station(stop) is not { } s) return false;
+        for (var i = 0; i < from.Count; i++)
+            if (from[i].Cell >= 0 && s.Cell.ManhattanTo(Grid.FromIndex(from[i].Cell)) <= MetroNetwork.WalkRadiusCells) return true;
+        return false;
+    }
 }
 
 /// <summary>How long people walk to and from the stops: along the streets, or without anybody to tell that, as the crow flies.</summary>
 internal sealed class Walk(IFootways? feet)
 {
     /// <summary>Physics seconds on foot between a door and a station; nobody walks beyond the edge of the map.</summary>
-    public float Seconds(Footing at, Station station) =>
-        at.Cell == RidePlan.OffMap ? 0 : feet is null || station.AccessCell < 0 ? Straight(at.Cell, Grid.Index(station.Cell)) : feet.Seconds(at, station.Door);
+    public float Seconds(Doorsteps at, Station station) =>
+        at.Cell == RidePlan.OffMap ? 0 : feet is null || station.Doors.Length == 0 ? Straight(at, Grid.Index(station.Cell)) : feet.Seconds(at, station.Doors);
 
     /// <summary>The same between a door and a bus stop.</summary>
-    public float Seconds(Footing at, int stop) => at.Cell == RidePlan.OffMap ? 0 : feet?.Seconds(at, stop) ?? Straight(at.Cell, stop);
+    public float Seconds(Doorsteps at, int stop) => at.Cell == RidePlan.OffMap ? 0 : feet?.Seconds(at, stop) ?? Straight(at, stop);
 
-    public float SetOut(Footing from, Station to, double now) =>
-        from.Cell == RidePlan.OffMap ? 0 : feet is null || to.AccessCell < 0 ? Straight(from.Cell, Grid.Index(to.Cell)) : feet.SetOut(from, to.Door, now);
+    /// <summary>Somebody sets out for a station.</summary>
+    public (float Seconds, WalkEnd From, WalkEnd To) SetOut(Doorsteps from, WalkEndKind kind, Station to, double now)
+    {
+        var (seconds, left, reached) = SetOut(from, to.Doors, now);
+        if (from.Cell != RidePlan.OffMap && (feet is null || to.Doors.Length == 0)) seconds = Straight(from, Grid.Index(to.Cell));
+        return (seconds, new(kind, left.Cell, left.Side), new(WalkEndKind.Station, to.Id, reached.Side));
+    }
 
-    public float SetOut(Station from, Footing to, double now) =>
-        to.Cell == RidePlan.OffMap ? 0 : feet is null || from.AccessCell < 0 ? Straight(Grid.Index(from.Cell), to.Cell) : feet.SetOut(from.Door, to, now);
+    /// <summary>Somebody comes out of a station.</summary>
+    public (float Seconds, WalkEnd From, WalkEnd To) SetOut(Station from, Doorsteps to, WalkEndKind kind, double now)
+    {
+        var (seconds, left, reached) = SetOut(from.Doors, to, now);
+        if (to.Cell != RidePlan.OffMap && (feet is null || from.Doors.Length == 0)) seconds = Straight(to, Grid.Index(from.Cell));
+        return (seconds, new(WalkEndKind.Station, from.Id, left.Side), new(kind, reached.Cell, reached.Side));
+    }
 
-    public float SetOut(Footing from, Footing to, double now) => from.Cell == RidePlan.OffMap || to.Cell == RidePlan.OffMap ? 0 : feet?.SetOut(from, to, now) ?? Straight(from.Cell, to.Cell);
+    /// <summary>Somebody walks to a stop, or away from one.</summary>
+    public (float Seconds, Footing Left, Footing Reached) SetOut(Doorsteps from, Doorsteps to, double now)
+    {
+        Footing left = from.Count > 0 ? from[0] : new(-1), reached = to.Count > 0 ? to[0] : new(-1);
+        if (from.Cell == RidePlan.OffMap || to.Cell == RidePlan.OffMap) return (0, left, reached);
+        if (feet is not null) return (feet.SetOut(from, to, now, out left, out reached), left, reached);
+        return (from.Count == 0 || to.Count == 0 ? 0 : from.Count == 1 ? Straight(to, from.Cell) : Straight(from, to.Cell), left, reached);
+    }
 
-    private static float Straight(int a, int b) => Grid.FromIndex(a).ManhattanTo(Grid.FromIndex(b)) * Grid.CellMeters / MetroNetwork.WalkSpeed;
+    /// <summary>From whichever door is nearest.</summary>
+    private static float Straight(Doorsteps a, int b)
+    {
+        var least = int.MaxValue;
+        for (var i = 0; i < a.Count; i++) least = Math.Min(least, Grid.FromIndex(a[i].Cell).ManhattanTo(Grid.FromIndex(b)));
+        return least == int.MaxValue ? float.PositiveInfinity : least * Grid.CellMeters / MetroNetwork.WalkSpeed;
+    }
 }

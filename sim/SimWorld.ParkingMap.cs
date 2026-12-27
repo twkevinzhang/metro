@@ -29,13 +29,13 @@ public sealed partial class SimWorld
 
     private bool HasStopNear(int building)
     {
-        if (CellOf(building) is not (>= 0 and var cell)) return false;
-        var door = Door(building, cell);
+        var doors = DoorsOf(building);
+        if (doors.Length == 0) return false;
         foreach (var stop in Buses.Stops.Keys)
-            if (float.IsFinite(_onFootTo.AllTheWay(stop, door))) return true;
+            if (float.IsFinite(_onFootTo.AllTheWay(stop, doors))) return true;
         LookAround();
         foreach (var id in _stations)
-            if (CellOf(id) is >= 0 and var at && float.IsFinite(_onFootTo.AllTheWay(Door(id, at), door))) return true;
+            if (float.IsFinite(_onFootTo.AllTheWay(DoorsOf(id), doors))) return true;
         return false;
     }
 
@@ -52,25 +52,20 @@ public sealed partial class SimWorld
     public void ServedBy(int carPark, HashSet<int> into)
     {
         into.Clear();
-        if (CellOf(carPark) is >= 0 and var cell) Serve(Door(carPark, cell), into);
+        Serve(DoorsOf(carPark), into);
     }
 
     /// <summary>The same for a car park that does not stand yet, or not here.</summary>
-    /// <param name="door">The road cell it would open onto.</param>
-    public void ServedFrom(Int2 at, int door, HashSet<int> into)
+    public void ServedFrom(Int2 at, HashSet<int> into)
     {
         into.Clear();
-        if (door < 0) return;
-        var size = Specs.Size(BuildingKind.CarPark);
-        for (var d = 0; d < 4; d++)
-            if (Grid.Neighbor(door, d) is >= 0 and var next && Grid.FromIndex(next) is var c && c.X >= at.X && c.X < at.X + size && c.Y >= at.Y && c.Y < at.Y + size)
-                Serve(new(door, d), into);
+        Serve(DoorsAt(at, BuildingKind.CarPark), into);
     }
 
-    private void Serve(Footing door, HashSet<int> into)
+    private void Serve(Doorway[] doors, HashSet<int> into)
     {
         foreach (var b in Buildings)
-            if (b is { Abandoned: false } && !Specs.IsCarPark(b.Kind) && SpacesOf(b.Id).All > 0 && CellOf(b.Id) is >= 0 and var at && float.IsFinite(_onFootTo.AllTheWay(door, Door(b.Id, at))))
+            if (b is { Abandoned: false } && !Specs.IsCarPark(b.Kind) && SpacesOf(b.Id).All > 0 && float.IsFinite(_onFootTo.AllTheWay(doors, b.Doors)))
                 into.Add(b.Id);
     }
 
@@ -100,13 +95,13 @@ public sealed partial class SimWorld
     private bool HasLandForACarPark(int near)
     {
         if (CellOf(near) is not (>= 0 and var cell)) return false;
-        var (door, centre) = (Door(near, cell), Grid.FromIndex(cell));
+        var (doors, centre) = (DoorsOf(near), Grid.FromIndex(cell));
         const int reach = WalkingDistance.MaxCells + 2;
         for (var y = centre.Y - reach; y <= centre.Y + reach; y++)
         for (var x = centre.X - reach; x <= centre.X + reach; x++)
         {
             var at = new Int2(x, y);
-            if (WhyNoLot(at, BuildingKind.CarPark) == Obstacle.None && Lot(at, Specs.Size(BuildingKind.CarPark)).All(c => BuildingAt[Grid.Index(c)] < 0) && float.IsFinite(_onFootTo.AllTheWay(AccessFor(at, BuildingKind.CarPark), door))) return true;
+            if (WhyNoLot(at, BuildingKind.CarPark) == Obstacle.None && Lot(at, Specs.Size(BuildingKind.CarPark)).All(c => BuildingAt[Grid.Index(c)] < 0) && float.IsFinite(_onFootTo.AllTheWay(DoorsAt(at, BuildingKind.CarPark), doors))) return true;
         }
         return false;
     }

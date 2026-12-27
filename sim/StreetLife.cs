@@ -243,45 +243,31 @@ public sealed partial class StreetLife
                 var who = f.Token >= 0 && w.People.TryResolve(f.Token, out var r) ? r : -1;
                 // whoever has left the city meanwhile
                 if (f.Token >= 0 && who < 0) continue;
-                if (End(w, f.From, who, arriving: false) is not var (from, fromId) || End(w, f.To, who, arriving: true) is not var (to, toId)) continue;
+                if (End(w, f.From) is not var (from, fromId) || End(w, f.To) is not var (to, toId)) continue;
                 _riders[f.Token] = p = new Walker { Token = f.Token, Resident = who, From = from, To = to, FromId = fromId, ToId = toId, Left = f.Left, Due = f.Due };
             }
             // whoever moved away, or whose way leads to what is no longer there
-            else if (p.Resident >= 0 && !w.People.TryResolve(p.Token, out _) || !(p.ToId >= 0 ? DoorOf(w, p.ToId) == p.To : w.Buses.Stops.ContainsKey(p.To.Cell))) p.Lost = true;
+            else if (p.Resident >= 0 && !w.People.TryResolve(p.Token, out _) || !(p.ToId >= 0 ? HasDoor(w, p.ToId, p.To) : w.Buses.Stops.ContainsKey(p.To.Cell))) p.Lost = true;
             p.Seen = _look;
         }
         foreach (var (token, p) in _riders)
             if (p.Seen != _look) _riders.Remove(token);
     }
 
-    private static (Footing At, int Building)? End(SimWorld w, WalkEnd end, int who, bool arriving)
+    private static (Footing At, int Building)? End(SimWorld w, WalkEnd end)
     {
-        switch (end.Kind)
+        if (end.Kind == WalkEndKind.Stop) return (new(end.At), -1);
+        if (end.Kind == WalkEndKind.Station)
         {
-            case WalkEndKind.Stop: return (new(end.At), -1);
-            case WalkEndKind.Station: return DoorOf(w, end.At) is { } entry ? (entry, end.At) : null;
+            foreach (var d in w.DoorsOf(end.At))
+                if (d.Side == end.Side) return (d.Foot, end.At);
+            return null;
         }
-        if (who >= 0)
-        {
-            // home and work may share a street cell: which of them it is follows from where they are going
-            var (home, homeward) = (w.People.Home[who], w.People.State[who] is ResidentState.ToHome or ResidentState.FromShop or ResidentState.FromPark);
-            foreach (var id in (ReadOnlySpan<int>)[homeward == arriving ? home : -1, w.People.Job[who], w.People.ShopAt[who], w.People.ParkAt[who], home])
-                if (DoorOf(w, id) is { } door && door.Cell == end.At) return (door, id);
-        }
-        // a guest: of the homes and the venue at this cell it is not known which
-        for (var d = 0; d < 4; d++)
-            if (Grid.Neighbor(end.At % Grid.CellCount, d) is >= 0 and var next && DoorOf(w, w.BuildingAt[next]) is { } door && door.Cell == end.At) return (door, w.BuildingAt[next]);
-        return null;
+        return end.Side >= 0 && Grid.Neighbor(end.At, end.Side) is >= 0 and var lot && w.BuildingAt[lot] is >= 0 and var id ? (new(end.At, end.Side), id) : null;
     }
 
-    /// <summary>Where one steps out of a building, or null when it has no street.</summary>
-    internal static Footing? DoorOf(SimWorld w, int id)
-    {
-        if (id < 0 || id >= w.Buildings.Count || w.Buildings[id] is not { AccessCell: >= 0 and var cell }) return null;
-        for (var d = 0; d < 4; d++)
-            if (Grid.Neighbor(cell, d) is >= 0 and var next && w.BuildingAt[next] == id) return new(cell, d);
-        return null;
-    }
+    /// <summary>Whether a building still has this door.</summary>
+    private static bool HasDoor(SimWorld w, int id, Footing door) => Array.Exists(w.DoorsOf(id), d => d.Foot == door);
 
     // ---- on the way ----
 

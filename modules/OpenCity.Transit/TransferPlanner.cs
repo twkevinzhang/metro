@@ -20,14 +20,14 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     }
 
     /// <summary>Best door-to-door physics seconds for a trip that uses the metro and a bus at one or both ends, or +inf.</summary>
-    public float Seconds(Footing from, Footing to, out RidePlan plan)
+    public float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan)
     {
         plan = default;
         if (metro.Lines.Count == 0 || buses.Lines.Count + buses.Coaches.Count == 0) return float.PositiveInfinity;
         RefreshInterchanges();
         if (_interchanges.Count == 0) return float.PositiveInfinity;
-        buses.StopsNear(from.Cell, _nearFrom);
-        buses.StopsNear(to.Cell, _nearTo);
+        buses.StopsNear(from, _nearFrom);
+        buses.StopsNear(to, _nearTo);
         if (_nearFrom.Count == 0 && _nearTo.Count == 0) return float.PositiveInfinity;
         FindAccess(from, _nearFrom, _accessIn, outbound: false);
         FindAccess(to, _nearTo, _accessOut, outbound: true);
@@ -44,22 +44,22 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
         return best;
     }
 
-    /// <summary>Quickest way on foot and quickest by bus between a cell and each station within reach.</summary>
-    private void FindAccess(Footing cell, List<int> near, List<Access> into, bool outbound)
+    /// <summary>Quickest way on foot and quickest by bus between a door and each station within reach.</summary>
+    private void FindAccess(Doorsteps at, List<int> near, List<Access> into, bool outbound)
     {
         into.Clear();
         foreach (var id in metro.Served)
-            if (stations.OnFoot(cell.Cell, id)) into.Add(new Access(id, walk.Seconds(cell, stations.Stop(id)!.Value), -1, -1));
+            if (stations.OnFoot(at, id)) into.Add(new Access(id, walk.Seconds(at, stations.Stop(id)!.Value), -1, -1));
         if (near.Count == 0) return;
         foreach (var (station, stops) in _interchanges)
         {
-            var at = stations.Stop(station)!.Value;
+            var there = stations.Stop(station)!.Value;
             var best = new Access(station, float.PositiveInfinity, -1, -1);
             foreach (var hub in stops)
             foreach (var stop in near)
             {
                 var (a, b) = outbound ? (hub, stop) : (stop, hub);
-                var t = buses.Plan(a, b, out _) + walk.Seconds(hub, at) + walk.Seconds(cell, stop);
+                var t = buses.Plan(a, b, out _) + walk.Seconds(hub, there) + walk.Seconds(at, stop);
                 if (t < best.Seconds) best = new Access(station, t, a, b);
             }
             if (float.IsFinite(best.Seconds)) into.Add(best);

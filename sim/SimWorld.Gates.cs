@@ -33,6 +33,9 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="Traffic.GateFor"/>
     public int GateFor(int cell, int who, bool inbound) => Traffic.GateFor(cell, who, inbound);
 
+    /// <summary>The same for a building.</summary>
+    private int GateFor(Doorway[] doors, int who, bool inbound) => Traffic.GateFor(doors, who, inbound);
+
     /// <summary>For tests: sends a car in from outside.</summary>
     internal void EnterCity(int gate, int dest, int owner, byte kind) => Dispatch(new TripRequest(TripOwner.Of(owner), kind, gate, dest, FromOutside: true));
 }

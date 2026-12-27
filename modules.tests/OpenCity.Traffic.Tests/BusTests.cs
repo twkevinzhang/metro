@@ -57,9 +57,7 @@ public class BusTests
     {
         const int Y = 20, Depot = 25, Stop = 45, Other = 35;
         var s = new Streets().Lay(20, Y, 60, Y, 2);
-        for (var x = 20; x <= 60; x++) s.Traffic.SetLot(At(x, Y + 1), LotKind.Building);
-        s.Traffic.SetLot(At(Depot, Y + 1), LotKind.BusDepot);
-        s.Traffic.SetLot(At(Other, Y + 1), LotKind.BusDepot);
+        for (var x = 20; x <= 60; x++) s.Building(At(x, Y + 1), x);
         static bool InLot(VehicleView v) => v.Z / Grid.CellMeters >= Y + 1;
 
         s.Bus(At(Depot, Y), At(Stop, Y), depot: At(Depot, Y));
@@ -91,7 +89,7 @@ public class BusTests
     {
         const int Y = 20;
         var s = new Streets().Lay(20, Y, 60, Y, 2);
-        s.Traffic.SetLot(At(25, Y + 1), LotKind.BusDepot);
+        s.Building(At(25, Y + 1));
         s.Bus(At(55, Y), At(25, Y), depot: At(25, Y));
         s.Run(50);
         s.Traffic.BeginLeap(s.Now);
@@ -112,7 +110,7 @@ public class BusTests
     public void WhereNoLotIsLeft_CarsStopInTheStreet()
     {
         var s = new Streets().Lay(20, 20, 60, 20, 2);
-        s.Traffic.SetLot(At(50, 21), LotKind.Building);
+        s.Building(At(50, 21));
         float Deepest(int id)
         {
             var z = 0f;
@@ -125,7 +123,7 @@ public class BusTests
             return z;
         }
         Assert.True(Deepest(1) > 21);
-        s.Traffic.SetLot(At(50, 21), LotKind.None);
+        s.Building(At(50, 21), -1);
         Assert.True(Deepest(2) < 21);
     }
 
@@ -134,13 +132,14 @@ public class BusTests
     {
         const int Y = 20;
         var s = new Streets().Lay(20, Y, 60, Y, 2);
-        s.Traffic.SetLot(At(50, Y + 1), LotKind.Building);
-        s.Traffic.SetLot(At(50, Y - 1), LotKind.CarPark);
+        const int House = (int)Dir4.S, Park = (int)Dir4.N;
+        s.Building(At(50, Y + 1), 1).Building(At(50, Y - 1), 2);
+        int home = At(25, Y), door = At(50, Y);
         // rows of the lots they were seen in, on the way to somewhere or back from there
-        (float Least, float Most) Seen(int from, int to, int id, int lot)
+        (float Least, float Most) Seen(int from, int to, int id, int side)
         {
             var (least, most) = (float.MaxValue, 0f);
-            s.Traffic.Send(new TripRequest(Streets.Person(id), VehicleKinds.Car, from, to, DepotCell: lot), s.Now);
+            s.Traffic.Send(new TripRequest(Streets.Person(id), VehicleKinds.Car, from, to, FromSide: from == door ? side : -1, ToSide: to == door ? side : -1), s.Now);
             s.RunUntil(() =>
             {
                 foreach (var v in s.Views()) (least, most) = (Math.Min(least, v.Z / Grid.CellMeters), Math.Max(most, v.Z / Grid.CellMeters));
@@ -148,10 +147,9 @@ public class BusTests
             });
             return (least, most);
         }
-        int home = At(25, Y), door = At(50, Y);
-        Assert.True(Seen(home, door, 1, door) is { Least: < Y, Most: < Y + 1 }, "into the car park");
-        Assert.True(Seen(door, home, 2, door) is { Least: < Y, Most: < Y + 1 }, "out of it");
-        Assert.True(Seen(home, door, 3, -1) is { Least: >= Y, Most: > Y + 1 }, "to the house, whoever has no space");
+        Assert.True(Seen(home, door, 1, Park) is { Least: < Y, Most: < Y + 1 }, "into the car park");
+        Assert.True(Seen(door, home, 2, Park) is { Least: < Y, Most: < Y + 1 }, "out of it");
+        Assert.True(Seen(home, door, 3, House) is { Least: >= Y, Most: > Y + 1 }, "to the house, whoever goes there");
     }
 
     /// <summary>The street comes to a cell from one side and leads on to another, or ends there; the lot lies on a side without a street.</summary>
@@ -179,7 +177,7 @@ public class BusTests
             var far = c + new Int2(Dirs.Offsets[arm].X * 20, Dirs.Offsets[arm].Y * 20);
             s.Lay(Math.Min(c.X, far.X), Math.Min(c.Y, far.Y), Math.Max(c.X, far.X), Math.Max(c.Y, far.Y), lanes);
         }
-        s.Traffic.SetLot(Grid.Index(c + Dirs.Offsets[lot]), LotKind.CarPark);
+        s.Building(Grid.Index(c + Dirs.Offsets[lot]));
         (door, home) = (Grid.Index(c), Grid.Index(c + new Int2(Dirs.Offsets[from].X * 15, Dirs.Offsets[from].Y * 15)));
         return s;
     }
@@ -196,7 +194,7 @@ public class BusTests
             float Deepest(int start, int end, int id)
             {
                 var (deep, last, seen) = (0f, new Dictionary<int, (float X, float Z)>(), false);
-                s.Traffic.Send(new TripRequest(Streets.Person(id), VehicleKinds.Car, start, end, DepotCell: door), s.Now);
+                s.Go(start, end, id);
                 s.RunUntil(() =>
                 {
                     foreach (var v in s.Views())
@@ -228,9 +226,9 @@ public class BusTests
         var far = At(50, 65);
         for (var i = 0; i < 12; i++)
         {
-            s.Traffic.Send(new TripRequest(Streets.Person(100 + i), VehicleKinds.Car, far, home), s.Now);
-            s.Traffic.Send(new TripRequest(Streets.Person(200 + i), VehicleKinds.Car, home, door, DepotCell: door), s.Now);
-            s.Traffic.Send(new TripRequest(Streets.Person(300 + i), VehicleKinds.Car, door, i % 2 == 0 ? home : far, DepotCell: door), s.Now);
+            s.Go(far, home, 100 + i);
+            s.Go(home, door, 200 + i);
+            s.Go(door, i % 2 == 0 ? home : far, 300 + i);
         }
         s.RunUntil(() =>
         {

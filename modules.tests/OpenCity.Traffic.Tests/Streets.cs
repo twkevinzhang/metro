@@ -33,11 +33,22 @@ internal sealed class Streets
         return Changed();
     }
 
-    /// <summary>Puts a building on a cell, for those who call at the road beside it to drive into.</summary>
-    public Streets Building(int cell)
+    private readonly Dictionary<int, int> _lots = [];
+
+    /// <summary>Puts a building on a cell, for those who call at the road beside it to drive into; -1 takes it away.</summary>
+    public Streets Building(int cell, int id = 0)
     {
-        Traffic.SetLot(cell, LotKind.Building);
+        _lots[cell] = id;
+        Traffic.SetLot(cell, id);
         return this;
+    }
+
+    /// <summary>The first side of a road cell with a building, or -1.</summary>
+    public int Door(int cell)
+    {
+        for (var d = 0; d < 4; d++)
+            if (_lots.GetValueOrDefault(Grid.Neighbor(cell, d), -1) >= 0) return d;
+        return -1;
     }
 
     public Streets OneWay(int cell, Dir4 dir)
@@ -55,13 +66,18 @@ internal sealed class Streets
 
     public static TripOwner Person(int id) => new(TripPurpose.Person, id);
 
-    public void Go(int from, int to, int id, byte kind = VehicleKinds.Car) => Traffic.Send(new TripRequest(Person(id), kind, from, to), Now);
+    /// <summary>Out of the building at one place and into the one at the other, where there are any.</summary>
+    public void Go(int from, int to, int id, byte kind = VehicleKinds.Car) => Go(from, Door(from), to, Door(to), id, kind);
 
+    public void Go(int from, int fromSide, int to, int toSide, int id, byte kind = VehicleKinds.Car) =>
+        Traffic.Send(new TripRequest(Person(id), kind, from, to, FromSide: fromSide, ToSide: toSide), Now);
+
+    /// <param name="depot">The road cell at its depot, if it starts or ends there.</param>
     public void Bus(int from, int to, int id = 0, int depot = -1) =>
-        Traffic.Send(new TripRequest(new(TripPurpose.Bus, id), VehicleKinds.Bus, from, to, DepotCell: depot), Now);
+        Traffic.Send(new TripRequest(new(TripPurpose.Bus, id), VehicleKinds.Bus, from, to, FromSide: from == depot ? Door(from) : -1, ToSide: to == depot ? Door(to) : -1), Now);
 
     public void Enter(int gate, int to, int id, byte kind = VehicleKinds.Car) =>
-        Traffic.Send(new TripRequest(new(TripPurpose.Party, id), kind, gate, to, FromOutside: true), Now);
+        Traffic.Send(new TripRequest(new(TripPurpose.Party, id), kind, gate, to, FromOutside: true, ToSide: Door(to)), Now);
 
     /// <summary>What the city does each tick, as far as traffic goes.</summary>
     public void Run(int ticks)

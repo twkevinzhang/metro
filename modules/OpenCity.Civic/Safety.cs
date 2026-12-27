@@ -24,6 +24,8 @@ public sealed class Safety
         /// <summary>Road cell the car was last seen on.</summary>
         public int Cell;
         public int Dest;
+        /// <summary>The building it is at or bound for, its own station included; -1 while it only cruises the streets.</summary>
+        public int Lot;
         public bool Driving;
         /// <summary>Heading for a crime rather than cruising.</summary>
         public bool Chasing;
@@ -290,7 +292,7 @@ public sealed class Safety
             foreach (var car in _patrols)
                 if (car.Station == b.Id) out_++;
             for (; out_ < CivicSpecs.PatrolCars; out_++)
-                _patrols.Add(new PatrolCar { Id = _nextPatrolId++, Station = b.Id, Cell = b.AccessCell, Dest = b.AccessCell });
+                _patrols.Add(new PatrolCar { Id = _nextPatrolId++, Station = b.Id, Cell = b.AccessCell, Dest = b.AccessCell, Lot = b.Id });
         }
     }
 
@@ -315,19 +317,19 @@ public sealed class Safety
     {
         if (OpenStation(car.Station) is not { } station) return;
         var roads = _map.Roads;
-        var from = car.Cell >= 0 && roads.Lanes[car.Cell] > 0 && !roads.Highway[car.Cell] ? car.Cell : station.AccessCell;
-        var comp = _map.ComponentOf(station.AccessCell);
+        var stays = car.Cell >= 0 && roads.Lanes[car.Cell] > 0 && !roads.Highway[car.Cell];
+        var (from, fromLot) = stays ? (car.Cell, car.Lot) : (station.AccessCell, station.Id);
         var here = Grid.FromIndex(from);
-        var dest = -1;
+        int dest = -1, lot = -1;
         if (!car.Failed)
         {
             var best = int.MaxValue;
             foreach (var e in _crimes)
             {
-                if (_map.On(e.Cell) is not { AccessCell: >= 0 } b || _map.ComponentOf(b.AccessCell) != comp) continue;
-                if (!Reach.Covers(station.Cell, station.Size, e.Cell, CivicSpecs.ServiceRadius) || Chased(b.AccessCell)) continue;
+                if (_map.On(e.Cell) is not { AccessCell: >= 0 } b || !_map.Meet(station, b)) continue;
+                if (!Reach.Covers(station.Cell, station.Size, e.Cell, CivicSpecs.ServiceRadius) || Chased(b)) continue;
                 var d = e.Cell.ManhattanTo(here);
-                if (d < best) { best = d; dest = b.AccessCell; }
+                if (d < best) (best, dest, lot) = (d, b.AccessCell, b.Id);
             }
         }
         car.Chasing = dest >= 0;
@@ -338,21 +340,22 @@ public sealed class Safety
             var c = new Int2(station.Cell.X - CivicSpecs.ServiceRadius + _rng.Next(side), station.Cell.Y - CivicSpecs.ServiceRadius + _rng.Next(side));
             if (!Grid.InBounds(c) || !Reach.Covers(station.Cell, station.Size, c, CivicSpecs.ServiceRadius)) continue;
             var i = Grid.Index(c);
-            if (i != from && roads.Lanes[i] > 0 && !roads.Highway[i] && _map.ComponentOf(i) == comp) dest = i;
+            if (i != from && roads.Lanes[i] > 0 && !roads.Highway[i] && Array.Exists(station.Doors, d => _map.ComponentOf(d.Cell) == _map.ComponentOf(i))) dest = i;
         }
-        if (dest < 0) dest = station.AccessCell;
+        if (dest < 0) (dest, lot) = (station.AccessCell, station.Id);
         if (dest == from && !car.Chasing) return;
         // a crime on this very cell is reached within the order, so the car has to be on its way before
         car.Cell = from;
         car.Dest = dest;
+        car.Lot = lot;
         car.Driving = true;
-        _send(new ServiceOrder.Go(new TripRequest(OwnerOf(car), VehicleKinds.Police, from, dest)));
+        _send(new ServiceOrder.Go(new TripRequest(OwnerOf(car), VehicleKinds.Police, from, dest, FromLot: fromLot, ToLot: lot)));
     }
 
-    private bool Chased(int accessCell)
+    private bool Chased(in Lot building)
     {
         foreach (var car in _patrols)
-            if (car.Driving && car.Chasing && car.Dest == accessCell) return true;
+            if (car.Driving && car.Chasing && building.Doors.At(car.Dest)) return true;
         return false;
     }
 
@@ -361,7 +364,12 @@ public sealed class Safety
         if (Patrol(id) is not { } car) return;
         car.Driving = false;
         car.Failed = failed;
-        if (failed) return;
+        if (failed)
+        {
+            // it stands in the street, not at the building it was sent to
+            car.Lot = -1;
+            return;
+        }
         car.Cell = car.Dest;
         PatrolPasses(car.Cell);
     }

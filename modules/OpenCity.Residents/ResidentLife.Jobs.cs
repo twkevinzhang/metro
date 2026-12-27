@@ -38,15 +38,14 @@ public sealed partial class ResidentLife
             var room = capacity - staff[id]!.Occupants;
             if (room <= 0) continue;
             var n = Math.Min(room, Math.Max(1, capacity / ResidentSpecs.StepsToFillAHome));
-            var network = components.Of(home.AccessCell);
-            var leadsOut = linked.Contains(network);
+            var ways = NetworksOf(id).Where(linked.Contains).ToArray();
             for (var k = 0; k < n; k++)
             {
                 // a job each time the shares of the newcomers add up to one more
                 _workersDue += Shared.WorkerShare;
                 var worker = _workersDue >= 1;
                 if (worker) _workersDue--;
-                if (worker && leadsOut && NextCommuter(from, network) is var r and >= 0)
+                if (worker && NextCommuter(from, ways) is var r and >= 0)
                 {
                     people.Home[r] = id;
                     people.ForgetWay(r);
@@ -57,19 +56,25 @@ public sealed partial class ResidentLife
         }
     }
 
-    /// <summary>The next person who works on this road network, lives off the map and is at home just now, or -1: whoever has the worst way to work first.</summary>
+    /// <summary>The next person who works on one of these road networks, the first that has any left, lives off the map and is at home just now, or -1: whoever has the worst way to work first.</summary>
     /// <param name="from">For each network, those who are left, the last of them next.</param>
-    private int NextCommuter(Dictionary<int, Stack<int>> from, int network)
+    private int NextCommuter(Dictionary<int, Stack<int>> from, int[] networks)
     {
-        if (!from.TryGetValue(network, out var waiting)) from[network] = waiting = Commuters(network);
-        return waiting.TryPop(out var r) ? r : -1;
+        foreach (var network in networks)
+        {
+            if (!from.TryGetValue(network, out var waiting)) from[network] = waiting = Commuters(network);
+            while (waiting.TryPop(out var r))
+                // somebody whose work is on two networks may have been taken from the other
+                if (people.Home[r] == Residents.Outside) return r;
+        }
+        return -1;
     }
 
     private Stack<int> Commuters(int network)
     {
         var found = new List<(float Cost, int Who)>();
         for (var r = 0; r < people.Capacity; r++)
-            if (people.Alive[r] && people.Home[r] == Residents.Outside && people.Job[r] >= 0 && people.State[r] == ResidentState.Home && NetworkOf(people.Job[r]) == network)
+            if (people.Alive[r] && people.Home[r] == Residents.Outside && people.Job[r] >= 0 && people.State[r] == ResidentState.Home && NetworksOf(people.Job[r]).Contains(network))
             {
                 var way = UsualWay(r);
                 // those who drove are to be held against those who rode
@@ -112,10 +117,9 @@ public sealed partial class ResidentLife
         {
             if (!people.Alive[r] || !people.Worker[r] || people.Job[r] != Residents.None || people.Home[r] < 0) continue;
             var home = buildings.Lot(people.Home[r]);
-            var network = components.Of(home.AccessCell);
-            if (network < 0) continue;
+            if (home.AccessCell < 0) continue;
             var schooled = people.Schooled[r];
-            var (best, _, by) = Best(r, home, network, above: -1, jam: 1);
+            var (best, _, by) = Best(r, home, above: -1, jam: 1);
             if (best >= 0)
             {
                 people.Job[r] = best;
@@ -126,7 +130,7 @@ public sealed partial class ResidentLife
                 people.UnemployedDays[r] = 0;
             }
             // where people need a space, there may be open jobs that nobody can get to
-            else if ((places[(int)schooled] <= 0 || commutes.CountsSpaces) && linked.Contains(network) && outsideJobsLeft > 0)
+            else if ((places[(int)schooled] <= 0 || commutes.CountsSpaces) && components.AnyOf(home.Doors, linked) && outsideJobsLeft > 0)
             {
                 outsideJobsLeft--;
                 people.Job[r] = Residents.Outside;
@@ -171,14 +175,13 @@ public sealed partial class ResidentLife
             var learnedMore = people.Schooled[r] > now && _topNeed > now;
             if (!learnedMore && !looks) continue;
             var home = buildings.Lot(people.Home[r]);
-            var network = components.Of(home.AccessCell);
-            if (network < 0) continue;
-            var (best, _, by) = learnedMore ? Best(r, home, network, above: (int)now, JamOf(r)) : (-1, 0, default);
+            if (home.AccessCell < 0) continue;
+            var (best, _, by) = learnedMore ? Best(r, home, above: (int)now, JamOf(r)) : (-1, 0, default);
             if (best < 0 && looks)
             {
                 var usual = UsualWay(r);
                 if (usual is { By: ShopMode.Metro or ShopMode.Bus, Minutes: <= ResidentSpecs.ContentRide }) continue;
-                (best, var cost, by) = Best(r, home, network, above: (int)now - 1, JamOf(r));
+                (best, var cost, by) = Best(r, home, above: (int)now - 1, JamOf(r));
                 if (job >= 0 && cost * ResidentSpecs.TimesQuickerToMove > usual.Cost) continue;
             }
             if (best < 0) continue;
@@ -227,10 +230,10 @@ public sealed partial class ResidentLife
     private bool IsFull(int firm) => staff[firm]!.Occupants >= buildings.Capacity(firm);
 
     /// <summary>Of the firms somebody weighs up, the one that costs them least to get to in time and money, what that is in game minutes, and which way; or -1.</summary>
-    private (int Firm, float Cost, ShopMode By) Best(int r, in Lot home, int network, int above, float jam)
+    private (int Firm, float Cost, ShopMode By) Best(int r, in Lot home, int above, float jam)
     {
         var (best, least, by) = (-1, float.PositiveInfinity, ShopMode.Car);
-        foreach (var firm in Weighed(home, network, people.Schooled[r], above))
+        foreach (var firm in Weighed(home, people.Schooled[r], above))
         {
             var way = WayTo(r, firm, jam);
             if (commutes.CountsSpaces && !float.IsFinite(way.Minutes)) continue;
@@ -240,11 +243,11 @@ public sealed partial class ResidentLife
     }
 
     /// <summary>
-    /// The firms worth weighing up for somebody who lives here: on this road network, with a place left, asking for the most
+    /// The firms worth weighing up for somebody who lives here: on a road network of theirs, with a place left, asking for the most
     /// schooling they have. The nearest, and the first that a train or bus gets them to: else nobody would hear of a firm down the line.
     /// </summary>
     /// <param name="above">Only firms that ask for more than this count.</param>
-    private List<int> Weighed(in Lot home, int network, Schooling schooled, int above)
+    private List<int> Weighed(in Lot home, Schooling schooled, int above)
     {
         var key = (home.Id, schooled, above);
         if (_weighed.TryGetValue(key, out var known) && !known.Exists(IsFull)) return known;
@@ -253,7 +256,7 @@ public sealed partial class ResidentLife
         foreach (var id in _vacant)
         {
             var need = NeedOf(id);
-            if (need > schooled || (int)need <= above || _fitting.Count > 0 && need < top || IsFull(id) || NetworkOf(id) != network) continue;
+            if (need > schooled || (int)need <= above || _fitting.Count > 0 && need < top || IsFull(id) || !components.Meet(home.Doors, buildings.Lot(id).Doors)) continue;
             if (need > top) _fitting.Clear();
             top = need;
             _fitting.Add(id);
@@ -284,7 +287,7 @@ public sealed partial class ResidentLife
         foreach (var end in commutes.RidesFrom(home.Id))
         foreach (var id in _fitting)
         {
-            if (Grid.FromIndex(buildings.Lot(id).AccessCell).ManhattanTo(end.Cell) > end.Reach || weighed.Contains(id)) continue;
+            if (Array.TrueForAll(buildings.Lot(id).Doors, d => Grid.FromIndex(d.Cell).ManhattanTo(end.Cell) > end.Reach) || weighed.Contains(id)) continue;
             weighed.Add(id);
             if (weighed.Count == most) return;
         }
@@ -303,7 +306,7 @@ public sealed partial class ResidentLife
         LookUpWaysIn();
         var open = new List<(float Cost, int Firm)>();
         foreach (var id in _vacant)
-            if (NeedOf(id) == Schooling.None && _waysIn.TryGetValue(id, out var known) && known.Way is { } way && (way.By == ShopMode.Metro || linked.Contains(NetworkOf(id))))
+            if (NeedOf(id) == Schooling.None && _waysIn.TryGetValue(id, out var known) && known.Way is { } way && (way.By == ShopMode.Metro || components.AnyOf(buildings.Lot(id).Doors, linked)))
                 open.Add((way.Cost, id));
         open.Sort();
         foreach (var (_, id) in open)
