@@ -17,6 +17,9 @@ public partial class Main
     /// <summary>The autosave being written.</summary>
     private Task _keeping = Task.CompletedTask;
 
+    /// <summary>Of the picture that goes with a save: the start screen shows the newest one large.</summary>
+    private const int PictureWidth = 640;
+
     private static double Now => Time.GetTicksMsec() / 1000.0;
 
     /// <summary>Whether leaving the city saves it first.</summary>
@@ -85,7 +88,7 @@ public partial class Main
         var eye = Rig.Camera;
         var aside = new SubViewport
         {
-            Size = new Vector2I(320, Math.Max(1, (int)(320 * size.Y / size.X))),
+            Size = new Vector2I(PictureWidth, Math.Max(1, (int)(PictureWidth * size.Y / size.X))),
             World3D = GetViewport().FindWorld3D(),
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         };

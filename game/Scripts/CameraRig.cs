@@ -15,6 +15,9 @@ public partial class CameraRig : Node3D
     /// <summary>True while a right-drag rotated the view (so the release is not a "cancel" click).</summary>
     public bool RotatedThisDrag { get; private set; }
 
+    /// <summary>The player cannot move the view, as before a city is chosen.</summary>
+    public bool Locked;
+
     private Vector3 _target;
     private float _yaw, _pitch, _distance;
     private CameraAttributesPractical _attrs = null!;
@@ -39,6 +42,7 @@ public partial class CameraRig : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (Locked) return;
         switch (e)
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }:
@@ -81,14 +85,7 @@ public partial class CameraRig : Node3D
     public override void _Process(double delta)
     {
         var dt = (float)delta;
-        float px = 0, pz = 0;
-        if (Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up)) pz += 1;
-        if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down)) pz -= 1;
-        if (Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right)) px += 1;
-        if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left)) px -= 1;
-        if (Input.IsPhysicalKeyPressed(Key.Q)) Yaw += dt * 1.4f;
-        if (Input.IsPhysicalKeyPressed(Key.E)) Yaw -= dt * 1.4f;
-        if (px != 0 || pz != 0) Pan(px * dt * 0.9f, -pz * dt * 0.9f);
+        if (!Locked) Keys(dt);
 
         var k = 1 - Mathf.Exp(-dt * 10);
         _target = _target.Lerp(Target, k);
@@ -105,6 +102,18 @@ public partial class CameraRig : Node3D
         _attrs.DofBlurFarTransition = _distance * 0.9f;
         _attrs.DofBlurNearDistance = _distance * 0.62f;
         _attrs.DofBlurNearTransition = _distance * 0.38f;
+    }
+
+    private void Keys(float dt)
+    {
+        float px = 0, pz = 0;
+        if (Input.IsPhysicalKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.Up)) pz += 1;
+        if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.Down)) pz -= 1;
+        if (Input.IsPhysicalKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.Right)) px += 1;
+        if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.Left)) px -= 1;
+        if (Input.IsPhysicalKeyPressed(Key.Q)) Yaw += dt * 1.4f;
+        if (Input.IsPhysicalKeyPressed(Key.E)) Yaw -= dt * 1.4f;
+        if (px != 0 || pz != 0) Pan(px * dt * 0.9f, -pz * dt * 0.9f);
     }
 
     /// <summary>Mouse ray hit on the ground plane (y = 0).</summary>
