@@ -488,4 +488,24 @@ public class DeckTests
         Assert.Empty(back.Roads.Ramps);
         Assert.Equal(data.Money + 2 * 4 * 5 * SimWorld.RoadCost(2), back.Budget.Money);
     }
+
+    /// <summary>The ways people went are drawn at the height of the roads, those included that lead past the foot of a ramp.</summary>
+    [Theory]
+    [InlineData(Dir4.E), InlineData(Dir4.S), InlineData(Dir4.W), InlineData(Dir4.N)]
+    public void EveryRoadHasAHeight_WhicheverWayARampIsDriven(Dir4 way)
+    {
+        foreach (var down in new[] { false, true })
+        {
+            var w = SimWorld.CreateNew(5);
+            w.Budget.Money = 1_000_000;
+            Int2 middle = At(45), step = Dirs.Offsets[(int)way], along = new(Math.Abs(step.X), Math.Abs(step.Y));
+            Int2 a = new(middle.X - along.X * 9, middle.Y - along.Y * 9), b = new(middle.X + along.X * 9, middle.Y + along.Y * 9);
+            Assert.True(w.PlaceRoad(a, b, 4));
+            Assert.True(w.PlaceDeck(a, b, 4));
+            var ramp = new Ramp(middle, way, down, true);
+            Assert.True(w.PlaceRamp(ramp), $"{w.WhyNoRamp(ramp)}");
+            float up = w.Roads.HeightOf(down ? ramp.From : ramp.To), ground = w.Roads.HeightOf(down ? ramp.To : ramp.From);
+            Assert.True(up > ground + 3, $"{up} over {ground}");
+        }
+    }
 }

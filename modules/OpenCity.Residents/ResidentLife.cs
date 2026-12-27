@@ -8,7 +8,7 @@ public readonly record struct Census(int Population, int Employed, int Unemploye
 /// <param name="WaitingSince">See <see cref="Residents.WaitingSince"/>.</param>
 /// <param name="Token">Who it is, for whoever has something of theirs to keep as well. Not kept itself: they are somebody else after loading.</param>
 public readonly record struct SavedResident(int Home, int Job, short WorkMinute, short HomeMinute, bool Worker, ResidentState State, float Drive,
-    Schooling Schooled = Schooling.None, byte StudyDays = 0, bool Enrolled = false, int WaitingSince = -1, int Token = -1);
+    Schooling Schooled = Schooling.None, byte StudyDays = 0, bool Enrolled = false, int WaitingSince = -1, int Token = -1, float Commute = 0, ShopMode? WorkRide = null);
 
 /// <summary>
 /// What the people in the city do: they move in, find work, go there and back, go shopping, give up their job, move away.
@@ -183,7 +183,7 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
                 var x => x,
             };
             yield return new(people.Home[r], people.Job[r], people.WorkMinute[r], people.HomeMinute[r], people.Worker[r], state, people.LastDrive[r],
-                people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r], people.Token(r));
+                people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r], people.Token(r), people.LastCommute[r], people.WorkRide[r]);
         }
     }
 
@@ -202,6 +202,8 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         var r = people.Add(d.Home, d.Job, d.WorkMinute, d.HomeMinute, d.Worker);
         people.State[r] = d.State;
         people.LastDrive[r] = d.Drive;
+        // without these every firm would seem as near as it is on empty roads, and thousands change jobs at once
+        (people.LastCommute[r], people.WorkRide[r]) = (d.Commute, d.WorkRide);
         (people.Schooled[r], people.StudyDays[r], people.Enrolled[r], people.WaitingSince[r]) = (d.Schooled, d.StudyDays, d.Enrolled, d.WaitingSince);
         Settle(r);
         return people.Token(r);

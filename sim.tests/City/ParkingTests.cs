@@ -422,6 +422,24 @@ public class ParkingTests
         Assert.Equal((0, 0), (l.Taken, l.TakenBeside));
     }
 
+    /// <summary>Or else every firm would seem near to them, and every one of them without a space: many would change jobs the moment a city is loaded.</summary>
+    [Fact]
+    public void WhatTheWayToWorkWasLike_IsKnownAfterLoading()
+    {
+        var t = Town(carPark: true);
+        t.W.BeginLeap();
+        t.W.RunTo(0, 23);
+        using var file = new MemoryStream();
+        SaveGame.Save(t.W, file);
+        file.Position = 0;
+        var copy = SaveGame.Load(file);
+        static List<(float, ShopMode?, int)> Ways(SimWorld w) => [.. Enumerable.Range(0, w.People.Capacity).Where(r => w.People.Alive[r] && w.People.Worker[r])
+            .Select(r => (MathF.Round(w.People.LastCommute[r], 1), w.People.WorkRide[r], w.UsualSpace(r)))];
+        var before = Ways(t.W);
+        Assert.Contains(before, o => o is (> 0, ShopMode.Car, >= 0));
+        Assert.Equal(before, Ways(copy));
+    }
+
     [Fact]
     public void OldSaves_NeedNoParking()
     {
