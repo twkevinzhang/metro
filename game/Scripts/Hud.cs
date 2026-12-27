@@ -508,8 +508,8 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
-        metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
-        bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true));
+        metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false, id => _main.DeleteLine(id, metro: true)));
+        bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true, id => _main.DeleteLine(id)));
         Localized(LinkTips);
         row.AddChild(new VSeparator());
         Events(row, root, group);
@@ -1741,14 +1741,17 @@ public partial class Hud : CanvasLayer
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
         float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;
-        foreach (var (button, panel) in _flyouts)
+        // every tray opens in the same place, at the left edge, whichever button it belongs to
+        var above = vp.Y;
+        foreach (var (_, panel) in _flyouts)
         {
             if (!panel.Visible) continue;
             panel.Size = Vector2.Zero;
-            var x = button.GlobalPosition.X + button.Size.X / 2 - panel.Size.X / 2;
-            panel.Position = new Vector2(Mathf.Clamp(x, m, vp.X - panel.Size.X - m), _toolbar.Position.Y - panel.Size.Y - 8);
+            panel.Position = new Vector2(m, _toolbar.Position.Y - panel.Size.Y - 8);
+            above = panel.Position.Y - 8;
         }
         PlaceAdviser(vp, m);
+        if (_adviser.Visible) above = Mathf.Min(above, _adviser.Position.Y - 8);
         if (_card.Visible && _selected is { } sel)
         {
             // the card floats beside the building it describes, joined to it by a line
@@ -1763,9 +1766,10 @@ public partial class Hud : CanvasLayer
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }
         // beside the domain panel when there is no room left under it
-        var under = Bottom(_line) - _line.Size.Y;
+        var foot = Mathf.Min(Bottom(_line), above);
+        var under = foot - _line.Size.Y;
         var beside = _domain.Visible && under < _domain.Position.Y + _domain.Size.Y + 8;
-        _line.Position = new Vector2(beside ? _domain.Position.X + _domain.Size.X + 8 : m, beside ? _toolbar.Position.Y - 8 - _line.Size.Y : under);
+        _line.Position = new Vector2(beside ? _domain.Position.X + _domain.Size.X + 8 : m, beside ? Mathf.Min(_toolbar.Position.Y - 8, above) - _line.Size.Y : under);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;

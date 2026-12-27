@@ -11,25 +11,26 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class LinkRow : HBoxContainer
 {
-    private const int PerRow = 4;
+    /// <summary>As many as fill the height of the cards beside them, and when they are squeezed to fit in two columns.</summary>
+    private const int Roomy = 5, Tight = 7;
     private readonly ToolController _tools;
     private readonly bool _bus;
-    private readonly GridContainer _lines = new() { Columns = PerRow, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+    private readonly System.Action<int> _delete;
+    private readonly HBoxContainer _lines = new();
     private readonly HBoxContainer _drawn = new() { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     private readonly Label _count;
     private readonly Button _open, _loop, _drop;
-    private readonly List<(int Id, int Color, int Stops)> _shown = [];
-    private readonly Dictionary<int, Button> _chips = [];
+    private readonly List<(int Id, int Color, int Stops, bool Loop)> _shown = [];
+    private readonly Dictionary<int, LineStrip> _strips = [];
     private bool _full;
     private int _language = -1;
 
-    internal LinkRow(ToolController tools, bool bus)
+    internal LinkRow(ToolController tools, bool bus, System.Action<int> delete)
     {
-        (_tools, _bus) = (tools, bus);
+        (_tools, _bus, _delete) = (tools, bus, delete);
         AddThemeConstantOverride("separation", 10);
         AddChild(new VSeparator());
-        _lines.AddThemeConstantOverride("h_separation", 6);
-        _lines.AddThemeConstantOverride("v_separation", 6);
+        _lines.AddThemeConstantOverride("separation", 6);
         AddChild(_lines);
         _drawn.AddThemeConstantOverride("separation", 8);
         AddChild(_drawn);
@@ -55,7 +56,9 @@ public partial class LinkRow : HBoxContainer
 
     internal Vector2 OpenPoint => _open.GetGlobalRect().GetCenter();
     internal Vector2 LoopPoint => _loop.GetGlobalRect().GetCenter();
-    internal Vector2 ChipPoint(int line) => _chips[line].GetGlobalRect().GetCenter();
+    internal Vector2 StripPoint(int line) => _strips[line].GetGlobalRect().GetCenter();
+
+    internal Vector2 BinPoint(int line) => _strips[line].BinPoint;
 
     internal void Refresh()
     {
@@ -66,6 +69,12 @@ public partial class LinkRow : HBoxContainer
         _lines.Visible = linking;
         _drawn.Visible = drawing;
         if (linking) RefreshLines();
+        // the line pointed at in the tray stands out on the map
+        var lit = -1;
+        if (linking)
+            foreach (var (id, strip) in _strips)
+                if (strip.Pointed() && id >= 0) lit = id;
+        if (tool == (_bus ? Tool.BusStop : Tool.Station)) _tools.Lit = lit;
         if (!drawing) return;
         _count.Text = string.Format(L10n.T("link.stops"), _tools.Drawn);
         var extends = _tools.Extending >= 0;
@@ -86,45 +95,48 @@ public partial class LinkRow : HBoxContainer
 
     private void RefreshLines()
     {
-        if (_chips.Count == 0 || _full != _tools.LinesFull || _language != Settings.Language || !_shown.SequenceEqual(_tools.LinkLines))
+        if (_strips.Count == 0 || _full != _tools.LinesFull || _language != Settings.Language || !_shown.SequenceEqual(_tools.LinkLines))
         {
             (_full, _language) = (_tools.LinesFull, Settings.Language);
             _shown.Clear();
             _shown.AddRange(_tools.LinkLines);
-            _chips.Clear();
+            _strips.Clear();
             foreach (var c in _lines.GetChildren())
             {
                 _lines.RemoveChild(c);
                 c.QueueFree();
             }
-            foreach (var (id, color, stops) in _shown)
+            foreach (var (id, color, stops, loop) in _shown)
             {
-                var chip = Chip(id, "choiceOn", _bus ? Palette.BusLine(color) : Palette.MetroLine(color), stops.ToString());
-                chip.TooltipText = string.Format(L10n.T("link.to"), stops);
+                var strip = Put(id, LineStrip.Of(_bus ? Palette.BusLine(color) : Palette.MetroLine(color), stops, loop));
+                strip.TooltipText = string.Format(L10n.T("link.to"), stops);
+                strip.Removable(twice: _bus, () => _delete(id));
             }
-            var fresh = Chip(-1, "plus", null, L10n.T("link.new"));
+            var fresh = Put(-1, LineStrip.Fresh());
             fresh.TooltipText = _full ? string.Format(L10n.T("link.full"), _bus ? BusNetwork.MaxLines : MetroNetwork.MaxLines) : L10n.Tip("link.new");
             fresh.Disabled = _full;
             fresh.Modulate = new Color(1, 1, 1, _full ? 0.35f : 1);
         }
-        foreach (var (id, chip) in _chips) chip.SetPressedNoSignal(id == _tools.LinkTo);
+        _strips[-1].Begin(_bus ? Palette.BusLine(_tools.NextColor) : Palette.MetroLine(_tools.NextColor), _tools.LineBegun);
+        foreach (var (id, strip) in _strips) strip.SetPressedNoSignal(id == _tools.LinkTo);
     }
 
-    private Button Chip(int id, string icon, Color? tint, string text)
+    private LineStrip Put(int id, LineStrip strip)
     {
-        var b = Hud.NewButton(_lines, icon, tint, 20, toggle: true);
-        b.ExpandIcon = false;
-        b.IconAlignment = HorizontalAlignment.Left;
-        b.AddThemeConstantOverride("icon_max_width", 20);
-        b.AddThemeFontSizeOverride("font_size", 15);
-        b.Text = text;
-        b.CustomMinimumSize = new Vector2(62, 36);
-        b.Pressed += () =>
+        var many = _shown.Count + 1 > Roomy;
+        if (many) strip.Squeeze();
+        if (_strips.Count % (many ? Tight : Roomy) == 0)
+        {
+            var next = new VBoxContainer { Alignment = AlignmentMode.Center };
+            next.AddThemeConstantOverride("separation", many ? 2 : 4);
+            _lines.AddChild(next);
+        }
+        _lines.GetChild(-1).AddChild(strip);
+        strip.Pressed += () =>
         {
             _tools.PickLink(id);
-            foreach (var (other, chip) in _chips) chip.SetPressedNoSignal(other == id);
+            foreach (var (other, s) in _strips) s.SetPressedNoSignal(other == id);
         };
-        _chips[id] = b;
-        return b;
+        return _strips[id] = strip;
     }
 }
