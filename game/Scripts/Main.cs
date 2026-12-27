@@ -504,7 +504,7 @@ public partial class Main : Node3D
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             _protest.Sync(w);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
-            _metro.SelectedLine = _selectedMetro;
+            _metro.SelectedLine = Tools.Tool == Tool.Station && Tools.Lit >= 0 ? Tools.Lit : _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
             _metro.Visible = Domains.Current == Domain.Metro && (Domains.ClayOn || Tools.Tool is Tool.Station or Tool.MetroLine);
             Tools.SyncLines(w);
@@ -514,7 +514,7 @@ public partial class Main : Node3D
             (nearWater, built) = Surroundings(w);
             if (_selectedLine >= 0 && w.Buses.Line(_selectedLine) is null) _selectedLine = -1;
             _bus.ShowRoutes = Domains.Active is { Routes: true } || _selectedLine >= 0;
-            _bus.SelectedLine = _selectedLine;
+            _bus.SelectedLine = Tools.Tool == Tool.BusStop && Tools.Lit >= 0 ? Tools.Lit : _selectedLine;
             _bus.Door = Tools.CoachDoor;
             _bus.Terminal = _selected is { } chosen && w.BuildingOn(chosen) is { Kind: BuildingKind.CoachTerminal } terminal ? terminal.Id : -1;
             _bus.Sync(w, Tools.PendingLine, Tools.NextStop, Tools.PendingVersion, Tools.Tool == Tool.BusStop ? Tools.Link : null, Tools.LinkTo);
