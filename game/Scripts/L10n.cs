@@ -562,6 +562,8 @@ public static class L10n
         ["view.shops.footfall.d"] = ("顏色是這裡養得起幾級商場，長條是每家商場的來客", "Colours: the largest mall a place has customers for. Columns: how many each mall gets"),
         ["view.industry.kind"] = ("類別", "Kinds"),
         ["view.industry.kind.d"] = ("淺色是還沒有企業進駐的用地", "Paler land has no firm on it yet"),
+        ["view.industry.level"] = ("建築等級", "Building level"),
+        ["view.industry.level.d"] = ("橘色 1 級、黃色 2 級、綠色 3 級", "Orange level 1, yellow level 2, green level 3"),
         ["view.industry.open"] = ("進駐率", "Take-up"),
         ["view.industry.open.d"] = ("綠：有企業；灰：等企業來；紅：條件不符，游標移上去看原因", "Green: taken; grey: waiting for a firm; red: not suitable, point at it to see why"),
         ["view.industry.commute"] = ("員工通勤", "Staff commute"),

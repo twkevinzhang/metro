@@ -1586,6 +1586,9 @@ public partial class Hud : CanvasLayer
         else _cost.Visible = false;
     }
 
+    /// <summary>Where a panel goes along one axis. One too big for the room keeps its near end, where its name and close button are, in sight.</summary>
+    private static float Within(float at, float low, float high) => Mathf.Max(low, Mathf.Min(at, high));
+
     private void Layout()
     {
         var vp = GetViewport().GetVisibleRect().Size;
@@ -1626,8 +1629,8 @@ public partial class Hud : CanvasLayer
             var at = cam.IsPositionBehind(world) ? new Vector2(vp.X / 2, vp.Y / 2) : cam.UnprojectPosition(world);
             var right = at.X + 70 + _card.Size.X < vp.X - m;
             var pos = new Vector2(right ? at.X + 70 : at.X - 70 - _card.Size.X, at.Y - _card.Size.Y - 40);
-            pos.X = Mathf.Clamp(pos.X, m, vp.X - _card.Size.X - m);
-            pos.Y = Mathf.Clamp(pos.Y, _time.Position.Y + _time.Size.Y + 8, _toolbar.Position.Y - _card.Size.Y - 8);
+            pos.X = Within(pos.X, m, vp.X - _card.Size.X - m);
+            pos.Y = Within(pos.Y, _time.Position.Y + _time.Size.Y + 8, _toolbar.Position.Y - _card.Size.Y - 8);
             _card.Position = pos;
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }

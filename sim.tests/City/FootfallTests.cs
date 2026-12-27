@@ -66,11 +66,11 @@ public class FootfallTests
         Assert.Equal(float.PositiveInfinity, w.ShopMinutes(RoadBlock(34), 0, carFree: false));
     }
 
-    /// <summary>On a short trip the two kinds of people differ: drivers drive, the rest wait for the train.</summary>
+    /// <summary>On a short trip it depends on the parking: whoever has a space at work drives, the rest wait for the train.</summary>
     [Theory]
-    [InlineData(true, ShopMode.Metro)]
-    [InlineData(false, ShopMode.Car)]
-    public void ChooseTrip_MatchesWhatStartTripDoes(bool carFree, ShopMode expected)
+    [InlineData(false, ShopMode.Metro)]
+    [InlineData(true, ShopMode.Car)]
+    public void ChooseTrip_MatchesWhatStartTripDoes(bool space, ShopMode expected)
     {
         var w = LongStreet(metro: true, shops: 48);
         w.PaintZone(new(30, Y + 1), new(38, Y + 1), ZoneType.Residential);
@@ -78,16 +78,17 @@ public class FootfallTests
         Run(w, Day * 2);
         var p = w.People;
         // six in the morning: everybody with a job is at home, about to choose
-        var r = Enumerable.Range(0, p.Capacity).First(i => p.Alive[i] && p.Home[i] >= 0 && p.Job[i] >= 0 && Residents.CarFree(i) == carFree && p.State[i] == ResidentState.Home);
+        var r = Enumerable.Range(0, p.Capacity).First(i => p.Alive[i] && p.Home[i] >= 0 && p.Job[i] >= 0 && p.State[i] == ResidentState.Home);
         int from = w.Buildings[p.Home[r]]!.AccessCell, to = w.Buildings[p.Job[r]]!.AccessCell;
+        if (!space) w.FillSpaces(w.Buildings[p.Job[r]]!);
         while (w.Clock.MinuteOfDay != p.WorkMinute[r] - 1) w.Step();
         while (w.Clock.Tick % SimClock.TicksPerGameMinute != SimClock.TicksPerGameMinute - 1) w.Step();
-        var drive = Math.Max(w.Traffic.Paths.TravelSeconds(from, to), p.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
-        var choice = w.ChooseTrip(from, to, from, to, carFree, drive, TripChooser.ParkingSeconds);
+        var drive = !space ? float.PositiveInfinity : Math.Max(w.Traffic.Paths.TravelSeconds(from, to), p.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics);
+        var choice = w.ChooseTrip(from, to, from, to, carFree: false, drive, TripChooser.ParkingSeconds);
         Assert.Equal(expected, choice.Mode);
         w.Step();
         Assert.Equal(ResidentState.ToWork, p.State[r]);
-        Assert.Equal(choice.Mode == ShopMode.Car, p.Drives[r]);
+        Assert.Equal((choice.Mode, choice.Mode == ShopMode.Car), (p.Ride[r], p.Drives[r]));
     }
 
     [Fact]

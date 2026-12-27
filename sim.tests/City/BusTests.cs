@@ -169,16 +169,28 @@ public class BusTests
         Assert.Empty(known);
     }
 
+    /// <summary>With nowhere to park at work they ride. Those who wait for too long on the way home drive, as nobody needs a space there.</summary>
     [Fact]
     public void OneBus_IsNotEnough_RidersGiveUpAndDrive()
     {
         var w = Corridor(buses: 1);
+        var p = w.People;
+        var riding = new HashSet<int>();
+        var drove = 0;
         for (var i = 0; i < Day * 3; i++)
         {
             w.Step();
-            if (i % 50 == 0) Assert.True(w.MaxBusLoad <= BusNetwork.Capacity);
+            if (i % 50 != 0) continue;
+            Assert.True(w.MaxBusLoad <= BusNetwork.Capacity);
+            foreach (var b in w.Buildings)
+                if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential }) w.FillSpaces(b);
+            for (var r = 0; r < p.Capacity; r++)
+                if (!p.Alive[r] || p.State[r] != ResidentState.ToHome) riding.Remove(r);
+                else if (p.Ride[r] == ShopMode.Bus) riding.Add(r);
+                else if (p.Ride[r] == ShopMode.Car && riding.Remove(r)) drove++;
         }
         Assert.True(w.BusRidersGaveUp > 0, "one bus kept up with the whole town");
+        Assert.True(drove > 0, "nobody who gave up drove");
     }
 
     [Fact]

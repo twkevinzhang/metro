@@ -153,6 +153,9 @@ public class SafetyTests
         Assert.All(t.Trips.Skip(1), trip => Assert.InRange(Grid.FromIndex(trip.To).X, 46, 75));
         Assert.NotEmpty(t.Streets.Throws); // only cruising is left to the dice
         Assert.All(t.Streets.Throws, x => Assert.Equal("next 30", x));
+        Assert.Equal([true, false, false], new[] { 0, 1, 2 }.Select(t.Civic.Safety.Chases));
+        t.Civic.Safety.Arrived(0, failed: false);
+        Assert.False(t.Civic.Safety.Chases(0));
     }
 
     [Fact]

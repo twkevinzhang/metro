@@ -419,9 +419,9 @@ public partial class Main
         {
             Domains.Set(Domain.Roads);
             Domains.Light = 2;
-            _hud.ShowSettings();
             foreach (var (inView, to) in new[] { (true, 1f), (false, 0.3f) })
             {
+                if (!inView) _hud.ShowSettings(); // which shuts the view's panel
                 _hud.SlideBrightness(inView, to);
                 await Wait(1.5);
                 RenderingServer.ForceDraw();

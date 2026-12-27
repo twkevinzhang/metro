@@ -237,7 +237,10 @@ public class EmergencyTests
         t.AtMinute(6);
         t.Civic.Emergency.Minute(6);
         Assert.Single(t.Trips); // somebody is on the way
+        Assert.True(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 0));
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
         Assert.True(Assert.Single(t.Civic.Emergency.Fires).Attended);
         Assert.Equal(6, t.Civic.Emergency.FireResponseToday);
 
@@ -246,6 +249,7 @@ public class EmergencyTests
         Assert.Empty(t.Civic.Emergency.Fires);
         Assert.Equal(1, t.Civic.Emergency.FiresOutToday);
         Assert.Equal((Town.Street(70), Town.Street(100)), (t.Trips[^1].From, t.Trips[^1].To));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2)); // on its way back
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
         Assert.Equal(0, t.Civic.Emergency.FireEnginesOut);
     }

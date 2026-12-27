@@ -73,6 +73,12 @@ internal static class MallTown
     /// <summary>Land of the other density: what stands on it neither grows nor changes by itself.</summary>
     public static void Fix(SimWorld w, Building b) => w.LowDensity[Grid.Index(b.Cell)] = !b.Low;
 
+    /// <summary>Has cars of nobody's stand on the spaces a building has left, all but so many: whoever finds none has to walk or ride.</summary>
+    public static void FillSpaces(this SimWorld w, Building b, int but = 0)
+    {
+        while (w.Parks.Report(b.Id) is var now && now.Taken < now.Spaces - but) Assert.True(w.Parks.Take(b.Id, staff: false) >= 0);
+    }
+
     public static Building At(this SimWorld w, int x) => w.BuildingOn(new(x, Y - 1))!;
 
     public static void Run(this SimWorld w, int ticks)

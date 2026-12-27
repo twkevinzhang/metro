@@ -57,6 +57,18 @@ public sealed partial class SimWorld
     /// <summary>Starts an emergency call at a zoned building right now (what the dice do on their own through the day).</summary>
     public bool StartCall(Int2 cell) => _civic.Emergency.StartCall(cell);
 
+    /// <summary>Whether a vehicle hurries to a crime, a fire or somebody ill. Patrols that cruise and vehicles on their way back do not.</summary>
+    public bool Hurries(in VehicleView v)
+    {
+        var who = TripOwner.Of(v.Tag);
+        return who.Purpose switch
+        {
+            TripPurpose.Patrol => _civic.Safety.Chases(who.Id),
+            TripPurpose.Fire or TripPurpose.Ambulance => _civic.Emergency.Answers(v.Kind, who.Id),
+            _ => false,
+        };
+    }
+
     private void EmergencyDaily() => _civic.Emergency.CloseDay();
 
     private void EmergencyMinute(int minute)

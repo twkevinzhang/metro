@@ -365,6 +365,40 @@ public partial class BuildingRenderer : Node3D
         }
     }
 
+    /// <summary>Places on the walls and flat roofs of a zoned building, a storey apart, with the way each faces. Call under the sim lock.</summary>
+    internal static List<(Vector3 At, Vector3 Out)> Openings(SimWorld w, Building b, int tries)
+    {
+        PartSet far = new(), near = new();
+        new ZonedLot().Build(b, far, near, Faces.Of(w, b));
+        var boxes = new List<(Transform3D T, Transform3D Back, Vector3 Size)>();
+        foreach (var i in far.L[(int)Part.Box])
+        {
+            var size = new Vector3(i.T.Basis.X.Length(), i.T.Basis.Y.Length(), i.T.Basis.Z.Length());
+            if (size.X > 2.5f && size.Y > 2.5f && size.Z > 2.5f) boxes.Add((i.T, i.T.AffineInverse(), size));
+        }
+        var found = new List<(Vector3, Vector3)>();
+        for (var k = 0; k < tries && boxes.Count > 0; k++)
+        {
+            var (t, _, size) = boxes[(int)(Rand(b.Seed, 700 + k * 5) * 0.999f * boxes.Count)];
+            float side = Rand(b.Seed, 701 + k * 5) * 4.6f, along = (Rand(b.Seed, 702 + k * 5) - 0.5f) * 0.88f;
+            var storey = Mathf.Min(1.6f + 3.4f * (int)(Rand(b.Seed, 703 + k * 5) * Mathf.Max(1, (size.Y - 1) / 3.4f)), size.Y - 0.6f) / size.Y;
+            var (at, way) = side switch
+            {
+                < 1 => (new Vector3(0.5f, storey, along), t.Basis.X),
+                < 2 => (new Vector3(-0.5f, storey, along), -t.Basis.X),
+                < 3 => (new Vector3(along, storey, 0.5f), t.Basis.Z),
+                < 4 => (new Vector3(along, storey, -0.5f), -t.Basis.Z),
+                _ => (new Vector3(along, 1, (Rand(b.Seed, 704 + k * 5) - 0.5f) * 0.88f), t.Basis.Y),
+            };
+            way = way.Normalized();
+            var place = t * at;
+            var free = place + way * 0.4f;
+            // not where another part of the building stands against this one
+            if (!boxes.Exists(o => o.Back * free is var p && Mathf.Abs(p.X) < 0.5f && Mathf.Abs(p.Z) < 0.5f && p.Y is > 0 and < 1)) found.Add((place, way));
+        }
+        return found;
+    }
+
     /// <summary>One building of this kind on its lot, standing at the origin (for the build menus and the photo modes).</summary>
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, false, kind, level, seed, out _);
 

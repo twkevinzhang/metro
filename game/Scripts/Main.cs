@@ -36,6 +36,9 @@ public partial class Main : Node3D
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
     private ProtestRenderer _protest = null!;
+    private FireRenderer _fires = null!;
+    /// <summary>The vehicles near the middle of the view that hurry somewhere, and how loud each is.</summary>
+    private readonly List<Siren> _sirens = new();
     private MeshInstance3D _frame = null!;
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
@@ -80,6 +83,7 @@ public partial class Main : Node3D
         _civic = Add(new CivicRenderer());
         _bubbles = Add(new Bubbles());
         _protest = Add(new ProtestRenderer());
+        _fires = Add(new FireRenderer());
         _frameMat = Shaders.Make(Fx.Frame);
         _frameMat.RenderPriority = 10;
         _frame = Add(new MeshInstance3D
@@ -215,6 +219,8 @@ public partial class Main : Node3D
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
         var pulling = Array.Find(args, a => a.StartsWith("--pulling="));
         if (pulling is not null) _ = PullingShots(pulling["--pulling=".Length..]);
+        var fires = Array.Find(args, a => a.StartsWith("--fires="));
+        if (fires is not null) _ = FireShots(fires["--fires=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
         var derelict = Array.Find(args, a => a.StartsWith("--derelict="));
@@ -540,6 +546,7 @@ public partial class Main : Node3D
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             _protest.Sync(w);
+            _fires.Sync(w, _buildings.TopOf);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
             _metro.SelectedLine = Tools.Tool == Tool.Station && Tools.Lit >= 0 ? Tools.Lit : _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
@@ -566,6 +573,7 @@ public partial class Main : Node3D
             _walkers.Visible = !Domains.ClayOn || followed is not null;
             _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused, followed);
             _commute.Sync(w, _views, _walkers.Life);
+            Listen(w);
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
@@ -583,6 +591,8 @@ public partial class Main : Node3D
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);
+        // on a map only where it is what the map is about
+        _fires.Glow(!Domains.ClayOn || Domains.Active?.Key == "fire.live", Domains.ClayOn ? 0 : _dayNight.Night, Rig.Target);
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
@@ -662,6 +672,23 @@ public partial class Main : Node3D
         }
         var height = Mathf.Clamp((Rig.Distance - 80) / 900f, 0, 1);
         _audio.UpdateAmbience(delta, _dayNight.Night, Mathf.Clamp(busy / 90f, 0, 1), built, height, nearWater, Host.Speed == GameSpeed.Paused);
+        _audio.UpdateSirens(delta, _sirens, Host.Speed == GameSpeed.Paused);
+    }
+
+    /// <summary>Finds the sirens within earshot: from near by only, and louder towards the middle of the view. Call under the sim lock.</summary>
+    private void Listen(SimWorld w)
+    {
+        _sirens.Clear();
+        var close = 1 - Mathf.SmoothStep(160, 480, Rig.Distance);
+        if (close <= 0) return;
+        var reach = 70 + Rig.Distance * 0.8f;
+        foreach (var v in _views)
+        {
+            if (v.Kind is not (SimWorld.KindPolice or SimWorld.KindAmbulance or SimWorld.KindFireEngine)) continue;
+            var at = new Vector3(v.X, v.Y, v.Z);
+            var far = new Vector2(v.X - Rig.Target.X, v.Z - Rig.Target.Z).Length() / reach;
+            if (far < 1 && w.Hurries(v)) _sirens.Add(new(v.Kind, v.Tag, at, close * (1 - Mathf.SmoothStep(0.1f, 1, far))));
+        }
     }
 
     /// <summary>Jump the calendar to the wanted hour (visual checks only).</summary>
@@ -1249,7 +1276,8 @@ public partial class Main : Node3D
         Input.ParseInputEvent(new InputEventKey { Pressed = false, Keycode = Key.Enter });
         var brink = new Int2(0, 78);
         var (townAt, townFar) = (Rig.Target, Rig.Distance);
-        (Rig.Target, Rig.Distance) = (new Vector3(16 * 24, 0, 81 * 24), 1000);
+        // the edge of the map has to show beside the panel on the left
+        (Rig.Target, Rig.Distance) = (new Vector3(10 * 24, 0, 81 * 24), 1200);
         await Wait(0.5);
         await Mouse(brink, true);
         await Mouse(brink, false);
@@ -1293,8 +1321,11 @@ public partial class Main : Node3D
         await Click(busStops[0]); // back on the first stop: closes the loop
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(44, 80));
         // one diagonal drag: two runs joined by bends, with homes along it
+        Rig.Target += new Vector3(0, 0, 4 * 24); // its end has to show above the toolbar
+        await Wait(0.5);
         await Drag(Tool.Road2, new Int2(35, 87), new Int2(41, 90));
         await Drag(Tool.ZoneR, new Int2(36, 88), new Int2(40, 89));
+        Rig.Target = townAt;
         Tools.SetTool(Tool.Inspect);
         SetSpeed(GameSpeed.Fastest);
         await Wait(1);
@@ -1333,14 +1364,17 @@ public partial class Main : Node3D
         await Wait(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "p6-bus-line.png"));
 
-        // slider: more buses on the selected line; then a second line, finished with a right-click (back and forth)
+        // slider: more buses on the selected line; then another line, finished with a right-click (back and forth)
         await Button(_hud.LineSliderPoint(0.5f), MouseButton.Left);
+        // the stops have to show above the tray
+        (Rig.Target, Rig.Distance, Rig.Pitch) = (new Vector3(36 * 24, 0, 86 * 24), 560, Mathf.DegToRad(70));
+        await Wait(0.5);
         Tools.SetTool(Tool.BusLine);
         await Click(busStops[1]);
         await Click(busStops[2]);
         await Button(Rig.Camera.UnprojectPosition(new Vector3(38 * 24, 0, 83 * 24)), MouseButton.Right);
         await Wait(0.5);
-        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loop1={(w.Buses.Lines.Count > 1 ? w.Buses.Lines[1].Loop : null)} tool={Tools.Tool}"));
+        Host.ReadLocked(w => GD.Print($"PLAYTEST-BUS lines={w.Buses.Lines.Count} buses0={w.Buses.Lines[0].Buses} loops={string.Join(",", w.Buses.Lines.Select(l => l.Loop))} tool={Tools.Tool}"));
         // dragging from a painted cell takes the bus lane off again; the panel's bin deletes the selected line
         await Drag(Tool.BusLane, new Int2(29, 80), new Int2(32, 80));
         Tools.SetTool(Tool.Inspect);
@@ -1671,7 +1705,7 @@ public partial class Main : Node3D
             Building? old = null;
             // corner shops where a mall stands
             var same = tool == Tool.ZoneC && from == ZoneType.Commercial;
-            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && b.Level >= 2 && (!same || b.Low != low)));
+            Host.ReadLocked(w => old = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == from && (!same || b.Low != low)));
             var at = old!.Cell;
             Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
             Rig.Distance = 500;

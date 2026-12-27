@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -221,11 +222,15 @@ public partial class Main
     {
         Directory.CreateDirectory(dir);
         var fields = new[] { Domain.Roads, Domain.Homes, Domain.Shops, Domain.Industry, Domain.Power, Domain.Water, Domain.Sewage, Domain.Garbage, Domain.Education, Domain.Parks, Domain.Metro, Domain.Bus, Domain.Parking, Domain.Events };
+        // a few of them, of the city as it was saved: --only=Homes,Industry
+        var only = Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--only="));
+        if (only is not null)
+            fields = [.. only["--only=".Length..].Split(',').Select(Enum.Parse<Domain>)];
         PlayDemo(DemoSize.Transit);
         Rig.Target = new Vector3(44 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = 1100;
         SetSpeed(GameSpeed.Fastest);
-        for (var hour = 0.0; hour < 8.5; await Wait(0.2)) Host.ReadLocked(w => hour = w.Clock.HourOfDay);
+        for (var hour = only is null ? 0.0 : 9; hour < 8.5; await Wait(0.2)) Host.ReadLocked(w => hour = w.Clock.HourOfDay);
         SetSpeed(GameSpeed.Paused);
         await Wait(0.5);
         foreach (var d in words ? [] : fields)
@@ -273,6 +278,12 @@ public partial class Main
         await Wait(1.2);
         GD.Print($"FIELDS focus={Domains.Focus}");
         Snap(dir, "pointed-land");
+        Domains.Set(Domain.Industry, "industry.level");
+        await Wait(0.8);
+        await Point(_hud.ChartPoint("industry.level"));
+        await Wait(1.2);
+        GD.Print($"FIELDS focus={Domains.Focus}");
+        Snap(dir, "pointed-level");
     }
 
     private async Task FieldWords(string dir, Domain[] fields)

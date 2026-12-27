@@ -358,6 +358,15 @@ public sealed class Safety
         return false;
     }
 
+    /// <summary>Whether a car is on its way to a crime that still goes on.</summary>
+    public bool Chases(int id)
+    {
+        if (Patrol(id) is not { Driving: true, Chasing: true } car) return false;
+        foreach (var e in _crimes)
+            if (_map.On(e.Cell) is { } b && b.Doors.At(car.Dest)) return true;
+        return false;
+    }
+
     public void Arrived(int id, bool failed)
     {
         if (Patrol(id) is not { } car) return;
