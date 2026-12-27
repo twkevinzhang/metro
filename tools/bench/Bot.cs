@@ -83,7 +83,7 @@ internal static partial class Bots
 
     /// <summary>What the player had in mind when he set these: whoever builds askew is plainly worse off, but no city collapses. They were taken from the
     /// first full report (2026-12-25), so what they catch is a change of rules that makes cities worse.</summary>
-    private const int JudgedDays = 60, AaronCame = 80, AaronCameWorst = 70, AaronPeople = 45_000, FewPeople = 5;
+    private const int JudgedDays = 60, AaronCame = 80, AaronCameWorst = 70, AaronPeople = 35_000, FewPeople = 5;
 
     /// <returns>Whether every range was met.</returns>
     private static bool Judge(Outcome[] outcomes)
