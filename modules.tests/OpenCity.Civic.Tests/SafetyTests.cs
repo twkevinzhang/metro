@@ -11,22 +11,22 @@ public class SafetyTests
         int home = t.AddHome(70), rich = t.AddHome(100), shop = t.AddZoned(ZoneType.Commercial, 110);
         t.Houses[rich]!.LandValue = 1;
         t.LookOver();
-        // 0.25 + 0.35 * 0.5 + 2 * 5 / 100 + 0.15
-        Assert.Equal(0.675f, t.States[home]!.Crime, 5);
-        Assert.Equal(0.5f, t.States[rich]!.Crime, 5);
-        Assert.Equal(0.525f, t.States[shop]!.Crime, 5); // nobody goes to school in a shop
-        Assert.Equal((0.675f + 0.5f + 0.525f) / 3, t.Civic.Safety.CrimeRate, 5);
+        // 0.25 + 0.35 * 0.5 + 2 * 5 / 100
+        Assert.Equal(0.525f, t.States[home]!.Crime, 5);
+        Assert.Equal(0.35f, t.States[rich]!.Crime, 5);
+        Assert.Equal(0.525f, t.States[shop]!.Crime, 5);
+        Assert.Equal((0.525f + 0.35f + 0.525f) / 3, t.Civic.Safety.CrimeRate, 5);
 
         var ruin = t.AddHome(73);
         t.Houses[ruin]!.Abandoned = true;
         t.Add(BuildingKind.PoliceStation, 98, size: 2);
         t.LookOver();
-        Assert.Equal(0.675f + 0.3f / 3, t.States[home]!.Crime, 5);
-        Assert.Equal(0.05f, t.States[rich]!.Crime, 5);
+        Assert.Equal(0.525f + 0.3f / 3, t.States[home]!.Crime, 5);
+        Assert.Equal(0f, t.States[rich]!.Crime, 5);
 
         t.People = t.People with { Employed = 50, Unemployed = 50 };
         t.LookOver();
-        Assert.Equal(0.675f + 0.3f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
+        Assert.Equal(0.525f + 0.3f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class SafetyTests
     }
 
     [Fact]
-    public void Shops_PayLessForEachTheftNobodyStopped_UpToALimit()
+    public void EveryCrimeNobodyStopped_IsCounted_AtHomesToo()
     {
         var t = new Town();
         int shop = t.AddZoned(ZoneType.Commercial, 90), home = t.AddHome(95);
@@ -108,22 +108,18 @@ public class SafetyTests
             t.Clock.Tick += 40 * Minute;
             t.Civic.Safety.Minute(1);
         }
-        float Lost(int id) => CivicServices.TheftLoss(t.States[id]!);
+        int Lost(int id) => t.States[id]!.GotAway;
         Rob(90, CrimeEvent.Vandalism);
         Rob(95, CrimeEvent.Burglary);
-        Assert.Equal((0f, 0f), (Lost(shop), Lost(home)));
-        Rob(90, CrimeEvent.Theft);
-        Assert.Equal(0.1f, Lost(shop), 5);
-        Rob(90, CrimeEvent.Burglary);
-        Assert.Equal(0.2f, Lost(shop), 5);
-        for (var i = 0; i < 3; i++) Rob(90, CrimeEvent.Theft);
-        Assert.Equal(0.3f, Lost(shop), 5);
+        Assert.Equal((1, 1), (Lost(shop), Lost(home)));
+        for (var i = 0; i < 5; i++) Rob(90, CrimeEvent.Theft);
+        Assert.Equal(6, Lost(shop));
 
         // one that is stopped costs nothing
-        t.States[shop]!.Thefts = 0;
+        t.States[shop]!.GotAway = 0;
         Assert.True(t.Civic.Safety.StartCrime(new(90, 81), CrimeEvent.Theft));
         t.Civic.Safety.StepPatrols([(1, Town.Street(90))]);
-        Assert.Equal(0f, Lost(shop));
+        Assert.Equal(0, Lost(shop));
     }
 
     [Fact]

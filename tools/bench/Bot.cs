@@ -284,9 +284,14 @@ internal static partial class Bots
                 if (park == Did.Waits) return;
                 if (park == Did.Rides) continue;
                 if (_style.Roads && Relieve() is var relief and not Did.Nothing) { if (relief == Did.Waits) return; continue; }
+                if (Strained) { Say($"no new block: net {Net}"); return; }
                 if (!Grow() || Blocks >= _style.Blocks) return;
             }
         }
+
+        private long Net => W.Budget.LastIncome - W.Budget.LastExpense;
+        /// <summary>A grown town that earns this little a day gets no new block: every one makes all the others dearer to keep.</summary>
+        private bool Strained => _style.Highways && W.Population > 10_000 && Net < 20_000;
 
         /// <summary>Nothing derelict comes down by itself: whoever looks after a town has it pulled down, and the land is his to zone again.</summary>
         private void Clear()
@@ -321,8 +326,10 @@ internal static partial class Bots
         /// <summary>The service most people are without, where they are.</summary>
         private Did Serve()
         {
-            var call = new[] { BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool }.Select(k => (Kind: k, Out: W.LeftOut(k))).MaxBy(c => c.Out);
+            var call = new[] { BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.Clinic, BuildingKind.ElementarySchool }.Select(k => (Kind: k, Out: W.Unserved(k))).MaxBy(c => c.Out);
             if (call.Out > CivicSpecs.LeftOutTolerated) return Build(call.Kind, Without(call.Kind));
+            // three days a class: another school once the queue would take the ones there are longer than that
+            if (W.Population > 2_000 && W.SchoolCount(Schooling.Elementary) is var first && first.Waiting > first.Seats) return Build(BuildingKind.ElementarySchool, null);
             // the larger schools once there are people for them and nothing more pressing
             if (_style.Balanced && W.Population > 8_000 && W.SchoolCount(Schooling.HighSchool) is var high && high.OutOfReach + high.Waiting > Specs.HighSchoolSeats) return Build(BuildingKind.HighSchool, null);
             if (_style.Balanced && W.Population > 12_000 && W.SchoolSeats(Schooling.University) == 0) return Build(BuildingKind.University, null);

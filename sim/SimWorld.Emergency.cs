@@ -29,7 +29,7 @@ public sealed partial class SimWorld
     public int CallsYesterday => _civic.Emergency.CallsYesterday;
     public int TreatedYesterday => _civic.Emergency.TreatedYesterday;
     public int MissedYesterday => _civic.Emergency.MissedYesterday;
-    /// <summary>Tax the city went without yesterday because of people at shops and firms no ambulance reached in time. Not saved.</summary>
+    /// <summary>What the people no ambulance reached in time cost the city yesterday. Not saved.</summary>
     public long UnsavedLossYesterday { get; private set; }
     /// <summary>Average game minutes from a call to the ambulance arriving (0 if none arrived).</summary>
     public float AmbulanceResponseToday => _civic.Emergency.AmbulanceResponseToday;
