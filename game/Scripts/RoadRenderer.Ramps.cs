@@ -65,7 +65,10 @@ public partial class RoadRenderer
             var plain = r.Lanes[Cell] * Lane / 2;
             if (Ramp is not { } o) return plain;
             if (!On(ahead ? 1 : -1)) return o.Down && Past(a) >= 0 ? Merging(plain, a) : plain;
-            var street = LaneMid(Lanes(ahead) - 1, a, ahead) + Lane / 2;
+            // where the street ends below the ramp it stays as wide as it is there
+            var goesOn = r.IsRoad(r.Neighbor(Cell, ahead ? Way : Way ^ 2));
+            var side = goesOn ? ahead : !ahead;
+            var street = LaneMid(Lanes(side) - 1, goesOn ? a : 0, side) + Lane / 2;
             var ramp = Mid(a) + Lane / 2;
             return Math.Max(street, Mathf.Lerp(ramp, street, Ease((Top(a) - Headroom) / (Interchange.DeckHeight - Headroom))));
         }
@@ -100,7 +103,7 @@ public partial class RoadRenderer
                 var (from, to) = ahead ? (0f, H) : (-H, 0f);
                 var on = half.On(ahead ? 1 : -1);
                 var lift = w.Water[cell] ? TerrainRenderer.WaterY + 0.05f : 0;
-                Street(half, ahead, from, to, on, _ => lift);
+                if (r.IsRoad(cell)) Street(half, ahead, from, to, on, _ => lift);
                 if (r.Lanes[node] > 0) DeckHalf(half, ahead, from, to, on);
                 if (on) OnRamp(half, from, to);
             }
@@ -115,7 +118,7 @@ public partial class RoadRenderer
                     var stop = r.Lanes[cell] * Lane / 2;
                     (from, to) = ahead ? (0f, stop) : (-stop, 0f);
                     var (e0, e1) = ahead ? (stop, stop + Walk) : (-stop - Walk, -stop);
-                    Band(way, e0, e1, _ => 0, a => stop + Walk, a => lift(a) + 0.06f, Sidewalk);
+                    Band(way, e0, e1, _ => 0, a => Math.Max(stop, Kerb(a)) + Walk, a => lift(a) + 0.06f, Sidewalk);
                 }
                 Band(way, from, to, _ => 0, Kerb, a => lift(a) + 0.02f, Overlay && !ends ? Heat(w.Traffic.Congestion(Driven(link, cell, ahead))) : Asphalt);
                 Band(way, from, to, Kerb, a => Math.Max(Kerb(a) + 1, Math.Min(Kerb(a) + Walk, H)), a => lift(a) + 0.06f, Sidewalk);

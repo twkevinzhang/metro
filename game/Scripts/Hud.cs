@@ -1699,7 +1699,7 @@ public partial class Hud : CanvasLayer
         if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
-            _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
+            _cost.Text = L10n.T(tools.PreviewWhy is (Obstacle.Junction or Obstacle.NoRoad or Obstacle.NoDeck) && tools.Tool == Tool.Ramp ? $"why.{tools.PreviewWhy}.ramp"
                 : tools.PreviewWhy == Obstacle.OneWay && tools.Tool == Tool.Ramp ? "why.OneWay.ramp"
                 : tools.PreviewAloft && tools.PreviewWhy is (Obstacle.NoThrough or Obstacle.OneWay) ? $"why.{tools.PreviewWhy}.elevated"
                 : tools.Tool is Tool.Trumpet or Tool.Cloverleaf && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.elevated"

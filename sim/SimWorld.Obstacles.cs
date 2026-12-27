@@ -22,6 +22,7 @@ public sealed partial class SimWorld
         if (Roads.IsRoad(c)) return Obstacle.Road;
         if (Roads.RampAt(c) is not null) return Obstacle.Ramp;
         if (Roads.IsCovered(i)) return Obstacle.Deck;
+        if (Roads.IsBeside(i)) return Obstacle.Ramp;
         if (Water[i]) return Obstacle.Water;
         return BuildingAt[i] is >= 0 and var id && id != moving && Buildings[id]!.Kind != BuildingKind.Zoned ? Obstacle.Building : Obstacle.None;
     }
@@ -109,7 +110,8 @@ public sealed partial class SimWorld
                 : !Roads.Runs(ramp).On ? Obstacle.OneWay
                 : Obstacle.None;
         }
-        var found = ramp.Cells.Select(Beside).Where(o => o != Obstacle.None).ToArray();
+        // the upper end may hang over open ground; its lower one stands on the street
+        var found = ramp.Upwards.Select((c, k) => k >= Ramp.OnStreet && Grid.InBounds(c) && !Roads.IsRoad(c) ? Above(c) : Beside(c)).Where(o => o != Obstacle.None).ToArray();
         // a street across it is what moving it along might help against, so that is said last
         if (found.Contains(Obstacle.Junction)) return Obstacle.Junction;
         if (found.Length > 0 && found.Min() is Obstacle.NoRoad) return Obstacle.NoRoad;
@@ -117,18 +119,38 @@ public sealed partial class SimWorld
         if (!Reaches(ramp, missing.ToHashSet())) return Obstacle.NoDeck;
         if (found.Length > 0) return found.Min();
         if (missing.Count > 0 && WhyNoDeck(missing[0], missing[^1], DeckBefore(ramp)) is var no and not Obstacle.None) return no;
+        if (missing.Count > 0 && Reached() is var closed and not Obstacle.None) return closed;
         // the end on the deck is as good as there when the deck is carried on to it
         bool leaves = missing.Count == 0 || !ramp.Down, arrives = missing.Count == 0 || ramp.Down;
         if (leaves && Joins(ramp.From) is var start and not Obstacle.None) return start;
         if (arrives && Joins(ramp.To) is var end and not Obstacle.None) return end;
         // nobody drives against a one-way road, nor against the deck that is carried on to it
-        var (_, next, beyond) = Upwards(ramp);
-        if (!Roads.Runs(ramp).On || missing.Count > 0 && new[] { next, beyond }.Any(c => Grid.InBounds(c) && Roads.OneWay[RoadNetwork.Deck(Grid.Index(c))] == (sbyte)ramp.Way.Opposite())) return Obstacle.OneWay;
+        if (!Roads.Runs(ramp).On || missing.Count > 0 && Roads.OneWay[RoadNetwork.Deck(Grid.Index(DeckAhead(ramp)))] == (sbyte)ramp.Way.Opposite()) return Obstacle.OneWay;
         // the road has to come up to it and to go on after it
         var way = (int)ramp.Way;
         return (!leaves || Roads.Neighbor(ramp.From, (way + 2) & 3) is >= 0 and var before && Roads.LinkExists(RoadNetwork.LinkId(before, way))) && (!arrives || Roads.LinkExists(RoadNetwork.LinkId(ramp.To, way)))
             ? Obstacle.None
             : Obstacle.RoadEnds;
+
+        // open ground, or homes and shops that make way
+        Obstacle Above(Int2 c) => WhyNoDeck(c) is var why and not Obstacle.None ? why : Sideways(c, false) ? Obstacle.Junction : Obstacle.None;
+
+        // whether another road lies beside it: over open ground only one on the deck is in the way
+        bool Sideways(Int2 c, bool street)
+        {
+            foreach (var side in new[] { 1, 3 })
+                if (Grid.Neighbor(Grid.Index(c), ((int)ramp.Way + side) & 3) is >= 0 and var beside && (street && Roads.Lanes[beside] > 0 || Roads.IsCovered(beside))) return true;
+            return false;
+        }
+
+        // the deck that this one is carried on from can be joined from here
+        Obstacle Reached()
+        {
+            var c = DeckAhead(ramp);
+            return InterchangeAt(c) is not null ? Obstacle.Interchange
+                : Roads.RampsBeside(c).Any(r => r.Way.IsHorizontal() != ramp.Way.IsHorizontal()) ? Obstacle.Ramp
+                : Obstacle.None;
+        }
 
         // a street without any other to its side, on either level
         Obstacle Beside(Int2 c)
@@ -138,8 +160,7 @@ public sealed partial class SimWorld
             if (Roads.Highway[i]) return Obstacle.Highway;
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
             if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
-            foreach (var side in new[] { 1, 3 })
-                if (Grid.Neighbor(i, ((int)ramp.Way + side) & 3) is >= 0 and var beside && (Roads.Lanes[beside] > 0 || Roads.IsCovered(beside))) return Obstacle.Junction;
+            if (Sideways(c, true)) return Obstacle.Junction;
             if (IsGate(i)) return Obstacle.Edge;
             if (Buses.Stops.ContainsKey(i)) return Obstacle.BusStop;
             if (Roads.RampAt(c) is not null || Roads.RampsBeside(c).Any(r => r.Way == ramp.Way)) return Obstacle.Ramp;
