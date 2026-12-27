@@ -5,54 +5,83 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-/// <summary>The list of saves: newest on top, a click plays one, the bin asks twice before it deletes.</summary>
+/// <summary>The saves as a wall of pictures over the darkened land: newest first, a click plays one, the bin asks twice before it deletes. The game stands still behind it.</summary>
 public partial class Hud
 {
-    private PanelContainer _saves = null!;
-    private VBoxContainer _saveRows = null!;
-    private Button _saveButton = null!, _loadButton = null!, _newCity = null!, _newConfirm = null!, _closeSaves = null!;
-    /// <summary>The two cities of the start screen, to be played from here as well.</summary>
-    private readonly List<Button> _demos = [];
+    private const int SavesAcross = 3;
+    private const int SaveHeight = 276;
+
+    /// <summary>Lies over everything while a save is chosen.</summary>
+    private ColorRect _saves = null!;
+    private Control _saveWall = null!, _otherCities = null!;
+    private GridContainer _saveCards = null!;
     private ScrollContainer _saveScroll = null!;
-    private VBoxContainer _newWarn = null!;
-    /// <summary>The list was opened from the start screen, which comes back if it is closed.</summary>
-    private bool _savesFromStart;
+    private Button _saveButton = null!, _loadButton = null!, _newCity = null!, _newConfirm = null!, _closeSaves = null!;
+    private PanelContainer _newWarn = null!;
+    /// <summary>How fast the city went when the saves were opened.</summary>
+    private GameSpeed _speedBefore;
 
     private void BuildSaves(Control root)
     {
-        _saves = NewPanel(root, 0.94f);
-        _saves.Visible = false;
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 8);
-        _saves.AddChild(col);
-        var head = new HBoxContainer();
-        col.AddChild(head);
-        _newCity = NewButton(head, "plus", px: 22);
-        _newCity.Pressed += AskNewCity;
-        Tip(_newCity, "new");
-        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Roads, "starCar", "demo.roads"), (DemoSize.Transit, "starMetro", "demo.transit") })
+        _saves = new ColorRect { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
+        _saves.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        root.AddChild(_saves);
+        var middle = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        middle.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _saves.AddChild(middle);
+
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        col.AddThemeConstantOverride("separation", 28);
+        middle.AddChild(col);
+        _saveWall = col;
+        _saveScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        col.AddChild(_saveScroll);
+        _saveCards = new GridContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        _saveCards.AddThemeConstantOverride("h_separation", Between);
+        _saveCards.AddThemeConstantOverride("v_separation", Between);
+        // one or two saves stand in the middle
+        var centre = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
+        _saveScroll.AddChild(centre);
+        centre.AddChild(_saveCards);
+
+        // other ways on, small and out of the way of the saves
+        var others = NewPanel(col, 0.94f);
+        others.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        _otherCities = others;
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        others.AddChild(row);
+        Button Other(string icon, Color tint, string key)
         {
-            var demo = NewButton(head, icon, new Color(1f, 0.85f, 0.4f), px: 22);
-            demo.Pressed += () =>
-            {
-                _saves.Visible = false;
-                _main.PlayDemo(size);
-            };
-            Tip(demo, key);
-            _demos.Add(demo);
+            var b = NewButton(row, icon, tint, px: 20);
+            b.ExpandIcon = false;
+            b.IconAlignment = HorizontalAlignment.Left;
+            b.Icon = Icons.Texture(icon, 20, tint);
+            b.AddThemeFontSizeOverride("font_size", 16);
+            Localized(() => b.Text = " " + L10n.T(key));
+            return b;
         }
-        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        var close = _closeSaves = NewButton(head, "cross", px: 22);
-        Tip(close, "close");
-        close.Pressed += CloseSaves;
+        _newCity = Other("plus", Colors.White, "new");
+        _newCity.Pressed += AskNewCity;
+        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Roads, "starCar", "demo.roads"), (DemoSize.Transit, "starMetro", "demo.transit") })
+            Other(icon, new Color(1f, 0.85f, 0.4f), key).Pressed += () => _main.PlayDemo(size);
+
+        var corner = NewPanel(_saves, 0.94f);
+        corner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, margin: 16);
+        corner.GrowHorizontal = Control.GrowDirection.Begin;
+        _closeSaves = NewButton(corner, "cross");
+        Tip(_closeSaves, "close");
+        _closeSaves.Pressed += CloseSaves;
 
         // starting over leaves this city behind: say what becomes of it and wait for a yes
-        _newWarn = new VBoxContainer { Visible = false, CustomMinimumSize = new Vector2(470, 0) };
-        _newWarn.AddThemeConstantOverride("separation", 18);
-        col.AddChild(_newWarn);
+        _newWarn = NewPanel(middle, 0.94f);
+        _newWarn.Visible = false;
+        var ask = new VBoxContainer { CustomMinimumSize = new Vector2(470, 0) };
+        ask.AddThemeConstantOverride("separation", 18);
+        _newWarn.AddChild(ask);
         var warn = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         warn.AddThemeConstantOverride("separation", 10);
-        _newWarn.AddChild(warn);
+        ask.AddChild(warn);
         var broken = NewIcon(warn, "broken", 26, Palette.Bad);
         var text = NewLabel(warn, 18);
         text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -68,7 +97,7 @@ public partial class Hud
         _newWarn.VisibilityChanged += Say;
         var answers = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         answers.AddThemeConstantOverride("separation", 16);
-        _newWarn.AddChild(answers);
+        ask.AddChild(answers);
         var cancel = NewButton(answers, "cross", px: 22);
         cancel.ExpandIcon = false;
         cancel.IconAlignment = HorizontalAlignment.Left;
@@ -80,48 +109,37 @@ public partial class Hud
         _newConfirm.IconAlignment = HorizontalAlignment.Left;
         _newConfirm.Icon = Icons.Texture("plus", 22, Palette.Good);
         Localized(() => _newConfirm.Text = " " + L10n.T("newCity.go"));
-        _newConfirm.Pressed += () =>
-        {
-            _saves.Visible = false;
-            _main.NewCity(false);
-        };
-
-        var scroll = _saveScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(470, 0) };
-        col.AddChild(scroll);
-        _saveRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _saveRows.AddThemeConstantOverride("separation", 8);
-        scroll.AddChild(_saveRows);
+        _newConfirm.Pressed += () => _main.NewCity(false);
     }
 
-    public void OpenSaves(bool fromStart = false)
+    public void OpenSaves()
     {
-        _savesFromStart = fromStart;
+        // the start screen is dark already
+        _saves.Color = Choosing ? Colors.Transparent : Dark;
         _startCards.Visible = false;
+        if (!Choosing)
+        {
+            _speedBefore = _main.Host.Speed;
+            _main.SetSpeed(GameSpeed.Paused);
+        }
+        _gear.ButtonPressed = false;
         ShowSaveList();
         _saves.Visible = true;
+        Cover();
     }
 
     private void ShowSaveList()
     {
         _newWarn.Visible = false;
-        _saveScroll.Visible = true;
-        _newCity.Visible = true;
-        foreach (var demo in _demos) demo.Visible = true;
+        _saveWall.Visible = true;
+        // the start screen has them all behind this one
+        _otherCities.Visible = !Choosing;
         FillSaves();
     }
 
-    /// <summary>From the start screen there is no city to lose, so a new one starts at once.</summary>
     internal void AskNewCity()
     {
-        if (_savesFromStart)
-        {
-            _saves.Visible = false;
-            _main.NewCity(false);
-            return;
-        }
-        _saveScroll.Visible = false;
-        _newCity.Visible = false;
-        foreach (var demo in _demos) demo.Visible = false;
+        _saveWall.Visible = false;
         _newWarn.Visible = true;
     }
 
@@ -129,75 +147,118 @@ public partial class Hud
     {
         _saves.Visible = false;
         if (Choosing) FillStart();
+        else _main.SetSpeed(_speedBefore);
+        Cover();
+    }
+
+    /// <summary>One step back, for the Escape key: from the question to the saves, from the saves to where they were opened.</summary>
+    public void Back()
+    {
+        if (!_saves.Visible) return;
+        if (_newWarn.Visible) ShowSaveList();
+        else CloseSaves();
     }
 
     private void FillSaves()
     {
-        foreach (var c in _saveRows.GetChildren()) c.QueueFree();
+        foreach (var c in _saveCards.GetChildren())
+        {
+            _saveCards.RemoveChild(c);
+            c.QueueFree();
+        }
         var list = _main.Saves.List();
-        foreach (var s in list) SaveRow(s);
-        // room for three rows before it scrolls
-        var scroll = (ScrollContainer)_saveRows.GetParent();
-        scroll.CustomMinimumSize = new Vector2(470, Math.Min(list.Count, 3) * 128);
+        foreach (var s in list) SaveCard(s);
+        _saveCards.Columns = Math.Clamp(list.Count, 1, SavesAcross);
+        var rows = (list.Count + SavesAcross - 1) / SavesAcross;
+        // two rows, and the top of a third to show that there is more
+        var high = rows * (SaveHeight + Between) - Between;
+        _saveScroll.CustomMinimumSize = new Vector2(1144, Math.Clamp(high, 0, 2 * (SaveHeight + Between) + 60));
+        _saveScroll.Visible = list.Count > 0;
     }
 
-    private void SaveRow(SaveSlots.Slot s)
+    private void SaveCard(SaveSlots.Slot s)
     {
-        var row = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.04f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 8, ContentMarginBottom = 8 };
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(1, 1, 1, 0.14f);
-        row.AddThemeStyleboxOverride("panel", normal);
-        row.MouseEntered += () => row.AddThemeStyleboxOverride("panel", hover);
-        row.MouseExited += () => row.AddThemeStyleboxOverride("panel", normal);
-        row.GuiInput += e =>
+        var soft = new Color(0.62f, 0.68f, 0.75f);
+        // the bin lies on the card but is no part of it: a miss does not load the city
+        var place = new Control { CustomMinimumSize = new Vector2(362, SaveHeight), MouseFilter = Control.MouseFilterEnum.Pass };
+        _saveCards.AddChild(place);
+        var (card, picture, info) = PictureCard(place, SaveHeight);
+        card.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        // the wheel goes on to the wall
+        card.MouseFilter = Control.MouseFilterEnum.Pass;
+        if (s.Thumbnail is { } path && Image.LoadFromFile(path) is { } img && !img.IsEmpty()) picture.Texture = ImageTexture.CreateFromImage(img);
+        // the list stays until the city is there: a save that cannot be read leaves the others to choose from
+        card.Pressed += () => _main.LoadCity(s.Id);
+
+        HBoxContainer Line(int apart)
         {
-            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
-            // before any city is there the list goes only once this one is, or a save that cannot be read would leave nothing to choose from
-            _saves.Visible = Choosing;
-            _main.LoadCity(s.Id);
-        };
-        _saveRows.AddChild(row);
-
-        var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        line.AddThemeConstantOverride("separation", 14);
-        row.AddChild(line);
-        var pic = new TextureRect
+            var r = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            r.AddThemeConstantOverride("separation", apart);
+            info.AddChild(r);
+            return r;
+        }
+        void Say(Control parent, string text, int size, Color color)
         {
-            CustomMinimumSize = new Vector2(160, 100),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        if (s.Thumbnail is { } path && Image.LoadFromFile(path) is { } img && !img.IsEmpty()) pic.Texture = ImageTexture.CreateFromImage(img);
-        else pic.Texture = Icons.Texture("star", 96, new Color(1, 1, 1, 0.25f));
-        line.AddChild(pic);
+            var l = NewLabel(parent, size, color);
+            l.Text = text;
+            l.MouseFilter = Control.MouseFilterEnum.Ignore;
+        }
+        var first = Line(10);
+        Say(first, L10n.Date(s.Day), 21, Colors.White);
+        first.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        if (s.Auto) Tag(first, L10n.T("autosave"));
+        var second = Line(5);
+        Say(second, s.SavedAt.ToString("MM/dd HH:mm"), 16, new Color(0.85f, 0.89f, 0.94f));
+        second.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        NewIcon(second, "people", 14, soft);
+        Say(second, Fmt(s.Population), 14, soft);
+        second.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+        NewIcon(second, "coin", 14, soft);
+        Say(second, Fmt(s.Money), 14, soft);
 
-        var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
-        info.AddThemeConstantOverride("separation", 4);
-        line.AddChild(info);
-        var when = Fact(info, "clock", s.SavedAt.ToString("MM/dd HH:mm"), new Color(0.8f, 0.85f, 0.92f), 17);
-        if (s.Auto) Tag(when, L10n.T("autosave"));
-        Fact(info, "sun", L10n.Date(s.Day), new Color(1f, 0.85f, 0.4f));
-        Fact(info, "people", Fmt(s.Population), new Color(0.8f, 0.85f, 0.92f));
-        Fact(info, "coin", Fmt(s.Money), new Color(1f, 0.82f, 0.3f));
-
-        var bin = NewButton(line, "garbage", px: 22);
-        bin.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        var bin = NewButton(place, "garbage", px: 22);
+        bin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, margin: 17);
+        bin.GrowHorizontal = Control.GrowDirection.Begin;
         var armed = false;
+        void Dress(bool arm)
+        {
+            armed = arm;
+            bin.Icon = Icons.Texture("garbage", 44, arm ? Colors.White : null);
+            foreach (var (state, alpha) in new[] { ("normal", 0.8f), ("hover", 1f) })
+            {
+                var box = Panel();
+                box.BgColor = arm ? new Color(Palette.Bad, alpha) : new Color(0.07f, 0.09f, 0.12f, alpha);
+                (box.ShadowSize, box.CornerRadiusTopLeft, box.CornerRadiusTopRight, box.CornerRadiusBottomLeft, box.CornerRadiusBottomRight) = (0, 9, 9, 9, 9);
+                bin.AddThemeStyleboxOverride(state, box);
+            }
+        }
+        Dress(false);
         bin.Pressed += () =>
         {
             if (!armed)
             {
-                armed = true;
-                bin.Icon = Icons.Texture("garbage", 44, Palette.Bad);
-                bin.AddThemeStyleboxOverride("normal", new StyleBoxFlat { BgColor = new Color(Palette.Bad, 0.25f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 8, ContentMarginBottom = 8 });
+                Dress(true);
                 return;
             }
             _main.Saves.Delete(s.Id);
             FillSaves();
         };
         Tip(bin, "deleteSave");
+
+        // only on the card that is pointed at; a finger cannot point, so there it always shows
+        var always = DisplayServer.IsTouchscreenAvailable();
+        bin.Visible = always;
+        var (onCard, onBin) = (false, false);
+        void Look() => Callable.From(() =>
+        {
+            if (!IsInstanceValid(bin)) return;
+            bin.Visible = always || onCard || onBin;
+            if (!onCard && !onBin && armed) Dress(false);
+        }).CallDeferred();
+        card.MouseEntered += () => { onCard = true; Look(); };
+        card.MouseExited += () => { onCard = false; Look(); };
+        bin.MouseEntered += () => { onBin = true; Look(); };
+        bin.MouseExited += () => { onBin = false; Look(); };
     }
 
     private static void Tag(Control parent, string text)
@@ -210,22 +271,11 @@ public partial class Hud
         l.MouseFilter = Control.MouseFilterEnum.Ignore;
     }
 
-    private static HBoxContainer Fact(Control parent, string icon, string text, Color tint, int size = 15)
-    {
-        var r = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        r.AddThemeConstantOverride("separation", 6);
-        parent.AddChild(r);
-        NewIcon(r, icon, 16, tint);
-        var l = NewLabel(r, size);
-        l.Text = text;
-        l.MouseFilter = Control.MouseFilterEnum.Ignore;
-        return r;
-    }
-
-    /// <summary>Where a row and its bin are, for the automated tour.</summary>
-    internal Vector2 SaveRowPoint(int i) => ((Control)_saveRows.GetChild(i)).GetGlobalRect().Position + new Vector2(90, 60);
-    internal Vector2 SaveBinPoint(int i) => ((Control)_saveRows.GetChild(i)).FindChildren("*", "Button", true, false)[0] is Control b ? b.GetGlobalRect().GetCenter() : default;
+    /// <summary>Where a card and its bin are, for the automated tour; the bin is there once the card is pointed at.</summary>
+    internal Vector2 SaveRowPoint(int i) => ((Control)_saveCards.GetChild(i)).GetGlobalRect().GetCenter();
+    internal Vector2 SaveBinPoint(int i) => _saveCards.GetChild(i).GetChild<Control>(1).GetGlobalRect().GetCenter();
     internal Vector2 SaveButtonPoint => _saveButton.GetGlobalRect().GetCenter();
+    internal Vector2 LoadButtonPoint => _loadButton.GetGlobalRect().GetCenter();
     internal Vector2 NewCityPoint => _newCity.GetGlobalRect().GetCenter();
     internal Vector2 NewConfirmPoint => _newConfirm.GetGlobalRect().GetCenter();
 

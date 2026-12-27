@@ -247,7 +247,7 @@ public partial class ToolController : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         // a question on screen wants its answer first, and so does which city to play
-        if (_main.Asking || _main.Choosing) return;
+        if (_main.Asking || _main.Covered) return;
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:

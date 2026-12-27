@@ -385,7 +385,7 @@ public partial class Hud : CanvasLayer
         var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
         var load = _loadButton = NewButton(row, "load");
-        load.Pressed += () => { if (_saves.Visible) CloseSaves(); else OpenSaves(); };
+        load.Pressed += OpenSaves;
         Tip(mute, "mute");
         Tip(gear, "gear");
         Tip(save, "save");
@@ -1728,7 +1728,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -1770,7 +1770,6 @@ public partial class Hud : CanvasLayer
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;
         _warn.Position = new Vector2((vp.X - _warn.Size.X) / 2, m);
-        _saves.Position = (vp - _saves.Size) / 2;
     }
 
     public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;

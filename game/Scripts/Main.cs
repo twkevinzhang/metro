@@ -175,6 +175,8 @@ public partial class Main : Node3D
         if (autosaves is not null) _ = AutosaveShots(autosaves["--autosaves=".Length..]);
         var start = Array.Find(args, a => a.StartsWith("--start="));
         if (start is not null) _ = StartShots(start["--start=".Length..]);
+        var wall = Array.Find(args, a => a.StartsWith("--save-wall="));
+        if (wall is not null) _ = SaveWallShots(wall["--save-wall=".Length..]);
         var pictures = Array.Find(args, a => a.StartsWith("--start-pictures="));
         if (pictures is not null) _ = StartPictures(pictures["--start-pictures=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
@@ -453,7 +455,15 @@ public partial class Main : Node3D
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } k || Choosing) return;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (_hud.Covered)
+        {
+            if (k.Keycode != Key.Escape) return;
+            _hud.Back();
+            // or the tool in hand would be put down as well
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         switch (k.Keycode)
         {
             case Key.Space: SetSpeed(Host.Speed == GameSpeed.Paused ? _lastRunningSpeed : GameSpeed.Paused); break;
@@ -1701,8 +1711,8 @@ public partial class Main : Node3D
 
     public bool Asking => _hud.Asking;
 
-    /// <summary>The start screen is up: no city is being played yet.</summary>
-    public bool Choosing => _hud.Choosing;
+    /// <summary>A city is being chosen, on the start screen or among the saves: the one behind cannot be touched.</summary>
+    public bool Covered => _hud.Covered;
 
     public void AskPay(MetroQuote quote, Action<bool> yes) => _hud.AskPay(quote, yes);
 
