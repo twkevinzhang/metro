@@ -25,7 +25,7 @@ public sealed class Residents
     public bool[] Drives = [];
     /// <summary>How the current or last trip was made.</summary>
     public ShopMode[] Ride = [];
-    /// <summary>How they last got to the work they have now, or null when they have not yet, as far as is known. Not saved.</summary>
+    /// <summary>How they last got to the work they have now, or null when they have not yet, as far as is known.</summary>
     public ShopMode?[] WorkRide = [];
     public bool[] Alive = [];
     /// <summary>Bumped each time a slot is reused; trip tokens carry it.</summary>

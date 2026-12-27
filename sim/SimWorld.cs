@@ -204,7 +204,7 @@ public sealed partial class SimWorld
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
         var tokens = new List<int>();
         foreach (var rd in d.Residents) tokens.Add(w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
-            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1)));
+            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1, Commute: rd.Commute, WorkRide: (ShopMode?)rd.By)));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);

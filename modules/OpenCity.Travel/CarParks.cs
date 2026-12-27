@@ -118,6 +118,8 @@ public sealed class CarParks(Func<int, Spaces> spacesOf, CarpoolSettings carpool
     /// <summary>The building somebody last had a space at when they went to work, -1 when that is not known.</summary>
     public int UsualPlace(int who) => _usual.GetValueOrDefault(who, -1);
 
+    public void RestoreUsual(int place, int who) => _usual[who] = place;
+
     /// <summary>A building is gone, given up or somewhere else now: the cars there are nobody's any more.</summary>
     public void Close(int place)
     {

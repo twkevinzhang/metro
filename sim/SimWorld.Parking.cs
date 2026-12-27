@@ -344,12 +344,20 @@ public sealed partial class SimWorld
         return (People.State[r] == ResidentState.ToHome && People.WorkRide[r] == ShopMode.Car && _parks.UsualPlace(who.Token) is >= 0 and var usual ? usual : null, null);
     }
 
+    /// <summary>Where somebody parks to go to work. Without it everybody who drives would seem to have no space of their own any more, and look for another job.</summary>
+    internal int? UsualSpaceToKeep(in SavedResident who) => NeedsParking && _parks.UsualPlace(who.Token) is >= 0 and var usual ? usual : null;
+
+    /// <summary>The building a resident last parked at to go to work, or -1.</summary>
+    internal int UsualSpace(int r) => _parks.UsualPlace(People.Token(r));
+
     /// <param name="tokens">Of the residents, in the order they were kept in.</param>
     private void RestoreParking(SaveGame.Data d, List<int> tokens)
     {
         (NeedsParking, WantsParking) = (d.Parking, d.WantsParking);
         if (!NeedsParking) return;
         bool Stands(int place) => place >= 0 && place < Buildings.Count && Buildings[place] is not null;
+        for (var i = 0; i < tokens.Count; i++)
+            if (d.Residents[i] is { Usual: { } usual } && Stands(usual)) _parks.RestoreUsual(usual, tokens[i]);
         for (var i = 0; i < tokens.Count; i++)
             if (d.Residents[i] is { Space: { } place } r && Stands(place))
             {

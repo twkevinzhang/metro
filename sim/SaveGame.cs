@@ -270,6 +270,11 @@ public static class SaveGame
         /// <summary>How long the last drive to work took, in whole game minutes.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public byte Drive { get; set; }
+        /// <summary>How long they last took to get to work, in game minutes, and by what, as <see cref="ShopMode"/>; left out in older saves.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public float Commute { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte? By { get; set; }
         /// <summary>The last stage of school finished, as <see cref="Schooling"/>; saves from before schooling have none.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public byte Schooled { get; set; }
@@ -286,6 +291,9 @@ public static class SaveGame
         /// <summary>The car they came in, shared by those with the same number; null for whoever was on the way home in it, and with <see cref="Space"/>.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Car { get; set; }
+        /// <summary>The building they last parked at to go to work, unless it is <see cref="Space"/>; null in older saves.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Usual { get; set; }
     }
 
     public static void Save(SimWorld w, Stream s) => Save(Capture(w), s);
@@ -390,8 +398,8 @@ public static class SaveGame
             var (space, car) = w.SpaceToKeep(r);
             d.Residents.Add(new ResidentData
             {
-                Space = space, Car = car,
-                Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive),
+                Space = space, Car = car, Usual = w.UsualSpaceToKeep(r) is var usual && usual == space ? null : usual,
+                Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive), Commute = MathF.Round(r.Commute, 1), By = (byte?)r.WorkRide,
                 Schooled = (byte)r.Schooled, StudyDays = r.StudyDays, Enrolled = r.Enrolled, Waiting = r.WaitingSince < 0 ? null : r.WaitingSince,
             });
         }
