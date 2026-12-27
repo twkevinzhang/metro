@@ -181,7 +181,7 @@ public sealed partial class SimWorld
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
             (b.LandState.EmptyDays, b.LandState.MendedDays) = (bd.EmptyDays, bd.MendedDays);
-            (b.CivicState.Thefts, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
+            (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
@@ -199,7 +199,7 @@ public sealed partial class SimWorld
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
-        w.TheftLossYesterday = d.TheftLoss;
+        w.CrimeLossYesterday = d.TheftLoss;
         (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade) = (d.ExportsToday, d.LastExports, d.LastParking, d.LastOutsideTrade);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back

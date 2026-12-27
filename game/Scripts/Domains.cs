@@ -811,6 +811,7 @@ public partial class Domains : Node3D
     private void Figures(SimWorld w)
     {
         void Add(string icon, string key, string value) => Stats.Add((icon, key, value));
+        void Unschooled() { if (w.NeedsServices) Add("school1", "stat.unschooled", w.Unschooled.ToString("#,0")); }
         static string Pct(float v) => $"{v * 100:0}%";
         // the plants leave out whoever they cannot supply any more, but it is asked of them all the same
         void Usage(string icon, BuildingKind plant, int spare, Func<Building, bool> served, Func<int, bool> reaches)
@@ -902,6 +903,8 @@ public partial class Domains : Node3D
                 Add("crime", "stat.crimesToday", w.CrimesToday.ToString("#,0"));
                 Add("police", "stat.caught", w.CaughtToday.ToString("#,0"));
                 Add("car", "stat.patrols", w.PatrolCarsOut.ToString());
+                Add("police", "stat.cover", Pct(w.PoliceCover));
+                Unschooled();
                 break;
             case Domain.Fire:
                 Add("fire", "stat.firesToday", w.FiresToday.ToString("#,0"));
@@ -910,6 +913,7 @@ public partial class Domains : Node3D
                 Add("clock", "stat.response", Minutes(w.FireResponseToday > 0 ? w.FireResponseToday : w.FireResponseYesterday));
                 Add("car", "stat.engines", w.FireEnginesOut.ToString());
                 Add("fire", "stat.cover", Pct(w.FireCover));
+                Unschooled();
                 break;
             case Domain.Health:
                 Add("clinic", "stat.health", Pct(w.HealthRate));
@@ -919,6 +923,7 @@ public partial class Domains : Node3D
                 Add("clock", "stat.response", Minutes(w.AmbulanceResponseToday > 0 ? w.AmbulanceResponseToday : w.AmbulanceResponseYesterday));
                 Add("car", "stat.ambulances", w.AmbulancesOut.ToString());
                 Add("clinic", "stat.cover", Pct(w.ClinicCover));
+                Unschooled();
                 break;
             case Domain.Metro:
                 Add("metro", "stat.riders", w.Metro.RidersToday.ToString("#,0"));
@@ -973,7 +978,7 @@ public partial class Domains : Node3D
                 Add("power", "stat.places", places.ToString("#,0"));
                 Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
                 Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");
-                if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
+                if (w.NeedsServices) Add("crime", "stat.crimeLoss", w.CrimeLossYesterday.ToString("−#,0;;0"));
                 if (w.UnsavedLossYesterday > 0) Add("clinic", "stat.unsavedLoss", w.UnsavedLossYesterday.ToString("−#,0"));
                 if (w.ProtestLossYesterday > 0) Add("protest", "stat.protestLoss", w.ProtestLossYesterday.ToString("−#,0"));
                 break;

@@ -14,8 +14,8 @@ public sealed partial class SimWorld
     public int CaughtToday => _civic.Safety.CaughtToday;
     public int CrimesYesterday => _civic.Safety.CrimesYesterday;
     public int CaughtYesterday => _civic.Safety.CaughtYesterday;
-    /// <summary>Tax the city went without yesterday because of thefts nobody stopped.</summary>
-    public long TheftLossYesterday { get; internal set; }
+    /// <summary>What the crimes nobody stopped cost the city yesterday.</summary>
+    public long CrimeLossYesterday { get; internal set; }
     /// <summary>Occupant-weighted average crime of all zoned buildings, 0..1.</summary>
     public float CrimeRate => _civic.Safety.CrimeRate;
     /// <summary>Patrol cars on duty.</summary>

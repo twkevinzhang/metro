@@ -65,7 +65,8 @@ public sealed class Coverage
     /// their radius, the university serves the whole city; the seats of a stage are counted for the city as a
     /// whole. A school or station without a road does not open.
     /// </summary>
-    internal void Survey(int heads)
+    /// <param name="load">See <see cref="Headcount.Load"/>.</param>
+    internal void Survey(int load)
     {
         Array.Clear(_parkBonus);
         Array.Clear(_parkSecond);
@@ -115,7 +116,7 @@ public sealed class Coverage
         }
         for (var i = 0; i < _parkBonus.Length; i++) _parkBonus[i] += _parkSecond[i];
         SurveyLand();
-        var pop = Math.Max(1, heads);
+        var pop = Math.Max(1, load);
         (ElementarySeats, HighSchoolSeats, UniversitySeats) = (seatsE, seatsH, seatsU);
         Police = new(_policeNear, Math.Min(1f, police / (float)pop));
         Fire = new(_fireNear, Math.Min(1f, fire / (float)pop));

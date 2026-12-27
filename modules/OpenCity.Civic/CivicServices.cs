@@ -31,7 +31,7 @@ public sealed class CivicServices
     public static bool IsTown(int population) => population >= CivicSpecs.ServicesFromPopulation;
 
     /// <summary>First half of looking the services over: where they reach and what they do to the land. The land has to be valued by it before <see cref="Assess"/>.</summary>
-    public void Survey(int heads) => Coverage.Survey(heads);
+    public void Survey(in Headcount people) => Coverage.Survey(people.Load);
 
     /// <summary>Second half: schooling, crime, fire risk and health of every building.</summary>
     /// <param name="conditions">By building number.</param>
@@ -63,12 +63,6 @@ public sealed class CivicServices
 
     /// <summary>Share of a home's workers that is off sick on a day.</summary>
     public static float SickLeave(CivicState state) => Math.Clamp((1 - state.Health) * CivicSpecs.SickPerHealth, 0, CivicSpecs.SickMax);
-
-    /// <summary>Share of its tax that thieves have left a building short of today.</summary>
-    public static float TheftLoss(CivicState state) => Math.Min(CivicSpecs.TheftLossMax, state.Thefts * CivicSpecs.TheftLoss);
-
-    /// <summary>Share of its tax that a building is short of today for people no ambulance reached.</summary>
-    public static float UnsavedLoss(CivicState state) => Math.Min(CivicSpecs.UnsavedLossMax, state.Unsaved * CivicSpecs.UnsavedLoss);
 
     /// <summary>Land value a building of a town loses to crime, fire risk and (homes only) poor health.</summary>
     public static float LandGap(CivicState state, ZoneType zone)

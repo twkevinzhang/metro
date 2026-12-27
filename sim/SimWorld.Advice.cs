@@ -6,12 +6,12 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late, NoMalls, Outsiders }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
 
-/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road, dollars lost by a coach terminal, people from off the map who work here. Below 0 while there is no figure yet.</param>
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road, dollars lost by a coach terminal, people without schooling, stations missing. Below 0 while there is no figure yet.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value, RoadTip Tip = RoadTip.None);
 
 /// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
@@ -52,7 +52,9 @@ public sealed partial class SimWorld
             {
                 var reach = Reach(BuildingKind.PoliceStation, CivicSpecs.ServicesFromPopulation);
                 // with stations everywhere it is no longer a matter of more of them
-                return reach.Grade == AdviceGrade.Fine && NeedsServices && CrimeRate > HighCrime && ExternalWorkers >= ManyOutsiders ? new(AdviceGrade.Trouble, AdviceFact.Outsiders, ExternalWorkers) : reach;
+                if (reach.Grade != AdviceGrade.Fine || !NeedsServices || CrimeRate <= HighCrime || Unschooled < ManyUnschooled) return reach;
+                // residents can be sent to school, the others only watched
+                return UnschooledFromOutside * 2 > Unschooled ? new(AdviceGrade.Trouble, AdviceFact.Outsiders, UnschooledFromOutside) : new(AdviceGrade.Trouble, AdviceFact.Unschooled, Unschooled);
             }
             case Adviser.Fire:
                 return Fires.Count > 0 ? new(AdviceGrade.Awful, AdviceFact.Burning, Fires.Count) : Reach(BuildingKind.FireStation, CivicSpecs.ServicesFromPopulation);
@@ -95,7 +97,9 @@ public sealed partial class SimWorld
         }
 
         Advice Reach(BuildingKind service, int from) =>
-            Population >= from && LeftOut(service) is var share ? new(Over(share, 0.1f, 0.3f), AdviceFact.OutOfReach, share) : default;
+            Population < from ? default
+            : LeftOut(service) is var share && Over(share, 0.1f, 0.3f) is var grade && Over(Unserved(service), 0.1f, 0.3f) is var worse && worse > grade
+                ? new(worse, AdviceFact.Stretched, StationsShort(service)) : new(grade, AdviceFact.OutOfReach, share);
 
         // the worst of it first
         Advice Transit(int lines, int broken, float full, bool counted) =>
@@ -105,9 +109,9 @@ public sealed partial class SimWorld
             : new(AdviceGrade.Fine, AdviceFact.Load, full > 0 || counted ? full : -1);
     }
 
-    /// <summary>With more crime than this, which is where buildings begin to be robbed, and so many staff from off the map, they are a good part of the reason.</summary>
+    /// <summary>With more crime than this, which is where buildings begin to be robbed, and so many people without schooling, they are a good part of the reason.</summary>
     private const float HighCrime = CivicSpecs.CrimeQuiet;
-    private const int ManyOutsiders = 500;
+    private const int ManyUnschooled = 500;
 
     /// <summary>So many malls by a coach terminal bring it about the riders from outside it takes to pay for itself.</summary>
     private const int MallsForATerminal = 3;

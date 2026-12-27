@@ -633,10 +633,10 @@ public partial class StatusCard : PanelContainer
         _chips[(int)Need.Trash].Set(!s.Vacant, s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
         // a missing service is a fault only once the city is big enough to need it
         Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
-        var why = s.NeedsServices && s.FromOutside > 0 ? string.Format(L10n.T("need.outsiders"), s.FromOutside.ToString("#,0")) : "";
+        var why = s.NeedsServices && s.Unschooled > 0 ? string.Format(L10n.T("need.unschooled"), s.Unschooled.ToString("#,0")) : "";
         _chips[(int)Need.Police].Set(true, Service(s.Police), why);
         _chips[(int)Need.Fire].Set(true, Service(s.Fire), why);
-        // where people from off the map are, somebody may be taken ill as well
+        // where people without schooling are, somebody may be taken ill as well
         _chips[(int)Need.Clinic].Set(home || why.Length > 0, Service(s.Clinic), why);
         _chips[(int)Need.School1].Set(home, s.Elementary > 0.5f ? Chip.State.Ok : s.Elementary > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);

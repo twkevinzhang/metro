@@ -221,7 +221,7 @@ internal static partial class Bots
 
         /// <summary>What there is to lose, and what was lost yesterday.</summary>
         private string TroubleToday =>
-            $", {W.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false })} homes {W.Buildings.Count(b => b is { Kind: BuildingKind.PoliceStation })} police {W.Buildings.Count(b => b is { Kind: BuildingKind.FireStation })} fire stations {W.Buildings.Count(b => b is { Kind: BuildingKind.Clinic })} clinics, yesterday {W.CrimesYesterday} crimes {W.CaughtYesterday} caught ${W.TheftLossYesterday} stolen {W.FiresYesterday} fires {W.BurnedYesterday} burned {W.CallsYesterday} calls {W.MissedYesterday} missed";
+            $", {W.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false })} homes {W.Buildings.Count(b => b is { Kind: BuildingKind.PoliceStation })} police {W.Buildings.Count(b => b is { Kind: BuildingKind.FireStation })} fire stations {W.Buildings.Count(b => b is { Kind: BuildingKind.Clinic })} clinics, yesterday {W.CrimesYesterday} crimes {W.CaughtYesterday} caught ${W.CrimeLossYesterday} crime cost {W.FiresYesterday} fires {W.BurnedYesterday} burned {W.CallsYesterday} calls {W.MissedYesterday} missed, {W.Unschooled} unschooled {W.UnschooledFromOutside} of them outsiders";
 
         private string HaulToday => !_style.Highways || _haul.Count == 0 ? ""
             : $", yesterday {_haul[^1].Exports} exports, outsiders {_haul[^1].Outsiders}% of {_haul[^1].Limit}%, coaches {_haul[^1].ByCoach}% of staff net {_haul[^1].CoachNet}, {_haul[^1].CoachRiders} riders, {_haul[^1].NearCoach}% of outsiders by a terminal, {_haul[^1].Shoppers} shoppers from outside {_haul[^1].ShoppersByCoach}% by coach";

@@ -122,8 +122,8 @@ public sealed class HudData
         public int Customers = -1, CustomersNeeded;
         /// <summary>Malls: people from outside the map who bought something, besides those.</summary>
         public int Outsiders;
-        /// <summary>Shops and firms: people from off the map who bring trouble with them, staff and yesterday's shoppers.</summary>
-        public int FromOutside;
+        /// <summary>People without schooling, who bring trouble with them; see <see cref="SimWorld.UnschooledAt"/>.</summary>
+        public int Unschooled;
         public int[] ArrivedBy = [0, 0, 0, 0];
         /// <summary>Workplaces: how yesterday's staff came in, by <see cref="ShopMode"/>. Homes: how those who live there last got to work.</summary>
         public int[] CameBy = [0, 0, 0, 0];
@@ -196,7 +196,7 @@ public sealed class HudData
         }
         float Plants(int spare) => 1 - spare / (float)(Count(b.Kind) * Specs.UtilityCapacity);
         float Pupils() => school is { Seats: > 0 } s ? s.Studying / (float)s.Seats : 0;
-        float Served(int serves) => w.Population / (float)(Count(b.Kind) * serves);
+        float Served(int serves) => w.ServiceLoad / (float)(Count(b.Kind) * serves);
         return b.Kind switch
         {
             BuildingKind.PowerPlant => Plants(w.PowerSpare),
@@ -212,7 +212,9 @@ public sealed class HudData
         };
     }
 
-    /// <summary>The services the toolbar has a button for, with the share of the people each does not get to.</summary>
+    /// <summary>Of those services: how many more stations it takes, where it is only their staff that does not go round.</summary>
+    public readonly Dictionary<BuildingKind, int> Short = [];
+    /// <summary>The services the toolbar has a button for, with the share of the people each fails.</summary>
     public readonly Dictionary<BuildingKind, float> LeftOut = new() { [BuildingKind.PoliceStation] = 0, [BuildingKind.FireStation] = 0, [BuildingKind.Clinic] = 0, [BuildingKind.ElementarySchool] = 0 };
 
     public void Capture(SimWorld w, Int2? selected, int selectedLine, int selectedMetro = -1)
@@ -226,7 +228,7 @@ public sealed class HudData
         WantsParking = w.WantsParking;
         (Happiness, HappinessBefore, Protest) = (w.CityHappiness, w.CityHappinessBefore, w.ProtestNow);
         (HappinessParts[0], HappinessParts[1], HappinessParts[2], HappinessParts[3]) = w.HappinessParts;
-        foreach (var k in LeftOut.Keys) LeftOut[k] = w.LeftOut(k);
+        foreach (var k in LeftOut.Keys) (LeftOut[k], Short[k]) = (w.Unserved(k), w.LeftOut(k) > CivicSpecs.LeftOutTolerated ? 0 : w.StationsShort(k));
         Day = w.Clock.Day + 1;
         Hour = w.Clock.HourOfDay;
         DemandR = w.DemandR;
@@ -350,11 +352,11 @@ public sealed class HudData
             else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
+            if (b is { Kind: BuildingKind.Zoned, Abandoned: false }) Selected.Unschooled = w.UnschooledAt(b);
             if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false })
             {
                 var (local, outside) = w.StaffOf(b);
                 if (local + outside > 0) Selected.StaffFrom = [local, outside];
-                Selected.FromOutside = outside + b.MallState.OutsideByYesterday.Sum();
             }
             if (Selected.Wanted != Schooling.None && !b.Abandoned)
             {

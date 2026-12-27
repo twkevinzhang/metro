@@ -2,11 +2,16 @@ namespace OpenCity.Sim;
 
 /// <summary>The people of the city.</summary>
 /// <param name="Population">Who lives here; decides whether the place is a town.</param>
-/// <param name="Heads">Everybody the services have to look after, commuters from outside included.</param>
-public readonly record struct Headcount(int Population, int Heads, int Employed, int Unemployed);
+/// <param name="Heads">Everybody the services have to look after, people from off the map included.</param>
+/// <param name="Unschooled">Those of them who never finished elementary school, residents or not.</param>
+public readonly record struct Headcount(int Population, int Heads, int Employed, int Unemployed, int Unschooled = 0)
+{
+    /// <summary>How many people of the usual kind it takes to keep the services as busy.</summary>
+    public int Load => Heads + (CivicSpecs.UnschooledCountAs - 1) * Unschooled;
+}
 
-/// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1; <paramref name="Outsiders"/>, how many people from off the map work there or came to shop.</summary>
-public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution, int Outsiders = 0);
+/// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1; <paramref name="Unschooled"/>, how many people without schooling are there: residents at home, those from off the map where they work or came to shop.</summary>
+public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution, int Unschooled = 0);
 
 /// <summary>Where a service gets to, and how far its staff stretches over the whole population, 0..1.</summary>
 public readonly record struct ServiceReach(bool[] Near, float Cover)

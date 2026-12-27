@@ -705,7 +705,7 @@ public partial class Hud : CanvasLayer
         {
             var share = d.LeftOut[c.Service];
             c.Dot.Visible = share > CivicSpecs.LeftOutTolerated;
-            var tip = L10n.Tip(c.Key) + (c.Dot.Visible ? "\n" + string.Format(L10n.T("leftOut." + c.Service), Mathf.RoundToInt(share * 100)) : "");
+            var tip = L10n.Tip(c.Key) + (c.Dot.Visible ? "\n" + (d.Short[c.Service] is > 0 and var more ? string.Format(L10n.T("short." + c.Service), more) : string.Format(L10n.T("leftOut." + c.Service), Mathf.RoundToInt(share * 100))) : "");
             if (c.Button.TooltipText != tip) c.Button.TooltipText = tip;
         }
     }
