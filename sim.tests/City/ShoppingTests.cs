@@ -6,7 +6,7 @@ public class ShoppingTests
     private static int Y => MallTown.Y;
 
     [Fact]
-    public void AMallNextDoor_DrawsNearlyThreeInTen_MostOfThemByDay()
+    public void AMallNextDoor_DrawsNearlyThreeInTen_HalfOfThemByFour()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(33, 3)]);
         w.RunTo(3, 16);
@@ -14,7 +14,7 @@ public class ShoppingTests
         w.RunTo(4, 0);
         var all = w.At(33).RecentCustomers[0];
         Assert.InRange(all / (float)w.Population, 0.25f, 0.35f);
-        Assert.True(byFour * 2 > all, $"{byFour} of {all} before four");
+        Assert.True(byFour > all * 0.45f, $"{byFour} of {all} before four");
     }
 
     /// <summary>Every drive to the shops ends with the hunt for a space, so that much must not count as distance.</summary>

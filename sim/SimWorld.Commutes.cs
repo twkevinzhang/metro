@@ -19,8 +19,12 @@ public sealed partial class SimWorld
         /// <summary>Physics seconds at the wheel from a home to a car park.</summary>
         private readonly Dictionary<(int Home, int CarPark), float> _drives = [];
 
+        private readonly Dictionary<int, (int Gate, RideQuote Rides)> _waysIn = [];
+        private static readonly RideQuote NoRides = new(float.PositiveInfinity, default, float.PositiveInfinity, default, float.PositiveInfinity, default);
+
         public void Forget()
         {
+            _waysIn.Clear();
             _ways.Clear();
             _rides.Clear();
             _drives.Clear();
@@ -40,11 +44,28 @@ public sealed partial class SimWorld
             if (by == ShopMode.Car && w.ExpectSpace(firm, token, from, drove: false, w.Traffic.Paths) is { } space) w._parks.Promise(space.Place, token);
         }
 
-        public ShopMode? ComesFromOutside(int firm)
+        public CommuteChoice? ComesFromOutside(int firm)
         {
-            if (!w.NeedsParking || MayDriveTo(firm) && w.GateFor(w.CellOf(firm), firm, inbound: true) >= 0) return ShopMode.Car;
-            var rides = w.RideBetween(OffMap, w.Door(firm, w.CellOf(firm)));
-            return float.IsFinite(Math.Min(rides.Metro, rides.Both)) ? ShopMode.Metro : float.IsFinite(rides.Bus) ? ShopMode.Bus : null;
+            var (gate, rides) = WayIn(firm);
+            var to = w.CellOf(firm);
+            if (to < 0) return null;
+            float drive = float.PositiveInfinity, onFoot = 0, fee = 0;
+            if (gate >= 0)
+            {
+                if (!w.NeedsParking) drive = w.Traffic.Paths.TravelSeconds(gate, to) + w.GateWait(gate);
+                else if (w.ExpectSpace(firm, -1, gate, drove: false, w.Traffic.Paths) is { } space)
+                    (drive, onFoot, fee) = (w.Traffic.Paths.TravelSeconds(gate, space.Cell) + w.GateWait(gate), space.Walk, FeeFor(space, firm));
+            }
+            var way = TripChooser.Choose(rides, gate, to, false, drive, TripChooser.ParkingSeconds + onFoot, prices: w.Prices, fee: fee);
+            return float.IsFinite(way.Seconds) ? new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond) : null;
+        }
+
+        /// <summary>The gate and the rides there are for whoever works at a firm and lives outside.</summary>
+        private (int Gate, RideQuote Rides) WayIn(int firm)
+        {
+            if (_waysIn.TryGetValue(firm, out var known)) return known;
+            var cell = w.CellOf(firm);
+            return _waysIn[firm] = (w.GateFor(cell, firm, inbound: true), cell < 0 ? NoRides : w.RideBetween(OffMap, w.Door(firm, cell)));
         }
 
         /// <summary>Whether somebody drives to a firm as it is, as far as is known.</summary>
@@ -56,14 +77,31 @@ public sealed partial class SimWorld
             var o = Between(home, firm);
             if (w.NeedsParking)
             {
-                var drive = float.PositiveInfinity;
+                float drive = float.PositiveInfinity, onFoot = 0, fee = 0;
                 if (w.ExpectSpace(firm, w.People.Token(resident), o.From, DrivesTo(resident, firm), w.Traffic.Paths) is { } space)
-                    drive = (space.Place == firm ? o.Drive : DriveTo(home, o.From, space)) * jam + space.Walk;
-                var way = TripChooser.Choose(o.Rides, o.From, o.To, false, drive, TripChooser.ParkingSeconds, o.Walk);
-                return new(way.Mode, way.Seconds * MinutesPerSecond);
+                    (drive, onFoot, fee) = ((space.Place == firm ? o.Drive : DriveTo(home, o.From, space)) * jam, space.Walk, FeeFor(space, firm));
+                var way = TripChooser.Choose(o.Rides, o.From, o.To, false, drive, TripChooser.ParkingSeconds + onFoot, o.Walk, w.Prices, fee);
+                return new(way.Mode, way.Seconds * MinutesPerSecond, way.Money * MinutesPerSecond);
             }
-            var trip = TripChooser.Choose(o.Rides, o.From, o.To, carFree, o.Drive * jam, TripChooser.ParkingSeconds, o.Walk);
-            return new(trip.Mode, trip.Seconds * MinutesPerSecond);
+            var trip = TripChooser.Choose(o.Rides, o.From, o.To, carFree, o.Drive * jam, TripChooser.ParkingSeconds, o.Walk, w.Prices);
+            return new(trip.Mode, trip.Seconds * MinutesPerSecond, trip.Money * MinutesPerSecond);
+        }
+
+        public float ParkingMinutes => TripChooser.ParkingSeconds * MinutesPerSecond;
+
+        public float MoneyFor(int resident, ShopMode by, float minutes)
+        {
+            int home = w.People.Home[resident], firm = w.People.Job[resident];
+            var prices = w.Prices;
+            if (by == ShopMode.Walk) return 0;
+            if (by == ShopMode.Car)
+            {
+                Space? space = w.NeedsParking ? w.ExpectSpace(firm, w.People.Token(resident), home >= 0 ? w.CellOf(home) : WayIn(firm).Gate, drove: true, w.Traffic.Paths) : null;
+                var wheel = Math.Max(0, minutes / MinutesPerSecond - (space?.Walk ?? 0));
+                return prices.Drive(wheel, space is { } s ? FeeFor(s, firm) : 0) * MinutesPerSecond;
+            }
+            var rides = home >= 0 ? Between(home, firm).Rides : WayIn(firm).Rides;
+            return prices.Worth(by == ShopMode.Bus ? rides.BusFares : prices.BusToMetro(rides) ? rides.BothFares : rides.MetroFares) * MinutesPerSecond;
         }
 
         public float DriveMinutes(int home, int firm) => Between(home, firm).Drive * MinutesPerSecond;
@@ -83,7 +121,7 @@ public sealed partial class SimWorld
         {
             if (_ways.TryGetValue((home, firm), out var known)) return known;
             var (from, to) = (w.CellOf(home), w.CellOf(firm));
-            if (from < 0 || to < 0) return _ways[(home, firm)] = new(from, to, float.PositiveInfinity, new(float.PositiveInfinity, default, float.PositiveInfinity, default, float.PositiveInfinity, default), float.PositiveInfinity);
+            if (from < 0 || to < 0) return _ways[(home, firm)] = new(from, to, float.PositiveInfinity, NoRides, float.PositiveInfinity);
             var (door, goal) = (w.Door(home, from), w.Door(firm, to));
             return _ways[(home, firm)] = new(from, to, w.Traffic.Paths.TravelSeconds(from, to), w.RideBetween(door, goal), w._onFootTo.AllTheWay(door, goal));
         }

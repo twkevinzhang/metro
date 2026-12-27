@@ -18,6 +18,12 @@ internal readonly record struct Outlook(int From, int To, int Start, int End, Ri
 /// <summary>Finds out what a trip would take, has <see cref="TripChooser"/> pick a way, and sends people off that way.</summary>
 public sealed partial class SimWorld
 {
+    /// <summary>What money means to people on their way.</summary>
+    internal TripPrices Prices => TripPrices.Of(Tuning.MinutesPerDollar, Tuning.FuelPerMinute);
+
+    /// <summary>Dollars one way for a space that is not at the door: the fee is for there and back.</summary>
+    private static float FeeFor(in Space space, int destination) => space.Place == destination ? 0 : Specs.ParkingFee / 2f;
+
     private int CellOf(int place) => place >= 0 ? Buildings[place]?.AccessCell ?? -1 : -1;
 
     private readonly WalkingDistance _onFootTo;
@@ -62,13 +68,13 @@ public sealed partial class SimWorld
         // the road looks empty before the rush: commuters go by what it was like last time, or all of them would
         // pick the car every morning and jam it again
         if (commute) drive = Math.Max(drive, remembered - onFoot);
-        drive += onFoot;
         if (!drivable || leaves && parked is null) drive = float.PositiveInfinity;
         var walk = (commute || NeedsParking) && place >= 0 && destination >= 0 ? _onFootTo.AllTheWay(Door(place, start), Door(destination, end)) : float.PositiveInfinity;
         var rides = RideBetween(Door(place, start), Door(destination, end));
-        var parking = commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds;
+        var parking = (commute ? TripChooser.ParkingSeconds : TripChooser.ShopParkingSeconds) + onFoot;
+        var fee = space is { } paid ? FeeFor(paid, destination) : 0;
         // whoever came by car does not leave it behind
-        var trip = parked is not null && drivable ? new(ShopMode.Car, drive + parking) : TripChooser.Choose(rides, o.From, o.To, carFree && !NeedsParking, drive, parking, walk);
+        var trip = parked is not null && drivable ? new(ShopMode.Car, drive + parking) : TripChooser.Choose(rides, o.From, o.To, carFree && !NeedsParking, drive, parking, walk, Prices, fee);
         return o with { Rides = rides, Walk = walk, Trip = trip };
     }
 
@@ -109,7 +115,7 @@ public sealed partial class SimWorld
 
     /// <inheritdoc cref="TripChooser.Choose"/>
     /// <param name="start">Where a ride would start; <paramref name="from"/> is where a car would, -1 for nowhere. Likewise the ends.</param>
-    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking);
+    internal TripChoice ChooseTrip(int start, int end, int from, int to, bool carFree, float drive, float parking) => TripChooser.Choose(RideBetween(start, end), from, to, carFree, drive, parking, prices: Prices);
 
     /// <summary>Finds everybody who is on foot right now, all the way or to, from or between rides.</summary>
     internal void OnFoot(List<OnFoot> into)
@@ -121,6 +127,6 @@ public sealed partial class SimWorld
     private RideQuote RideBetween(Footing from, Footing to)
     {
         var o = Transit.Quote(from, to);
-        return new(o.Metro, o.ByMetro, o.Bus, o.ByBus, o.Both, o.ByBoth);
+        return new(o.Metro, o.ByMetro, o.Bus, o.ByBus, o.Both, o.ByBoth) { MetroFares = o.MetroFares, BusFares = o.BusFares, BothFares = o.BothFares };
     }
 }

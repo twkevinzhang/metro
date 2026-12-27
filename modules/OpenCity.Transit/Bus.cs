@@ -232,6 +232,19 @@ public sealed class BusNetwork
         return t.Dist[s];
     }
 
+    /// <summary>How many buses <see cref="Plan"/> has somebody get on between two stops: each takes a fare.</summary>
+    internal int Boardings(int fromStop, int destStop)
+    {
+        var n = 0;
+        // no way calls at a stop twice
+        for (var at = fromStop; at != destStop && n < _stopCells.Length; n++)
+        {
+            if (!float.IsFinite(Plan(at, destStop, out var leg)) || Line(leg.line) is not { } line) return n;
+            at = line.Route[leg.alight];
+        }
+        return n;
+    }
+
     /// <summary>Has everything asked meanwhile worked out by other driving times and forgotten afterwards.</summary>
     internal void Aside(ITravelTimes drives, Action look)
     {

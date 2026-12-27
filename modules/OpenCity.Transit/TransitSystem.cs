@@ -1,7 +1,13 @@
 namespace OpenCity.Sim;
 
 /// <summary>The quickest ride of each kind between two places, in physics seconds door to door; +inf where there is none.</summary>
-public readonly record struct TransitQuote(float Metro, RidePlan ByMetro, float Bus, RidePlan ByBus, float Both, RidePlan ByBoth);
+public readonly record struct TransitQuote(float Metro, RidePlan ByMetro, float Bus, RidePlan ByBus, float Both, RidePlan ByBoth)
+{
+    /// <summary>What the fares come to, in dollars.</summary>
+    public int MetroFares => MetroNetwork.Fare;
+    public int BusFares { get; init; }
+    public int BothFares { get; init; }
+}
 
 /// <summary>
 /// Buses, the metro, and the passengers who change between them. The city's clock drives <see cref="Metro"/> and <see cref="Buses"/>
@@ -48,8 +54,16 @@ public sealed partial class TransitSystem
         var metro = Metro.Seconds(from, to, out var byMetro);
         var bus = Buses.Seconds(from, to, out var byBus);
         var both = _transfers.Seconds(from, to, out var byBoth);
-        return new(metro, byMetro, bus, byBus, both, byBoth);
+        return new(metro, byMetro, bus, byBus, both, byBoth)
+        {
+            BusFares = float.IsFinite(bus) ? BusFares(byBus) : 0,
+            BothFares = float.IsFinite(both) ? MetroNetwork.Fare + BusFares(byBoth) : 0,
+        };
     }
+
+    private int BusFares(RidePlan plan) => BusNetwork.Fare * (Rides(plan.BusIn1, plan.BusIn2) + Rides(plan.BusOut1, plan.BusOut2));
+
+    private int Rides(int from, int to) => from < 0 || to < 0 ? 0 : Buses.Network.Boardings(from, to);
 
     /// <summary>Finds everywhere that one ride from this door, changes between lines of its kind included, lets people off, the soonest reached first.</summary>
     public void RidesFrom(Footing door, List<RideEnd> into)

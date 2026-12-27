@@ -91,14 +91,21 @@ internal sealed class Town : IBuildings, ICommutes
     public bool MayDriveTo(int firm) => !NoSpace.Contains(firm);
     public readonly List<(int Resident, int Firm, ShopMode By)> Hired = [];
     public void Took(int resident, int firm, ShopMode by) => Hired.Add((resident, firm, by));
-    public ShopMode? ComesFromOutside(int firm) => MayDriveTo(firm) ? ShopMode.Car : null;
+    /// <summary>What it costs people from outside to get to a firm by car, 10 where nothing else is said; and those they come to by train.</summary>
+    public readonly Dictionary<int, float> FromOutside = [];
+    public readonly HashSet<int> TrainFromOutside = [];
+    public CommuteChoice? ComesFromOutside(int firm) => TrainFromOutside.Contains(firm) ? new(ShopMode.Metro, 20) : MayDriveTo(firm) ? new(ShopMode.Car, FromOutside.GetValueOrDefault(firm, 10)) : null;
 
     public CommuteChoice Choose(int resident, int home, int firm, bool carFree, float jam)
     {
         var (drive, metro) = (MayDriveTo(firm) ? DriveMinutes(home, firm) * jam : float.PositiveInfinity, WayTo.TryGetValue(firm, out var way) ? way.Metro : float.PositiveInfinity);
-        return metro < drive ? new(ShopMode.Metro, metro) : new(ShopMode.Car, drive);
+        return metro < drive ? new(ShopMode.Metro, metro) : new(ShopMode.Car, drive, DriveMoney);
     }
 
+    /// <summary>What getting to work costs everybody by car, in minutes.</summary>
+    public float DriveMoney;
+    public float ParkingMinutes { get; set; }
+    public float MoneyFor(int resident, ShopMode by, float minutes) => by == ShopMode.Car ? DriveMoney : 0;
     public float DriveMinutes(int home, int firm) => WayTo.TryGetValue(firm, out var way) ? way.Drive : Lot(firm).Cell.ManhattanTo(Lot(home).Cell) * PerCell;
     public IReadOnlyList<RideEnd> RidesFrom(int home) => Trains;
 

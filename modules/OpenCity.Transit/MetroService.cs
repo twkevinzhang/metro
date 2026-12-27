@@ -437,10 +437,6 @@ public sealed partial class MetroService
     /// <summary>The portal a line runs to, or -1.</summary>
     public int PortalOf(MetroLine line) => _stations.IsPortal(line.Stations[0]) ? line.Stations[0] : _stations.IsPortal(line.Stations[^1]) ? line.Stations[^1] : -1;
 
-    /// <summary>Where the stations stand that can be reached from a portal, changes included.</summary>
-    public Int2[] ReachedFrom(int portal) =>
-        Network.Served.Where(s => !_stations.IsPortal(s) && float.IsFinite(Network.Plan(portal, s, out _))).Select(_stations.Cell).ToArray();
-
     /// <summary>Adds the stations that trains from near this door go to.</summary>
     internal void RidesFrom(Footing door, List<RideEnd> into)
     {

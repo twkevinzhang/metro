@@ -315,7 +315,7 @@ public sealed partial class SimWorld
             // the car is gone with the car park
             Footing from = leg.Cell, end = leg.Destination == Residents.Outside ? OffMap : Door(leg.Destination, to);
             var walk = leg.Destination >= 0 ? _onFootTo.AllTheWay(from, end) : float.PositiveInfinity;
-            var trip = TripChooser.Choose(RideBetween(from, end), leg.Cell, to, carFree: false, float.PositiveInfinity, 0, walk);
+            var trip = TripChooser.Choose(RideBetween(from, end), leg.Cell, to, carFree: false, float.PositiveInfinity, 0, walk, Prices);
             if (trip.Mode != ShopMode.Car)
             {
                 Life.GoesWithoutCar(r, trip.Mode);

@@ -1,15 +1,22 @@
 namespace OpenCity.Sim;
 
 /// <summary>The quickest ride of each kind between two places, in physics seconds door to door; +inf where there is none.</summary>
-public readonly record struct RideQuote(float Metro, RidePlan ByMetro, float Bus, RidePlan ByBus, float Both, RidePlan ByBoth);
+public readonly record struct RideQuote(float Metro, RidePlan ByMetro, float Bus, RidePlan ByBus, float Both, RidePlan ByBoth)
+{
+    /// <summary>What the fares come to, in dollars.</summary>
+    public float MetroFares { get; init; }
+    public float BusFares { get; init; }
+    public float BothFares { get; init; }
+}
 
 /// <summary>What a trip would take: physics seconds at the wheel, +inf where no road leads, and the rides there are instead.</summary>
 public readonly record struct TripQuote(float Drive, RideQuote Ride);
 
 /// <summary>A way to make a trip. Ride means nothing by car or on foot.</summary>
-public readonly record struct TripChoice(ShopMode Mode, float Seconds, RidePlan Ride = default);
+/// <param name="Money">What it costs besides, in physics seconds: see <see cref="TripPrices"/>.</param>
+public readonly record struct TripChoice(ShopMode Mode, float Seconds, RidePlan Ride = default, float Money = 0);
 
-/// <summary>How somebody gets from one place to another: by car, by whichever ride is quicker, or on foot.</summary>
+/// <summary>How somebody gets from one place to another: by car, by whichever ride is better, or on foot. Time and money both count.</summary>
 public static class TripChooser
 {
     /// <summary>Physics seconds to park at home or at work, and near the shops, where finding a space takes longer. Without that the empty midday roads would make the car quickest everywhere.</summary>
@@ -23,19 +30,23 @@ public static class TripChooser
     /// <summary>Extra physics seconds a car owner accepts from the metro over driving: nothing on short hops, up to 90 on trips across town.</summary>
     public static float DriverSlack(int cells) => Math.Clamp((cells - SlackFromCells) * SlackPerCell, 0f, SlackMax);
 
-    /// <summary>Whichever is fastest door to door right now: car, metro, bus, bus and metro together, or on foot. An unreachable place is a car trip of endless length.</summary>
+    /// <summary>Whichever costs least door to door right now, in time and money: car, metro, bus, bus and metro together, or on foot. An unreachable place is a car trip of endless length.</summary>
+    /// <param name="drive">Physics seconds at the wheel.</param>
+    /// <param name="parking">Physics seconds to park, and to walk on from there.</param>
+    /// <param name="fee">Dollars to pay for the space.</param>
     /// <param name="walk">Physics seconds on foot, +inf where nobody would walk. It has to beat every other way there is.</param>
     /// <param name="from">The road cell a car would start at, -1 for nowhere. Likewise <paramref name="to"/>.</param>
-    public static TripChoice Choose(in RideQuote o, int from, int to, bool carFree, float drive, float parking, float walk = float.PositiveInfinity)
+    public static TripChoice Choose(in RideQuote o, int from, int to, bool carFree, float drive, float parking, float walk = float.PositiveInfinity, TripPrices prices = default, float fee = 0)
     {
-        var car = drive + parking;
+        float carMoney = prices.Drive(drive, fee), metroMoney = prices.Worth(o.MetroFares), busMoney = prices.Worth(o.BusFares), bothMoney = prices.Worth(o.BothFares);
+        float car = drive + parking + carMoney, metro = o.Metro + metroMoney, bus = o.Bus + busMoney, both = o.Both + bothMoney;
         // people without a car ride whenever transit is not absurdly slower; drivers only when it is faster
         var limit = carFree ? car * CarFreePatience + CarFreeExtraSeconds : car;
-        if (walk < limit && walk < o.Bus && walk < o.Metro && walk < o.Both) return new(ShopMode.Walk, walk);
+        if (walk < limit && walk < bus && walk < metro && walk < both) return new(ShopMode.Walk, walk);
         // on a long trip a train is worth a little extra time to a driver: no traffic, no parking
         var railLimit = carFree || from < 0 || to < 0 ? limit : car + DriverSlack(Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to)));
-        if (o.Both < railLimit && o.Both < o.Bus && o.Both < o.Metro) return new(ShopMode.Metro, o.Both, o.ByBoth);
-        if (o.Bus < limit && o.Bus <= o.Metro) return new(ShopMode.Bus, o.Bus, o.ByBus);
-        return o.Metro < railLimit ? new(ShopMode.Metro, o.Metro, o.ByMetro) : new(ShopMode.Car, car);
+        if (both < railLimit && both < bus && both < metro) return new(ShopMode.Metro, o.Both, o.ByBoth, bothMoney);
+        if (bus < limit && bus <= metro) return new(ShopMode.Bus, o.Bus, o.ByBus, busMoney);
+        return metro < railLimit ? new(ShopMode.Metro, o.Metro, o.ByMetro, metroMoney) : new(ShopMode.Car, drive + parking, Money: carMoney);
     }
 }

@@ -31,6 +31,17 @@ public class BusTests
     }
 
     [Fact]
+    public void WhoChangesBuses_PaysTwice()
+    {
+        var t = Street();
+        t.BusLine(false, West, Mid);
+        t.BusLine(false, Mid, East);
+        Assert.Equal(2 * BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+        t.BusLine(false, West, East);
+        Assert.Equal(BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+    }
+
+    [Fact]
     public void StopsWithoutALine_TakeNobody()
     {
         var t = Street();

@@ -433,4 +433,23 @@ public class ParkingTests
         file.Position = 0;
         Assert.False(SaveGame.Load(file).NeedsParking);
     }
+
+    // ---- the money for it ----
+
+    /// <summary>Whoever finds a space at the door only pays for fuel; the others pay for the space too.</summary>
+    [Fact]
+    public void TheFeeCounts_OnlyWhereItIsPaid()
+    {
+        var t = Town(carPark: true);
+        SetsOut who = new(t.Staff[0], t.W.People.Token(t.Staff[0]), t.Home.Id, t.Firm.Id, VehicleKinds.Commuter, true, false, 0);
+        float Money() => t.W.Weigh(who, t.W.Traffic.Paths, live: true).Trip.Money;
+        Assert.True(Money() > 0);
+        t.W.Tuning.FuelPerMinute = 0;
+        Assert.Equal(0, Money());
+        // twenty cars fill the firm's own spaces
+        for (var car = 0; car < 20; car++) t.W.Parks.Restore(1000 + car, t.Firm.Id, true, t.W.People.Token(t.Staff[20 + car]));
+        Assert.Equal(15, Money(), 2); // a minute and a half for half the fee
+        t.W.Tuning.MinutesPerDollar = 0;
+        Assert.Equal(0, Money());
+    }
 }

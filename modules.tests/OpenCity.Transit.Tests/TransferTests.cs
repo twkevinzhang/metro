@@ -31,6 +31,7 @@ public class TransferTests
         var there = t.Transit.Quote(Grid.Index(Home), Grid.Index(Job));
         Assert.Equal(new RidePlan(Far, Near, a, b, -1, -1), there.ByBoth);
         Assert.True(float.IsFinite(there.Both));
+        Assert.Equal((MetroNetwork.Fare, BusNetwork.Fare + MetroNetwork.Fare), (there.MetroFares, there.BothFares));
         Assert.Equal((float.PositiveInfinity, float.PositiveInfinity), (there.Metro, there.Bus));
         Assert.Equal(new RidePlan(-1, -1, b, a, Near, Far), t.Transit.Quote(Grid.Index(Job), Grid.Index(Home)).ByBoth);
         Assert.True(t.Transit.IsInterchange(NearStop));

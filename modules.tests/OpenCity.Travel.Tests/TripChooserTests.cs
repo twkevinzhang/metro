@@ -77,4 +77,35 @@ public class TripChooserTests
     public void PeopleWithoutACar_WalkAsLongAsTheyWouldRide(float walk, ShopMode expected) => Assert.Equal(expected, OnFoot(walk, Rides(), drive: 40, carFree: true));
 
     [Fact] public void NoRoadForACar_StillWalks() => Assert.Equal(new TripChoice(ShopMode.Walk, 50), TripChooser.Choose(Rides(), Here, Here, false, None, TripChooser.ParkingSeconds, 50));
+
+    // ---- money ----
+
+    private static readonly TripPrices Usual = TripPrices.Of(TripPrices.MinutesPerDollar, TripPrices.FuelPerMinute);
+
+    /// <summary>Fifteen minutes at the wheel burn $3, as much as the metro asks and worth three minutes; the car also takes six to park.</summary>
+    [Theory]
+    [InlineData(209, 0, ShopMode.Metro)]
+    [InlineData(211, 0, ShopMode.Car)]
+    [InlineData(224, 1.5f, ShopMode.Metro)] // half the fee is worth a minute and a half more
+    [InlineData(226, 1.5f, ShopMode.Car)]
+    public void MoneyCounts_ForTheCarAndForTheRide(float metro, float fee, ShopMode expected)
+    {
+        var choice = TripChooser.Choose(Rides(metro) with { MetroFares = 3 }, Here, Here, false, 150, TripChooser.ParkingSeconds, prices: Usual, fee: fee);
+        Assert.Equal(expected, choice.Mode);
+        Assert.Equal(expected == ShopMode.Metro ? (metro, 30) : (210, 30 + fee * 10), (choice.Seconds, choice.Money));
+    }
+
+    [Fact]
+    public void ADearerRide_LosesToACheaperOne_ThatTakesALittleLonger()
+    {
+        var o = Rides(metro: 200, bus: 205, both: 190) with { MetroFares = 3, BusFares = 2, BothFares = 5 };
+        Assert.Equal(ShopMode.Bus, TripChooser.Choose(o, Here, Here, false, 1000, 0, prices: Usual).Mode);
+        Assert.Equal(new TripChoice(ShopMode.Metro, 190, Line), TripChooser.Choose(o, Here, Here, false, 1000, 0));
+        Assert.Equal((true, false), (default(TripPrices).BusToMetro(o), Usual.BusToMetro(o)));
+    }
+
+    [Fact] public void WalkingIsFree() =>
+        Assert.Equal(new TripChoice(ShopMode.Walk, 220), TripChooser.Choose(Rides(metro: 200) with { MetroFares = 3 }, Here, Here, false, 150, TripChooser.ParkingSeconds, 220, Usual));
+
+    [Fact] public void NoWayAtAll_CostsNoMoney() => Assert.Equal(new TripChoice(ShopMode.Car, None), TripChooser.Choose(Rides(), Here, Here, false, None, 0, prices: Usual, fee: 1.5f));
 }

@@ -63,7 +63,7 @@ internal sealed class WayMap
     {
         var w = _world!;
         var o = w.Weigh(trip, _drives, live: false, drove: last == ShopMode.Car || last is null && trip.RememberedDrive > 0);
-        if (WayOf(last, o) is not var (mode, plan)) return null;
+        if (WayOf(w, last, o) is not var (mode, plan)) return null;
         if (mode == ShopMode.Car)
         {
             Drive(o.From, o.To);
@@ -103,7 +103,7 @@ internal sealed class WayMap
     }
 
     /// <summary>The way somebody last came, or where that is gone or not known yet, the one they would take now; null when there is none.</summary>
-    private static (ShopMode Mode, RidePlan Plan)? WayOf(ShopMode? last, in Outlook o)
+    private static (ShopMode Mode, RidePlan Plan)? WayOf(SimWorld w, ShopMode? last, in Outlook o)
     {
         if (o.Start == -1 || o.End == -1) return null;
         var rides = o.Rides;
@@ -115,7 +115,7 @@ internal sealed class WayMap
             case ShopMode.Bus when float.IsFinite(rides.Bus):
                 return (ShopMode.Bus, rides.ByBus);
             case ShopMode.Metro when float.IsFinite(Math.Min(rides.Metro, rides.Both)):
-                return (ShopMode.Metro, rides.Metro <= rides.Both ? rides.ByMetro : rides.ByBoth);
+                return (ShopMode.Metro, w.Prices.BusToMetro(rides) ? rides.ByBoth : rides.ByMetro);
         }
         return o.Trip.Mode == ShopMode.Car && !o.Drivable ? null : (o.Trip.Mode, o.Trip.Ride);
     }
