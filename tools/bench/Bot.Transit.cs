@@ -29,6 +29,8 @@ internal static partial class Bots
     {
         /// <summary>As full as this at the fullest is full.</summary>
         private const float Full = 0.95f;
+        /// <summary>Stations a metro line gets before its fares have to carry it.</summary>
+        private const int FirstStations = 5;
         /// <summary>Cells from one bus stop to the next, and the least from one end of a line to the other.</summary>
         private const int StopEvery = 5, ShortestLine = 12;
         /// <summary>People, living or working, that a place has to have within a walk to be worth a stop of its own.</summary>
@@ -79,6 +81,8 @@ internal static partial class Bots
         /// <summary>Whether enough people ride for the fares to carry it: there is no more of what does not.</summary>
         private static bool Pays(BusLine l) => l.RidersYesterday * BusNetwork.Fare >= l.Upkeep;
         private static bool Pays(MetroLine l) => l.IncomeYesterday >= l.CostYesterday;
+        /// <summary>Too short to tell yet whether anybody would ride: two stations take hardly anyone from home to work.</summary>
+        private static bool Unfinished(MetroLine l) => l.Stations.Count < FirstStations;
 
         /// <summary>More buses and trains where yesterday's were full.</summary>
         private void Fleet()
@@ -93,7 +97,7 @@ internal static partial class Bots
         private Did Ride()
         {
             if (W.Buses.Lines.Count == 0) return BusLine();
-            if (W.Buses.Lines.Any(l => l.PeakLoadYesterday >= Full) && Metro()) return Did.Done;
+            if ((W.Buses.Lines.Any(l => l.PeakLoadYesterday >= Full) || W.Metro.Lines.Any(Unfinished)) && Metro()) return Did.Done;
             return W.Buses.Lines.All(Pays) && W.Buses.Lines.Count < BusNetwork.MaxLines ? BusLine() : Did.Nothing;
         }
 
@@ -152,7 +156,7 @@ internal static partial class Bots
             if (W.Metro.Lines.Count > 0)
             {
                 var line = W.Metro.Lines[^1];
-                if (!Pays(line)) return false;
+                if (!Unfinished(line) && !Pays(line)) return false;
                 if (Best(Cells.Where(W.CanPlaceStation), People) is not { } next || W.QuoteLinkStation(next, line.Id, null) is not { Why: Obstacle.None } on) return false;
                 if (!Pay(on.Cost, () => W.LinkStation(next, line.Id))) return false;
                 Say($"metro line {line.Id} on to {next.X},{next.Y}: {Came}% at work, {Commute} minutes");
