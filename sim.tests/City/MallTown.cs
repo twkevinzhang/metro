@@ -35,6 +35,14 @@ internal static class MallTown
         return w;
     }
 
+    /// <summary>Power and water for whatever stands, where a test has no use for plants. Until the city next looks at its supplies.</summary>
+    public static void LightUp(this SimWorld w)
+    {
+        foreach (var b in w.Buildings)
+            if (b is not null) (b.Powered, b.Watered) = (true, true);
+        w.RecomputeCivic();
+    }
+
     /// <summary>Puts up one building, whatever the demand, and fixes its size.</summary>
     public static Building Grow(SimWorld w, Int2 cell, ZoneType zone, int level, bool low = false)
     {

@@ -63,7 +63,7 @@ public sealed class Coverage
     /// <summary>
     /// Parks lift land value around them, fading with distance. Elementary and high schools serve homes within
     /// their radius, the university serves the whole city; the seats of a stage are counted for the city as a
-    /// whole. A school or station without a road does not open.
+    /// whole. A school or station without a road, power and water does not open, nor does a park without the last two.
     /// </summary>
     /// <param name="load">See <see cref="Headcount.Load"/>.</param>
     internal void Survey(int load)
@@ -83,32 +83,32 @@ public sealed class Coverage
         {
             switch (b.Kind)
             {
-                case var k when CivicSpecs.IsPark(k):
+                case var k when CivicSpecs.IsPark(k) && _map.Buildings.HasUtilities(b.Id):
                     Reach.SpreadBestTwo(b.Cell, b.Size, CivicSpecs.ParkRadius(k), CivicSpecs.ParkBonus(k), _parkBonus, _parkSecond);
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ParkRadius(k), _parkNear);
                     _parks.Add(b.Id);
                     break;
-                case BuildingKind.ElementarySchool when b.AccessCell >= 0:
+                case BuildingKind.ElementarySchool when _map.Open(b):
                     seatsE += CivicSpecs.ElementarySeats;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ElementaryRadius, _elementaryNear);
                     break;
-                case BuildingKind.HighSchool when b.AccessCell >= 0:
+                case BuildingKind.HighSchool when _map.Open(b):
                     seatsH += CivicSpecs.HighSchoolSeats;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.HighSchoolRadius, _highNear);
                     break;
-                case BuildingKind.University when b.AccessCell >= 0:
+                case BuildingKind.University when _map.Open(b):
                     seatsU += CivicSpecs.UniversitySeats;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.CampusRadius, _campusNear);
                     break;
-                case BuildingKind.PoliceStation when b.AccessCell >= 0:
+                case BuildingKind.PoliceStation when _map.Open(b):
                     police += CivicSpecs.PoliceServes;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ServiceRadius, _policeNear);
                     break;
-                case BuildingKind.FireStation when b.AccessCell >= 0:
+                case BuildingKind.FireStation when _map.Open(b):
                     fire += CivicSpecs.FireStationServes;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ServiceRadius, _fireNear);
                     break;
-                case BuildingKind.Clinic when b.AccessCell >= 0:
+                case BuildingKind.Clinic when _map.Open(b):
                     clinic += CivicSpecs.ClinicServes;
                     Reach.Mark(b.Cell, b.Size, CivicSpecs.ServiceRadius, _clinicNear);
                     break;
@@ -123,13 +123,13 @@ public sealed class Coverage
         Clinic = new(_clinicNear, Math.Min(1f, clinic / (float)pop));
     }
 
-    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road does not open, nor does a car park no car gets into.</summary>
+    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road, power and water does not open, nor does a car park no car gets into.</summary>
     private void SurveyLand()
     {
         Array.Clear(_placeLift);
         foreach (var b in _map.Lots())
         {
-            if (CivicSpecs.IsPark(b.Kind) || (CivicSpecs.IsCivic(b.Kind) || b.Kind is BuildingKind.CarPark or BuildingKind.ParkingGarage) && b.AccessCell < 0) continue;
+            if (CivicSpecs.IsPark(b.Kind) || (b.Kind is BuildingKind.CarPark or BuildingKind.ParkingGarage ? b.AccessCell < 0 : CivicSpecs.IsCivic(b.Kind) && !_map.Open(b))) continue;
             if (CivicSpecs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Reach.Spread(b.Cell, b.Size, radius, value, _placeLift);
         }
         for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i] + _parkBonus[i], -CivicSpecs.LandSpoilMax, CivicSpecs.LandLiftMax);

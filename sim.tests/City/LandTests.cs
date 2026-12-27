@@ -86,7 +86,10 @@ public class LandTests
         w.PlaceUtility(new(62, 81), BuildingKind.PowerPlant);
         Assert.Equal((true, false, false), w.SuppliesAt(new Int2(80, 79)));
         w.PlaceUtility(new(66, 81), BuildingKind.SewagePlant);
-        Assert.Equal((true, false, true), w.SuppliesAt(new Int2(80, 79)));
+        // it stands still until it has water as well
+        Assert.Equal((true, false, false), w.SuppliesAt(new Int2(80, 79)));
+        w.PlaceUtility(new(70, 81), BuildingKind.WaterPump);
+        Assert.Equal((true, true, true), w.SuppliesAt(new Int2(80, 79)));
         Assert.Equal((false, false, false), w.SuppliesAt(new Int2(80, 70)));
     }
 

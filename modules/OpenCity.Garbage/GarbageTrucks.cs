@@ -50,7 +50,7 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
     {
         for (var id = 0; id < buildings.Count; id++)
         {
-            if (Find(id) is not { Kind: BuildingKind.GarbageDump, AccessCell: >= 0 } dump) continue;
+            if (Find(id) is not { Kind: BuildingKind.GarbageDump, AccessCell: >= 0 } dump || !buildings.HasUtilities(id)) continue;
             var out_ = 0;
             foreach (var t in _trucks.Values) if (t.Dump == dump.Id) out_++;
             var committed = states[id]!.CollectedToday + out_ * GarbageSpecs.TruckCapacity;

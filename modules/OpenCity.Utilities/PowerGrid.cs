@@ -43,6 +43,8 @@ public sealed class PowerGrid
             for (var id = 0; id < states.Count; id++)
             {
                 if (states[id] is null || buildings.Lot(id) is var lot && lot.Kind != kind) continue;
+                // power and water have been handed out by now
+                if (UtilitySpecs.StopsWithout(kind) && states[id] is not { Powered: true, Watered: true }) continue;
                 capacity += UtilitySpecs.PlantCapacity;
                 for (var dy = -1; dy <= lot.Size; dy++)
                 for (var dx = -1; dx <= lot.Size; dx++)
@@ -76,13 +78,39 @@ public sealed class PowerGrid
                     var id = buildingAt[n];
                     if (id < 0 || !served.Add(id)) continue;
                     var lot = buildings.Lot(id);
+                    if (lot.Kind != BuildingKind.Zoned)
+                    {
+                        mark(states[id]!);
+                        continue;
+                    }
                     var load = UtilitySpecs.Load(lot.Kind, lot.Zone, lot.Industry, buildings.Level(id), buildings.Abandoned(id));
                     if (load == 0 || load > capacity) continue;
                     capacity -= load;
                     mark(states[id]!);
                 }
             }
+            // a park may lie away from every road: it hangs on the one nearest to it
+            for (var id = 0; id < states.Count; id++)
+                if (states[id] is { } s && !served.Contains(id) && buildings.Lot(id) is var lot && UtilitySpecs.StopsWithout(lot.Kind) && NearestRoadIn(reach, lot)) mark(s);
             return capacity;
+        }
+
+        bool NearestRoadIn(bool[] reach, in Lot lot)
+        {
+            for (var far = 1; far < Grid.Size; far++)
+            {
+                var any = false;
+                for (var y = -far; y < lot.Size + far; y++)
+                for (var x = -far; x < lot.Size + far; x += y == -far || y == lot.Size + far - 1 ? 1 : lot.Size + 2 * far - 1)
+                {
+                    var c = new Int2(lot.Cell.X + x, lot.Cell.Y + y);
+                    if (!roads.IsRoad(c)) continue;
+                    if (reach[Grid.Index(c)]) return true;
+                    any = true;
+                }
+                if (any) return false;
+            }
+            return false;
         }
     }
 

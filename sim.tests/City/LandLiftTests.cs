@@ -40,6 +40,7 @@ public class LandLiftTests
         var w = World(at);
         Assert.Equal(0f, w.LandLiftAt(by));
         Assert.True(w.PlaceUtility(at, kind));
+        w.LightUp();
         var lift = w.LandLiftAt(by);
         Assert.Equal(way, Math.Sign(lift));
         // enough to see on the map: a tenth of the whole scale next door
@@ -56,11 +57,13 @@ public class LandLiftTests
         Int2 at = new(60, 60), second = new(64, 60);
         var w = World(at, second);
         w.PlaceUtility(at, BuildingKind.Clinic);
+        w.LightUp();
         var near = w.LandLiftAt(new(59, 60));
         Assert.InRange(w.LandLiftAt(new(55, 60)), 0.01f, near - 0.01f);
         Assert.Equal(0f, w.LandLiftAt(new(40, 60)));
         // a second one of the same kind adds its own share
         w.PlaceUtility(second, BuildingKind.Clinic);
+        w.LightUp();
         Assert.InRange(w.LandLiftAt(new(59, 60)), near + 0.02f, near * 2);
 
         var kinds = new[] { BuildingKind.ElementarySchool, BuildingKind.HighSchool, BuildingKind.University, BuildingKind.PoliceStation, BuildingKind.FireStation, BuildingKind.LargePark };
@@ -71,6 +74,7 @@ public class LandLiftTests
             Assert.True(w.PlaceUtility(spot, kinds[i]), kinds[i].ToString());
         }
         Assert.True(w.PlaceUtility(new(62, 63), BuildingKind.SmallPark));
+        w.LightUp();
         Assert.Equal(Specs.LandLiftMax, w.LandLiftAt(new(62, 64)), 3);
     }
 

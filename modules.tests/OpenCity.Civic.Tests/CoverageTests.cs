@@ -171,4 +171,28 @@ public class CoverageTests
         t.LookOver();
         Assert.False(c.CampusNear(new(64, 82), 1));
     }
+
+    [Theory]
+    [InlineData(BuildingKind.Clinic)]
+    [InlineData(BuildingKind.PoliceStation)]
+    [InlineData(BuildingKind.FireStation)]
+    [InlineData(BuildingKind.ElementarySchool)]
+    [InlineData(BuildingKind.SmallPark)]
+    public void WithoutPowerOrWater_AServiceIsAsGoodAsNone(BuildingKind kind)
+    {
+        var t = new Town();
+        var id = t.Add(kind, 60, size: kind == BuildingKind.SmallPark ? 1 : 2);
+        t.LookOver();
+        Assert.True(Works());
+        t.Houses[id]!.Watered = false;
+        t.LookOver();
+        Assert.False(Works());
+
+        bool Works()
+        {
+            var c = t.Civic.Coverage;
+            var near = new Int2(63, 81);
+            return c.Clinic.At(near) + c.Police.At(near) + c.Fire.At(near) > 0 || c.ElementarySeats > 0 || c.ParkNear(near);
+        }
+    }
 }

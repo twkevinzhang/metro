@@ -19,16 +19,19 @@ internal sealed class StationMap(IBuildings buildings)
     /// <summary>A station, which people in the city can walk to; not a portal.</summary>
     public Station? Station(int id) => Stop(id) is { IsPortal: false } s ? s : null;
 
+    /// <summary>Without power or water nobody gets into a station. Whoever is on a train still gets out.</summary>
+    public bool IsOpen(int id) => buildings.HasUtilities(id);
+
     public bool IsPortal(int id) => Stop(id) is { IsPortal: true };
 
     /// <summary>Where a stop stands, or is to stand (see <see cref="MetroNetwork.PlannedPortal"/>).</summary>
     public Int2 Cell(int id) => id < 0 ? Grid.FromIndex(~id) : buildings.Lot(id).Cell;
 
-    /// <summary>Whether someone at this end of a trip can walk to the stop: from outside that is every portal, from within the city never one.</summary>
+    /// <summary>Whether someone at this end of a trip can walk to the stop: from outside that is every portal, from within the city never one, nor a station that is shut.</summary>
     public bool OnFoot(Doorsteps from, int stop)
     {
         if (from.Cell == RidePlan.OffMap) return IsPortal(stop);
-        if (Station(stop) is not { } s) return false;
+        if (Station(stop) is not { } s || !IsOpen(stop)) return false;
         for (var i = 0; i < from.Count; i++)
             if (from[i].Cell >= 0 && s.Cell.ManhattanTo(Grid.FromIndex(from[i].Cell)) <= MetroNetwork.WalkRadiusCells) return true;
         return false;

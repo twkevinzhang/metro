@@ -33,6 +33,7 @@ public class MoveTests
         Assert.Equal(money - Specs.ElementaryCost / 5, w.Budget.Money);
         Assert.Same(school, w.BuildingOn(to));
         Assert.Null(w.BuildingOn(new Int2(40, Y + 1)));
+        w.LightUp();
         Assert.True(w.ElementaryNear(to));
         Assert.True(w.MoveBuilding(park.Id, new(50, Y + 4)));
         Assert.Equal(321, w.Buildings[park.Id]!.VisitorsYesterday);

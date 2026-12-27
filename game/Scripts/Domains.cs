@@ -39,7 +39,7 @@ public partial class Domains : Node3D
     {
         [Domain.Money] = [new("money.normal", Clay: false), new("money.tax"), new("money.cost")],
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute"), new("people.work")],
-        [Domain.Mood] = [new("mood.normal", Clay: false), new("mood.all"), new("mood.commute"), new("mood.health"), new("mood.leisure"), new("mood.utilities")],
+        [Domain.Mood] = [new("mood.normal", Clay: false), new("mood.all"), new("mood.commute"), new("mood.health"), new("mood.leisure"), new("mood.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true), new("roads.commute")],
         [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute"), new("shops.freight", Live: true)],
@@ -572,7 +572,7 @@ public partial class Domains : Node3D
                 case "mood.all":
                     if (home && b!.Happiness.Value >= 0) Put(i, Grade(b.Happiness.Value), 1);
                     break;
-                case "mood.commute" or "mood.health" or "mood.leisure" or "mood.utilities":
+                case "mood.commute" or "mood.health" or "mood.leisure" or "mood.work":
                     if (home && CityMood.DayOf(b!, w.ProtestNow is not null) is { } lived) Put(i, Grade(CityMood.Marks(lived)[ViewIndex - 2]), 1);
                     break;
                 case "homes.fill":
@@ -618,7 +618,7 @@ public partial class Domains : Node3D
                     break;
                 }
                 case "power.reach":
-                    if (zoned) Put(i, b!.Powered ? Good : Bad, 1);
+                    if (zoned || b is not null && UtilitySpecs.StopsWithout(b.Kind)) Put(i, b!.Powered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.PowerPlant }) Put(i, strong, 1);
                     else if (w.Roads.Lanes[i] > 0 && w.PowerReaches(i)) Put(i, tint, 0.75f);
                     break;
@@ -635,7 +635,7 @@ public partial class Domains : Node3D
                         Put(i, b.LastDay.FreightRatio is { } slow && IndustrySpecs.RunsLorries(b.Industry) ? Grade(SimWorld.FreightScoreOf(slow)) : Vacant, 1);
                     break;
                 case "water.reach":
-                    if (zoned) Put(i, b!.Watered ? Good : Bad, 1);
+                    if (zoned || b is not null && UtilitySpecs.StopsWithout(b.Kind)) Put(i, b!.Watered ? Good : Bad, 1);
                     else if (b is { Kind: BuildingKind.WaterPump }) Put(i, strong, 1);
                     break;
                 case "sewage.reach":

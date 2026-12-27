@@ -17,7 +17,7 @@ public enum ProtestTurn : byte
 /// <summary>A <see cref="CityMood"/> as it is kept.</summary>
 /// <param name="Turns">A protest begins or ends the coming morning.</param>
 /// <param name="Usual">How the average home lived before the protest.</param>
-public readonly record struct SavedMood(float? Now, float? Before, (float Commute, float Health, float Leisure, float Utilities) Parts,
+public readonly record struct SavedMood(float? Now, float? Before, (float Commute, float Health, float Leisure, float Work) Parts,
     int[]? Cells, int Since, bool Turns, Wellbeing Usual);
 
 /// <summary>How happy the city is, and whether its people take to the streets. It says what they do; closing the road is up to others.</summary>
@@ -31,12 +31,12 @@ public sealed class CityMood
     /// <summary>The same a day earlier.</summary>
     public float? Before { get; private set; }
     /// <summary>What each part of happiness came to on average, 0..1.</summary>
-    public (float Commute, float Health, float Leisure, float Utilities) Parts { get; private set; }
+    public (float Commute, float Health, float Leisure, float Work) Parts { get; private set; }
     /// <summary>The protest under way, or null. The same object for as long as nothing about it changes.</summary>
     public Protest? Protest { get; private set; }
 
     /// <summary>What the homes come to while midnight goes through them.</summary>
-    private (double People, double Happy, double Commute, double Health, double Leisure, double Utilities) _sum;
+    private (double People, double Happy, double Commute, double Health, double Leisure, double Work) _sum;
     /// <summary>Midnight decided that a protest begins this morning, or that the one under way ends.</summary>
     private bool _turns;
     /// <summary>How the city lived on average before the protest, for homes that are newer.</summary>
@@ -54,7 +54,7 @@ public sealed class CityMood
         var felt = Protest is null ? day : Happiness.Better(home.Before ??= _usual, day);
         home.Value = Happiness.Of(felt);
         _sum = (_sum.People + people, _sum.Happy + people * home.Value, _sum.Commute + people * Happiness.CommuteMark(felt.Commute),
-            _sum.Health + people * felt.Health, _sum.Leisure + people * felt.Leisure, _sum.Utilities + (felt.Utilities ? people : 0));
+            _sum.Health + people * felt.Health, _sum.Leisure + people * felt.Leisure, _sum.Work + people * Happiness.WorkMark(felt.AtWork));
     }
 
     /// <summary>Midnight, once every home is counted.</summary>
@@ -64,7 +64,7 @@ public sealed class CityMood
         var m = _sum;
         _sum = default;
         Now = m.People > 0 ? (float)(m.Happy / m.People) : null;
-        Parts = m.People > 0 ? ((float)(m.Commute / m.People), (float)(m.Health / m.People), (float)(m.Leisure / m.People), (float)(m.Utilities / m.People)) : default;
+        Parts = m.People > 0 ? ((float)(m.Commute / m.People), (float)(m.Health / m.People), (float)(m.Leisure / m.People), (float)(m.Work / m.People)) : default;
     }
 
     /// <summary>Midnight: whether the coming morning changes anything.</summary>
@@ -121,15 +121,15 @@ public sealed class CityMood
     /// <summary>Keeps how every home lived yesterday, for as long as the protest lasts.</summary>
     private void RememberUsual(IEnumerable<(HappinessState Home, int People)> homes)
     {
-        double people = 0, commute = 0, health = 0, leisure = 0;
+        double people = 0, commute = 0, health = 0, leisure = 0, work = 0;
         foreach (var (home, n) in homes)
         {
             home.Before = home.Value >= 0 ? home.Day : null;
             if (home.Before is not { } day) continue;
             (people, commute) = (people + n, commute + n * day.Commute);
-            (health, leisure) = (health + n * day.Health, leisure + n * day.Leisure);
+            (health, leisure, work) = (health + n * day.Health, leisure + n * day.Leisure, work + n * day.AtWork);
         }
-        _usual = people > 0 ? new((float)(commute / people), (float)(health / people), (float)(leisure / people), true) : default;
+        _usual = people > 0 ? new((float)(commute / people), (float)(health / people), (float)(leisure / people), (float)(work / people)) : default;
     }
 
     private void ForgetUsual(IEnumerable<(HappinessState Home, int People)> homes)

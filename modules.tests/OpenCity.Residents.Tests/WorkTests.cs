@@ -279,4 +279,25 @@ public class WorkTests
         Assert.False(t.People.TryResolve(token, out _));
         Assert.Contains(new LeftCity(token), t.Told);
     }
+
+    [Fact]
+    public void AFirmWithoutPower_KeepsItsStaffAtHome_AndLosesThemInTheEnd()
+    {
+        var (t, home, firm) = WithStaff(1);
+        t.Darken(firm);
+        for (var day = 1; day <= ResidentSpecs.FailsToQuit; day++)
+        {
+            t.AtMidnight(day);
+            t.CommuteDay();
+            Assert.Equal(ResidentState.Home, t.People.State[0]);
+            Assert.Equal((1, 0f), (t.StaffOf(home).IdleToday, t.Life.Today(firm).Attendance));
+            // nobody was stuck in traffic
+            Assert.Equal(0, t.Life.Close(home).CommuteCount);
+            t.Life.Close(firm);
+        }
+        Assert.Equal(Residents.None, t.People.Job[0]);
+        var share = new float[0];
+        t.Life.ShareAtWork(ref share);
+        Assert.Equal((0f, 1f), (share[home], share[firm]));
+    }
 }

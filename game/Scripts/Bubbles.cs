@@ -51,7 +51,7 @@ public partial class Bubbles : Node3D
         if (b.Kind == BuildingKind.CoachTerminal && w.CoachesOf(b.Id) is { Trouble: not CoachTrouble.None }) return 1 << (int)Problem.Coaches;
         // people or staff who find no space for the car, or a car park no car gets into
         var parking = w.NeedsParking && !b.Abandoned && (Specs.IsCarPark(b.Kind) ? b.AccessCell < 0 : w.SpacesShort(b.Id) > 0) ? 1 << (int)Problem.Parking : 0;
-        if (b.Kind != BuildingKind.Zoned) return parking;
+        if (b.Kind != BuildingKind.Zoned) return !UtilitySpecs.StopsWithout(b.Kind) ? parking : (b.Powered ? 0 : 1 << (int)Problem.Power) | (b.Watered ? 0 : 1 << (int)Problem.Water) | parking;
         if (b.Abandoned) return 1 << (int)(b.Exit == ExitReason.Customers ? Problem.Quiet : Problem.Abandoned);
         var m = parking;
         if (!b.Powered) m |= 1 << (int)Problem.Power;

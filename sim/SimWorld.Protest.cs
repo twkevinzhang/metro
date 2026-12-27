@@ -10,14 +10,25 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="CityMood.Before"/>
     public float? CityHappinessBefore => _mood.Before;
     /// <inheritdoc cref="CityMood.Parts"/>
-    public (float Commute, float Health, float Leisure, float Utilities) HappinessParts => _mood.Parts;
+    public (float Commute, float Health, float Leisure, float Work) HappinessParts => _mood.Parts;
 
     /// <summary>Every home in the order of their numbers, derelict ones too.</summary>
     private IEnumerable<(HappinessState Home, int People)> HomesByNumber =>
         Buildings.Where(b => b is { Zone: ZoneType.Residential }).Select(b => (b!.Happiness, b.Occupants));
 
+    private float[] _atWork = [];
+
+    /// <summary>Before the day's counts are cleared.</summary>
     private void CloseHappiness(Building home) =>
-        _mood.Count(home.Happiness, new(home.CommuteYesterday, home.Health, home.Leisure, home.HasUtilities), home.Occupants);
+        _mood.Count(home.Happiness, new(Happiness.FeltCommute(home.CommuteYesterday, home.CommuteCountToday, home.IdleToday), home.Health, home.Leisure, _atWork[home.Id]), home.Occupants);
+
+    /// <summary>A save keeps how happy a home was, but not the day behind it: that is read off how its people live now.</summary>
+    private void RestoreHappyDays()
+    {
+        Life.ShareAtWork(ref _atWork);
+        foreach (var b in Buildings)
+            if (b is { Zone: ZoneType.Residential, Happiness.Value: >= 0 }) b.Happiness.Day = new(b.CommuteYesterday, b.Health, b.Leisure, _atWork[b.Id]);
+    }
 
     private void HappinessDaily()
     {
@@ -74,19 +85,20 @@ public sealed partial class SimWorld
     internal SaveGame.MoodData? CaptureMood() => _mood.Capture() is not { } m ? null : new()
     {
         Now = m.Now, Before = m.Before,
-        Parts = [m.Parts.Commute, m.Parts.Health, m.Parts.Leisure, m.Parts.Utilities],
+        Parts = [m.Parts.Commute, m.Parts.Health, m.Parts.Leisure, m.Parts.Work],
         Cells = m.Cells, Since = m.Since, Turns = m.Turns,
-        Usual = [m.Usual.Commute, m.Usual.Health, m.Usual.Leisure], Loss = ProtestLossYesterday,
+        Usual = [m.Usual.Commute, m.Usual.Health, m.Usual.Leisure, m.Usual.AtWork], Loss = ProtestLossYesterday,
     };
 
     /// <summary>Only once the roads and the bus lines are there.</summary>
     private void RestoreMood(SaveGame.MoodData d)
     {
         ProtestLossYesterday = d.Loss;
+        // saves from before work counted have power and water in its place, or nothing
         _mood.Restore(new(d.Now, d.Before,
-            d.Parts is [var commute, var health, var leisure, var utilities] ? (commute, health, leisure, utilities) : default,
+            d.Parts is [var commute, var health, var leisure, var work] ? (commute, health, leisure, work) : default,
             d.Cells is null ? null : [.. d.Cells.Where(c => c is >= 0 and < Grid.CellCount && Roads.Lanes[c] > 0)], d.Since, d.Turns,
-            d.Usual is [var usual, var healthy, var rested] ? new(usual, healthy, rested, true) : default));
+            d.Usual is [var usual, var healthy, var rested, .. var atWork] ? new(usual, healthy, rested, atWork is [var share] ? share : 1) : default));
         if (ProtestNow is not { } now) return;
         Traffic.SetClosed(now.Cells);
         Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);

@@ -359,7 +359,7 @@ public sealed class Emergency
     private static TripOwner OwnerOf(Responder r) => new(r.Kind == VehicleKinds.FireEngine ? TripPurpose.Fire : TripPurpose.Ambulance, r.Id);
 
     private Lot? OpenBase(int id, byte kind) =>
-        _map.Find(id) is { AccessCell: >= 0 } s && s.Kind == (kind == VehicleKinds.FireEngine ? BuildingKind.FireStation : BuildingKind.Clinic) ? s : null;
+        _map.Find(id) is { } s && _map.Open(s) && s.Kind == (kind == VehicleKinds.FireEngine ? BuildingKind.FireStation : BuildingKind.Clinic) ? s : null;
 
     private bool Assigned(byte kind, Int2 scene)
     {
@@ -378,7 +378,7 @@ public sealed class Emergency
         }
         foreach (var b in _map.Lots())
         {
-            if (b is not { Kind: BuildingKind.FireStation or BuildingKind.Clinic, AccessCell: >= 0 }) continue;
+            if (b.Kind is not (BuildingKind.FireStation or BuildingKind.Clinic) || !_map.Open(b)) continue;
             var (kind, want) = b.Kind == BuildingKind.FireStation ? (VehicleKinds.FireEngine, CivicSpecs.FireEngines) : (VehicleKinds.Ambulance, CivicSpecs.Ambulances);
             var have = 0;
             foreach (var r in _responders)
@@ -514,7 +514,7 @@ public sealed class Emergency
         var pq = new PriorityQueue<int, float>();
         foreach (var b in _map.Lots())
         {
-            if (b.Kind != kind) continue;
+            if (b.Kind != kind || !_map.Open(b)) continue;
             foreach (var door in Doors.ForCars(b.Doors))
             {
                 if (dist[door.Cell] == 0) continue;
