@@ -930,6 +930,7 @@ public static class L10n
         ["newCity.go"] = ("開新城市", "New city"),
         ["deleteSave"] = ("刪除存檔", "Delete save"),
         ["deleteSave.d"] = ("按兩次才會刪除", "Press twice to delete"),
+        ["start.load"] = ("讀取存檔", "Load a save"),
         ["new"] = ("新城市", "New city"),
         ["demo.small"] = ("示範小城", "Small demo city"),
         ["demo.roads"] = ("示範大城：公路", "Large demo city: roads"),

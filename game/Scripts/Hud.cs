@@ -13,9 +13,10 @@ public partial class Hud : CanvasLayer
     private Label _money = null!, _delta = null!, _pop = null!, _jobs = null!, _clock = null!, _cost = null!, _fps = null!;
     private TextureRect _deltaArrow = null!, _dayIcon = null!;
     private PanelContainer _settings = null!;
-    private PanelContainer _bankrupt = null!, _start = null!;
+    private PanelContainer _bankrupt = null!;
     private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
+    private Button _gear = null!;
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!, _eventTakings = null!;
     private HBoxContainer _eventRow = null!;
@@ -77,29 +78,34 @@ public partial class Hud : CanvasLayer
         AddChild(root);
         Settings.Changed += ApplyTexts;
 
-        BuildTopLeft(root);
-        BuildTopRight(root);
-        BuildJump(root);
-        BuildWants(root);
-        BuildMood(root);
-        BuildAdviser(root);
-        BuildToolbar(root);
-        BuildDomain(root);
-        BuildAsk(root);
-        BuildPay(root);
-        BuildSettings(root);
-        BuildInspector(root);
-        BuildLine(root);
-        BuildBankrupt(root);
+        // all that belongs to a city being played, out of sight until one is
+        _city = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _city.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        root.AddChild(_city);
+        BuildTopLeft(_city);
+        BuildJump(_city);
+        BuildWants(_city);
+        BuildMood(_city);
+        BuildAdviser(_city);
+        BuildToolbar(_city);
+        BuildDomain(_city);
+        BuildPay(_city);
+        BuildInspector(_city);
+        BuildLine(_city);
+        BuildBankrupt(_city);
         BuildStart(root);
+        BuildTopRight(root);
+        BuildSettings(root);
         BuildSaves(root);
+        BuildAsk(root);
 
         _cost = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
         _cost.AddThemeFontSizeOverride("font_size", 18);
         _cost.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
         _cost.AddThemeConstantOverride("outline_size", 6);
-        root.AddChild(_cost);
+        _city.AddChild(_cost);
         BuildCurtain(root);
+        ShowStart();
     }
 
     public override void _ExitTree() => Settings.Changed -= ApplyTexts;
@@ -367,7 +373,6 @@ public partial class Hud : CanvasLayer
         _fps = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
         _fps.CustomMinimumSize = new Vector2(64, 0);
         _fps.HorizontalAlignment = HorizontalAlignment.Center;
-        _fps.Visible = Settings.ShowFps;
         Tip(_fps, "fps");
         var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
@@ -375,11 +380,11 @@ public partial class Hud : CanvasLayer
             Settings.SetMuted(!Settings.Muted);
             mute.Icon = Icons.Texture(Settings.Muted ? "muted" : "sound", 52);
         };
-        var gear = NewButton(row, "gear", toggle: true);
+        var gear = _gear = NewButton(row, "gear", toggle: true);
         gear.Toggled += on => _settings.Visible = on;
         var save = _saveButton = NewButton(row, "save");
         save.Pressed += () => _main.SaveCity();
-        var load = NewButton(row, "load");
+        var load = _loadButton = NewButton(row, "load");
         load.Pressed += () => { if (_saves.Visible) CloseSaves(); else OpenSaves(); };
         Tip(mute, "mute");
         Tip(gear, "gear");
@@ -1229,7 +1234,7 @@ public partial class Hud : CanvasLayer
         fps.Toggled += on =>
         {
             Settings.SetShowFps(on);
-            _fps.Visible = on;
+            _fps.Visible = on && !Choosing;
         };
 
         var q = new HBoxContainer();
@@ -1522,33 +1527,6 @@ public partial class Hud : CanvasLayer
         Tip(again, "restart");
     }
 
-    private void BuildStart(Control root)
-    {
-        _start = NewPanel(root, 0.92f);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 24);
-        _start.AddChild(row);
-        var fresh = NewButton(row, "plus", px: 72);
-        fresh.Pressed += () => { _start.Visible = false; _main.NewCity(false); };
-        Tip(fresh, "new");
-        foreach (var (size, icon, key) in new[] { (DemoSize.Small, "starSmall", "demo.small"), (DemoSize.Roads, "starCar", "demo.roads"), (DemoSize.Transit, "starMetro", "demo.transit") })
-        {
-            var demo = NewButton(row, icon, new Color(1f, 0.85f, 0.4f), px: 72);
-            demo.Pressed += () => { _start.Visible = false; _main.PlayDemo(size); };
-            Tip(demo, key);
-        }
-        var load = _startLoad = NewButton(row, "load", px: 72);
-        load.Pressed += () => OpenSaves(fromStart: true);
-        load.Disabled = _main.Saves.List().Count == 0;
-        Tip(load, "load");
-    }
-
-    public void HideStart()
-    {
-        _start.Visible = false;
-        _saves.Visible = false;
-    }
-
     /// <summary>Moves the open metro line's train slider, as the player would (for the automated tour).</summary>
     internal void AskTrains(int count) => _lineBuses.Value = count;
 
@@ -1750,7 +1728,7 @@ public partial class Hud : CanvasLayer
     {
         var vp = GetViewport().GetVisibleRect().Size;
         const float m = 16;
-        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _start, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar, _jump, _wants, _mood, _settings, _line, _bankrupt, _saves, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(m, m);
         _time.Position = new Vector2(m, m + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(vp.X - _topRight.Size.X - m, m);
@@ -1792,7 +1770,6 @@ public partial class Hud : CanvasLayer
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;
         _warn.Position = new Vector2((vp.X - _warn.Size.X) / 2, m);
-        _start.Position = (vp - _start.Size) / 2;
         _saves.Position = (vp - _saves.Size) / 2;
     }
 

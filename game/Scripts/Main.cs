@@ -173,6 +173,10 @@ public partial class Main : Node3D
         if (saves is not null) _ = SaveShots(saves["--saves=".Length..]);
         var autosaves = Array.Find(args, a => a.StartsWith("--autosaves="));
         if (autosaves is not null) _ = AutosaveShots(autosaves["--autosaves=".Length..]);
+        var start = Array.Find(args, a => a.StartsWith("--start="));
+        if (start is not null) _ = StartShots(start["--start=".Length..]);
+        var pictures = Array.Find(args, a => a.StartsWith("--start-pictures="));
+        if (pictures is not null) _ = StartPictures(pictures["--start-pictures=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
@@ -273,6 +277,7 @@ public partial class Main : Node3D
     {
         Host.Replace(w);
         BeginAutosaves(bare: !built);
+        _hud.HideStart();
         LeaveCity();
         Rig.Target = built ? new Vector3(34 * Grid.CellMeters, 0, 80 * Grid.CellMeters) : new Vector3(13 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
         Rig.Distance = built ? 900 : 520;
@@ -290,7 +295,7 @@ public partial class Main : Node3D
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var img = GetViewport().GetTexture().GetImage();
             _hud.Visible = true;
-            img.Resize(320, Math.Max(1, 320 * img.GetHeight() / img.GetWidth()), Image.Interpolation.Bilinear);
+            img.Resize(PictureWidth, Math.Max(1, PictureWidth * img.GetHeight() / img.GetWidth()), Image.Interpolation.Bilinear);
             var png = img.SavePngToBuffer();
             Host.ReadLocked(w =>
             {
@@ -448,7 +453,7 @@ public partial class Main : Node3D
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k || Choosing) return;
         switch (k.Keycode)
         {
             case Key.Space: SetSpeed(Host.Speed == GameSpeed.Paused ? _lastRunningSpeed : GameSpeed.Paused); break;
@@ -1695,6 +1700,9 @@ public partial class Main : Node3D
     private Rect2? _spot;
 
     public bool Asking => _hud.Asking;
+
+    /// <summary>The start screen is up: no city is being played yet.</summary>
+    public bool Choosing => _hud.Choosing;
 
     public void AskPay(MetroQuote quote, Action<bool> yes) => _hud.AskPay(quote, yes);
 

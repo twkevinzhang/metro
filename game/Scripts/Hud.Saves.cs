@@ -10,7 +10,7 @@ public partial class Hud
 {
     private PanelContainer _saves = null!;
     private VBoxContainer _saveRows = null!;
-    private Button _saveButton = null!, _startLoad = null!, _newCity = null!, _newConfirm = null!;
+    private Button _saveButton = null!, _loadButton = null!, _newCity = null!, _newConfirm = null!, _closeSaves = null!;
     /// <summary>The two cities of the start screen, to be played from here as well.</summary>
     private readonly List<Button> _demos = [];
     private ScrollContainer _saveScroll = null!;
@@ -42,7 +42,7 @@ public partial class Hud
             _demos.Add(demo);
         }
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        var close = NewButton(head, "cross", px: 22);
+        var close = _closeSaves = NewButton(head, "cross", px: 22);
         Tip(close, "close");
         close.Pressed += CloseSaves;
 
@@ -96,7 +96,7 @@ public partial class Hud
     public void OpenSaves(bool fromStart = false)
     {
         _savesFromStart = fromStart;
-        _start.Visible = false;
+        _startCards.Visible = false;
         ShowSaveList();
         _saves.Visible = true;
     }
@@ -128,7 +128,7 @@ public partial class Hud
     private void CloseSaves()
     {
         _saves.Visible = false;
-        if (_savesFromStart) _start.Visible = true;
+        if (Choosing) FillStart();
     }
 
     private void FillSaves()
@@ -139,7 +139,6 @@ public partial class Hud
         // room for three rows before it scrolls
         var scroll = (ScrollContainer)_saveRows.GetParent();
         scroll.CustomMinimumSize = new Vector2(470, Math.Min(list.Count, 3) * 128);
-        _startLoad.Disabled = list.Count == 0;
     }
 
     private void SaveRow(SaveSlots.Slot s)
@@ -154,7 +153,8 @@ public partial class Hud
         row.GuiInput += e =>
         {
             if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
-            _saves.Visible = false;
+            // before any city is there the list goes only once this one is, or a save that cannot be read would leave nothing to choose from
+            _saves.Visible = Choosing;
             _main.LoadCity(s.Id);
         };
         _saveRows.AddChild(row);
@@ -226,8 +226,6 @@ public partial class Hud
     internal Vector2 SaveRowPoint(int i) => ((Control)_saveRows.GetChild(i)).GetGlobalRect().Position + new Vector2(90, 60);
     internal Vector2 SaveBinPoint(int i) => ((Control)_saveRows.GetChild(i)).FindChildren("*", "Button", true, false)[0] is Control b ? b.GetGlobalRect().GetCenter() : default;
     internal Vector2 SaveButtonPoint => _saveButton.GetGlobalRect().GetCenter();
-    internal Vector2 StartLoadPoint => _startLoad.GetGlobalRect().GetCenter();
-    internal void ShowStart() => _start.Visible = true;
     internal Vector2 NewCityPoint => _newCity.GetGlobalRect().GetCenter();
     internal Vector2 NewConfirmPoint => _newConfirm.GetGlobalRect().GetCenter();
 
