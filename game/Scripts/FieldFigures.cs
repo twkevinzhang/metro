@@ -227,6 +227,7 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
                 Bars = [Bar(Cells, [.. IndustrySpecs.All.Select(k => new Slice(IndustryPanel.KeyOf(k), "zoneI", Palette.Industry(k), land[2 + (int)k], Row: 2 + (int)k))])],
                 Firms = kinds,
             },
+            new("industry.level", "levelUp") { Bars = [Levels(firms)] },
             new("industry.open", "job", Demand(w.DemandI), "stat.demandI")
             {
                 Bars = [Bar(Cells, new("firm.taken", "tickOn", Domains.Good, taken), new("firm.waiting", "clock", Neutral, waiting), new("firm.closed", "cross", Domains.Bad, closed))],

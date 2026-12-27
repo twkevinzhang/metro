@@ -43,7 +43,7 @@ public partial class Domains : Node3D
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true), new("roads.commute")],
         [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute"), new("shops.freight", Live: true)],
-        [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.open"), new("industry.commute"), new("industry.freight")],
+        [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.level", Crisp: true), new("industry.open"), new("industry.commute"), new("industry.freight")],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach")],
         [Domain.Water] = [new("water.normal", Clay: false), new("water.reach", Pipes: 1)],
         [Domain.Sewage] = [new("sewage.normal", Clay: false), new("sewage.reach", Pipes: 2)],
@@ -587,8 +587,8 @@ public partial class Domains : Node3D
                     if (Focus >= 0 ? row == Focus : Array.IndexOf(UseRows(key), row) >= 0) Put(i, Palette.Use(row), 1);
                     break;
                 }
-                case "homes.level" or "shops.level":
-                    if (zoned && b!.Zone == (key == "homes.level" ? ZoneType.Residential : ZoneType.Commercial) && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
+                case "homes.level" or "shops.level" or "industry.level":
+                    if (zoned && b!.Zone == (key switch { "homes.level" => ZoneType.Residential, "shops.level" => ZoneType.Commercial, _ => ZoneType.Industrial }) && (Focus < 0 || b!.Level - 1 == Focus)) Put(i, Palette.Level(b!.Level), 1);
                     break;
                 // one building and those at the other end of its people's ways; the rest of the city steps back
                 case "homes.commute" or "shops.commute" or "industry.commute" or "building.commute" when Commute is { Centre: >= 0 } one:
