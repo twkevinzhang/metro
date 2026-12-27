@@ -888,6 +888,7 @@ public static class L10n
         ["link.new"] = ("新線", "New"),
         ["link.new.d"] = ("第二站蓋好就通車，兩端折返", "Runs back and forth from the second stop on"),
         ["link.to"] = ("接上這條線（{0} 站）", "Goes on this line ({0} stops)"),
+        ["link.delete"] = ("拆除路線，按兩次才會拆", "Remove the line: press twice"),
         ["link.full"] = ("最多 {0} 條路線", "{0} lines at most"),
         ["link.stops"] = ("{0} 站", "{0} stops"),
         ["link.open"] = ("通車", "Open"),
