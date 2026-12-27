@@ -366,7 +366,7 @@ public partial class Domains : Node3D
         return mm;
     }
 
-    /// <summary>The hour the plain view is lit for, or null for the city's own.</summary>
+    /// <summary>The hour screenshots light the plain view for; null, the city's own, in play.</summary>
     public double? Light;
 
     /// <summary>The view a domain opens on: its data, but for the roads the city as it is.</summary>
