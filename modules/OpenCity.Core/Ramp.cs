@@ -135,8 +135,9 @@ public sealed partial class RoadNetwork
             var at = to >= 0 && Math.Max(Math.Abs(dx), Math.Abs(dz)) > Grid.CellMeters / 2f ? to : from;
             return _slopes[at] is { } slope ? slope.Height(x, z) : IsDeck(at) ? Interchange.DeckHeight : 0;
         }
-        if (IsRamp(from)) return _ramps[_rampAt[from] - 1].Height(x, z);
-        if (IsRamp(to)) return _ramps[_rampAt[to] - 1].Height(x, z);
+        // where a ramp at the side has come to its end, a link of the road leads back to it that nobody drives: that one is the road's
+        if (_rampAt[from] != 0) return _ramps[_rampAt[from] - 1].Height(x, z);
+        if (to >= 0 && _rampAt[to] != 0) return _ramps[_rampAt[to] - 1].Height(x, z);
         return IsDeck(from) ? Interchange.DeckHeight : Lifted(link, x, z);
     }
 
