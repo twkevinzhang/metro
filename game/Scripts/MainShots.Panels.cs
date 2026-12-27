@@ -134,6 +134,13 @@ public partial class Main
         await Step("happiness over tool", Tap(_hud.DoorPoint("open.happiness")));
         await Step("escape", Press(Key.Escape));
 
+        foreach (var tool in new[] { Tool.Road2, Tool.ZoneR, Tool.ZoneC, Tool.IndM, Tool.School1, Tool.ParkS, Tool.Station, Tool.BusStop, Tool.CarPark, Tool.Police, Tool.Fire, Tool.Clinic })
+        {
+            await Step("tray " + tool, Tap(_hud.ToolPoint(tool)));
+            GD.Print($"PANELS   covered={_hud.TrayOverPanel():0}{(_hud.TrayOverPanel() > 0 ? " WRONG" : "")}");
+            Snap(dir, "tray-" + tool);
+            Tools.SetTool(Tool.Inspect);
+        }
         Rig.Target = new Vector3(stop.X * Grid.CellMeters, 0, stop.Y * Grid.CellMeters);
         Domains.Set(Domain.Metro);
         await Wait(2);

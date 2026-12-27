@@ -44,7 +44,6 @@ public partial class Hud
 
     private void FillMood(Control head)
     {
-        _charts.Clear();
         _moodHead = (TextureRect)head.GetChild(0);
         Headline(head, "happiness");
         Label Line(MapChart chart)

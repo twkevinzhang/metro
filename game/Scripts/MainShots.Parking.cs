@@ -23,7 +23,6 @@ public partial class Main
         Host.ReadLocked(w =>
         {
             w.Budget.Money += 2_000_000;
-            w.RequireParking(true);
             w.BeginLeap();
             void Midnight()
             {

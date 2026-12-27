@@ -45,6 +45,8 @@ public sealed partial class PressureGauge : Control
 
     public override void _Draw()
     {
+        // not laid out yet
+        if (Size.X <= 2 * Arrow) return;
         float X(float share) => Size.X * Mathf.Clamp(share, 0, 1);
         void Zone(float from, float to, Color color) => DrawRect(new Rect2(X(from), BarTop, X(to) - X(from), BarHeight), color);
         Zone(0, Busy, Domains.Good);

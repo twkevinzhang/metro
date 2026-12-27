@@ -61,6 +61,15 @@ public sealed class Crossings(RoadNetwork roads)
         _taken.Add(cell);
     }
 
+    /// <summary>What the player laid and took away is this from now on.</summary>
+    public void Remember(IEnumerable<int> placed, IEnumerable<int> taken)
+    {
+        _placed.Clear();
+        _taken.Clear();
+        _placed.UnionWith(placed);
+        _taken.UnionWith(taken);
+    }
+
     /// <summary>Forgets what the player did where a crossing no longer can be; to be called when the roads or stops have changed.</summary>
     public void Forget(ICollection<int> stops)
     {

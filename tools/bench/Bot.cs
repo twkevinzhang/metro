@@ -5,11 +5,10 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--parking=off] [--dollar=1] [--fuel=0.2] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--dollar=1] [--fuel=0.2] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
 ///   --without  what nobody gets to build, to see which of it makes the difference; all but parking is Frank's alone
-///   --parking  off: everybody parks at the door, as in cities from before there were car parks
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
 ///   --log      what each player did, day by day
@@ -54,8 +53,7 @@ internal static partial class Bots
         int games = int.Parse(Option("games") ?? "10"), days = int.Parse(Option("days") ?? "60"), first = int.Parse(Option("seed") ?? "1"), real = int.Parse(Option("real") ?? "3");
         var styles = Option("styles") is { } names ? names.Split(',').Select(n => Styles.First(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToArray() : Styles;
         var without = (Option("without") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Means.None, (all, name) => all | Enum.Parse<Means>(name, true));
-        var parking = Option("parking") != "off";
-        styles = [.. styles.Select(s => s with { Means = s.Means & ~without & ~(parking ? Means.None : Means.Parking) })];
+        styles = [.. styles.Select(s => s with { Means = s.Means & ~without })];
         float dollar = float.Parse(Option("dollar") ?? TripPrices.MinutesPerDollar.ToString(Inv), Inv), fuel = float.Parse(Option("fuel") ?? TripPrices.FuelPerMinute.ToString(Inv), Inv);
         var clock = Stopwatch.StartNew();
         var plays = styles.SelectMany(s => Enumerable.Range(0, games).Select(g => (Style: s, Seed: first + g, Real: g == 0 ? real : 0))).ToArray();
@@ -63,7 +61,7 @@ internal static partial class Bots
         // a city is nobody's business but its own: which of them is played on which core changes nothing
         Parallel.For(0, plays.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 2) }, i =>
         {
-            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, parking, dollar, fuel);
+            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, dollar, fuel);
             Console.Error.WriteLine($"[{clock.Elapsed.TotalSeconds:F0} s] {plays[i].Style.Name} {plays[i].Seed}: {outcomes[i].Population} people");
         });
         if (args.Contains("--log")) foreach (var o in outcomes) Console.WriteLine($"==== {o.Style} {o.Seed}\n{o.Log}");
@@ -77,8 +75,8 @@ internal static partial class Bots
         }
         TellRides(styles, outcomes);
         TellHaul(styles, outcomes);
-        if (parking) TellSpots(styles, outcomes);
-        if (days == JudgedDays && without == Means.None && parking) TellEven(outcomes);
+        TellSpots(styles, outcomes);
+        if (days == JudgedDays && without == Means.None) TellEven(outcomes);
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:F0} s");
         if (days == JudgedDays && Judged.All(styles.Contains)) return Judge([.. outcomes.Where(o => Judged.Any(s => s.Name == o.Style))]) ? 0 : 1;
@@ -116,11 +114,9 @@ internal static partial class Bots
 
     private static long Median(IEnumerable<long> of) { var s = of.Order().ToArray(); return s[s.Length / 2]; }
 
-    private static Outcome Play(Style style, int seed, int days, int real, bool parking, float dollar, float fuel)
+    private static Outcome Play(Style style, int seed, int days, int real, float dollar, float fuel)
     {
         var city = SimWorld.CreateNew(seed);
-        // as in a new game
-        city.RequireParking(parking);
         (city.Tuning.MinutesPerDollar, city.Tuning.FuelPerMinute) = (dollar, fuel);
         var bot = new Bot(city, style);
         int bankrupt = 0, peak = 0;

@@ -25,7 +25,6 @@ public partial class Main
         {
             w.Budget.Money += 5_000_000;
             Array.Clear(w.Water);
-            w.RequireParking(true);
             w.PlaceRoad(new(SimWorld.StreetEndX, y), new(120, y), 4);
             foreach (var (x, kind) in new[] { (100, BuildingKind.PowerPlant), (102, BuildingKind.WaterPump), (104, BuildingKind.SewagePlant), (106, BuildingKind.CarPark) }) w.PlaceUtility(new(x, y + 1), kind);
             w.PlaceUtility(new(84, y + 1), BuildingKind.CarPark);

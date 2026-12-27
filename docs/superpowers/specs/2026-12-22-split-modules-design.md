@@ -59,7 +59,7 @@ Homes      Shops      Industry   Civic      Utilities  Garbage
 | `Residents` | 居民名冊、住處與工作人數、找工作、作息、出勤累計、離職、購物意願與行程 | 路徑、商場庫存、稅 |
 | `Travel` | 收報價選交通工具、共乘湊車、街區到商場的時間表 | 路徑怎麼算、班車怎麼開 |
 | `Land` | 分區圖、地價合成、等級、壞日子計數、廢棄時機 | 設施加成的數值、錢 |
-| `Homes` | 住宅需求、容量、通勤換算成地價目標 | 誰入住、誰找到工作 |
+| `Homes` | 住宅需求、容量、通勤換算成地價目標、幸福度、抗議的開始與散去及地點 | 誰入住、誰找到工作、封路 |
 | `Shops` | 商場與街角小店：吸引力與抽選商場、客滿被拒人數、庫存、訂貨與選貨源、縮編 | 居民何時出門、車怎麼開 |
 | `Industry` | 四種工業的需求、進駐條件、離開原因、貨車派遣、閒置地 | 路徑、員工名單 |
 | `Finance` | 稅率、稅額、貸款、債券、日結 | 決定蓋什麼 |
@@ -279,3 +279,101 @@ WorkDay{應到 10, 實到 4} ──▶ 協調者 ──▶ Industry：出勤 40%
 - 快轉時關閉出入口，駛向它的估算車輛不會改道。
 - 居民編號在當天重用時，應到人數可能多算 1，未實測。
 - 找路的行車時間取決於「哪個 tick 第一次被問」，所以別的模組查詢會間接影響車流。搬移時照舊。
+
+## 後續：抗議規則搬進 `Homes`（2026-12-27 核准）
+
+沒有標「使用者」的都是實作者的提議。
+
+### 為什麼
+
+- 使用者的目標不變：每個模組能獨立測試，不依賴其他模組。
+- 拆完後 `SimWorld` 從 2,310 行長回 6,254 行（2026-12-27 量），抗議是其中一塊，拿它先試搬。
+- 門檻與幸福度算式已經在 `Homes`，路段切割已經在 `Core`。還留在 `sim/SimWorld.Protest.cs` 的規則是：全市平均、開始與結束的狀態、抗議前的基準、選哪一段路。測這些規則現在都要先建一座小城。
+
+### 範圍
+
+- **目標**：上述四項規則搬進 `Homes`，用假輸入就能測。玩法、數值、存檔 JSON 與畫面完全不變。
+- **非目標**：改抗議規則（主規格第 33 節照舊）；搬停車或其他功能；改 `game/`。
+- **算失敗**：同一座城市搬完後結果不同；或模組測試仍要先組出城市。
+
+### 做法比較
+
+| 做法 | 取捨 | 結果 |
+|---|---|---|
+| A 全部放 `Homes` | 幸福度、門檻、抗議歸同一個擁有者，不加專案 | **使用者選定** |
+| B 新開 `OpenCity.Protest` | 名稱最清楚；但抗議要讀幸福度，模組又不能互相引用，得把幸福度也搬走，只為約 120 行多兩個專案 | 未採用 |
+| C 狀態放 `Homes`，選路放 `Core` | 選路像道路計算；但「挑稅收最高的」是玩法規則，`Core` 不收這種規則 | 未採用 |
+
+### 分界
+
+```
+午夜   每棟住宅的一天 ──▶ CityMood.Count ──▶ CloseDay ──▶ 記下早上要不要變
+06:00  SimWorld ──▶ CityMood.Morning ──▶ 不變／散去／要選路
+                                              └─▶ ProtestStreet.Pick ──▶ 路段
+       SimWorld ◀── 路段：封路、通知公車、更新畫面版本
+```
+
+| 放哪裡 | 內容 |
+|---|---|
+| `Homes/CityMood.cs` | 全市平均與四項分數、昨天的值、進行中的抗議、早上是否開始或散去、抗議前的基準、擷取與還原 |
+| `Homes/ProtestStreet.cs` | 選路：稅收最高、不切斷別人；都會切斷時選切斷最少的 |
+| `SimWorld.Protest.cs` | 收集輸入、呼叫上面兩者、封路、通知公車；`InProtest` 與「抗議損失」的記帳 |
+
+封路仍只由 `Traffic.SetClosed` 與 `SimWorld` 執行，`Homes` 只讀道路、不寫 `Roads.Closed`。
+
+```csharp
+public enum ProtestTurn : byte { Stays, Ends, Gathers }
+
+public sealed class CityMood
+{
+    public float? Now { get; set; }
+    public float? Before { get; }
+    public (float Commute, float Health, float Leisure, float Utilities) Parts { get; }
+    public Protest? Protest { get; }
+    public void Count(HappinessState home, in Wellbeing day, int people);
+    public void CloseDay();
+    public void Decide(int population, IEnumerable<(HappinessState Home, int People)> homes);
+    public ProtestTurn Morning(RoadNetwork roads);
+    public void Hold(int[]? cells, int today, IEnumerable<(HappinessState Home, int People)> homes);
+    public int[] LeaveLostRoads(RoadNetwork roads);   // 回傳要重新開放的格子
+    public SavedMood? Capture();
+    public void Restore(in SavedMood saved);
+}
+
+public static class ProtestStreet
+{
+    public static int[]? Pick(RoadNetwork roads, IReadOnlyList<int> gates, bool[] water,
+                              IReadOnlyList<(int Door, long Tax)> buildings);
+}
+```
+
+簽章可在實作時微調，分界不變。`SimWorld` 對外的名稱（`CityHappiness`、`ProtestNow`、`RichestStretch` 等）保留為轉接，所以 `DailyStep`、`SaveGame`、`game/`、`bench` 與現有測試都不用改。
+
+### 一定要保持的細節
+
+1. 住宅照編號順序傳入，加總才會逐位元相同。廢棄的也要傳，否則它們留著舊的基準。
+2. `Count` 留在 `DailyStep` 迴圈的原位；`Decide` 用迴圈結束後的人口。
+3. 該開始卻沒有路可選時，照樣走一次「沒有抗議」的流程，清掉抗議前的基準。
+4. 玩家拆路後隔天換地方時，開始日不變，抗議前的基準也不重記。
+5. 沒有變動時，`ProtestNow` 必須是同一個物件；畫面靠它判斷要不要重畫人群。
+6. 讀檔時先還原道路與公車，再還原抗議。
+
+### 與進行中工作的關係
+
+- 分支 `feat/outside-shoppers` 的工作目錄有未提交的 `SimWorld.Day.cs`、`SaveGame.cs`、`SimWorld.cs`。本設計不碰這三個檔。
+- 「每一面臨路都有門口」（主規格第 66 節，尚未併入 `main`）規定：只要還有一個門口沒封，建築照常運作。它會改到 `InProtest` 與切斷的判斷。誰後併入，誰負責接上；本設計先維持一棟一個門口。
+
+### 測試計畫
+
+| | 內容 | 何時 |
+|---|---|---|
+| 便宜 | 編譯；`Homes` 模組測試（新增選路、開始與散去、基準、存讀）；`ProtestTests`、`HappinessTests`、`AdviceTests` 三組 | 宣告完成前 |
+| 相對完整 | 同一份存檔放進進行中的抗議，搬前搬後各跑兩天比對雜湊；完整測試 | 先問使用者 |
+
+`bench check` 的基準是 12/22～23 錄的，已過期，而且沒有任何一組會發生抗議，不能拿來證明這次沒搬壞。
+
+現有的整城抗議測試全部保留。哪些已被模組測試取代，完成後列出，使用者同意才刪。
+
+### 退回
+
+一個 commit 完成，退回就是 revert 那個 commit。存檔格式沒變，退回後存檔照讀。

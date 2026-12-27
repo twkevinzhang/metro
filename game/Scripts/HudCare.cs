@@ -31,7 +31,6 @@ public partial class Hud
 
     private void FillCare()
     {
-        _charts.Clear();
         var service = _main.Domains.Current;
         var (prefix, icon) = service switch { Domain.Police => ("police.", "police"), Domain.Fire => ("fire.", "fire"), _ => ("health.", "clinic") };
         var level = prefix + (service switch { Domain.Police => "crime", Domain.Fire => "risk", _ => "level" });

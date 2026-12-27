@@ -1,106 +1,58 @@
 namespace OpenCity.Sim;
 
-/// <summary>People who stand on a stretch of road until the city is happier.</summary>
-/// <param name="Cells">The road they hold, from one end to the other.</param>
-public sealed record Protest(int[] Cells, int SinceDay);
-
-/// <summary>How happy the city is, and what its people do about it.</summary>
+/// <summary>How happy the city is, and the road its people close when they have had enough. When and where they do is up to <see cref="CityMood"/> and <see cref="ProtestStreet"/>.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Average happiness of the residents at the last midnight; null when no home has been reckoned.</summary>
-    public float? CityHappiness { get; internal set; }
-    /// <summary>The same a day earlier.</summary>
-    public float? CityHappinessBefore { get; private set; }
-    /// <summary>What each part of happiness came to on average, 0..1.</summary>
-    public (float Commute, float Health, float Leisure, float Utilities) HappinessParts { get; private set; }
+    private readonly CityMood _mood = new();
 
-    /// <summary>What the homes come to while midnight goes through them.</summary>
-    private (double People, double Happy, double Commute, double Health, double Leisure, double Utilities) _mood;
+    /// <inheritdoc cref="CityMood.Now"/>
+    public float? CityHappiness { get => _mood.Now; internal set => _mood.Now = value; }
+    /// <inheritdoc cref="CityMood.Before"/>
+    public float? CityHappinessBefore => _mood.Before;
+    /// <inheritdoc cref="CityMood.Parts"/>
+    public (float Commute, float Health, float Leisure, float Utilities) HappinessParts => _mood.Parts;
 
-    private void CloseHappiness(Building home)
-    {
-        if (home.Occupants == 0)
-        {
-            home.Happiness.Value = -1;
-            return;
-        }
-        var day = new Wellbeing(home.CommuteYesterday, home.Health, home.Leisure, home.HasUtilities);
-        home.Happiness.Day = day;
-        if (ProtestNow is not null) day = Happiness.Better(home.Happiness.Before ??= _usual, day);
-        home.Happiness.Value = Happiness.Of(day);
-        var n = home.Occupants;
-        _mood = (_mood.People + n, _mood.Happy + n * home.Happiness.Value, _mood.Commute + n * Happiness.CommuteMark(day.Commute),
-            _mood.Health + n * day.Health, _mood.Leisure + n * day.Leisure, _mood.Utilities + (day.Utilities ? n : 0));
-    }
+    /// <summary>Every home in the order of their numbers, derelict ones too.</summary>
+    private IEnumerable<(HappinessState Home, int People)> HomesByNumber =>
+        Buildings.Where(b => b is { Zone: ZoneType.Residential }).Select(b => (b!.Happiness, b.Occupants));
+
+    private void CloseHappiness(Building home) =>
+        _mood.Count(home.Happiness, new(home.CommuteYesterday, home.Health, home.Leisure, home.HasUtilities), home.Occupants);
 
     private void HappinessDaily()
     {
-        CityHappinessBefore = CityHappiness;
-        var m = _mood;
-        _mood = default;
-        CityHappiness = m.People > 0 ? (float)(m.Happy / m.People) : null;
-        HappinessParts = m.People > 0 ? ((float)(m.Commute / m.People), (float)(m.Health / m.People), (float)(m.Leisure / m.People), (float)(m.Utilities / m.People)) : default;
+        _mood.CloseDay();
         DecideProtest();
     }
 
     // ---- the protest ----
 
-    /// <summary>06:00, when protests begin and end.</summary>
-    internal const int ProtestAt = 6 * 60;
+    /// <inheritdoc cref="CityMood.TurnsAt"/>
+    internal const int ProtestAt = CityMood.TurnsAt;
 
-    /// <summary>The protest under way, or null.</summary>
-    public Protest? ProtestNow { get; private set; }
+    /// <inheritdoc cref="CityMood.Protest"/>
+    public Protest? ProtestNow => _mood.Protest;
     /// <summary>Tax the buildings along a closed road did not pay over the last full day.</summary>
     public long ProtestLossYesterday { get; private set; }
-    /// <summary>Midnight decided that a protest begins this morning, or that the one under way ends.</summary>
-    private bool _protestTurns;
-    /// <summary>How the city lived on average before the protest, for homes that are newer.</summary>
-    private Wellbeing _usual;
 
     /// <summary>Whether people stand on the road at a building's door: then it pays no tax.</summary>
     public bool InProtest(Building b) => ProtestNow is not null && b.AccessCell >= 0 && Roads.Closed[b.AccessCell];
 
-    /// <summary>Midnight: whether the coming morning changes anything.</summary>
-    internal void DecideProtest()
-    {
-        _protestTurns = ProtestNow is null ? CityHappiness < Happiness.StartsBelow && Population >= Happiness.LeastPeople : CityHappiness is null or >= Happiness.EndsAt;
-        if (ProtestNow is null) RememberUsual(_protestTurns);
-    }
-
-    /// <summary>Keeps how every home lived yesterday, for as long as the protest lasts, or forgets it.</summary>
-    private void RememberUsual(bool keep)
-    {
-        double people = 0, commute = 0, health = 0, leisure = 0;
-        foreach (var b in Buildings)
-        {
-            if (b is not { Zone: ZoneType.Residential }) continue;
-            b.Happiness.Before = keep && b.Happiness.Value >= 0 ? b.Happiness.Day : null;
-            if (b.Happiness.Before is not { } day) continue;
-            (people, commute) = (people + b.Occupants, commute + b.Occupants * day.Commute);
-            (health, leisure) = (health + b.Occupants * day.Health, leisure + b.Occupants * day.Leisure);
-        }
-        _usual = people > 0 ? new((float)(commute / people), (float)(health / people), (float)(leisure / people), true) : default;
-    }
+    internal void DecideProtest() => _mood.Decide(Population, HomesByNumber);
 
     internal void ProtestMinute(int minute)
     {
         if (minute != ProtestAt) return;
-        var turns = _protestTurns;
-        _protestTurns = false;
-        if (ProtestNow is { } now)
+        switch (_mood.Morning(Roads))
         {
-            if (turns) Hold(null);
-            // the player has torn up or rebuilt the road they stood on
-            else if (!Stretches.Of(Roads).Exists(s => s.Length == now.Cells.Length && s.All(now.Cells.Contains))) Hold(RichestStretch());
+            case ProtestTurn.Ends: Hold(null); break;
+            case ProtestTurn.Gathers: Hold(RichestStretch()); break;
         }
-        else if (turns) Hold(RichestStretch());
     }
 
-    /// <summary>Has the people stand on these cells and nowhere else; null sends them home.</summary>
     private void Hold(int[]? cells)
     {
-        ProtestNow = cells is null ? null : new(cells, ProtestNow?.SinceDay ?? Clock.Day);
-        if (cells is null) RememberUsual(false);
+        _mood.Hold(cells, Clock.Day, HomesByNumber);
         Traffic.SetClosed(cells ?? []);
         Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
         CityVersion++;
@@ -110,68 +62,32 @@ public sealed partial class SimWorld
     /// <returns>Whether anything was opened.</returns>
     private bool LeaveLostRoads()
     {
-        if (ProtestNow is not { } now) return false;
-        var left = Array.FindAll(now.Cells, c => Roads.Lanes[c] > 0 && !Roads.IsIntersection(c) && !Roads.IsRing(c));
-        if (left.Length == now.Cells.Length) return false;
-        foreach (var c in now.Cells) Roads.Closed[c] = false;
-        foreach (var c in left) Roads.Closed[c] = true;
-        ProtestNow = now with { Cells = left };
-        return true;
+        var lost = _mood.LeaveLostRoads(Roads);
+        foreach (var c in lost) Roads.Closed[c] = false;
+        return lost.Length > 0;
     }
 
-    internal SaveGame.MoodData? CaptureMood() => CityHappiness is null && ProtestNow is null ? null : new()
+    internal int[]? RichestStretch() =>
+        ProtestStreet.Pick(Roads, Gates, Water, [.. Buildings.Where(b => b is { AccessCell: >= 0 }).Select(b => (b!.AccessCell, b.TaxPaid))]);
+
+    internal SaveGame.MoodData? CaptureMood() => _mood.Capture() is not { } m ? null : new()
     {
-        Now = CityHappiness, Before = CityHappinessBefore,
-        Parts = [HappinessParts.Commute, HappinessParts.Health, HappinessParts.Leisure, HappinessParts.Utilities],
-        Cells = ProtestNow?.Cells, Since = ProtestNow?.SinceDay ?? 0, Turns = _protestTurns,
-        Usual = [_usual.Commute, _usual.Health, _usual.Leisure], Loss = ProtestLossYesterday,
+        Now = m.Now, Before = m.Before,
+        Parts = [m.Parts.Commute, m.Parts.Health, m.Parts.Leisure, m.Parts.Utilities],
+        Cells = m.Cells, Since = m.Since, Turns = m.Turns,
+        Usual = [m.Usual.Commute, m.Usual.Health, m.Usual.Leisure], Loss = ProtestLossYesterday,
     };
 
     /// <summary>Only once the roads and the bus lines are there.</summary>
     private void RestoreMood(SaveGame.MoodData d)
     {
-        (CityHappiness, CityHappinessBefore, _protestTurns, ProtestLossYesterday) = (d.Now, d.Before, d.Turns, d.Loss);
-        if (d.Parts is [var commute, var health, var leisure, var utilities]) HappinessParts = (commute, health, leisure, utilities);
-        if (d.Usual is [var usual, var healthy, var rested]) _usual = new(usual, healthy, rested, true);
-        if (d.Cells is null) return;
-        ProtestNow = new([.. d.Cells.Where(c => c is >= 0 and < Grid.CellCount && Roads.Lanes[c] > 0)], d.Since);
-        Traffic.SetClosed(ProtestNow.Cells);
+        ProtestLossYesterday = d.Loss;
+        _mood.Restore(new(d.Now, d.Before,
+            d.Parts is [var commute, var health, var leisure, var utilities] ? (commute, health, leisure, utilities) : default,
+            d.Cells is null ? null : [.. d.Cells.Where(c => c is >= 0 and < Grid.CellCount && Roads.Lanes[c] > 0)], d.Since, d.Turns,
+            d.Usual is [var usual, var healthy, var rested] ? new(usual, healthy, rested, true) : default));
+        if (ProtestNow is not { } now) return;
+        Traffic.SetClosed(now.Cells);
         Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
-    }
-
-    /// <summary>
-    /// The stretch of street whose buildings paid the most tax yesterday, of those that cut nobody else off from the world outside;
-    /// if they all do, the one that cuts off the fewest. Null when nobody pays any.
-    /// </summary>
-    internal int[]? RichestStretch()
-    {
-        var tax = new long[Grid.CellCount];
-        foreach (var b in Buildings)
-            if (b is { AccessCell: >= 0 and < Grid.CellCount }) tax[b.AccessCell] += b.TaxPaid;
-        var none = new bool[RoadNetwork.NodeCount];
-        var linked = Linked(none);
-        int[]? best = null;
-        var fewest = int.MaxValue;
-        foreach (var (cells, _) in Stretches.Of(Roads).Where(s => !s.Any(Unfit)).Select(s => (Cells: s, Tax: s.Sum(c => tax[c]))).Where(s => s.Tax > 0)
-                     .OrderByDescending(s => s.Tax).ThenBy(s => s.Cells.Min()))
-        {
-            var shut = new bool[RoadNetwork.NodeCount];
-            foreach (var c in cells) shut[c] = true;
-            var still = Linked(shut);
-            var lost = Buildings.Count(b => b is { AccessCell: >= 0 } && !shut[b.AccessCell] && linked(b.AccessCell) && !still(b.AccessCell));
-            if (lost >= fewest) continue;
-            (best, fewest) = (cells, lost);
-            if (lost == 0) break;
-        }
-        return best;
-
-        bool Unfit(int cell) => Water[cell] || Roads.IsBeside(cell) || Roads.IsRamp(cell) || Roads.Interchanges.Any(i => i.Covers(Grid.FromIndex(cell)));
-
-        // whether one gets there from outside, and out again
-        Func<int, bool> Linked(bool[] shut)
-        {
-            bool[] inward = Stretches.Reached(Roads, Gates, shut, back: false), outward = Stretches.Reached(Roads, Gates, shut, back: true);
-            return cell => inward[cell] && outward[cell];
-        }
     }
 }

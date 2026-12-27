@@ -13,7 +13,6 @@ public partial class Hud
 
     private void FillField()
     {
-        _charts.Clear();
         _fields.Clear();
         var maps = _main.Domains;
         foreach (var view in Domains.Views[maps.Current])
@@ -76,11 +75,7 @@ public partial class Hud
 
         private void Make(ViewFigures f)
         {
-            foreach (var c in chart.Body.GetChildren())
-            {
-                chart.Body.RemoveChild(c);
-                c.QueueFree();
-            }
+            chart.Clear();
             _value = chart.Head(f.Icon, "view." + view);
             if (f.ValueKey is { } key) (_value.MouseFilter, _value.TooltipText) = (Control.MouseFilterEnum.Pass, L10n.Tip(key));
             _gauge = f.Load is null ? null : In(chart, new PressureGauge());

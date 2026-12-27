@@ -180,7 +180,7 @@ public sealed partial class SimWorld
                 b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
-            (b.LandState.EmptyDays, b.LandState.MendedDays) = (bd.EmptyDays, bd.MendedDays);
+            b.LandState.MendedDays = bd.MendedDays;
             (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
             b.CivicState.Leisure = bd.Leisure ?? 1f;

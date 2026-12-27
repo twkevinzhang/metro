@@ -9,14 +9,20 @@ namespace OpenCity.Game;
 /// <summary>A chart that is also the switch for the map of the same thing: a click paints the city in its colours, another gives the plain city back.</summary>
 public sealed partial class MapChart : PanelContainer
 {
+    /// <summary>All but the name and the figure, which stay when the chart is folded.</summary>
     public readonly VBoxContainer Body = new() { MouseFilter = MouseFilterEnum.Pass };
+    private readonly VBoxContainer _head = new() { MouseFilter = MouseFilterEnum.Pass };
     private readonly StyleBoxFlat _face;
+    private readonly bool _chosen;
+    private bool _folded;
+    /// <summary>How high it was when it last showed all of itself.</summary>
+    private float _tall;
 
     public MapChart(Domains maps, string view)
     {
         var views = Domains.Views[maps.Current];
         var index = Array.FindIndex(views, v => v.Key == view);
-        var chosen = maps.ViewIndex == index;
+        var chosen = _chosen = maps.ViewIndex == index;
         var rest = chosen ? 0.09f : 0.03f;
         _face = new StyleBoxFlat
         {
@@ -31,7 +37,11 @@ public sealed partial class MapChart : PanelContainer
         MouseDefaultCursorShape = CursorShape.PointingHand;
         TooltipText = L10n.Tip("view." + view);
         Body.AddThemeConstantOverride("separation", 4);
-        AddChild(Body);
+        var all = new VBoxContainer { MouseFilter = MouseFilterEnum.Pass };
+        all.AddThemeConstantOverride("separation", 4);
+        all.AddChild(_head);
+        all.AddChild(Body);
+        AddChild(all);
         MouseEntered += () => _face.BgColor = new Color(1, 1, 1, 0.13f);
         MouseExited += () => _face.BgColor = new Color(1, 1, 1, rest);
         GuiInput += e =>
@@ -43,12 +53,45 @@ public sealed partial class MapChart : PanelContainer
         };
     }
 
+    /// <summary>Folds charts down to their names and figures, the last ones first, until the panel is no higher than there is room; never the one of the open map.</summary>
+    /// <param name="high">The height of the panel as it is.</param>
+    public static void Fit(IReadOnlyList<MapChart> charts, float high, float room)
+    {
+        // as high as it would be with every one of them open
+        foreach (var c in charts)
+        {
+            if (c._folded) high += c._tall - c.GetCombinedMinimumSize().Y;
+            else c._tall = c.GetCombinedMinimumSize().Y;
+        }
+        for (var i = charts.Count - 1; i >= 0; i--)
+        {
+            var c = charts[i];
+            var saved = c._tall - c._head.GetCombinedMinimumSize().Y - c._face.GetMinimumSize().Y;
+            var fold = !c._chosen && high > room && saved > 1;
+            if (fold) high -= saved;
+            if (fold == c._folded) continue;
+            c._folded = fold;
+            c.Body.Visible = !fold;
+        }
+    }
+
+    /// <summary>Takes everything out, to be put together anew.</summary>
+    public void Clear()
+    {
+        foreach (var part in new[] { _head, Body })
+            foreach (var c in part.GetChildren())
+            {
+                part.RemoveChild(c);
+                c.QueueFree();
+            }
+    }
+
     /// <summary>What the chart is about, and its one figure at the right.</summary>
     public Label Head(string icon, string? title, Color? tint = null)
     {
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Pass };
         row.AddThemeConstantOverride("separation", 7);
-        Body.AddChild(row);
+        _head.AddChild(row);
         var pale = new Color(0.78f, 0.83f, 0.9f);
         Hud.NewIcon(row, icon, title is null ? 14 : 17, tint ?? pale);
         if (title is not null)
@@ -316,6 +359,8 @@ public sealed partial class MoodScale() : Chart(Top + Thick + 24)
 
     public override void _Draw()
     {
+        // not laid out yet
+        if (Size.X <= FaceSize) return;
         DrawRect(new Rect2(0, Top, Size.X, Thick), new Color(1, 1, 1, 0.05f));
         if (_now >= 0)
         {

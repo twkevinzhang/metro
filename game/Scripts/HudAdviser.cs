@@ -181,18 +181,13 @@ public partial class Hud
         _adviserMove.TweenProperty(_adviserFace, "position", Vector2.Zero, 0.05);
     }
 
-    /// <summary>To the left of the tray, which makes room where there is none.</summary>
+    /// <summary>At the left edge, with the tray moved over to stand beside it.</summary>
     private void PlaceAdviser(Vector2 screen, float margin)
     {
         if (!_adviser.Visible) return;
         _adviser.Size = Vector2.Zero;
-        var x = _adviserTray.Position.X - _adviser.Size.X - 8;
-        if (x < margin)
-        {
-            x = margin;
-            _adviserTray.Position = new Vector2(Mathf.Min(x + _adviser.Size.X + 8, screen.X - _adviserTray.Size.X - margin), _adviserTray.Position.Y);
-        }
-        _adviser.Position = new Vector2(x, _adviserTray.Position.Y + _adviserTray.Size.Y - _adviser.Size.Y);
+        _adviserTray.Position = new Vector2(Mathf.Min(margin + _adviser.Size.X + 8, screen.X - _adviserTray.Size.X - margin), _adviserTray.Position.Y);
+        _adviser.Position = new Vector2(margin, _adviserTray.Position.Y + _adviserTray.Size.Y - _adviser.Size.Y);
     }
 
     /// <summary>How tall the bubble gets with the longest thing anybody says (development checks).</summary>

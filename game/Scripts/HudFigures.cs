@@ -45,7 +45,6 @@ public partial class Hud
 
     private void FillBooks(Control head)
     {
-        _charts.Clear();
         Headline(head, "delta");
         var taken = NewChart("money.tax");
         _income = taken.Head("arrowUp", null, Palette.Good);
@@ -64,7 +63,6 @@ public partial class Hud
 
     private void FillFolk(Control head)
     {
-        _charts.Clear();
         Headline(head, "stat.people");
         var now = NewChart("people.now");
         now.Head("pin", "folk.now");

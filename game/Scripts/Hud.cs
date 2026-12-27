@@ -16,7 +16,7 @@ public partial class Hud : CanvasLayer
     private PanelContainer _bankrupt = null!;
     private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
-    private Button _gear = null!;
+    private Button _gear = null!, _undo = null!;
     private MoneyGraph _graph = null!;
     private Label _eventTakings = null!;
     private HBoxContainer _eventRow = null!;
@@ -369,6 +369,12 @@ public partial class Hud : CanvasLayer
         _fps.CustomMinimumSize = new Vector2(64, 0);
         _fps.HorizontalAlignment = HorizontalAlignment.Center;
         Tip(_fps, "fps");
+        _undo = NewButton(row, "undo");
+        _undo.AddThemeColorOverride("icon_disabled_color", new Color(1, 1, 1, 0.3f));
+        _undo.Pressed += () => _main.Tools.StepBack();
+        _undo.MouseEntered += () => _main.Tools.ShowsUndo = true;
+        _undo.MouseExited += () => _main.Tools.ShowsUndo = false;
+        Tip(_undo, "undo");
         var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
         {
@@ -503,8 +509,8 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
-        metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
-        bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true));
+        metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false, id => _main.DeleteLine(id, metro: true)));
+        bus.AddChild(_busLink = new LinkRow(_main.Tools, bus: true, id => _main.DeleteLine(id)));
         Localized(LinkTips);
         row.AddChild(new VSeparator());
         Events(row, root, group);
@@ -859,6 +865,7 @@ public partial class Hud : CanvasLayer
         var maps = _main.Domains;
         foreach (var c in _domainBody.GetChildren()) c.QueueFree();
         _domainStats = -1;
+        _charts.Clear();
         _light = null;
         _building = null;
         _domain.Visible = maps.Current != Domain.None;
@@ -976,8 +983,7 @@ public partial class Hud : CanvasLayer
         if (_commutes.Visible) _commutes.Show(watch);
     }
 
-    private CheckBox _autoLink = null!, _needParking = null!;
-    private bool? _neededParking;
+    private CheckBox _autoLink = null!;
 
     /// <summary>What a click with a station or a stop does goes by the setting, so the cards say so too.</summary>
     private void LinkTips()
@@ -1061,34 +1067,6 @@ public partial class Hud : CanvasLayer
             Settings.SetAutoLink(on);
             LinkTips();
         };
-
-        // a rule of the city at hand, not of the player: it goes with the save
-        var park = _needParking = new CheckBox { FocusMode = Control.FocusModeEnum.None };
-        park.AddThemeFontSizeOverride("font_size", 16);
-        park.AddThemeConstantOverride("h_separation", 10);
-        park.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
-        park.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(park);
-        Localized(() => (park.Text, park.TooltipText) = (L10n.T("parking.need"), L10n.T("parking.need.d")));
-        park.Toggled += on => _main.Host.Enqueue(new RequireParking(on));
-
-        var clear = new CheckBox { ButtonPressed = Settings.ClearDerelicts, FocusMode = Control.FocusModeEnum.None };
-        clear.AddThemeFontSizeOverride("font_size", 16);
-        clear.AddThemeConstantOverride("h_separation", 10);
-        clear.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
-        clear.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(clear);
-        Localized(() => (clear.Text, clear.TooltipText) = (L10n.T("derelict.clear"), string.Format(L10n.T("derelict.clear.d"), MoveOut.DaysUntilLost, Specs.BulldozeCost)));
-        clear.Toggled += Settings.SetClearDerelicts;
-
-        var autosave = new CheckBox { ButtonPressed = Settings.Autosave, FocusMode = Control.FocusModeEnum.None };
-        autosave.AddThemeFontSizeOverride("font_size", 16);
-        autosave.AddThemeConstantOverride("h_separation", 10);
-        autosave.AddThemeIconOverride("checked", Icons.Texture("tickOn", 22, new Color(0.45f, 0.75f, 1f)));
-        autosave.AddThemeIconOverride("unchecked", Icons.Texture("tickOff", 22));
-        col.AddChild(autosave);
-        Localized(() => (autosave.Text, autosave.TooltipText) = (L10n.T("autosave.on"), string.Format(L10n.T("autosave.on.d"), SaveSlots.AutosKept)));
-        autosave.Toggled += Settings.SetAutosave;
 
         var fps = new CheckBox { ButtonPressed = Settings.ShowFps, FocusMode = Control.FocusModeEnum.None };
         fps.AddThemeFontSizeOverride("font_size", 16);
@@ -1447,6 +1425,7 @@ public partial class Hud : CanvasLayer
             if (_askTime <= 0) Answer(false);
         }
 
+        _undo.Disabled = !(d.CanUndo && !d.Bankrupt || _main.Tools.MidStep);
         if (_pay.Visible) RefreshPay();
         RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
 
@@ -1473,9 +1452,6 @@ public partial class Hud : CanvasLayer
         if (d.Bankrupt && !_bankrupt.Visible) DropQuestions();
         _bankrupt.Visible = d.Bankrupt;
 
-        // also with the settings open: another city may have been loaded
-        if (d.WantsParking != _neededParking) _needParking.SetPressedNoSignal(d.WantsParking);
-        _neededParking = d.WantsParking;
         _card.Visible = _leader.Visible = d.Selected is not null;
         if (d.Selected is { } s)
         {
@@ -1606,14 +1582,22 @@ public partial class Hud : CanvasLayer
         _toolbar.Position = new Vector2((vp.X - _toolbar.Size.X) / 2, vp.Y - _toolbar.Size.Y - m);
         // bottom-left panels sit above the toolbar when the window is too narrow for both
         float Bottom(Control panel) => m + panel.Size.X + 8 > _toolbar.Position.X ? vp.Y - _toolbar.Size.Y - m - 8 : vp.Y - m;
-        foreach (var (button, panel) in _flyouts)
+        // every tray opens in the same place, at the left edge, whichever button it belongs to
+        var above = vp.Y;
+        foreach (var (_, panel) in _flyouts)
         {
             if (!panel.Visible) continue;
             panel.Size = Vector2.Zero;
-            var x = button.GlobalPosition.X + button.Size.X / 2 - panel.Size.X / 2;
-            panel.Position = new Vector2(Mathf.Clamp(x, m, vp.X - panel.Size.X - m), _toolbar.Position.Y - panel.Size.Y - 8);
+            panel.Position = new Vector2(m, _toolbar.Position.Y - panel.Size.Y - 8);
+            above = panel.Position.Y - 8;
         }
         PlaceAdviser(vp, m);
+        if (_adviser.Visible) above = Mathf.Min(above, _adviser.Position.Y - 8);
+        if (_domain.Visible)
+        {
+            MapChart.Fit([.. _charts.Values], _domain.GetCombinedMinimumSize().Y, Mathf.Min(Bottom(_domain), above) - _domain.Position.Y);
+            _domain.Size = Vector2.Zero;
+        }
         if (_card.Visible && _selected is { } sel)
         {
             // the card floats beside the building it describes, joined to it by a line
@@ -1627,7 +1611,8 @@ public partial class Hud : CanvasLayer
             _card.Position = pos;
             _leader.Set(at, pos + new Vector2(right ? 0 : _card.Size.X, _card.Size.Y - 14));
         }
-        _line.Position = new Vector2(m, Bottom(_line) - _line.Size.Y);
+        // it takes the place of the domain panel, above an open tray
+        _line.Position = new Vector2(m, Mathf.Min(Bottom(_line), above) - _line.Size.Y);
         _bankrupt.Position = (vp - _bankrupt.Size) / 2;
         _ask.Position = (vp - _ask.Size) / 2;
         _pay.Position = (vp - _pay.Size) / 2;

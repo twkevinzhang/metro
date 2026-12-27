@@ -1,11 +1,8 @@
 namespace OpenCity.Sim;
 
-/// <summary>What becomes of a building that was given up: people come back to it, or it is pulled down.</summary>
+/// <summary>What becomes of a building that was given up: people come back to it, or the player pulls it down.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>The player has those that are past saving pulled down each midnight, at the usual price.</summary>
-    public bool ClearDerelicts { get; set; }
-
     /// <summary>Midnight, once everybody else has closed the day.</summary>
     private void DerelictsDaily(List<Building> derelicts)
     {
@@ -13,7 +10,6 @@ public sealed partial class SimWorld
         {
             DerelictClock.CloseEmptyDay(b.LandState, IsMended(b));
             if (DerelictClock.ComesBack(b.LandState)) Reopen(b);
-            else if (ClearDerelicts && DerelictClock.IsLost(b.LandState) && Budget.TrySpend(Specs.BulldozeCost)) Demolish(b.Id);
         }
     }
 

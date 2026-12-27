@@ -54,4 +54,13 @@ public partial class Hud
             if (p.IsVisibleInTree()) open.Add(name);
         return open.Count == 0 ? "-" : string.Join('+', open);
     }
+
+    /// <summary>For the automated tour: by how much the open tray or its adviser covers the panel beside it, in pixels of height; 0 when neither is in the other's way.</summary>
+    internal float TrayOverPanel()
+    {
+        foreach (var (_, tray) in _flyouts)
+            if (tray.IsVisibleInTree() && _domain.IsVisibleInTree())
+                return Mathf.Max(0, _domain.GetGlobalRect().End.Y - Mathf.Min(tray.GetGlobalRect().Position.Y, _adviser.Visible ? _adviser.Position.Y : float.MaxValue));
+        return 0;
+    }
 }
