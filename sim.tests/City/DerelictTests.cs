@@ -1,6 +1,6 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>Derelict buildings: they come back once what drove everybody out is mended, or come down when the player wants that.</summary>
+/// <summary>Derelict buildings: they come back once what drove everybody out is mended, and stand until then, unless the player pulls them down.</summary>
 public class DerelictTests
 {
     private const int Y = 80;
@@ -92,22 +92,15 @@ public class DerelictTests
         Assert.True(gone.Abandoned);
     }
 
-    [Theory]
-    [InlineData(false, 1_000_000, false)]
-    [InlineData(true, 1_000_000, true)]
-    [InlineData(true, -1_000_000, false)] // nobody pulls it down for nothing
-    public void WhatIsPastSaving_ComesDownOnTheSeventhNight_IfThePlayerWantsIt(bool clears, long money, bool down)
+    [Fact]
+    public void WhatNothingIsDoneAbout_StandsUntilThePlayerPullsItDown()
     {
         var w = Street();
-        w.ClearDerelicts = clears;
         w.Bulldoze(new(56, Y + 1), new(59, Y + 2));
         var b = Zoned(w)[0];
         Close(b, ExitReason.Utilities);
-        for (var i = 0; i < 6; i++) HappinessTests.ToMidnight(w);
+        for (var i = 0; i < 10; i++) HappinessTests.ToMidnight(w);
         Assert.Same(b, w.BuildingOn(b.Cell));
-        w.Budget.Money = money;
-        HappinessTests.ToMidnight(w);
-        Assert.Equal(down, w.BuildingOn(b.Cell) is null);
-        Assert.Equal(ZoneType.Residential, w.Zones[Grid.Index(b.Cell)]);
+        Assert.True(b.Abandoned);
     }
 }

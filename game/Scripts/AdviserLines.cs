@@ -77,7 +77,6 @@ public static class AdviserLines
         return said.Fact switch
         {
             AdviceFact.None => "",
-            AdviceFact.NotNeeded => L10n.T(Named()),
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + Service()), share),
             AdviceFact.Stretched => string.Format(L10n.T("short." + Service()), said.Value.ToString("0")),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),

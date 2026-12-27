@@ -82,7 +82,7 @@ public sealed partial class SimWorld
     /// <summary>Does what the player orders, and keeps what it takes to undo it.</summary>
     public void Obey(ISimCommand c)
     {
-        if (c is Sim.Undo or Sim.BookEvent or Sim.RepayLoan or Sim.RequireParking)
+        if (c is Sim.Undo or Sim.BookEvent or Sim.RepayLoan)
         {
             c.Apply(this);
             return;
@@ -209,7 +209,7 @@ public sealed partial class SimWorld
         if (was.Abandoned)
         {
             (b.Abandoned, b.Exit, b.BadDays) = (true, was.Exit, was.BadDays);
-            (b.LandState.EmptyDays, b.LandState.MendedDays) = (was.LandState.EmptyDays, was.LandState.MendedDays);
+            b.LandState.MendedDays = was.LandState.MendedDays;
         }
         (b.Packed, b.LoadsWaiting) = (was.Packed, was.LoadsWaiting);
         b.Stock = was.Stock;

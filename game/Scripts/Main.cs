@@ -130,7 +130,7 @@ public partial class Main : Node3D
             _ => Sfx.Click,
         });
 
-        Host = new SimHost(EmptyLand()) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
+        Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
         // nothing has changed yet, but the plain view has its own rules too
@@ -260,17 +260,9 @@ public partial class Main : Node3D
             w = DemoCity.Create(Seed());
             w.Prebuild(40);
         }
-        else w = EmptyLand();
+        else w = SimWorld.CreateNew(Seed());
         Enter(w, demo);
     });
-
-    /// <summary>A city that is only beginning, by all of today's rules.</summary>
-    private static SimWorld EmptyLand()
-    {
-        var w = SimWorld.CreateNew(Seed());
-        w.RequireParking(true);
-        return w;
-    }
 
     public async void PlayDemo(DemoSize size) => await Leave(() => Enter(DemoSave.Load(size), built: true));
 
@@ -504,7 +496,6 @@ public partial class Main : Node3D
                 Domains.Invalidate();
             }
             w.Traffic.FixedSignals = Settings.Signals;
-            w.ClearDerelicts = Settings.ClearDerelicts;
             _roads.Overlay = Domains.Active is { Traffic: true };
             _roads.Sync(w);
             _signals.Sync(w);

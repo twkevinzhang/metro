@@ -117,8 +117,7 @@ public partial class Hud
     private void AtStart(bool on)
     {
         _start.Visible = _main.Rig.Locked = on;
-        // parking is a rule of the city at hand, and there is none yet
-        _city.Visible = _undo.Visible = _saveButton.Visible = _loadButton.Visible = _needParking.Visible = !on;
+        _city.Visible = _undo.Visible = _saveButton.Visible = _loadButton.Visible = !on;
         _fps.Visible = Settings.ShowFps && !on;
     }
 

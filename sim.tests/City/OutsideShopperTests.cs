@@ -7,11 +7,10 @@ public class OutsideShopperTests
     private static readonly int Y = MallTown.Y;
 
     /// <summary>A mall by itself on a street from the highway, and nobody living in the city.</summary>
-    private static (SimWorld W, Building Mall) Town(bool terminal = false, bool parking = true, int at = 80)
+    private static (SimWorld W, Building Mall) Town(bool terminal = false, int at = 80)
     {
         var w = SimWorld.CreateNew(7);
         Array.Clear(w.Water);
-        w.RequireParking(parking);
         w.Budget.Money = 50_000_000;
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
         foreach (var (x, kind) in new[] { (100, BuildingKind.PowerPlant), (102, BuildingKind.WaterPump), (104, BuildingKind.SewagePlant) })

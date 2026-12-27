@@ -202,7 +202,6 @@ public class UndoTests
     public void OnlyWhatChangedSomething_IsAStep()
     {
         var w = Town();
-        w.Obey(new RequireParking(true));
         w.Obey(new RepayLoan());
         w.Obey(new PlaceRoad(new(41, Y), new(54, Y), 4));
         w.Budget.Money = 0;
