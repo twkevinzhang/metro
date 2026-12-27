@@ -461,14 +461,15 @@ internal static partial class Bots
         /// <returns>With every car driven: the share of streets slowed to under half of what they allow, hour by hour over the last day.</returns>
         public string Until(int day, bool estimate, ref int bankrupt, ref int peak)
         {
-            const int Hour = SimClock.TicksPerDay / 24;
+            const int Hour = SimClock.TicksPerDay / 24, LookAtRidersTicks = Hour / 20;
             var red = new List<int>();
             while (W.Clock.Tick < day * (long)SimClock.TicksPerDay)
             {
-                if (W.Clock.Tick % SimClock.TicksPerDay == 0) { Look(); Morning(); }
+                if (W.Clock.Tick % SimClock.TicksPerDay == 0) { Look(); _busFirstYesterday = _busFirst.Count; _busFirst.Clear(); Morning(); }
                 if (!estimate && W.Clock.Tick % Hour == 0) red.Add(Red());
                 if (estimate && !W.Leaping) W.BeginLeap();
                 W.Step();
+                if (W.Clock.Tick % LookAtRidersTicks == 0) LookAtRiders();
                 // the figures of the day, before midnight wipes them
                 if (W.Clock.Tick % SimClock.TicksPerDay == 45_000)
                 {
