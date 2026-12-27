@@ -460,8 +460,6 @@ public static class L10n
         ["stat.event.takings"] = ("昨日活動收入", "Events yesterday"),
         ["view.normal"] = ("一般", "Normal"),
         ["view.normal.d"] = ("城市原本的樣子，可以切換白天到黑夜的光線", "The city as it is, under any light from day to night"),
-        ["light.d"] = ("只改變光線，不改變遊戲時間", "Changes the light only, not the time"),
-        ["light.now"] = ("回到現在的時間", "Back to the time it is"),
         ["view.roads.traffic"] = ("路況", "Congestion"),
         ["view.bus.routes.d"] = ("每條公車路線，與走得到站牌的範圍", "Every bus route, and what is in walking reach of a stop"),
         ["view.edu.level.d"] = ("每棟住戶的學歷；綠色越高", "Schooling in each home; greener is higher"),
