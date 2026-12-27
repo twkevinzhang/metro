@@ -54,7 +54,7 @@ public sealed class Visitors
         if (!walk && !drive) return;
         foreach (var id in parks)
         {
-            if (id == closed || _map.Find(id) is not { } park || !CivicSpecs.IsPark(park.Kind)) continue;
+            if (id == closed || _map.Find(id) is not { } park || !CivicSpecs.IsPark(park.Kind) || !_map.Buildings.HasUtilities(id)) continue;
             if (walk)
             {
                 // the day's walkers spread evenly over the hours, whole people only
@@ -102,7 +102,7 @@ public sealed class Visitors
     /// <summary>Somebody is at the gate: lets them in while there is room. Whoever was let in has to <see cref="Leave"/>.</summary>
     public bool Admit(int park)
     {
-        if (ParkState(park) is not { } state) return false;
+        if (ParkState(park) is not { } state || !_map.Buildings.HasUtilities(park)) return false;
         if (state.VisitorsNow >= CivicSpecs.ParkCapacity(_map.Find(park)!.Value.Kind))
         {
             state.TurnedAwayToday++;

@@ -52,5 +52,9 @@ public class ProtestStreetTests
     }
 
     [Fact]
-    public void None_WhereNobodyPays() => Assert.Null(Pick(Block(), null, (At(25), 0)));
+    public void WhereNobodyPays_TheOneWithTheMostBuildings()
+    {
+        Assert.Equal(Cells(31, 39), Pick(Block(), null, (At(25), 0), (At(35), 0), (At(36), 0)));
+        Assert.Null(Pick(Block(), null));
+    }
 }

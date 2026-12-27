@@ -28,7 +28,7 @@ public sealed partial class SimWorld
             case Adviser.Homes:
                 if (CityHappiness is not { } happy) return default;
                 if (ProtestNow is not null) return new(AdviceGrade.Awful, AdviceFact.Protest, happy);
-                return new(happy < Happiness.StartsBelow ? AdviceGrade.Awful : happy < 0.6f ? AdviceGrade.Trouble : AdviceGrade.Fine, AdviceFact.Happiness, happy);
+                return new(happy < Happiness.StartsBelow ? AdviceGrade.Awful : happy < Happiness.EndsAt ? AdviceGrade.Trouble : AdviceGrade.Fine, AdviceFact.Happiness, happy);
             case Adviser.Shops:
                 return Share(AdviceFact.Leaving, b => b.Zone == ZoneType.Commercial, b => b.Abandoned || b.BadDays > 0, 0.1f, 0.3f);
             case Adviser.Industry:

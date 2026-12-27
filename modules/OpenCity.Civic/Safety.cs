@@ -274,7 +274,7 @@ public sealed class Safety
         return null;
     }
 
-    private Lot? OpenStation(int id) => _map.Find(id) is { Kind: BuildingKind.PoliceStation, AccessCell: >= 0 } s ? s : null;
+    private Lot? OpenStation(int id) => _map.Find(id) is { Kind: BuildingKind.PoliceStation } s && _map.Open(s) ? s : null;
 
     /// <summary>Every open station has its full set of cars out; cars of a station that lost its road go home.</summary>
     private void EnsurePatrols()
@@ -286,7 +286,7 @@ public sealed class Safety
         }
         foreach (var b in _map.Lots())
         {
-            if (b is not { Kind: BuildingKind.PoliceStation, AccessCell: >= 0 }) continue;
+            if (b.Kind != BuildingKind.PoliceStation || !_map.Open(b)) continue;
             var out_ = 0;
             foreach (var car in _patrols)
                 if (car.Station == b.Id) out_++;

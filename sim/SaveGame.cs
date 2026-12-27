@@ -227,6 +227,7 @@ public static class SaveGame
         public float? Happiness { get; set; }
         /// <summary>Homes during a protest: commute, health, leisure and whether there were utilities (1) on the last day before it.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Idle { get; set; }
         public float[]? HappyBefore { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? DeliveryRatio { get; set; }
@@ -391,7 +392,7 @@ public static class SaveGame
                 LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
-                Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
+                Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), Idle = b.IdleToday > 0 ? b.IdleToday : null, CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,
                 CameBy = b.CameBy.Any(n => n > 0) ? [.. b.CameBy] : null, CameByYesterday = b.CameByYesterday.Any(n => n > 0) ? [.. b.CameByYesterday] : null,
                 FreightMean = b.FreightMean, FreightActual = b.FreightActualToday, FreightTrips = b.FreightTripsToday,
                 Low = b.Zone == ZoneType.Commercial ? b.Low : null,
@@ -404,7 +405,7 @@ public static class SaveGame
                 OpenedDay = b.HasFullDay(w.Clock.Day) ? null : b.OpenedDay,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,
-                HappyBefore = b.Happiness.Before is { } day ? [day.Commute, day.Health, day.Leisure, day.Utilities ? 1 : 0] : null,
+                HappyBefore = b.Happiness.Before is { } day ? [day.Commute, day.Health, day.Leisure, day.AtWork] : null,
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,

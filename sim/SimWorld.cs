@@ -162,7 +162,7 @@ public sealed partial class SimWorld
                 Level = bd.Level, LandValue = bd.LandValue, OwnValue = bd.OwnValue ?? bd.LandValue, BadDays = bd.BadDays, GoodDays = bd.GoodDays, Abandoned = bd.Abandoned, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
                 Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit is var exit && exit == ExitReason.Tax ? ExitReason.None : exit, CommuteYesterday = bd.CommuteYesterday, TaxPaid = bd.TaxPaid,
-                ArrivalsToday = bd.Arrivals, DueToday = bd.Due, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
+                ArrivalsToday = bd.Arrivals, DueToday = bd.Due, IdleToday = bd.Idle ?? 0, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
                 FreightMean = bd.FreightMean, FreightActualToday = bd.FreightActual, FreightTripsToday = bd.FreightTrips,
                 DeliveriesToday = bd.Deliveries, LastDeliveryRatio = bd.DeliveryRatio ?? 1f,
                 ExportsToday = bd.Exports, ExportsYesterday = bd.ExportsYesterday,
@@ -185,7 +185,7 @@ public sealed partial class SimWorld
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
-            if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);
+            if (bd.HappyBefore is [var commute, var health, var leisure, var atWork]) b.Happiness.Before = new(commute, health, leisure, atWork);
             if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
             else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
             PastDay.Restore(bd.Past, b.Past);
@@ -217,6 +217,7 @@ public sealed partial class SimWorld
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
+        w.RestoreHappyDays();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);

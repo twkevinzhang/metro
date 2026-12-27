@@ -480,7 +480,7 @@ public sealed partial class MetroService
     {
         foreach (var to in Network.Served)
         {
-            if (_stations.Station(to) is not { } s) continue;
+            if (_stations.Station(to) is not { } s || !_stations.IsOpen(to)) continue;
             var best = float.PositiveInfinity;
             foreach (var from in Network.Served)
                 if (_stations.OnFoot(door, from)) best = Math.Min(best, Network.Plan(from, to, out _) + _onFoot.Seconds(door, _stations.Stop(from)!.Value));

@@ -29,7 +29,7 @@ public partial class Main
             if (CityMood.Read(w) is var m) GD.Print($"PANELS mood {m.Now} parts={string.Join('/', m.Parts)} stand={string.Join(" | ", m.Stand.Select(p => string.Join('/', p.Select(s => $"{s.Icon} {s.Amount}"))))}");
             GD.Print($"PANELS folk {f.Population} now={string.Join('/', f.Now.Select(s => s.Amount))} lives={string.Join('/', f.Lives.Select(s => s.Amount))} ways={string.Join('/', f.Ways.Select(s => $"{s.Icon} {s.Amount}"))} average={f.Average:0.0} minutes={string.Join('/', f.Minutes)} open={f.Open}");
         });
-        foreach (var (door, views) in new[] { ("open.money", new[] { "money.tax", "money.cost" }), ("open.people", ["people.now", "people.homes", "people.commute", "people.work"]), ("open.happiness", ["mood.all", "mood.commute", "mood.health", "mood.leisure", "mood.utilities"]) })
+        foreach (var (door, views) in new[] { ("open.money", new[] { "money.tax", "money.cost" }), ("open.people", ["people.now", "people.homes", "people.commute", "people.work"]), ("open.happiness", ["mood.all", "mood.commute", "mood.health", "mood.leisure", "mood.work"]) })
         {
             await Tap(_hud.DoorPoint(door));
             await Wait(0.4);

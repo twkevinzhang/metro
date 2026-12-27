@@ -19,10 +19,10 @@ public class AdviceTests
         w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && (zone is null || b.Zone == zone)).Select(b => b!).ToArray();
 
     [Theory]
-    [InlineData(0.6f, AdviceGrade.Fine)]
-    [InlineData(0.59f, AdviceGrade.Trouble)]
-    [InlineData(0.4f, AdviceGrade.Trouble)]
-    [InlineData(0.39f, AdviceGrade.Awful)]
+    [InlineData(0.7f, AdviceGrade.Fine)]
+    [InlineData(0.69f, AdviceGrade.Trouble)]
+    [InlineData(0.6f, AdviceGrade.Trouble)]
+    [InlineData(0.59f, AdviceGrade.Awful)]
     public void Homes_GoByHappiness(float happiness, AdviceGrade grade)
     {
         var w = Town();

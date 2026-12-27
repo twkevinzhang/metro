@@ -27,7 +27,7 @@ public partial class Main
             SaveGame.Save(w, file);
         });
         var city = JsonNode.Parse(file.ToArray())!;
-        city["Mood"] = JsonSerializer.SerializeToNode(new SaveGame.MoodData { Now = 0.38f, Before = 0.44f, Parts = [0.15f, 0.55f, 0.5f, 1], Cells = held, Loss = 1840 });
+        city["Mood"] = JsonSerializer.SerializeToNode(new SaveGame.MoodData { Now = 0.47f, Before = 0.53f, Parts = [0.15f, 0.55f, 0.5f, 1], Cells = held, Loss = 1840 });
         var k = 0;
         foreach (var b in city["Buildings"]!.AsArray()) b!["Happiness"] = 0.15f + 0.07f * (k++ % 11);
         Host.Replace(SaveGame.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(city.ToJsonString()))));

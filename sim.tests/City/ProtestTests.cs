@@ -123,26 +123,27 @@ public class ProtestTests
     }
 
     [Fact]
-    public void WithoutTax_PicksNone()
+    public void WithoutBuildings_PicksNone_AndWithoutTax_WhereTheyStand()
     {
         var w = Town();
-        Shop(w, 45, 0);
         Assert.Null(w.RichestStretch());
+        Shop(w, 45, 0);
+        Assert.Contains(Grid.Index(45, Y), w.RichestStretch()!);
         Feel(w, 0.1f);
         Morning(w);
-        Assert.Null(w.ProtestNow);
+        Assert.NotNull(w.ProtestNow);
     }
 
     // ---- when ----
 
     [Fact]
-    public void Below40_ItBeginsAtSix_NotBefore()
+    public void Below60_ItBeginsAtSix_NotBefore()
     {
         var w = Town();
         var shop = Shop(w, 45, 0);
         To(w, 0, 1);
         shop.TaxPaid = 100;
-        Feel(w, 0.39f);
+        Feel(w, 0.59f);
         To(w, 5, 59);
         Assert.Null(w.ProtestNow);
         To(w, 6);
@@ -152,24 +153,24 @@ public class ProtestTests
     }
 
     [Fact]
-    public void Between40And50_ItNeitherBeginsNorEnds()
+    public void Between60And70_ItNeitherBeginsNorEnds()
     {
         var calm = Town();
         Shop(calm, 45, 100);
-        Feel(calm, 0.45f);
+        Feel(calm, 0.65f);
         Morning(calm);
         Assert.Null(calm.ProtestNow);
         var w = Protesting(out _);
-        Feel(w, 0.49f);
+        Feel(w, 0.69f);
         Morning(w);
         Assert.NotNull(w.ProtestNow);
     }
 
     [Fact]
-    public void At50_ItEndsAtSix()
+    public void At70_ItEndsAtSix()
     {
         var w = Protesting(out var shop);
-        Feel(w, 0.5f);
+        Feel(w, 0.7f);
         Assert.True(w.InProtest(shop));
         Morning(w);
         Assert.Null(w.ProtestNow);
@@ -355,7 +356,7 @@ public class ProtestTests
         (late.CommuteSumToday, late.CommuteCountToday) = (600, 10);
         HappinessTests.ToMidnight(w);
         Assert.Equal(24, late.Happiness.Before!.Value.Commute, 1);
-        Assert.True(late.Happiness.Value > 0.5f * Happiness.CommuteMark(25));
+        Assert.True(late.Happiness.Value > Happiness.CommuteWeight * Happiness.CommuteMark(25));
     }
 
     [Fact]

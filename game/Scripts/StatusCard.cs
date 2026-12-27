@@ -253,6 +253,7 @@ public partial class StatusCard : PanelContainer
         if (s.Kind != BuildingKind.Zoned)
         {
             if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
+            if (UtilitySpecs.StopsWithout(s.Kind) && !(s.Powered && s.Watered)) return Say(s.Powered ? "water" : "power", Urgent);
             if (Specs.IsCarPark(s.Kind))
                 return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
                     : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;

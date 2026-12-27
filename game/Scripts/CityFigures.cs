@@ -124,26 +124,25 @@ public sealed record CityFolk(List<Slice> Now, List<Slice> Lives, int Population
 /// <param name="Now">0..1, or null while nobody has been reckoned.</param>
 /// <param name="Parts">How well each part did on average, in the order of <see cref="Happiness"/>'s weights.</param>
 /// <param name="Stand">For each part the residents it leaves content, so-so and unhappy.</param>
-public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bool Protest, int Population)
+/// <param name="Idle">Whether firms stand still without power or water.</param>
+public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bool Protest, int Population, bool Idle)
 {
     /// <summary>From here on a part has nothing to complain about, and below the other it is what people complain about.</summary>
-    internal const float Content = 0.8f, Sour = Happiness.StartsBelow;
+    internal const float Content = 0.8f, Sour = 0.4f;
 
     /// <summary>How a home lived when its happiness was reckoned; null when it has not been.</summary>
     public static Wellbeing? DayOf(Building home, bool protest)
     {
         var kept = home.Happiness;
         if (home.Occupants == 0 || kept.Value < 0) return null;
-        // a city just loaded has not kept the day, only what went into it
-        var day = kept.Day == default ? new Wellbeing(home.CommuteYesterday, home.Health, home.Leisure, home.HasUtilities) : kept.Day;
-        return protest && kept.Before is { } before ? Happiness.Better(before, day) : day;
+        return protest && kept.Before is { } before ? Happiness.Better(before, kept.Day) : kept.Day;
     }
 
-    public static float[] Marks(in Wellbeing day) => [Happiness.CommuteMark(day.Commute), day.Health, day.Leisure, day.Utilities ? 1 : 0];
+    public static float[] Marks(in Wellbeing day) => [Happiness.CommuteMark(day.Commute), day.Health, day.Leisure, Happiness.WorkMark(day.AtWork)];
 
     public static CityMood Read(SimWorld w)
     {
-        var (commute, health, leisure, utilities) = w.HappinessParts;
+        var (commute, health, leisure, work) = w.HappinessParts;
         var protest = w.ProtestNow is not null;
         var count = new int[4, 3];
         foreach (var b in w.Buildings)
@@ -158,7 +157,8 @@ public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bo
             new("mood.soso", "meh", Domains.Mid, count[part, 1]),
             new("mood.bad", "frown", Domains.Bad, count[part, 2]),
         }.FindAll(s => s.Amount > 0);
-        return new(w.CityHappiness, [commute, health, leisure, utilities], [Of(0), Of(1), Of(2), Of(3)], protest, w.Population);
+        return new(w.CityHappiness, [commute, health, leisure, work], [Of(0), Of(1), Of(2), Of(3)], protest, w.Population,
+            Array.Exists([.. w.Buildings], b => b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false, Occupants: > 0, HasUtilities: false }));
     }
 }
 

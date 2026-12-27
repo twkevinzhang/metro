@@ -4,7 +4,7 @@ namespace OpenCity.Sim.Tests.Homes;
 public class CityMoodTests
 {
     private const int Angry = 5_000, Y = 20;
-    private static readonly Wellbeing Fine = new(10, 1, 1, true), Bad = new(45, 0.4f, 0.4f, true);
+    private static readonly Wellbeing Fine = new(10, 1, 1, 1), Bad = new(45, 0.4f, 0.4f, 0.75f);
 
     private static int[] Cells(int x0, int x1) => [.. Enumerable.Range(x0, x1 - x0 + 1).Select(x => Grid.Index(x, Y))];
 
@@ -33,15 +33,15 @@ public class CityMoodTests
     }
 
     [Theory]
-    [InlineData(0.39f, 2_000, ProtestTurn.Gathers)]
-    [InlineData(0.39f, 1_999, ProtestTurn.Stays)]
-    [InlineData(0.4f, 5_000, ProtestTurn.Stays)]
+    [InlineData(0.59f, 2_000, ProtestTurn.Gathers)]
+    [InlineData(0.59f, 1_999, ProtestTurn.Stays)]
+    [InlineData(0.6f, 5_000, ProtestTurn.Stays)]
     public void Begins_BelowTheMark_InATownBigEnough(float happiness, int population, ProtestTurn turn) =>
         Assert.Equal(turn, After(new(), happiness, population));
 
     [Theory]
-    [InlineData(0.49f, ProtestTurn.Stays)]
-    [InlineData(0.5f, ProtestTurn.Ends)]
+    [InlineData(0.69f, ProtestTurn.Stays)]
+    [InlineData(0.7f, ProtestTurn.Ends)]
     public void Ends_OnlyOnceItIsWellAboveTheMark(float happiness, ProtestTurn turn) => Assert.Equal(turn, After(Protesting(), happiness));
 
     [Fact]
@@ -63,7 +63,7 @@ public class CityMoodTests
         mood.CloseDay();
         Assert.Equal((30 * Happiness.Of(Fine) + 10 * Happiness.Of(Bad)) / 40, mood.Now!.Value, 4);
         Assert.Equal((0.7f, -1f), (mood.Before, empty.Value));
-        Assert.Equal((0.75f, 0.85f, 0.85f, 1f), mood.Parts);
+        Assert.Equal((0.75f, 0.85f, 0.85f, 0.875f), mood.Parts);
         // nothing of it is left the next day
         mood.CloseDay();
         Assert.Null(mood.Now);
@@ -74,7 +74,7 @@ public class CityMoodTests
     {
         HappinessState home = new(), later = new();
         var mood = new CityMood();
-        Wellbeing before = new(30, 0.5f, 0.5f, true);
+        Wellbeing before = new(30, 0.5f, 0.5f, 0.8f);
         mood.Count(home, before, 10);
         mood.Now = 0.3f;
         mood.Decide(Angry, [(home, 10)]);
@@ -125,11 +125,11 @@ public class CityMoodTests
     {
         Assert.Null(new CityMood().Capture());
         var mood = Protesting();
-        mood.Now = 0.6f;
+        mood.Now = 0.8f;
         mood.Decide(Angry, []);
         var again = new CityMood();
         again.Restore(mood.Capture()!.Value);
-        Assert.Equal((mood.Protest!.Cells, 7, 0.6f), (again.Protest!.Cells, again.Protest.SinceDay, again.Now));
+        Assert.Equal((mood.Protest!.Cells, 7, 0.8f), (again.Protest!.Cells, again.Protest.SinceDay, again.Now));
         Assert.Equal(ProtestTurn.Ends, again.Morning(Street()));
     }
 }

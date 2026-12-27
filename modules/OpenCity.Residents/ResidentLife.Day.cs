@@ -16,13 +16,22 @@ public sealed partial class ResidentLife
             // whoever is still on last night's way home is due as well
             if (people.Job[r] >= 0) staff[people.Job[r]]!.DueToday++;
             if (people.State[r] != ResidentState.Home || IsSick(r)) continue;
-            SetOut(r, ResidentState.ToWork, people.Home[r], people.Job[r], CarOf(r));
+            if (people.Job[r] >= 0 && !buildings.HasUtilities(people.Job[r])) StandsIdle(r);
+            else SetOut(r, ResidentState.ToWork, people.Home[r], people.Job[r], CarOf(r));
         }
         foreach (var r in _departHome[minute])
         {
             if (!people.Alive[r] || people.HomeMinute[r] != minute || people.State[r] != ResidentState.Work) continue;
             SetOut(r, ResidentState.ToHome, people.Job[r], people.Home[r], CarOf(r));
         }
+    }
+
+    /// <summary>Without power or water nobody works there today, so they need not go. After too many such days in a row they give up the job.</summary>
+    private void StandsIdle(int r)
+    {
+        if (people.Home[r] >= 0) staff[people.Home[r]]!.IdleToday++;
+        people.LooksAround[r] = true;
+        if (++people.FailDays[r] >= ResidentSpecs.FailsToQuit) Quit(r);
     }
 
     /// <summary>Whether somebody stays in bed today: people take turns, as many at a time as their home makes sick.</summary>
@@ -393,6 +402,20 @@ public sealed partial class ResidentLife
 
     // ---- midnight ----
 
+    /// <summary>Per building number: the share of those who live there and want to work that have a job; 1 when nobody does.</summary>
+    public void ShareAtWork(ref float[] atWork)
+    {
+        if (atWork.Length < buildings.Count) atWork = new float[buildings.Count];
+        Span<int> workers = new int[buildings.Count], jobless = new int[buildings.Count];
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0 || !people.Worker[r]) continue;
+            workers[people.Home[r]]++;
+            if (people.Job[r] == Residents.None) jobless[people.Home[r]]++;
+        }
+        for (var id = 0; id < workers.Length; id++) atWork[id] = workers[id] > 0 ? 1 - jobless[id] / (float)workers[id] : 1;
+    }
+
     /// <summary>The building's day so far.</summary>
     public WorkDay Today(int id)
     {
@@ -406,6 +429,7 @@ public sealed partial class ResidentLife
         var day = Today(id);
         var s = staff[id]!;
         (s.DueToday, s.ArrivalsToday, s.CommuteSumToday, s.CommuteCountToday) = (0, 0, 0, 0);
+        s.IdleToday = 0;
         (s.CameBy, s.CameByYesterday) = (s.CameByYesterday, s.CameBy);
         Array.Clear(s.CameBy);
         return day;

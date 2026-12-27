@@ -53,6 +53,7 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
         if (near.Count == 0) return;
         foreach (var (station, stops) in _interchanges)
         {
+            if (!stations.IsOpen(station)) continue;
             var there = stations.Stop(station)!.Value;
             var best = new Access(station, float.PositiveInfinity, -1, -1);
             foreach (var hub in stops)

@@ -45,6 +45,7 @@ public sealed class Building
     public StaffState StaffState { get; } = new();
     public int Occupants { get => StaffState.Occupants; set => StaffState.Occupants = value; }
     public int ArrivalsToday { get => StaffState.ArrivalsToday; set => StaffState.ArrivalsToday = value; }
+    public int IdleToday { get => StaffState.IdleToday; set => StaffState.IdleToday = value; }
     public int DueToday { get => StaffState.DueToday; set => StaffState.DueToday = value; }
     public float CommuteSumToday { get => StaffState.CommuteSumToday; set => StaffState.CommuteSumToday = value; }
     public int CommuteCountToday { get => StaffState.CommuteCountToday; set => StaffState.CommuteCountToday = value; }

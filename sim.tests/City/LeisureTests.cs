@@ -22,6 +22,7 @@ public class LeisureTests
             var before = w.Budget.Money;
             Assert.Equal(0, w.ParkBonusAt(new Int2(x + size, 81)));
             Assert.True(w.PlaceUtility(new Int2(x, 81), kind));
+            w.LightUp();
             Assert.Equal(Specs.UtilityCost(kind), before - w.Budget.Money);
             var b = w.BuildingOn(new Int2(x + size - 1, 81 + size - 1))!;
             Assert.Equal(kind, b.Kind);

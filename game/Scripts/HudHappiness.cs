@@ -15,7 +15,7 @@ public partial class Hud
     internal static readonly (string Icon, string Key, float Weight, Color Tint)[] MoodRows =
     [
         ("clock", "mood.commute", Happiness.CommuteWeight, new(0.45f, 0.66f, 1f)), ("clinic", "mood.health", Happiness.HealthWeight, new(0.4f, 0.85f, 0.75f)),
-        ("parkL", "mood.leisure", Happiness.LeisureWeight, new(0.5f, 0.85f, 0.45f)), ("power", "mood.utilities", Happiness.UtilitiesWeight, Palette.Power),
+        ("parkL", "mood.leisure", Happiness.LeisureWeight, new(0.5f, 0.85f, 0.45f)), ("job", "mood.work", Happiness.WorkWeight, new(1f, 0.72f, 0.35f)),
     ];
     private readonly Label[] _moodLost = new Label[MoodRows.Length], _moodTodo = new Label[MoodRows.Length];
     private readonly SliceBar[] _moodStand = new SliceBar[MoodRows.Length];
@@ -86,7 +86,7 @@ public partial class Hud
             _moodStand[i].Set(mood.Stand[i], mood.Stand[i].Sum(s => s.Amount));
             // what to do stands with what costs most, unless so little is missing that nothing needs doing
             _moodTodo[i].Visible = i == worst && now < 90;
-            _moodTodo[i].Text = L10n.T(MoodRows[i].Key + ".todo");
+            _moodTodo[i].Text = L10n.T(MoodRows[i].Key + (mood.Idle && MoodRows[i].Key is ("mood.commute" or "mood.work") ? ".idle" : ".todo"));
         }
     }
 

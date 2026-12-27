@@ -49,6 +49,8 @@ public sealed partial class SimWorld
         Occupy(i, b.Id);
         OpenDoors(b);
         Transit.Metro.CountBoardings(b.Id, b.BoardingState);
+        // it opens at once if the street has power and water
+        RecomputeUtilities();
         return b;
     }
 

@@ -5,7 +5,7 @@ public static class ProtestStreet
 {
     /// <summary>
     /// The stretch of street whose buildings paid the most tax yesterday, of those that cut nobody else off from the world outside;
-    /// if they all do, the one that cuts off the fewest. Null when nobody pays any.
+    /// if they all do, the one that cuts off the fewest. When nobody paid any, as in a blackout, the one with the most buildings.
     /// </summary>
     /// <param name="gates">The road cells that lead out of town.</param>
     /// <param name="water">Per cell: a road there is a bridge.</param>
@@ -15,6 +15,9 @@ public static class ProtestStreet
         var tax = new long[Grid.CellCount];
         foreach (var (doors, paid) in buildings)
             if (doors[0].Cell < Grid.CellCount) tax[doors[0].Cell] += paid;
+        if (!Array.Exists(tax, t => t > 0))
+            foreach (var (doors, _) in buildings)
+                if (doors[0].Cell < Grid.CellCount) tax[doors[0].Cell]++;
         var none = new bool[RoadNetwork.NodeCount];
         var linked = Linked(none);
         int[]? best = null;
