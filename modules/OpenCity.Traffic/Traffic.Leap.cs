@@ -8,6 +8,12 @@ public sealed partial class Traffic
 {
     /// <summary>Seconds of green each car takes to get over the stop line, per lane; and round a corner. Measured on the solid vehicles at one crossing.</summary>
     private const double Headway = 1.15, TurnHeadway = 2.25;
+    /// <summary>
+    /// How many times as long a car takes to clear a junction with a street of six lanes, straight on and round a corner, under fixed
+    /// lights: the way across is longer, and whoever is still on it when the light changes holds up the others. Measured where such a
+    /// street crosses one of two or four lanes and a fifth or two of the cars turn.
+    /// </summary>
+    private const double WideStraight = 1.3, WideTurn = 2;
     /// <summary>Seconds each car takes on to the ring of a large roundabout, by however many lanes its street has: the ring has no more room for that.</summary>
     private const double RingHeadway = 1.6;
     /// <summary>Seconds over which it is counted how many come across a street.</summary>
@@ -190,7 +196,7 @@ public sealed partial class Traffic
             }
             var turn = own ? at : Math.Max(at, _nextOut[t.Link]);
             // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
-            if (FixedSignals && _roads.HasLights(t.Cell)) turn = _streets.NextGreen(t.Cell, _roads.Way(t.Link), turn);
+            if (AtFixedLights(t.Cell)) turn = _streets.NextGreen(t.Cell, _roads.Way(t.Link), turn);
             if (turn > at)
             {
                 Plan(t, turn);
@@ -199,7 +205,8 @@ public sealed partial class Traffic
             t.HasTurn = true;
             if (!own)
             {
-                _nextOut[t.Link] = at + Clears(t.Link, next) / Math.Min(Green(t.Cell, axis, at), LetThrough(t, at));
+                _nextOut[t.Link] = at + Wide(t, next) * Clears(t.Link, next) / Math.Min(Green(t.Cell, axis, at), LetThrough(t, at));
+                if (TurnsLast(t, next)) _nextOut[t.Link] = Math.Max(_nextOut[t.Link], at + (_streets.NextGreen(t.Cell, _roads.Way(t.Link) + 1, at) - at) / LanesOpen(t.Link));
                 LeaveLine(t, at);
             }
         }
@@ -222,7 +229,7 @@ public sealed partial class Traffic
         {
             var street = t.Cell * 2 + axis;
             (_crossing[street], _crossed[street]) = (Crossing(street, at) + 1 / CountSeconds, at);
-            if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + TurnHeadway / Green(t.Cell, axis, at);
+            if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + Wide(t, next) * TurnHeadway / Green(t.Cell, axis, at);
         }
         Leave(t, at);
         Enter(t, next, at, 0);
@@ -328,6 +335,14 @@ public sealed partial class Traffic
 
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
     private double Clears(int link, int next) => _roads.IsRingJoint(_roads.LinkTo(link)) && _roads.ComesToRoundabout(link) ? RingHeadway : ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
+
+    /// <summary>How many times as long as elsewhere a car takes to clear the junction it stands at.</summary>
+    private double Wide(Trip t, int next) => !AtFixedLights(t.Cell) || _roads.Lanes[t.Cell] < 6 ? 1 : ((_roads.Way(t.Link) ^ _roads.Way(next)) & 1) == 0 ? WideStraight : WideTurn;
+
+    /// <summary>Whether it turns left while somebody queues on the other side: a fixed light lets it over only as it changes, and until then nobody else has its lane.</summary>
+    private bool TurnsLast(Trip t, int next) => AtFixedLights(t.Cell) && Oncoming(t.Link, next) is >= 0 and var facing && _line[facing] is { Count: > 0 };
+
+    private bool AtFixedLights(int cell) => FixedSignals && _roads.HasLights(cell);
 
     /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
     private int Oncoming(int link, int next)
