@@ -182,6 +182,7 @@ public sealed partial class SimWorld
             }
             (b.LandState.EmptyDays, b.LandState.MendedDays) = (bd.EmptyDays, bd.MendedDays);
             (b.CivicState.Thefts, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
+            b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
             if (bd.HappyBefore is [var commute, var health, var leisure, var utilities]) b.Happiness.Before = new(commute, health, leisure, utilities > 0);

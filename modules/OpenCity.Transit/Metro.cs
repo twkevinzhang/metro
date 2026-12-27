@@ -30,6 +30,8 @@ public sealed class MetroLine
     /// <summary>How full the trains are on average as they leave a station (0..1).</summary>
     public float AvgLoadToday => LoadCountToday > 0 ? LoadSumToday / LoadCountToday : 0;
     public float AvgLoadYesterday;
+    /// <summary>Whether anything has run today that could be counted.</summary>
+    public bool RanToday => LoadCountToday > 0;
     /// <summary>People on platforms waiting for this line right now.</summary>
     public int Waiting;
     internal float LoadSumToday;

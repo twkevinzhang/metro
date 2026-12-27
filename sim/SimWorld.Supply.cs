@@ -2,6 +2,9 @@ using System.Runtime.InteropServices;
 
 namespace OpenCity.Sim;
 
+/// <summary>Why a mall runs out: no lorry can get to it, they are stuck in traffic, they come a long way from outside, or it only sells faster than they bring.</summary>
+public enum StockTrouble : byte { CutOff, Jammed, FarAway, SellsFast }
+
 /// <summary>Finds out where malls could get their goods from, sends the lorries that <see cref="Restocking"/> orders, and tells the parks how theirs did.</summary>
 public sealed partial class SimWorld
 {
@@ -15,6 +18,21 @@ public sealed partial class SimWorld
 
     /// <inheritdoc cref="Restocking.GateRatios"/>
     public IReadOnlyCollection<float> GateRatios => _restocking.GateRatios;
+
+    /// <summary>Why customers of a mall find its shelves empty.</summary>
+    public StockTrouble StockTroubleOf(Building mall)
+    {
+        var s = mall.MallState;
+        int outside = s.OutsideLoadsToday + s.RecentOutsideLoads.Sum(), all = outside + s.ParkLoadsToday + s.RecentParkLoads.Sum();
+        // lorries are ordered long before it is down to its last load: with none on their way nobody could send any.
+        // Those that are sent and never come show after a day
+        if (s.OnTheWay == 0 && s.Stock < CommerceSpecs.LoadSize(mall.Level) || all == 0 && mall.HasFullDay(Clock.Day)) return StockTrouble.CutOff;
+        if (FreightScoreOf(s.LastLoadRatio) < JammedFreight) return StockTrouble.Jammed;
+        return outside * 2 > all && mall.HasFullDay(Clock.Day) ? StockTrouble.FarAway : StockTrouble.SellsFast;
+    }
+
+    /// <summary>Lorries that score less than this are said to be stuck in traffic.</summary>
+    public const float JammedFreight = 0.35f;
 
     private void RestockMalls()
     {

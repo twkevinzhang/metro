@@ -79,6 +79,8 @@ public partial class ToolController : Node3D
         BuildingKind.University => Grid.Size * 3 / 2,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
+        // what counts is who walks there and who lacks spaces, and that has its own colours
+        BuildingKind.CarPark or BuildingKind.ParkingGarage => 0,
         // the others do nothing to the places around but make them better or worse to live in
         _ => Specs.LandEffect(k).Radius,
     };

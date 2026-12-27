@@ -71,6 +71,7 @@ public static class AdviserLines
     /// <summary>The figure behind it, in words; nothing while there is none.</summary>
     public static string Figure(Adviser who, Advice said)
     {
+        if (said.Value < 0) return "";
         // a few that are left out are never rounded away
         var share = said.Value > 0 ? Math.Max(1, (int)MathF.Round(said.Value * 100)) : 0;
         return said.Fact switch

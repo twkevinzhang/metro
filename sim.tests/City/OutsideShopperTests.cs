@@ -124,6 +124,9 @@ public class OutsideShopperTests
         line.BalanceYesterday = 1000;
         Assert.NotEqual(AdviceFact.NoMalls, w.AdviceFrom(Adviser.Bus).Fact);
         line.BalanceYesterday = -240;
+        // on its first day there is no yesterday to speak of
+        Assert.NotEqual(AdviceFact.NoMalls, w.AdviceFrom(Adviser.Bus).Fact);
+        w.Buildings[line.Terminal]!.OpenedDay = -2;
         Assert.Equal(new Advice(AdviceGrade.Trouble, AdviceFact.NoMalls, 240 + Specs.CoachTerminalUpkeep), w.AdviceFrom(Adviser.Bus));
         foreach (var x in new[] { 78, 79 }) MallTown.Grow(w, new(x, Y - 1), ZoneType.Commercial, 3);
         Assert.NotEqual(AdviceFact.NoMalls, w.AdviceFrom(Adviser.Bus).Fact);

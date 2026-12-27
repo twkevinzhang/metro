@@ -493,6 +493,7 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Tray("university", learn, "Education", P(Tool.School1), P(Tool.School2), P(Tool.University));
         Tray("parkL", leaf, "Parks", P(Tool.ParkS), P(Tool.ParkL), P(Tool.Playground), P(Tool.Sports), P(Tool.Amusement));
+        Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
         row.AddChild(new VSeparator());
         Tray("police", new Color(0.55f, 0.72f, 1f), "Police", P(Tool.Police));
         Tray("fire", new Color(1f, 0.55f, 0.3f), "Fire", P(Tool.Fire));
@@ -500,7 +501,6 @@ public partial class Hud : CanvasLayer
         foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
-        Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));
@@ -907,18 +907,7 @@ public partial class Hud : CanvasLayer
         _light = null;
         if (!maps.Active!.Clay)
         {
-            // from noon to night, for a look at what is being built under any light
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 8);
-            _domainBody.AddChild(row);
-            NewIcon(row, "sun", 18, new Color(1f, 0.85f, 0.4f));
-            _light = new HSlider { MinValue = Noon, MaxValue = Night, Step = 0.05, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(120, 24), FocusMode = Control.FocusModeEnum.None, TooltipText = L10n.T("light.d") };
-            _light.ValueChanged += v => maps.Light = v;
-            row.AddChild(_light);
-            NewIcon(row, "moon", 18, new Color(0.7f, 0.8f, 1f));
-            _lightNow = NewButton(row, "clock", null, 16);
-            _lightNow.TooltipText = L10n.T("light.now");
-            _lightNow.Pressed += () => maps.Light = null;
+            _light = Brightness(_domainBody, 18, 120);
         }
 
         if (maps.Current == Domain.Industry)
@@ -978,18 +967,32 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    private const double Noon = 12, Night = 22;
-    private HSlider? _light;
-    private Button _lightNow = null!;
+    private HSlider? _light, _nightLight;
 
-    /// <summary>The slider follows the city's own light until the player takes hold of it.</summary>
-    private void RefreshLight(double hour)
+    /// <summary>How bright the nights are: the same setting in the plain view's card and in the settings, so each follows the other.</summary>
+    private HSlider Brightness(Container parent, int size, int width)
     {
-        if (_light is null || !IsInstanceValid(_light)) return;
-        var own = _main.Domains.Light is null;
-        _light.SetValueNoSignal(_main.Domains.Light ?? Math.Min(Night, Noon + Math.Abs(hour - Noon)));
-        _lightNow.Disabled = own;
-        _lightNow.Modulate = new Color(1, 1, 1, own ? 0.35f : 1);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", size > 18 ? 10 : 8);
+        parent.AddChild(row);
+        var moon = NewIcon(row, "moon", size);
+        // the view's card is thrown away and filled again, also for a new language: only what stays may be kept for renaming
+        if (parent == _domainBody) (moon.MouseFilter, moon.TooltipText) = (Control.MouseFilterEnum.Stop, L10n.Tip("night.light"));
+        else Tip(moon, "night.light");
+        var slider = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.NightLight, CustomMinimumSize = new Vector2(width, 24), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+        row.AddChild(slider);
+        var value = NewLabel(row, size > 18 ? 18 : 15);
+        value.CustomMinimumSize = new Vector2(size > 18 ? 52 : 30, 0);
+        value.Text = $"{Settings.NightLight * 100:0}";
+        slider.ValueChanged += v =>
+        {
+            value.Text = $"{v * 100:0}";
+            if (Mathf.IsEqualApprox((float)v, Settings.NightLight)) return;
+            Settings.SetNightLight((float)v);
+            foreach (var other in new[] { _light, _nightLight })
+                if (other is not null && other != slider && IsInstanceValid(other)) other.Value = v;
+        };
+        return slider;
     }
 
     private CommutePanel? _commutes;
@@ -1150,20 +1153,7 @@ public partial class Hud : CanvasLayer
             vv.Text = $"{Settings.Volume * 100:0}";
         };
 
-        var dark = new HBoxContainer();
-        dark.AddThemeConstantOverride("separation", 10);
-        col.AddChild(dark);
-        Tip(NewIcon(dark, "moon", 22), "night.light");
-        var ds = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = Settings.NightLight, CustomMinimumSize = new Vector2(220, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        dark.AddChild(ds);
-        var dv = NewLabel(dark, 18);
-        dv.CustomMinimumSize = new Vector2(52, 0);
-        dv.Text = $"{Settings.NightLight * 100:0}";
-        ds.ValueChanged += val =>
-        {
-            Settings.SetNightLight((float)val);
-            dv.Text = $"{Settings.NightLight * 100:0}";
-        };
+        _nightLight = Brightness(col, 22, 220);
 
         var jump = new CheckBox { ButtonPressed = Settings.TimeJump, FocusMode = Control.FocusModeEnum.None };
         jump.AddThemeFontSizeOverride("font_size", 16);
@@ -1566,6 +1556,9 @@ public partial class Hud : CanvasLayer
 
     public void HideSettings() => _settings.Visible = false;
 
+    /// <summary>Drags one of the two brightness sliders, for screenshots.</summary>
+    public void SlideBrightness(bool inView, float to) => (inView ? _light : _nightLight)!.Value = to;
+
     /// <summary>Centre of the line panel's delete button (for the automated playtest).</summary>
     public Vector2 LineDeletePoint() => _lineDelete.GetGlobalRect().GetCenter();
 
@@ -1602,7 +1595,6 @@ public partial class Hud : CanvasLayer
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();
-        RefreshLight(d.Hour);
         RefreshJump(d);
         if (_ask.Visible && _askTime > 0)
         {
@@ -1708,7 +1700,7 @@ public partial class Hud : CanvasLayer
         if (tools.PreviewWhy != Obstacle.None && tools.Hover is not null && GetViewport().GuiGetHoveredControl() is null)
         {
             _cost.Visible = true;
-            _cost.Text = L10n.T(tools.PreviewWhy == Obstacle.Junction && tools.Tool == Tool.Ramp ? "why.Junction.ramp"
+            _cost.Text = L10n.T(tools.PreviewWhy is (Obstacle.Junction or Obstacle.NoRoad or Obstacle.NoDeck) && tools.Tool == Tool.Ramp ? $"why.{tools.PreviewWhy}.ramp"
                 : tools.PreviewWhy == Obstacle.OneWay && tools.Tool == Tool.Ramp ? "why.OneWay.ramp"
                 : tools.PreviewAloft && tools.PreviewWhy is (Obstacle.NoThrough or Obstacle.OneWay) ? $"why.{tools.PreviewWhy}.elevated"
                 : tools.Tool is Tool.Trumpet or Tool.Cloverleaf && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.elevated"

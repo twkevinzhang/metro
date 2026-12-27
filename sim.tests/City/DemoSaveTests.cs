@@ -55,7 +55,15 @@ public class DemoSaveTests
     [InlineData(DemoSize.Small)]
     [InlineData(DemoSize.Roads)]
     [InlineData(DemoSize.Transit)]
-    public void DriversNeedASpace(DemoSize size) => Assert.True(Load(size).NeedsParking);
+    public void DriversNeedASpace(DemoSize size)
+    {
+        var w = Load(size);
+        Assert.True(w.NeedsParking);
+        // played when a car park had to have a straight stretch of street at its gate, and it keeps the gate it had; one lost its own to a junction
+        var parks = w.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind)).Select(b => b!).ToList();
+        Assert.InRange(parks.Count(b => b.AccessCell < 0), 0, 1);
+        Assert.All(parks.Where(b => b.AccessCell >= 0), b => Assert.True(w.AccessFor(b.Cell, b.Kind, b.Id) == b.AccessCell && !w.Roads.IsBend(b.AccessCell, out _, out _)));
+    }
 
     /// <summary>What is left for the player are the big questions, traffic first: police, fire brigade, doctors and schools reach nearly everybody, so none of them calls for attention.</summary>
     [Theory]

@@ -84,6 +84,30 @@ public class DeckTests
         Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
     }
 
+    /// <summary>The street ends below the ramps, which hang over open ground from there; those who come to its end by the street turn back.</summary>
+    [Theory]
+    [InlineData(2, 2), InlineData(4, 4), InlineData(6, 4), InlineData(4, 6)]
+    public void RampsThatHang_AreDrivenBothWays_AndTheStreetBelowToItsEnd(byte street, byte deck)
+    {
+        var s = new Streets();
+        s.Lay(West, Y, 31, Y, street);
+        s.Lay(40, Y, East, Y, street);
+        for (var x = 33; x <= 38; x++) s.Roads.Set(Up(x), deck);
+        foreach (var r in new Ramp[] { new(new(30, Y), Dir4.E, false, true), new(new(33, Y), Dir4.W, true, true), new(new(38, Y), Dir4.E, true, true), new(new(41, Y), Dir4.W, false, true) }) s.Roads.AddRamp(r);
+        s.Changed();
+        var id = 0;
+        for (var i = 0; i < 300; i++)
+        {
+            if (i % 5 == 0) s.Go(At(West, Y), At(East, Y), id++, id % 6 == 0 ? VehicleKinds.Truck : VehicleKinds.Car);
+            if (i % 5 == 2) s.Go(At(East, Y), At(West, Y), id++);
+            if (i % 40 == 0) s.Go(At(West, Y), At(31, Y), id++);
+            if (i % 40 == 20) s.Go(At(31, Y), At(West, Y), id++);
+            s.Run(1);
+        }
+        s.RunUntil(() => s.Results.Count == id);
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
+    }
+
     /// <summary>What it is for: past the lights below.</summary>
     [Fact]
     public void AcrossTown_TheDeckIsQuicker()

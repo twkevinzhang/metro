@@ -207,6 +207,8 @@ public partial class Main : Node3D
         if (parking is not null) _ = ParkingShots(parking["--parking=".Length..]);
         var outsiders = Array.Find(args, a => a.StartsWith("--outsiders="));
         if (outsiders is not null) _ = OutsiderShots(outsiders["--outsiders=".Length..]);
+        var gates = Array.Find(args, a => a.StartsWith("--gates="));
+        if (gates is not null) _ = GateShots(gates["--gates=".Length..]);
         var coach = Array.Find(args, a => a.StartsWith("--coach="));
         if (coach is not null) _ = CoachShots(coach["--coach=".Length..]);
         var copy = Array.Find(args, a => a.StartsWith("--copytest="));

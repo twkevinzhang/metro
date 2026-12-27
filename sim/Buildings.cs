@@ -17,6 +17,14 @@ public sealed class Building
     public bool Low;
     public int Seed;
     public int AccessCell = -1;
+    /// <summary>The day it was put up, or came back into use; long ago when nobody noted it.</summary>
+    public int OpenedDay = LongAgo;
+    private const int LongAgo = -1000;
+
+    /// <summary>Whether it stood here yesterday at all, so that yesterday's figures say something.</summary>
+    public bool HasYesterday(int today) => today > OpenedDay;
+    /// <summary>Whether it has been through a day from midnight to midnight, and can be judged by it.</summary>
+    public bool HasFullDay(int today) => today > OpenedDay + 1;
 
     public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell);
 

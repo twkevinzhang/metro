@@ -43,28 +43,57 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The road cell beside a car park where cars turn in: the one they do now as long as they can, else the first where they could.
-    /// A street has to run straight past it. -1 when there is none.
+    /// The road cell beside a car park where cars turn in: the one they do now as long as they can, else the first where a street runs
+    /// straight past, else the first where one bends or ends. -1 when there is none.
     /// </summary>
     private int CarParkDoor(Int2 cell, int had)
     {
         var size = Specs.Size(BuildingKind.CarPark);
-        var door = -1;
+        var (door, end) = (-1, -1);
         foreach (var road in RoadsAround(cell, size))
         {
-            if (WhyNoBusStop(Grid.FromIndex(road)) != Obstacle.None || Roads.IsBend(road, out _, out _) || !RunsPast(road)) continue;
+            if (WhyNoCarsIn(road) != Obstacle.None) continue;
             if (road == had) return road;
-            if (door < 0) door = road;
+            if (!Roads.IsBend(road, out _, out _) && RunsPast(road))
+            {
+                if (door < 0) door = road;
+            }
+            else if (end < 0) end = road;
         }
-        return door;
+        return door >= 0 ? door : end;
 
-        // a street that ends at the lot leads nowhere to turn
         bool RunsPast(int road)
         {
             var c = Grid.FromIndex(road);
             var beside = c.X < cell.X || c.X >= cell.X + size;
             return beside ? Roads.IsRoad(c + new Int2(0, 1)) || Roads.IsRoad(c + new Int2(0, -1)) : Roads.IsRoad(c + new Int2(1, 0)) || Roads.IsRoad(c + new Int2(-1, 0));
         }
+    }
+
+    /// <summary>What keeps cars from turning in at a car park from this road cell and coming out there again.</summary>
+    private Obstacle WhyNoCarsIn(int road) => WhyNoBusStop(Grid.FromIndex(road)) switch
+    {
+        Obstacle.None => Roads.NeighborCount(road) switch { 0 => Obstacle.DoorAtStub, 1 when !BothWays(road) => Obstacle.DoorAtOneWayEnd, _ => Obstacle.None },
+        Obstacle.Junction => Obstacle.DoorAtJunction,
+        Obstacle.Roundabout => Obstacle.DoorAtRoundabout,
+        Obstacle.Edge => Obstacle.DoorAtEdge,
+        _ => Obstacle.DoorAtRamp,
+    };
+
+    /// <summary>Whether one can drive to the end of a street and back.</summary>
+    private bool BothWays(int road)
+    {
+        for (var d = 0; d < 4; d++)
+            if (Roads.LinkExists(RoadNetwork.LinkId(road, d)) && Roads.LinkExists(RoadNetwork.LinkId(Grid.Neighbor(road, d), (d + 2) & 3))) return true;
+        return false;
+    }
+
+    /// <summary>What keeps a car park from having a gate, for a lot that has a street.</summary>
+    private Obstacle WhyNoCarParkDoor(Int2 cell, int moving)
+    {
+        if (AccessFor(cell, BuildingKind.CarPark, moving) >= 0) return Obstacle.None;
+        foreach (var road in RoadsAround(cell, Specs.Size(BuildingKind.CarPark))) return WhyNoCarsIn(road);
+        return Obstacle.NoStreet;
     }
 
     /// <summary>What keeps a coach terminal from having its stop at the door, for a lot that has a street.</summary>
