@@ -70,6 +70,8 @@ public static class CivicSpecs
         BuildingKind.PoliceStation => (0.10f, 8),
         BuildingKind.FireStation => (0.10f, 8),
         BuildingKind.Clinic => (0.12f, 8),
+        BuildingKind.CarPark => (0.08f, 8),
+        BuildingKind.ParkingGarage => (0.10f, 8),
         BuildingKind.PowerPlant => (-0.10f, 4),
         BuildingKind.SewagePlant => (-0.12f, 4),
         BuildingKind.GarbageDump => (-0.15f, 5),

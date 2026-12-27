@@ -493,6 +493,7 @@ public partial class Hud : CanvasLayer
         row.AddChild(new VSeparator());
         Tray("university", learn, "Education", P(Tool.School1), P(Tool.School2), P(Tool.University));
         Tray("parkL", leaf, "Parks", P(Tool.ParkS), P(Tool.ParkL), P(Tool.Playground), P(Tool.Sports), P(Tool.Amusement));
+        Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
         row.AddChild(new VSeparator());
         Tray("police", new Color(0.55f, 0.72f, 1f), "Police", P(Tool.Police));
         Tray("fire", new Color(1f, 0.55f, 0.3f), "Fire", P(Tool.Fire));
@@ -500,7 +501,6 @@ public partial class Hud : CanvasLayer
         foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
         row.AddChild(new VSeparator());
-        Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         metro.AddChild(_metroLink = new LinkRow(_main.Tools, bus: false));

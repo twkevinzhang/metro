@@ -122,13 +122,13 @@ public sealed class Coverage
         Clinic = new(_clinicNear, Math.Min(1f, clinic / (float)pop));
     }
 
-    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road does not open.</summary>
+    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road does not open, nor does a car park no car gets into.</summary>
     private void SurveyLand()
     {
         Array.Clear(_placeLift);
         foreach (var b in _map.Lots())
         {
-            if (CivicSpecs.IsPark(b.Kind) || CivicSpecs.IsCivic(b.Kind) && b.AccessCell < 0) continue;
+            if (CivicSpecs.IsPark(b.Kind) || (CivicSpecs.IsCivic(b.Kind) || b.Kind is BuildingKind.CarPark or BuildingKind.ParkingGarage) && b.AccessCell < 0) continue;
             if (CivicSpecs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Reach.Spread(b.Cell, b.Size, radius, value, _placeLift);
         }
         for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i] + _parkBonus[i], -CivicSpecs.LandSpoilMax, CivicSpecs.LandLiftMax);
