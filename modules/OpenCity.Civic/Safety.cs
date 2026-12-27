@@ -103,7 +103,7 @@ public sealed class Safety
     // ---- crime level ----
 
     /// <summary>
-    /// Crime of every zoned building: poor land, a jobless city, unschooled homes and derelict neighbours raise it,
+    /// Crime of every zoned building: poor land, a jobless city, unschooled homes, derelict neighbours and people from off the map raise it,
     /// police cover and streets that patrols really get to lower it. Villages have none.
     /// </summary>
     internal void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions, ServiceReach police)
@@ -130,6 +130,7 @@ public sealed class Safety
             var occupants = _map.Buildings.Occupants(b.Id);
             var crime = CivicSpecs.CrimeBase + CivicSpecs.CrimeFromLowValue * (1 - conditions[b.Id].LandValue) + jobless
                 + CivicSpecs.CrimeFromBlight * Math.Min(1f, _blight[i])
+                + CivicSpecs.CrimePerHundredOutsiders * conditions[b.Id].Outsiders / 100
                 - CivicSpecs.CrimePoliceRelief * police.At(i)
                 - CivicSpecs.CrimePatrolRelief * _patrolAvg[i]
                 + state.CrimeHeat;

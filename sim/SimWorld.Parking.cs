@@ -219,13 +219,13 @@ public sealed partial class SimWorld
         _parks.Missed(building);
         Life.StaysHome(token);
         // whoever was not on the way to work is home again too; for those who were, nothing is left to end
-        if (Life.BoundFor(token) >= 0) PersonTripEnded(token, true, 0);
+        if (BoundFor(token) >= 0) PersonTripEnded(token, true, 0);
     }
 
     /// <summary>Somebody has waited long enough for a train or a bus, or it goes no longer: they drive if there is a space, and are home again if not.</summary>
     private void DriveOnAndPark(int token, int from, double start)
     {
-        var building = Life.BoundFor(token);
+        var building = BoundFor(token);
         var comesIn = from == OffMap;
         var kind = comesIn ? KindCommuter : KindCar;
         if (comesIn) from = GateFor(CellOf(building), token, inbound: true);
@@ -235,7 +235,7 @@ public sealed partial class SimWorld
             NoSpaceAt(building, token);
             return;
         }
-        Life.ChangedToCar(token);
+        ChangedToCar(token);
         DriveAndPark(token, space, from, building, kind, comesIn, staff, (float)(Clock.PhysicsSeconds - start));
     }
 
@@ -247,7 +247,7 @@ public sealed partial class SimWorld
         foreach (var (token, lost, building) in there.Riders)
         {
             var seconds = travel + lost;
-            if (failed || Life.BoundFor(token) != building || building < 0)
+            if (failed || BoundFor(token) != building || building < 0)
             {
                 _parks.Leave(token);
                 PersonTripEnded(token, failed, seconds);
@@ -305,11 +305,11 @@ public sealed partial class SimWorld
             PersonTripEnded(token, false, seconds);
             return;
         }
-        if (!People.TryResolve(token, out var r)) return;
+        if (!People.TryResolve(token, out var r) && token >= 0) return;
         var there = _parks.PlaceOf(token) == leg.Place;
         _parks.Leave(token);
         // the way out may have gone while they were walking
-        var to = leg.Destination == Residents.Outside ? GateFor(leg.Cell, r, inbound: false) : CellOf(leg.Destination);
+        var to = leg.Destination == Residents.Outside ? GateFor(leg.Cell, token >= 0 ? r : token, inbound: false) : CellOf(leg.Destination);
         if (!there && NeedsParking)
         {
             // the car is gone with the car park
@@ -318,10 +318,10 @@ public sealed partial class SimWorld
             var trip = TripChooser.Choose(RideBetween(from, end), leg.Cell, to, carFree: false, float.PositiveInfinity, 0, walk, Prices);
             if (trip.Mode != ShopMode.Car)
             {
-                Life.GoesWithoutCar(r, trip.Mode);
+                if (token >= 0) Life.GoesWithoutCar(r, trip.Mode);
                 if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, leg.Cell, to, _onFootTo.SetOut(from, end, Clock.PhysicsSeconds), Clock.PhysicsSeconds, seconds);
                 else Transit.Board(token, from, end, trip.Ride, Clock.PhysicsSeconds);
-                Life.SetOff(r, commute: false);
+                if (token >= 0) Life.SetOff(r, commute: false);
                 return;
             }
         }

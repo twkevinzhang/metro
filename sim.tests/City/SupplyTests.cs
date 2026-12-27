@@ -22,7 +22,8 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(46, 3)]);
         var m = w.At(46); m.Stock = 1000;
         w.RunTo(1, 20);
-        Assert.Equal(1000 - m.CustomersToday, m.Stock);
+        Assert.True(m.MallState.OutsideBy.Sum() > 0);
+        Assert.Equal(1000 - m.CustomersToday - m.MallState.OutsideBy.Sum(), m.Stock);
     }
 
     [Fact] public void EmptyMall_SendsCustomersHomeEmptyHanded()
@@ -53,6 +54,8 @@ public class SupplyTests
     {
         var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 3)]);
         var m = w.At(46);
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);   // 不然外地客人就夠它撐住（第 62.4 節）
         w.RunTo(14, 0);   // 人太少，依第 19.2 節降級
         Assert.True(m.Level < 3);
         // 降級當下補滿；之後被客人用掉一些，但不超過上限

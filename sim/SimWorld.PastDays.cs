@@ -124,9 +124,12 @@ public sealed partial class SimWorld
                 took += t.Took;
             }
             foreach (var t in set.Visits)
+            {
                 if (t.End == VisitEnd.Served) into.Served++;
                 else if (t.End == VisitEnd.Empty) into.LeftEmpty++;
                 else into.Missed++;
+                if (t.Home == Residents.Outside) into.Outside++;
+            }
         }
         into.HaulRatio = free > 0 ? took / free : 0;
     }

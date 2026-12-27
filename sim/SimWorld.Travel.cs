@@ -78,17 +78,19 @@ public sealed partial class SimWorld
         return o with { Rides = rides, Walk = walk, Trip = trip };
     }
 
+    /// <summary>Sends somebody off: a resident, a commuter, or a shopper from outside, whose number is their token.</summary>
     private void StartTrip(SetsOut who)
     {
         var (r, token, place, destination, kind, commute, _, _) = who;
+        var known = token >= 0;
         var o = Weigh(who, Traffic.Paths, live: true);
         if (commute && destination >= 0 && destination == People.Job[r]) _parks.Fulfil(token);
         // nobody keeps a space who leaves without the car
         if (o.Parked is null || o.Trip.Mode != ShopMode.Car) _parks.Leave(token);
         if (o.NoWayOut)
         {
-            Life.NoWayOut(r);
-            Life.TripEnded(token, true, 0);
+            if (known) Life.NoWayOut(r);
+            PersonTripEnded(token, true, 0);
             return;
         }
         var trip = o.Trip;
@@ -99,18 +101,20 @@ public sealed partial class SimWorld
                 NoSpaceAt(destination, token);
                 return;
             }
-            Life.GoesByCar(r, o.Road);
-            if (!o.Road) Life.TripEnded(token, true, 0);
+            if (known) Life.GoesByCar(r, o.Road);
+            else ChangedToCar(token);
+            if (!o.Road) PersonTripEnded(token, true, 0);
             else if (o.Space is { } space) DriveAndPark(token, space, o.From, destination, kind, place == Residents.Outside, commute, lost: 0);
             else if (o.Parked is { } car) WalkToTheCar(token, car, o.Start, place, destination, kind);
             else _carpool.Join(o.From, o.To, new(token, Lost: 0), kind, comesIn: place == Residents.Outside);
             return;
         }
-        Life.GoesWithoutCar(r, trip.Mode);
+        if (known) Life.GoesWithoutCar(r, trip.Mode);
+        else Outsiders.GoesBy(OutsiderOf(token), trip.Mode);
         var (door, goal) = (Door(place, o.Start), Door(destination, o.End));
         if (trip.Mode == ShopMode.Walk) _footCommute.SetOut(token, o.Start, o.End, _onFootTo.SetOut(door, goal, Clock.PhysicsSeconds), Clock.PhysicsSeconds);
         else Transit.Board(token, door, goal, trip.Ride, Clock.PhysicsSeconds);
-        Life.SetOff(r, commute);
+        if (known) Life.SetOff(r, commute);
     }
 
     /// <inheritdoc cref="TripChooser.Choose"/>

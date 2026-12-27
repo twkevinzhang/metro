@@ -29,6 +29,8 @@ public sealed partial class SimWorld
     public int CallsYesterday => _civic.Emergency.CallsYesterday;
     public int TreatedYesterday => _civic.Emergency.TreatedYesterday;
     public int MissedYesterday => _civic.Emergency.MissedYesterday;
+    /// <summary>Tax the city went without yesterday because of people at shops and firms no ambulance reached in time. Not saved.</summary>
+    public long UnsavedLossYesterday { get; private set; }
     /// <summary>Average game minutes from a call to the ambulance arriving (0 if none arrived).</summary>
     public float AmbulanceResponseToday => _civic.Emergency.AmbulanceResponseToday;
     public float AmbulanceResponseYesterday => _civic.Emergency.AmbulanceResponseYesterday;
@@ -52,7 +54,7 @@ public sealed partial class SimWorld
     /// <summary>Sets a zoned building on fire right now (what the dice do on their own through the day).</summary>
     public bool StartFire(Int2 cell) => _civic.Emergency.StartFire(cell);
 
-    /// <summary>Starts an emergency call at a home right now (what the dice do on their own through the day).</summary>
+    /// <summary>Starts an emergency call at a zoned building right now (what the dice do on their own through the day).</summary>
     public bool StartCall(Int2 cell) => _civic.Emergency.StartCall(cell);
 
     private void EmergencyDaily() => _civic.Emergency.CloseDay();

@@ -77,6 +77,9 @@ public static class SaveGame
         /// <summary>What cars at car parks paid over the last full day; 0 in saves made before they did.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public long LastParking { get; set; }
+        /// <summary>What shoppers from outside brought in over the last full day; 0 in saves made before there were any.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastOutsideTrade { get; set; }
         /// <summary>What today's hours have paid in ahead of midnight; 0 in older saves.</summary>
         public long PaidToday { get; set; }
         /// <summary>What events have brought in since midnight and over the last full day; 0 in saves made before there were events.</summary>
@@ -211,6 +214,9 @@ public static class SaveGame
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
+        /// <summary>Shops and firms: people taken ill there today whom no ambulance reached.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Unsaved { get; set; }
         /// <summary>See <see cref="Building.OpenedDay"/>; null once it has a full day behind it, and in saves made before this was noted.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? OpenedDay { get; set; }
@@ -260,6 +266,11 @@ public static class SaveGame
         public bool OpenAllDay { get; set; }
         public int Grace { get; set; }
         public int WeakDays { get; set; }
+        /// <summary>People from outside the map, see <see cref="SavedMall"/>; null in saves made before any came. Those on the road or inside are not saved.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Outside { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? OutsideMinutes { get; set; }
     }
 
     public sealed class ResidentData
@@ -355,6 +366,7 @@ public static class SaveGame
             ExportsToday = w.ExportsToday,
             LastExports = w.Budget.LastExports,
             LastParking = w.Budget.LastParking,
+            LastOutsideTrade = w.Budget.LastOutsideTrade,
             PaidToday = w.Budget.PaidToday,
             EventsToday = w.Budget.EventsToday,
             LastEvents = w.Budget.LastEvents,
@@ -387,6 +399,7 @@ public static class SaveGame
                 Parking = w.CaptureParking(b.Id),
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
+                Unsaved = b.CivicState.Unsaved,
                 OpenedDay = b.HasFullDay(w.Clock.Day) ? null : b.OpenedDay,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,
@@ -394,7 +407,7 @@ public static class SaveGame
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
-                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays } : null,
+                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays, Outside = m.Outside, OutsideMinutes = m.OutsideMinutes } : null,
             });
         }
         foreach (var r in w.Life.Capture())

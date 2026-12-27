@@ -6,7 +6,7 @@ namespace OpenCity.Sim;
 /// </summary>
 public sealed partial class SimWorld
 {
-    /// <summary>A guest's trip goes by a number below zero, which no resident's ever is: the guest, the day of the event and whether they are on the way home.</summary>
+    /// <summary>A guest's trip goes by a number below zero, which no resident's ever is: the guest, the day of the event and whether they are on the way home. Shoppers from outside have numbers beyond these, see <see cref="OutsiderToken"/>.</summary>
     private const int GuestBits = 21, GuestDays = 64, GuestGoingHome = 1 << 28;
 
     /// <summary>The events booked and held.</summary>
@@ -144,6 +144,11 @@ public sealed partial class SimWorld
         if (token >= 0)
         {
             Life.TripEnded(token, failed, seconds);
+            return;
+        }
+        if (IsOutsider(token))
+        {
+            OutsiderTripEnded(token, failed);
             return;
         }
         var guest = ~token;

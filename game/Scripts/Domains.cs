@@ -969,10 +969,12 @@ public partial class Domains : Node3D
                 Add("zoneI", "stat.taxFirms", firms.ToString("#,0"));
                 if (w.Budget.LastExports > 0) Add("truck", "stat.exports", w.Budget.LastExports.ToString("#,0"));
                 if (w.Budget.LastParking > 0) Add("parking", "stat.parkingFees", w.Budget.LastParking.ToString("#,0"));
+                if (w.Budget.LastOutsideTrade > 0) Add("bag", "stat.outsideTrade", w.Budget.LastOutsideTrade.ToString("#,0"));
                 Add("power", "stat.places", places.ToString("#,0"));
                 Add("people", "stat.upkeepFactor", $"×{w.UpkeepBySize:0.0}");
                 Add("clock", "stat.inflation", $"+{(w.Inflation - 1) * 100:0}%");
                 if (w.NeedsServices) Add("crime", "stat.theftLoss", w.TheftLossYesterday.ToString("−#,0;;0"));
+                if (w.UnsavedLossYesterday > 0) Add("clinic", "stat.unsavedLoss", w.UnsavedLossYesterday.ToString("−#,0"));
                 if (w.ProtestLossYesterday > 0) Add("protest", "stat.protestLoss", w.ProtestLossYesterday.ToString("−#,0"));
                 break;
             }

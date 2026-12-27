@@ -63,7 +63,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 || Roads.IsCovered(i) || Water[i] || InterchangeAt(c) is not null || Roads.RoundaboutAt(c) is not null || zone != ZoneType.None && IsBesideHighway(c)) continue;
+            if (Roads.Lanes[i] > 0 || Roads.IsCovered(i) || Roads.IsBeside(i) || Water[i] || InterchangeAt(c) is not null || Roads.RoundaboutAt(c) is not null || zone != ZoneType.None && IsBesideHighway(c)) continue;
             PaintZoneCell(i, zone, low);
         }
         CityVersion++;
@@ -232,6 +232,7 @@ public sealed partial class SimWorld
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) Life.ForgetMall(id);
+        if (b.IsMall) Outsiders.MallGone(id);
         if (Specs.IsPark(b.Kind)) Life.ForgetPark(id);
         _parks.Close(id);
         ForgetTrips(id);

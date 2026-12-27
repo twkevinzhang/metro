@@ -28,6 +28,8 @@ public sealed class Budget
     public long LastExports;
     /// <summary>What cars at car parks paid over the last full day (part of <see cref="LastIncome"/>).</summary>
     public long LastParking;
+    /// <summary>What people from outside who found something to buy brought in over the last full day (part of <see cref="LastIncome"/>).</summary>
+    public long LastOutsideTrade;
     /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
     public long PaidToday;
     /// <summary>
