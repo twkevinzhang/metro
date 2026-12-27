@@ -99,11 +99,9 @@ public static class SaveGame
         public byte[]? Trips { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public byte[]? Jams { get; set; }
-        /// <summary>See <see cref="SimWorld.NeedsParking"/> and <see cref="SimWorld.WantsParking"/>; not so in saves from before there were car parks.</summary>
+        /// <summary>See <see cref="SimWorld.NeedsParking"/>; not so in saves from before there were car parks, or with them turned off.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool Parking { get; set; }
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public bool WantsParking { get; set; }
     }
 
     public sealed class MoodData
@@ -163,9 +161,7 @@ public static class SaveGame
         /// <summary>See <see cref="LandState.GoodDays"/>; older saves start counting afresh.</summary>
         public int GoodDays { get; set; }
         public bool Abandoned { get; set; }
-        /// <summary>See <see cref="LandState.EmptyDays"/>; older saves start counting afresh.</summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public int EmptyDays { get; set; }
+        /// <summary>See <see cref="LandState.MendedDays"/>; older saves start counting afresh.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int MendedDays { get; set; }
         public int Seed { get; set; }
@@ -376,7 +372,6 @@ public static class SaveGame
             Trips = w.Trips.Capture(),
             Jams = w.Jams.Capture(),
             Parking = w.NeedsParking,
-            WantsParking = w.WantsParking,
         };
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
@@ -387,7 +382,7 @@ public static class SaveGame
             {
                 HoursRead = hoursRead, Hours = hours, Past = PastDay.Capture(b.Past),
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
-                LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, EmptyDays = b.LandState.EmptyDays, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
+                LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,

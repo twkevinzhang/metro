@@ -6,7 +6,7 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, NotNeeded, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
+public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }

@@ -73,8 +73,6 @@ internal sealed partial class LargeCity
 
     private void PlanRing()
     {
-        // as in a new game
-        W.RequireParking(true);
         // the highway brings workers in
         _jobsAhead = 1.4;
         var parks = new CarParks(p, Lots);

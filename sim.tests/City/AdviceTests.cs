@@ -10,8 +10,7 @@ public class AdviceTests
     public void EmptyCity_NobodyHasAnythingToComplainAbout(Adviser who)
     {
         var said = SimWorld.CreateEmpty(1).AdviceFrom(who);
-        // spaces for cars are off unless the game asks for them
-        Assert.Equal((AdviceGrade.Fine, who == Adviser.Parking ? AdviceFact.NotNeeded : AdviceFact.None), (said.Grade, said.Fact));
+        Assert.Equal((AdviceGrade.Fine, AdviceFact.None), (said.Grade, said.Fact));
     }
 
     private static SimWorld Town() => MallTown.Create(homes: 20, factories: 20);

@@ -23,7 +23,7 @@ public partial class Main
     private static double Now => Time.GetTicksMsec() / 1000.0;
 
     /// <summary>Whether leaving the city saves it first.</summary>
-    public bool KeepsCity => _autosaves && _playing && Settings.Autosave && !_data.Bankrupt;
+    public bool KeepsCity => _autosaves && _playing && !_data.Bankrupt;
 
     /// <summary>Another city took the place of the last one.</summary>
     private void BeginAutosaves(bool bare)

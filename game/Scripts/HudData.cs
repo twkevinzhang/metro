@@ -50,7 +50,6 @@ public sealed class HudData
     public BuildingInfo? Selected;
     public LineInfo? Line;
     /// <summary>Whether the player wants people to need a space for the car in this city.</summary>
-    public bool WantsParking;
 
     public sealed class LineInfo
     {
@@ -162,7 +161,7 @@ public sealed class HudData
         /// <summary>Open jobs nobody takes for want of a space.</summary>
         public int NobodyCanTake;
         /// <summary>Car parks: whether people need spaces, or will from the next midnight on; and that no car gets in from the street.</summary>
-        public bool NeedsParking, WantsParking, NoDoor;
+        public bool NeedsParking, NoDoor;
     }
 
     /// <summary>What was last counted among all residents for the selected building, and for which state of the city: counting them again every frame would be a waste.</summary>
@@ -225,7 +224,6 @@ public sealed class HudData
         UpkeepFactor = w.UpkeepFactor;
         Population = w.Population;
         Jobs = w.Jobs;
-        WantsParking = w.WantsParking;
         (Happiness, HappinessBefore, Protest) = (w.CityHappiness, w.CityHappinessBefore, w.ProtestNow);
         (HappinessParts[0], HappinessParts[1], HappinessParts[2], HappinessParts[3]) = w.HappinessParts;
         foreach (var k in LeftOut.Keys) (LeftOut[k], Short[k]) = (w.Unserved(k), w.LeftOut(k) > CivicSpecs.LeftOutTolerated ? 0 : w.StationsShort(k));
@@ -348,7 +346,7 @@ public sealed class HudData
             };
             var carPark = Specs.IsCarPark(b.Kind);
             if (carPark || w.NeedsParking && w.SpacesOf(b.Id).All > 0) Selected.Parking = w.ParkingOf(b.Id);
-            if (carPark) (Selected.NeedsParking, Selected.WantsParking, Selected.NoDoor) = (w.NeedsParking, w.WantsParking, b.AccessCell < 0);
+            if (carPark) (Selected.NeedsParking, Selected.NoDoor) = (w.NeedsParking, b.AccessCell < 0);
             else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);

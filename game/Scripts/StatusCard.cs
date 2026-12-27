@@ -249,7 +249,7 @@ public partial class StatusCard : PanelContainer
         {
             if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
             if (Specs.IsCarPark(s.Kind))
-                return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.WantsParking ? Say("parking.off", Plain) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
+                return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
                     : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;
             if (s.Parking is { MissedYesterday: > 0 }) return Say("spaces", Soon);
             if (s.Use < 0) return null;

@@ -18,27 +18,17 @@ public sealed partial class SimWorld
     private readonly List<int> _carParks = [], _stations = [];
     private int _carParksLookedAt = -1;
 
-    /// <summary>Whether people need a space to drive somewhere. Without it everybody parks at the door, and three in ten have no car.</summary>
-    public bool NeedsParking { get; private set; }
-
-    /// <summary>What the player chose: from the next midnight on it is so.</summary>
-    public bool WantsParking { get; private set; }
-
-    /// <summary>Whether people are to need a space. That begins at midnight, when the cars are at home, or at once where nobody lives yet; it ends at once.</summary>
-    public void RequireParking(bool on)
-    {
-        WantsParking = on;
-        if (on && People.AliveCount == 0) NeedsParking = true;
-        if (on) return;
-        NeedsParking = false;
-        _parks.Clear();
-    }
+    /// <summary>
+    /// Whether people need a space to drive somewhere, as they do in every city. Only one loaded from a save that knows of no spaces goes on
+    /// without until the next midnight, when the cars are at home: until then everybody parks at the door, and three in ten have no car.
+    /// </summary>
+    public bool NeedsParking { get; private set; } = true;
 
     private void ParkingDaily()
     {
         if (!NeedsParking)
         {
-            NeedsParking = WantsParking;
+            NeedsParking = true;
             return;
         }
         _parks.DayEnds();
@@ -353,7 +343,7 @@ public sealed partial class SimWorld
     /// <param name="tokens">Of the residents, in the order they were kept in.</param>
     private void RestoreParking(SaveGame.Data d, List<int> tokens)
     {
-        (NeedsParking, WantsParking) = (d.Parking, d.WantsParking);
+        NeedsParking = d.Parking;
         if (!NeedsParking) return;
         bool Stands(int place) => place >= 0 && place < Buildings.Count && Buildings[place] is not null;
         for (var i = 0; i < tokens.Count; i++)

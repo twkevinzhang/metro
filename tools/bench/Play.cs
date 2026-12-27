@@ -296,7 +296,6 @@ internal static class SmallTown
     public static SimWorld Play(int seed, int friday, int works)
     {
         var p = Start(seed);
-        p.W.RequireParking(true);
         p.First = new CarParks(p, () => Enumerable.Range(0, Grid.CellCount).Where(c => p.W.Zones[c] != ZoneType.None).Select(Grid.FromIndex).Where(c => (c.X - X0) % 5 is >= 1 and <= 3 && (c.Y - Y0) % 5 is >= 1 and <= 3)).Park;
         foreach (var s in "0,3,R 0,4,M 1,3,R 1,4,R 2,3,C 2,4,M 0,2,R 0,5,L 1,2,S 2,2,R 1,5,R 3,3,R 3,4,R 2,5,S 3,5,C 0,1,R 1,1,R 2,1,R 3,2,S 3,1,R 4,4,M 4,3,T 4,2,R 4,5,R 4,1,M 0,6,M 1,6,R 2,6,R 3,6,R 4,6,M".Split(' ')) Add(s);
         p.Plan("supplies for the new works", () => { p.Ahead = works * 90; return true; }, () => p.Day >= friday - 1);
@@ -502,7 +501,6 @@ internal sealed partial class LargeCity
     public static SimWorld PlayOnTransit(int seed, int days)
     {
         var city = new LargeCity(seed, 48_000, highway: false);
-        city.W.RequireParking(true);
         city._jobsAhead = 1.25;
         // where a train stops nobody needs a space, and elsewhere there has to be a want of them for a while
         var parks = new CarParks(city.p, city.Lots, 6, b => b.AccessCell >= 0 && city.W.Metro.Lines.Count > 0 && city.W.Buildings.Any(s => s is { Kind: BuildingKind.MetroStation } && s.Cell.ManhattanTo(Grid.FromIndex(b.AccessCell)) <= WalkingDistance.MaxCells));

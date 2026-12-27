@@ -77,7 +77,7 @@ public sealed partial class SimWorld
     /// <summary>What the city is short of, and whether there is land for a car park where it is short of most.</summary>
     private Advice SpacesAdvice()
     {
-        if (!NeedsParking) return WantsParking ? default : new(AdviceGrade.Fine, AdviceFact.NotNeeded, 0);
+        if (!NeedsParking) return default;
         if (_spacesSaid == (CityVersion, Clock.Day)) return _spacesAdvice;
         _spacesSaid = (CityVersion, Clock.Day);
         int all = 0, worst = -1, most = 0, spaces = 0, peak = 0;
