@@ -36,6 +36,9 @@ public partial class Main : Node3D
     private CivicRenderer _civic = null!;
     private Bubbles _bubbles = null!;
     private ProtestRenderer _protest = null!;
+    private FireRenderer _fires = null!;
+    /// <summary>The vehicles near the middle of the view that hurry somewhere, and how loud each is.</summary>
+    private readonly List<Siren> _sirens = new();
     private MeshInstance3D _frame = null!;
     private ShaderMaterial _frameMat = null!;
     private VehicleRenderer _vehicles = null!;
@@ -80,6 +83,7 @@ public partial class Main : Node3D
         _civic = Add(new CivicRenderer());
         _bubbles = Add(new Bubbles());
         _protest = Add(new ProtestRenderer());
+        _fires = Add(new FireRenderer());
         _frameMat = Shaders.Make(Fx.Frame);
         _frameMat.RenderPriority = 10;
         _frame = Add(new MeshInstance3D
@@ -215,6 +219,8 @@ public partial class Main : Node3D
         if (linking is not null) _ = LinkingShots(linking["--linking=".Length..]);
         var pulling = Array.Find(args, a => a.StartsWith("--pulling="));
         if (pulling is not null) _ = PullingShots(pulling["--pulling=".Length..]);
+        var fires = Array.Find(args, a => a.StartsWith("--fires="));
+        if (fires is not null) _ = FireShots(fires["--fires=".Length..]);
         var protest = Array.Find(args, a => a.StartsWith("--protest="));
         if (protest is not null) _ = ProtestShots(protest["--protest=".Length..]);
         var derelict = Array.Find(args, a => a.StartsWith("--derelict="));
@@ -540,6 +546,7 @@ public partial class Main : Node3D
             _civic.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             _protest.Sync(w);
+            _fires.Sync(w, _buildings.TopOf);
             if (_selectedMetro >= 0 && w.Metro.Line(_selectedMetro) is null) _selectedMetro = -1;
             _metro.SelectedLine = Tools.Tool == Tool.Station && Tools.Lit >= 0 ? Tools.Lit : _selectedMetro;
             // tunnels are out of the way on the maps of other fields, and in the plain view unless something is built on them
@@ -566,6 +573,7 @@ public partial class Main : Node3D
             _walkers.Visible = !Domains.ClayOn || followed is not null;
             _walkers.Sync(w, _views, Rig.Target, Rig.Distance, Host.Speed == GameSpeed.Paused, followed);
             _commute.Sync(w, _views, _walkers.Life);
+            Listen(w);
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
@@ -583,6 +591,8 @@ public partial class Main : Node3D
         var tVeh = sw.Elapsed.TotalMilliseconds;
         // a domain map is read by colour, so it is always shown in daylight
         _dayNight.Apply(Domains.ClayOn ? 12 : Domains.Light ?? hour, Rig.Distance, Domains.Pale);
+        // on a map only where it is what the map is about
+        _fires.Glow(!Domains.ClayOn || Domains.Active?.Key == "fire.live", Domains.ClayOn ? 0 : _dayNight.Night, Rig.Target);
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
@@ -662,6 +672,23 @@ public partial class Main : Node3D
         }
         var height = Mathf.Clamp((Rig.Distance - 80) / 900f, 0, 1);
         _audio.UpdateAmbience(delta, _dayNight.Night, Mathf.Clamp(busy / 90f, 0, 1), built, height, nearWater, Host.Speed == GameSpeed.Paused);
+        _audio.UpdateSirens(delta, _sirens, Host.Speed == GameSpeed.Paused);
+    }
+
+    /// <summary>Finds the sirens within earshot: from near by only, and louder towards the middle of the view. Call under the sim lock.</summary>
+    private void Listen(SimWorld w)
+    {
+        _sirens.Clear();
+        var close = 1 - Mathf.SmoothStep(160, 480, Rig.Distance);
+        if (close <= 0) return;
+        var reach = 70 + Rig.Distance * 0.8f;
+        foreach (var v in _views)
+        {
+            if (v.Kind is not (SimWorld.KindPolice or SimWorld.KindAmbulance or SimWorld.KindFireEngine)) continue;
+            var at = new Vector3(v.X, v.Y, v.Z);
+            var far = new Vector2(v.X - Rig.Target.X, v.Z - Rig.Target.Z).Length() / reach;
+            if (far < 1 && w.Hurries(v)) _sirens.Add(new(v.Kind, v.Tag, at, close * (1 - Mathf.SmoothStep(0.1f, 1, far))));
+        }
     }
 
     /// <summary>Jump the calendar to the wanted hour (visual checks only).</summary>

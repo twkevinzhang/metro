@@ -106,6 +106,14 @@ public sealed class Emergency
     /// <summary>Estimated game minutes an ambulance needs from the nearest open clinic to the road at a cell, as traffic is now.</summary>
     public float AmbulanceMinutesAt(Int2 cell) => MinutesAt(_ambulanceMinutes, cell);
 
+    /// <summary>Whether a vehicle is on its way to where it is needed, rather than back.</summary>
+    public bool Answers(byte kind, int id)
+    {
+        foreach (var r in _responders)
+            if (r.Id == id && r.Kind == kind) return r.Duty == Duty.ToScene;
+        return false;
+    }
+
     private int Out(byte kind)
     {
         var n = 0;
