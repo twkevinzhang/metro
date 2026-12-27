@@ -265,6 +265,40 @@ public sealed partial class BusService
         Network.Touch();
     }
 
+    /// <summary>Has the stops stand where they once did, and the lines run as they did then, by their colours. Those that do so already are left alone, and so are the doors of terminals.</summary>
+    public void Become(IReadOnlyCollection<int> stops, IEnumerable<SavedLine> lines, double now)
+    {
+        foreach (var cell in Network.Stops.Keys.Where(c => !stops.Contains(c) && !IsTerminalDoor(c)).ToList()) RemoveStop(cell, now);
+        foreach (var cell in stops)
+            if (!Network.Stops.ContainsKey(cell) && _roads.Lanes[cell] > 0) Network.Stops[cell] = new BusStop { Cell = cell };
+        Network.LinesChanged();
+
+        var others = Network.Lines.ToList();
+        var rerouted = new List<BusLine>();
+        var missing = new List<SavedLine>();
+        foreach (var was in lines)
+        {
+            if (others.Find(o => o.Color == was.Color) is not { } line)
+            {
+                missing.Add(was);
+                continue;
+            }
+            others.Remove(line);
+            if (line.Loop == was.Loop && line.Stops.SequenceEqual(was.Stops))
+            {
+                if (line.Buses != was.Vehicles) SetBuses(line.Id, was.Vehicles, now);
+                continue;
+            }
+            (line.Stops, line.Loop, line.Buses) = ([.. was.Stops], was.Loop, was.Vehicles);
+            rerouted.Add(line);
+        }
+        foreach (var line in others) DeleteLine(line.Id);
+        if (rerouted.Count > 0) RestartLines(rerouted, now);
+        if (missing.Count == 0) return;
+        Restore([], missing, now);
+        Network.LinesChanged();
+    }
+
     // ---- buses ----
 
     /// <summary>The road cell of the depot that is the shortest drive from a road cell, or -1. Coaches know but one: their terminal.</summary>

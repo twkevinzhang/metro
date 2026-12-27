@@ -26,6 +26,8 @@ public sealed class HudData
     public readonly float[] DemandKind = new float[IndustrySpecs.Kinds];
     public long Tick;
     public bool Bankrupt;
+    /// <summary>Whether there is a step to take back.</summary>
+    public bool CanUndo;
     public int NegativeDays;
     /// <summary>Metro bonds: paid per day, owed in all, and days until the longest one is paid off.</summary>
     public long BondDaily, BondOwed;
@@ -245,6 +247,7 @@ public sealed class HudData
         }
         Loans = w.Budget.Loans;
         Bankrupt = w.Budget.Bankrupt;
+        CanUndo = w.UndoCells is not null;
         NegativeDays = w.Budget.NegativeDays;
         BondDaily = w.Budget.BondDaily;
         BondOwed = w.Budget.BondOutstanding;

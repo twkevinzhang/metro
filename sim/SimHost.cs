@@ -131,7 +131,7 @@ public sealed class SimHost
                 ISimCommand? c;
                 lock (_commands) c = _commands.Count > 0 ? _commands.Dequeue() : null;
                 if (c is null) break;
-                try { c.Apply(World); }
+                try { World.Obey(c); }
                 catch (Exception e) { Report(e); }
             }
 

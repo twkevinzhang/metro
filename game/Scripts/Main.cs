@@ -189,6 +189,8 @@ public partial class Main : Node3D
         if (lines is not null) _ = BusLineShots(lines["--busline=".Length..]);
         var rounds = Array.Find(args, a => a.StartsWith("--roundabouts="));
         if (rounds is not null) _ = RoundaboutShots(rounds["--roundabouts=".Length..]);
+        var undo = Array.Find(args, a => a.StartsWith("--undo="));
+        if (undo is not null) _ = UndoShots(undo["--undo=".Length..]);
         var arterial = Array.Find(args, a => a.StartsWith("--arterial="));
         if (arterial is not null) _ = ArterialShots(arterial["--arterial=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
@@ -462,6 +464,7 @@ public partial class Main : Node3D
             case Key.Key3: SetSpeed(GameSpeed.Fastest); break;
             case Key.F5: SaveCity(); break;
             case Key.F9: LoadCity(); break;
+            case Key.Z when k.IsCommandOrControlPressed(): Tools.StepBack(); break;
         }
     }
 
@@ -558,16 +561,16 @@ public partial class Main : Node3D
         _frame.Visible = _data.Selected is not null;
         // one lot glows as a whole: what the bulldozer is over, else the selected building
         var spot = Tools.Spot;
-        var spotTint = new Vector4(1f, 0.25f, 0.2f, 1f);
+        var spotTint = Tools.ShowsUndo ? new Vector4(1f, 0.8f, 0.25f, 1f) : new Vector4(1f, 0.25f, 0.2f, 1f);
         // but for one whose people's ways are being shown: the map gives it a colour
         if (spot is null && _commute.Watch.Centre < 0 && _commute.Building.Centre < 0 && _data.Selected is { } lit)
         {
             spot = new Rect2(lit.Cell.X * Grid.CellMeters, lit.Cell.Y * Grid.CellMeters, lit.Size * Grid.CellMeters, lit.Size * Grid.CellMeters);
             spotTint = new Vector4(0.55f, 0.95f, 1f, 0.5f);
         }
-        if (spot != _spot)
+        if ((spot, spotTint) != (_spot, _spotTint))
         {
-            _spot = spot;
+            (_spot, _spotTint) = (spot, spotTint);
             var r = spot ?? default;
             // a hair inside the lot, so the street next to it stays dark
             RenderingServer.GlobalShaderParameterSet("spot_rect", new Vector4(r.Position.X + 0.3f, r.Position.Y + 0.3f, r.End.X - 0.3f, r.End.Y - 0.3f));
@@ -1698,6 +1701,7 @@ public partial class Main : Node3D
     private void SetOverlay(bool on) => Domains.Set(on ? Domain.Roads : Domain.None, 1);
 
     private Rect2? _spot;
+    private Vector4 _spotTint;
 
     public bool Asking => _hud.Asking;
 

@@ -118,7 +118,7 @@ public partial class Hud
     {
         _start.Visible = _main.Rig.Locked = on;
         // parking is a rule of the city at hand, and there is none yet
-        _city.Visible = _saveButton.Visible = _loadButton.Visible = _needParking.Visible = !on;
+        _city.Visible = _undo.Visible = _saveButton.Visible = _loadButton.Visible = _needParking.Visible = !on;
         _fps.Visible = Settings.ShowFps && !on;
     }
 
@@ -126,6 +126,8 @@ public partial class Hud
     internal Vector2 StartLoadPoint => _startLoad.GetGlobalRect().GetCenter();
     internal bool CardsShown => _startCards.Visible;
     internal bool SavesShown => _saves.Visible;
+    internal Vector2 UndoPoint => _undo.GetGlobalRect().GetCenter();
+    internal bool UndoWorks => !_undo.Disabled;
     internal Vector2 GearPoint => _gear.GetGlobalRect().GetCenter();
     internal Vector2 CloseSavesPoint => _closeSaves.GetGlobalRect().GetCenter();
     internal Vector2 StartNewPoint => _startNew.GetGlobalRect().GetCenter();

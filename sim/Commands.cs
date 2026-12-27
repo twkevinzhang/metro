@@ -177,3 +177,18 @@ public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimComm
 {
     public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);
 }
+
+/// <summary>Orders that came from one gesture of the player, so that they are taken back as one.</summary>
+public sealed record Together(params ISimCommand[] All) : ISimCommand
+{
+    public void Apply(SimWorld w)
+    {
+        foreach (var c in All) c.Apply(w);
+    }
+}
+
+/// <inheritdoc cref="SimWorld.Undo"/>
+public sealed record Undo : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Undo();
+}

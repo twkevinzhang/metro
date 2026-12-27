@@ -64,6 +64,7 @@ public static class Icons
         ["bank"] = $"<path {S} d='M3 9l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18'/>",
         ["restart"] = $"<path {S} d='M4 12a8 8 0 108-8H8M8 1L5 4l3 3'/>",
         ["broken"] = $"<path {S} d='M4 7h16v13H4zM12 7l-2 4 3 3-2 6M2 7l2-3h16l2 3'/>",
+        ["undo"] = $"<path {S} d='M8 4L3.500 8.500 8 13M4 8.500h10.500a5.500 5.500 0 010 11H8'/>",
         ["save"] = $"<path {S} d='M5 3h11l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7'/>",
         ["load"] = $"<path {S} d='M3 7h6l2 2h10v11H3zM12 18v-6M9 14l3-3 3 3'/>",
         ["levelUp"] = $"<path {S} d='M5 12l7-7 7 7M5 19l7-7 7 7'/>",

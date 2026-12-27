@@ -16,7 +16,7 @@ public partial class Hud : CanvasLayer
     private PanelContainer _bankrupt = null!;
     private DemandBars _demand = null!;
     private PanelContainer _stats = null!, _time = null!, _topRight = null!, _toolbar = null!;
-    private Button _gear = null!;
+    private Button _gear = null!, _undo = null!;
     private MoneyGraph _graph = null!;
     private Label _income = null!, _expense = null!, _eventTakings = null!;
     private HBoxContainer _eventRow = null!;
@@ -374,6 +374,12 @@ public partial class Hud : CanvasLayer
         _fps.CustomMinimumSize = new Vector2(64, 0);
         _fps.HorizontalAlignment = HorizontalAlignment.Center;
         Tip(_fps, "fps");
+        _undo = NewButton(row, "undo");
+        _undo.AddThemeColorOverride("icon_disabled_color", new Color(1, 1, 1, 0.3f));
+        _undo.Pressed += () => _main.Tools.StepBack();
+        _undo.MouseEntered += () => _main.Tools.ShowsUndo = true;
+        _undo.MouseExited += () => _main.Tools.ShowsUndo = false;
+        Tip(_undo, "undo");
         var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
         {
@@ -1581,6 +1587,7 @@ public partial class Hud : CanvasLayer
             if (_askTime <= 0) Answer(false);
         }
 
+        _undo.Disabled = !(d.CanUndo && !d.Bankrupt || _main.Tools.MidStep);
         if (_pay.Visible) RefreshPay();
         RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
 

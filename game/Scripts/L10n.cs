@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Godot;
 
 namespace OpenCity.Game;
 
@@ -921,6 +922,8 @@ public static class L10n
         ["jump.3d"] = ("3 天後", "In 3 days"),
         ["jump.1w"] = ("1 週後", "In 1 week"),
         ["jump.2w"] = ("2 週後", "In 2 weeks"),
+        ["undo"] = ("返回上一步", "Undo"),
+        ["undo.d"] = (OS.GetName() == "macOS" ? "⌘Z　花掉的錢不退" : "Ctrl+Z　花掉的錢不退", OS.GetName() == "macOS" ? "⌘Z. What was spent is not returned" : "Ctrl+Z. What was spent is not returned"),
         ["save"] = ("存檔", "Save"),
         ["load"] = ("讀檔", "Load"),
         ["newCity.warn"] = ("沒存檔的話，目前的進度會被清空", "Anything not saved will be lost"),
