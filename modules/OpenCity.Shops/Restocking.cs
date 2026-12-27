@@ -95,6 +95,7 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
     public ParkTrip? Finish(int id, bool failed, float travel)
     {
         if (!_deliveries.Remove(id, out var d) || d.Void) return null;
+        var ratio = failed ? Shared.FreightAwful : travel > 0 ? travel / d.Free : 1f;
         if (buildings.Exists(d.Mall) && ShopRules.IsMall(buildings.Lot(d.Mall)))
         {
             var mall = states[d.Mall]!;
@@ -105,8 +106,8 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
                 else mall.ParkLoadsToday++;
             }
             mall.OnTheWay = Math.Max(0, mall.OnTheWay - d.Load);
+            mall.LastLoadRatio = ratio;
         }
-        var ratio = failed ? Shared.FreightAwful : travel > 0 ? travel / d.Free : 1f;
         ended?.Invoke(new(d.Park >= 0 ? d.Park : HaulEnded.Outside, d.Mall, d.From, d.Dest, d.Free, d.Free * ratio, failed));
         if (d.Park >= 0) return new(d.Park, d.ParkSeed, d.Mall, failed, travel > 0 ? travel : d.Free, ratio);
         if (d.Gate >= 0) _gateRatio[d.Gate] = ratio;

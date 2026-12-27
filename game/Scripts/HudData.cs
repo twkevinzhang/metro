@@ -142,6 +142,11 @@ public sealed class HudData
         public float OutsideShare;
         /// <summary>Whether any lorry arrived over the last three days, so the shares above mean something.</summary>
         public bool HasLoads;
+        /// <summary>Malls: why people find the shelves empty, when they do; and how many found something, a first day that is not over included.</summary>
+        public StockTrouble StockTrouble;
+        public int Served;
+        /// <summary>See <see cref="Building.HasYesterday"/> and <see cref="Building.HasFullDay"/>.</summary>
+        public bool HasYesterday, HasFullDay;
         /// <summary>Logistics parks: loads waiting to go out of town and the most there is room for, lorries busy and in all, how many malls they went to today, and loads that left town yesterday.</summary>
         public int Waiting, WaitingCap, LorriesBusy, Lorries, ServedMalls, Exports;
         /// <summary>Coach terminals: how their coaches do.</summary>
@@ -321,6 +326,7 @@ public sealed class HudData
             CountResidentsFor(w, b);
             Selected = new BuildingInfo
             {
+                HasYesterday = b.HasYesterday(w.Clock.Day), HasFullDay = b.HasFullDay(w.Clock.Day),
                 Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 LandValue = b.LandValue, Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
                 Views = SimWorld.ViewsOf(b), Past = b.Abandoned ? [.. b.Past] : [],
@@ -368,8 +374,10 @@ public sealed class HudData
                 Selected.Stock = b.Stock;
                 Selected.StockCap = CommerceSpecs.StockCap(b.Level);
                 Selected.LeftEmpty = b.LastDay.LeftEmpty;
-                var outside = b.RecentOutsideLoads.Sum();
-                var loads = outside + b.RecentParkLoads.Sum();
+                Selected.Served = b.LastDay.CustomersServed;
+                if (Selected.LeftEmpty > 0) Selected.StockTrouble = w.StockTroubleOf(b);
+                var outside = b.OutsideLoadsToday + b.RecentOutsideLoads.Sum();
+                var loads = outside + b.ParkLoadsToday + b.RecentParkLoads.Sum();
                 Selected.HasLoads = loads > 0;
                 Selected.OutsideShare = loads > 0 ? outside / (float)loads : 0;
                 Selected.CustomerRate = rate;

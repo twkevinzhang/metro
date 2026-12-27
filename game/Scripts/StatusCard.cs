@@ -254,7 +254,9 @@ public partial class StatusCard : PanelContainer
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
             // a school never holds more than its seats: that it is too small shows in who waits
-            return s.Use > 1 || s.Use > 0.95f && s.School is { Waiting: > 0 } ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name) : Say("enough", Calm, name);
+            return s.Use > 1 || s.Use > 0.95f && s.School is { Waiting: > 0 } ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name)
+                // the lorries of a new dump have yet to go round
+                : s.Kind == BuildingKind.GarbageDump && !s.HasFullDay ? null : Say("enough", Calm, name);
         }
         if (s.Abandoned) return Say("abandoned", Plain);
         if (s.Vacant && s.Block != IndustryBlock.None) return Say("blocked", Plain, L10n.T("block." + s.Block));
@@ -279,7 +281,7 @@ public partial class StatusCard : PanelContainer
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
         if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return noSpace > 0 ? Say("spaces", Urgent) : Say("staff", Urgent);
-        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say(s.Unshipped ? "unshipped" : "freight", Urgent);
+        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < SimWorld.JammedFreight) return Say(s.Unshipped ? "unshipped" : "freight", Urgent);
         if (s.NeedsServices)
         {
             if (s.Police <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.PoliceStation)));
@@ -289,12 +291,19 @@ public partial class StatusCard : PanelContainer
         if (home && s.NeedsServices && s.Leisure < 0.8f) return Say("stayin", s.Leisure < 0.5f ? Urgent : Soon);
         if (noSpace > 0) return Say("spaces", Soon);
         if (s.NobodyCanTake > 0) return Say("spaces.hire", Soon);
-        if (s.Mall && s.LeftEmpty > 0 && s.LeftEmpty * 5 >= Math.Max(0, s.Customers))
-            return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
+        if (s.Mall && s.LeftEmpty > 0 && s.LeftEmpty * 5 >= s.Served)
+            return s.StockTrouble switch
+            {
+                StockTrouble.CutOff => (L10n.T("tip.unstocked.cut"), Urgent),
+                StockTrouble.Jammed => (L10n.T("tip.unstocked.road"), Urgent),
+                StockTrouble.FarAway => (L10n.T("tip.unstocked.park"), Urgent),
+                _ => (L10n.T("tip.unstocked.fast"), Soon),
+            };
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
         if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
-        if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
+        // people take a while to move in
+        if (s.HasFullDay && s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return s.GoodDaysToGo < 0 ? Say("fine", Calm) : s.GoodDaysToGo == 0 ? Say("grow.soon", Calm) : Say("grow.days", Calm, s.GoodDaysToGo.ToString());
         return Say("grow", Soon, StillMissing(s.Needs));
     }
@@ -368,7 +377,7 @@ public partial class StatusCard : PanelContainer
             if (s.Campus) _campus.Show($"+{(TaxRules.CampusTax - 1) * 100:0}%", Gold);
             // while people hold the road nothing is paid
             if (alive && s.InProtest) _tax.Show("0", Urgent, " " + L10n.T("card.protest"));
-            else if (alive) _tax.Show("+" + s.Tax.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            else if (alive && s.HasYesterday) _tax.Show("+" + s.Tax.ToString("#,0"), Palette.Good.Lightened(0.25f));
         }
 
         var before = false;
@@ -487,7 +496,7 @@ public partial class StatusCard : PanelContainer
             var mood = Hud.MoodTone(s.Happiness);
             _happiness.Show($"{Hud.MoodPercent(s.Happiness)}%", s.Happiness, mood, Happiness.StartsBelow, tone: mood);
         }
-        if (s.Occupants > 0)
+        if (s.Occupants > 0 && s.HasFullDay)
         {
             var tone = Domains.Grade(MathF.Round(s.Leisure * 10) / 10).Lightened(0.15f);
             _outings.Show(Percent(s.OutShare), s.OutShare, tone, tone: tone);
@@ -532,7 +541,7 @@ public partial class StatusCard : PanelContainer
         _waiting.Show(s.Waiting.ToString(), s.WaitingCap > 0 ? s.Waiting / (float)s.WaitingCap : 0, s.Waiting >= s.WaitingCap ? Palette.Power : Palette.Good, of: $" / {string.Format(L10n.T("loads.n"), s.WaitingCap)}");
         _fleet.Show(s.LorriesBusy.ToString(), s.Lorries > 0 ? s.LorriesBusy / (float)s.Lorries : 0, Palette.Good, cells: s.Lorries, of: $" / {string.Format(L10n.T("lorries.out"), s.Lorries)}");
         _served.Show(string.Format(L10n.T("malls.n"), s.ServedMalls));
-        _exports.Show(string.Format(L10n.T("exports.n"), s.Exports.ToString("#,0"), (s.Exports * FirmSpecs.ExportPay).ToString("#,0")));
+        if (s.HasYesterday) _exports.Show(string.Format(L10n.T("exports.n"), s.Exports.ToString("#,0"), (s.Exports * FirmSpecs.ExportPay).ToString("#,0")));
     }
 
     private void Work(HudData.BuildingInfo s, bool firm)
@@ -570,6 +579,7 @@ public partial class StatusCard : PanelContainer
         Bar(_spaces, p.Taken);
         if (carPark)
         {
+            if (!s.HasYesterday) return;
             Bar(_spacesPeak, p.PeakYesterday);
             _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
             if (p.StoppedYesterday > 0) Balance(_spacesBalance, p.StoppedYesterday * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
@@ -587,7 +597,7 @@ public partial class StatusCard : PanelContainer
         {
             string People(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
             _coaches.Show(c.Coaches, string.Format(L10n.T("line.count.bus"), c.Coaches));
-            _coachRiders.Show(People(c.RidersYesterday));
+            if (s.HasYesterday) _coachRiders.Show(People(c.RidersYesterday));
             _coachOutside.Show(People(c.WaitingOutside));
             _coachHere.Show(People(c.WaitingHere));
             // the terminal's own upkeep is in it

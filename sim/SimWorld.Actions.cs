@@ -217,7 +217,7 @@ public sealed partial class SimWorld
     private Building NewBuilding(Int2 cell, BuildingKind kind, ZoneType zone, int size)
     {
         var id = _freeBuildingIds.Count > 0 ? _freeBuildingIds.Pop() : Buildings.Count;
-        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next(), LastCollectedDay = Clock.Day };
+        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next(), LastCollectedDay = Clock.Day, OpenedDay = Clock.Day };
         if (id == Buildings.Count) Buildings.Add(b);
         else Buildings[id] = b;
         CityVersion++;

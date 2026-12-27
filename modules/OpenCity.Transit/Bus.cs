@@ -20,6 +20,8 @@ public sealed class BusLine
     /// <summary>How full the buses are on average as they leave a stop (0..1).</summary>
     public float AvgLoadToday => LoadCountToday > 0 ? LoadSumToday / LoadCountToday : 0;
     public float AvgLoadYesterday;
+    /// <summary>Whether anything has run today that could be counted.</summary>
+    public bool RanToday => LoadCountToday > 0;
     internal float LoadSumToday;
     internal int LoadCountToday;
     /// <summary>When a bus last left each route position; the next one holds back to keep the line evenly spaced.</summary>

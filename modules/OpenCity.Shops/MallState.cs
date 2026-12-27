@@ -22,6 +22,8 @@ public sealed class MallState
     public int Stock;
     /// <summary>Shares ordered and still on their way.</summary>
     public int OnTheWay;
+    /// <summary>How much longer than on empty streets the last ordered lorry took; 1 until one has come. Not saved.</summary>
+    public float LastLoadRatio = 1;
     /// <summary>Customers sent home empty-handed today.</summary>
     public int EmptyToday;
     /// <summary>Customers sent home empty-handed yesterday.</summary>

@@ -211,6 +211,9 @@ public static class SaveGame
         /// <summary>Shops and firms: thefts today that nobody stopped.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Thefts { get; set; }
+        /// <summary>See <see cref="Building.OpenedDay"/>; null once it has a full day behind it, and in saves made before this was noted.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? OpenedDay { get; set; }
         /// <summary>Homes: see <see cref="CivicState.Leisure"/>. Null elsewhere, where it is full, and in saves made before people went on outings.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? Leisure { get; set; }
@@ -384,6 +387,7 @@ public static class SaveGame
                 Parking = w.CaptureParking(b.Id),
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.Thefts,
+                OpenedDay = b.HasFullDay(w.Clock.Day) ? null : b.OpenedDay,
                 Leisure = b.CivicState.Leisure == 1f ? null : b.CivicState.Leisure,
                 Happiness = b.Happiness.Value < 0 ? null : b.Happiness.Value,
                 HappyBefore = b.Happiness.Before is { } day ? [day.Commute, day.Health, day.Leisure, day.Utilities ? 1 : 0] : null,

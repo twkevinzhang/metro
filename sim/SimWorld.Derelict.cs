@@ -21,6 +21,7 @@ public sealed partial class SimWorld
     {
         DerelictClock.Reopen(b.LandState);
         b.Past.Clear();
+        b.OpenedDay = Clock.Day;
         _grid.Reserve(b.UtilityLoad);
         if (b.IsMall) _malls.Reopened(b.Id);
         CityVersion++;

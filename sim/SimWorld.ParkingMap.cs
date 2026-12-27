@@ -81,16 +81,19 @@ public sealed partial class SimWorld
         if (_spacesSaid == (CityVersion, Clock.Day)) return _spacesAdvice;
         _spacesSaid = (CityVersion, Clock.Day);
         int all = 0, worst = -1, most = 0, spaces = 0, peak = 0;
+        var any = false;
         foreach (var b in Buildings)
         {
             if (b is null) continue;
-            if (Specs.IsCarPark(b.Kind)) (spaces, peak) = (spaces + SpacesOf(b.Id).All, peak + _parks.Report(b.Id).PeakYesterday);
+            // one that was not there yesterday had nobody in it
+            if (Specs.IsCarPark(b.Kind)) any = true;
+            if (Specs.IsCarPark(b.Kind) && b.HasYesterday(Clock.Day)) (spaces, peak) = (spaces + SpacesOf(b.Id).All, peak + _parks.Report(b.Id).PeakYesterday);
             var missing = SpacesShort(b.Id);
             all += missing;
             if (missing > most) (worst, most) = (b.Id, missing);
         }
         return _spacesAdvice = all > 0 ? new(Over(all, 0, 100), HasLandForACarPark(worst) ? AdviceFact.NoSpaces : AdviceFact.NoSpacesNoRoom, all)
-            : spaces > 0 ? new(AdviceGrade.Fine, AdviceFact.Parked, Math.Min(1, peak / (float)spaces)) : default;
+            : any ? new(AdviceGrade.Fine, AdviceFact.Parked, spaces > 0 ? Math.Min(1, peak / (float)spaces) : -1) : default;
     }
 
     /// <summary>Only open land counts: homes and shops would have to go for the rest.</summary>

@@ -259,6 +259,8 @@ public class AdviceTests
     {
         var w = MallTown.Create(homes: 20, factories: 20, metro: true);
         var line = w.Metro.Lines[0];
+        // no train has run yet: there is nothing to say how full it is
+        Assert.Equal(new Advice(AdviceGrade.Fine, AdviceFact.Load, -1), w.AdviceFrom(Adviser.Metro));
         foreach (var (load, grade) in new[] { (0.5f, AdviceGrade.Fine), (0.95f, AdviceGrade.Fine), (0.97f, AdviceGrade.Awful) })
         {
             (line.LoadSumToday, line.LoadCountToday) = (load, 1);

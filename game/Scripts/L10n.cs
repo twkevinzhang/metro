@@ -1080,6 +1080,7 @@ public static class L10n
         ["schooled.0"] = ("無", "None"), ["schooled.1"] = ("小學", "Elementary"), ["schooled.2"] = ("中學", "High school"), ["schooled.3"] = ("大學", "University"),
         ["tip.unstocked.park"] = ("貨常常晚到，附近蓋物流園區", "Goods arrive late: build a logistics park nearby"),
         ["tip.unstocked.cut"] = ("沒有貨車到得了：接上高速公路或蓋物流園區", "No lorry can reach it: connect the motorway or build a logistics park"),
+        ["tip.unstocked.fast"] = ("賣得比補貨快：貨車正在補", "Selling out: more goods are being brought"),
         ["tip.unstocked.road"] = ("貨車塞在路上", "Lorries are stuck in traffic"),
         ["bubble.Unstocked"] = ("缺貨", "Out of stock"),
         // one line at the foot of the card: what its colours ask for

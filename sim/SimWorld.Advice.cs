@@ -11,7 +11,7 @@ public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut,
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
 
-/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road.</param>
+/// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road. Below 0 while there is no figure yet.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value, RoadTip Tip = RoadTip.None);
 
 /// <summary>How each field of the city is doing, in the eyes of the one who looks after it.</summary>
@@ -57,22 +57,29 @@ public sealed partial class SimWorld
             case Adviser.Metro:
             {
                 var full = 0f;
-                foreach (var l in Metro.Lines) full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
-                return Transit(Metro.Lines.Count, broken: 0, full);
+                var counted = false;
+                foreach (var l in Metro.Lines)
+                {
+                    full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
+                    counted |= l.RanToday;
+                }
+                return Transit(Metro.Lines.Count, broken: 0, full, counted);
             }
             case Adviser.Bus:
             {
                 var full = 0f;
                 int broken = 0, ownBroken = 0;
+                var counted = false;
                 foreach (var l in Buses.Lines.Concat(Buses.Coaches))
                 {
                     full = Math.Max(full, l.AvgLoadToday > 0 ? l.AvgLoadToday : l.AvgLoadYesterday);
+                    counted |= l.RanToday;
                     if (l.Broken) broken++;
                     if (l.Terminal < 0 && l.Broken) ownBroken++;
                 }
                 // without a depot no route runs at all, whatever the roads are like
                 if (ownBroken > 0 && !Buildings.Exists(b => b is { Kind: BuildingKind.BusDepot })) return new(AdviceGrade.Trouble, AdviceFact.NoDepot, ownBroken);
-                return Transit(Buses.Lines.Count + Buses.Coaches.Count, broken, full);
+                return Transit(Buses.Lines.Count + Buses.Coaches.Count, broken, full, counted);
             }
             case Adviser.Events:
                 return Bookings.Recent is [{ Planned: > 0 } last, ..] ? new(Over(last.Missed / (float)last.Planned, 0.2f, 0.5f), AdviceFact.Missed, last.Missed / (float)last.Planned) : default;
@@ -86,11 +93,11 @@ public sealed partial class SimWorld
             Population >= from && LeftOut(service) is var share ? new(Over(share, 0.1f, 0.3f), AdviceFact.OutOfReach, share) : default;
 
         // the worst of it first
-        Advice Transit(int lines, int broken, float full) =>
+        Advice Transit(int lines, int broken, float full, bool counted) =>
             lines == 0 ? AverageCommute is > LongCommute and var minutes ? new(AdviceGrade.Trouble, AdviceFact.NoLine, minutes) : default
             : full > FullLoad ? new(AdviceGrade.Awful, AdviceFact.Load, full)
             : broken > 0 ? new(AdviceGrade.Trouble, AdviceFact.Broken, broken)
-            : new(AdviceGrade.Fine, AdviceFact.Load, full);
+            : new(AdviceGrade.Fine, AdviceFact.Load, full > 0 || counted ? full : -1);
     }
 
     /// <summary>Minutes the residents' commutes took on average over the last full day; 0 when nobody commuted.</summary>
