@@ -23,4 +23,5 @@ if [ "$(uname -s)" = Darwin ]; then
   # the app people double-click lives at build/opencity.app
   ditto -x -k build/opencity-macos.zip build/
 fi
+scripts/check-export.sh build/*.zip
 ls -lh build/*.zip

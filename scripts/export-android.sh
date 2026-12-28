@@ -49,6 +49,7 @@ rm -f "$apk"
 HOME="$home" "$GODOT" --headless --path game --import >/dev/null 2>&1 || true
 HOME="$home" "$GODOT" --headless --path game "--export-$mode" "Android" "$apk"
 [ -f "$apk" ] || { echo "nothing was exported" >&2; exit 1; }
+scripts/check-export.sh "$apk" || { rm -f "$apk"; exit 1; }
 got="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
 if [ "$got" != "$want" ]; then
   rm -f "$apk"

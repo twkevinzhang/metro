@@ -10,10 +10,10 @@ on:
 permissions:
   contents: read
 
-concurrency: release
+concurrency: ${{ github.ref_type == 'tag' && 'release' || github.run_id }}
 
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.1' }}
 
 # Only the browser version needs a Mac, which GitHub is often short of: its engine is built for one.
 jobs:
