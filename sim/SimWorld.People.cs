@@ -14,10 +14,15 @@ public sealed partial class SimWorld
             case SetsOut trip: StartTrip(trip); break;
             case WantsToShop who: SendShopping(who); break;
             case ReachedMall visit: ArriveAtMall(visit); break;
-            case MissedMall missed: _malls.Miss(missed.Mall); break;
+            case MissedMall missed:
+                _malls.Miss(missed.Mall);
+                NoteVisit(missed.Resident, missed.Mall, missed.By, VisitEnd.Missed);
+                break;
+            case WentToWork trip: Trips.WentToWork(trip); break;
             case WantsToVisit who: SendToPark(who); break;
             case ReachedPark visit: ArriveAtPark(visit); break;
             case LeftPark left: _civic.Visitors.Leave(left.Park); break;
+            case LeftCity who: _parks.Forget(who.Token); break;
             case Commuted trip: CountJobCommute(Buildings[trip.Job]!, trip.Minutes); break;
         }
     }
@@ -47,18 +52,10 @@ public sealed partial class SimWorld
         return counts;
     }
 
-    /// <summary>Whether anybody who lives in a home has work, in the city or out of town.</summary>
-    public bool HasWorkers(Building home)
-    {
-        for (var r = 0; r < People.Capacity; r++)
-            if (People.Alive[r] && People.Home[r] == home.Id && People.Job[r] != Residents.None) return true;
-        return false;
-    }
-
     /// <summary>How those who live in a home last got to work, by <see cref="ShopMode"/>.</summary>
     public int[] WaysToWork(Building home)
     {
-        var ways = new int[4];
+        var ways = new int[ShopModes.ToWork];
         for (var r = 0; r < People.Capacity; r++)
             if (People.Alive[r] && People.Home[r] == home.Id && People.WorkRide[r] is { } way) ways[(int)way]++;
         return ways;

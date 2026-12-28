@@ -145,6 +145,24 @@ public sealed record SetLineBuses(int Line, int Buses) : ISimCommand
     public void Apply(SimWorld w) => w.SetLineBuses(Line, Buses);
 }
 
+/// <inheritdoc cref="SimWorld.SetLineRushBuses"/>
+public sealed record SetLineRushBuses(int Line, int Buses) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetLineRushBuses(Line, Buses);
+}
+
+/// <inheritdoc cref="SimWorld.SetRushCoaches"/>
+public sealed record SetRushCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetRushCoaches(Terminal, Count);
+}
+
+/// <inheritdoc cref="SimWorld.SetCoaches"/>
+public sealed record SetCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetCoaches(Terminal, Count);
+}
+
 public sealed record DeleteBusLine(int Line) : ISimCommand
 {
     public void Apply(SimWorld w) => w.DeleteBusLine(Line);
@@ -155,7 +173,28 @@ public sealed record PaintBusLane(Int2 A, Int2 B, bool On) : ISimCommand
     public void Apply(SimWorld w) => w.PaintBusLane(A, B, On);
 }
 
+/// <inheritdoc cref="SimWorld.SetArterial"/>
+public sealed record SetArterial(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetArterial(A, B);
+}
+
 public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);
+}
+
+/// <summary>Orders that came from one gesture of the player, so that they are taken back as one.</summary>
+public sealed record Together(params ISimCommand[] All) : ISimCommand
+{
+    public void Apply(SimWorld w)
+    {
+        foreach (var c in All) c.Apply(w);
+    }
+}
+
+/// <inheritdoc cref="SimWorld.Undo"/>
+public sealed record Undo : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Undo();
 }

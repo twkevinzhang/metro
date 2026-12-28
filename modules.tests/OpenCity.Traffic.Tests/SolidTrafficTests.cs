@@ -103,7 +103,7 @@ public class SolidTrafficTests
         for (var i = 0; i <= 20; i++)
             foreach (var c in new[] { Grid.Index(O + i, O + 10), Grid.Index(O + 10, O + i) }) roads.BusLane[c] = true;
         var s = Streets(roads);
-        Array.Fill(s.Lots, LotKind.Building);
+        Array.Fill(s.Lots, 0);
         int[][] lines = [[Grid.Index(O + 2, O + 10), Grid.Index(O + 12, O + 10), Grid.Index(O + 18, O + 10)], [Grid.Index(O + 10, O + 2), Grid.Index(O + 12, O + 10), Grid.Index(O + 10, O + 18)]];
         var rng = new Random(seed);
         int Any()
@@ -111,6 +111,8 @@ public class SolidTrafficTests
             while (true)
                 if (Grid.Index(O + rng.Next(21), O + rng.Next(21)) is var c && roads.Lanes[c] > 0 && !roads.IsIntersection(c) && roads.NeighborCount(c) == 2) return c;
         }
+        // the side of a street without a road, now one and now the other
+        int Side(int cell, int n) => roads.IsRoad(Grid.Neighbor(cell, 0)) ? n % 2 == 0 ? 1 : 3 : n % 2 == 0 ? 0 : 2;
         var there = 0;
         var calls = new PriorityQueue<Car, double>();
         s.OnArrive = c => { if (c.Kind == VehicleKinds.Bus) calls.Enqueue(c, s.Now + 10); else there++; };
@@ -119,7 +121,8 @@ public class SolidTrafficTests
         var sent = 0;
         while (s.Now < 3600 && there < Cars)
         {
-            if (sent < Cars && sent < s.Now * 0.6 && (Any(), Any()) is var (from, to) && from != to) s.Send(from, to, ++sent % 4 == 0 ? VehicleKinds.Truck : VehicleKinds.Car, 100 + sent, s.Now);
+            if (sent < Cars && sent < s.Now * 0.6 && (Any(), Any()) is var (from, to) && from != to)
+                s.Send(from, to, ++sent % 4 == 0 ? VehicleKinds.Truck : VehicleKinds.Car, 100 + sent, s.Now, ends: new(Side(from, sent), 0, Side(to, sent / 2), 0, false));
             while (calls.TryPeek(out var bus, out var at) && at <= s.Now)
             {
                 calls.Dequeue();
@@ -240,13 +243,14 @@ public class SolidTrafficTests
         var roads = new RoadNetwork();
         Line(roads, 20, 20, 60, 20, 4);
         var s = Streets(roads);
-        foreach (var lot in new[] { Grid.Index(25, fromY), Grid.Index(50, toY) }) s.Lots[lot] = LotKind.Building;
+        foreach (var lot in new[] { Grid.Index(25, fromY), Grid.Index(50, toY) }) s.Lots[lot] = 7;
+        static int Side(int y) => (int)(y > 20 ? Dir4.S : Dir4.N);
         Int2? last = null;
         var done = 0;
         s.OnArrive = c => { last = new Int2((int)(c.X / 24), (int)(c.Y / 24)); done++; };
         foreach (var kind in new[] { VehicleKinds.Car, VehicleKinds.Truck })
         {
-            s.Send(Grid.Index(new Int2(25, 20)), Grid.Index(new Int2(50, 20)), kind, 0, s.Now);
+            s.Send(Grid.Index(new Int2(25, 20)), Grid.Index(new Int2(50, 20)), kind, 0, s.Now, ends: new(Side(fromY), 7, Side(toY), 7, false));
             var seen = false;
             float x = 0, y = 0;
             for (var i = 0; i < 3000 && s.Cars.Count + s.Waiting > 0; i++)
@@ -261,6 +265,121 @@ public class SolidTrafficTests
             Assert.Equal(new Int2(50, toY), last);
         }
         Assert.Equal(2, done);
+    }
+
+    /// <summary>Two buildings face each other across one cell of the street.</summary>
+    [Fact]
+    public void Two_buildings_on_one_street_cell_each_get_their_own_cars()
+    {
+        var roads = new RoadNetwork();
+        Line(roads, 20, 20, 60, 20, 2);
+        var s = Streets(roads);
+        (s.Lots[Grid.Index(50, 19)], s.Lots[Grid.Index(50, 21)]) = (1, 2);
+        var went = new Dictionary<int, int>();
+        s.OnArrive = c => went[c.Owner] = (int)(c.Y / 24);
+        for (var i = 0; i < 10; i++)
+            s.Send(Grid.Index(i < 5 ? 25 : 58, 20), Grid.Index(50, 20), VehicleKinds.Car, i, s.Now, ends: i % 2 == 0 ? new(-1, -1, (int)Dir4.N, 1, false) : new(-1, -1, (int)Dir4.S, 2, false));
+        while (went.Count < 10 && s.Now < 600) s.Step();
+        Assert.Equal(10, went.Count);
+        Assert.All(went, w => Assert.Equal(w.Key % 2 == 0 ? 19 : 21, w.Value));
+    }
+
+    [Fact]
+    public void Whoever_is_bound_for_a_building_that_is_gone_stops_in_the_street()
+    {
+        var roads = new RoadNetwork();
+        Line(roads, 20, 20, 60, 20, 2);
+        var s = Streets(roads);
+        (s.Lots[Grid.Index(50, 19)], s.Lots[Grid.Index(50, 21)]) = (1, 2);
+        var went = new List<int>();
+        s.OnArrive = c => went.Add((int)(c.Y / 24));
+        s.Send(Grid.Index(25, 20), Grid.Index(50, 20), VehicleKinds.Car, 0, s.Now, ends: new(-1, -1, (int)Dir4.S, 2, false));
+        for (var i = 0; i < 20; i++) s.Step();
+        // another one stands there by the time it comes
+        s.Lots[Grid.Index(50, 21)] = 3;
+        while (went.Count < 1 && s.Now < 600) s.Step();
+        Assert.Equal([20], went);
+    }
+
+    /// <summary>
+    /// A street from the west that bends to the south at (50, 20), or ends there. Whoever drives in or out keeps to the driveway,
+    /// on his own side of it, all the while he crosses the edge of the lot.
+    /// </summary>
+    [Theory]
+    [InlineData("street", Dir4.S)]
+    [InlineData("street", Dir4.N)]
+    [InlineData("end", Dir4.E)]
+    [InlineData("end", Dir4.S)]
+    [InlineData("bend", Dir4.E)]
+    [InlineData("bend", Dir4.N)]
+    [InlineData("junctions", Dir4.N)]
+    public void They_keep_to_their_side_of_the_driveway(string what, Dir4 side)
+    {
+        List<string> bad = [];
+        foreach (byte lanes in new byte[] { 2, 4, 6 })
+        foreach (var kind in new[] { VehicleKinds.Car, VehicleKinds.Truck, VehicleKinds.Bus })
+        foreach (var fromEast in new[] { false, true })
+        {
+            var roads = new RoadNetwork();
+            Line(roads, 30, 20, 50, 20, lanes);
+            if (what is "street" or "junctions") Line(roads, 50, 20, 70, 20, lanes);
+            if (what == "bend") Line(roads, 50, 20, 50, 40, lanes);
+            if (what == "junctions")
+            {
+                Line(roads, 49, 10, 49, 30, lanes);
+                Line(roads, 51, 10, 51, 30, lanes);
+            }
+            if (fromEast && what == "end") continue;
+            int there = Grid.Index(50, 20), away = !fromEast ? Grid.Index(35, 20) : what == "bend" ? Grid.Index(50, 35) : Grid.Index(65, 20);
+            var s = Streets(roads);
+            s.Lots[Grid.Neighbor(there, (int)side)] = 7;
+            var arrived = 0;
+            var inside = false;
+            s.OnArrive = c => inside = arrived++ == 0 && (int)(c.X / 24) + (int)(c.Y / 24) * Grid.Size == Grid.Neighbor(there, (int)side);
+            var buses = kind == VehicleKinds.Bus;
+            float middle = Driveways.Offset(roads, there, (int)side, buses), half = (buses ? Driveways.BusWidth : Driveways.Width) / 2;
+            var (u, v) = (Dirs.Offsets[(int)side], Dirs.Offsets[((int)side + 1) & 3]);
+            foreach (var leaving in new[] { false, true })
+            {
+                s.Send(leaving ? there : away, leaving ? away : there, kind, 0, s.Now, ends: leaving ? new((int)side, 7, -1, -1, true) : new(-1, -1, (int)side, 7, false));
+                var crossed = 0;
+                float worst = 0, wrong = 0;
+                for (var i = 0; i < 1500 && s.Cars.Count + s.Waiting > 0; i++)
+                {
+                    s.Step();
+                    if (s.Cars.Count == 0) continue;
+                    var c = s.Cars[0];
+                    float dx = c.X - 50.5f * 24, dy = c.Y - 20.5f * 24, deep = dx * u.X + dy * u.Y, along = dx * v.X + dy * v.Y - middle;
+                    if (Math.Abs(deep - 12) > c.HalfL) continue;
+                    crossed++;
+                    // the corners that are over the edge of the lot
+                    float cu = c.C * u.X + c.S * u.Y, cv = c.C * v.X + c.S * v.Y;
+                    foreach (var (l, w) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                        if (deep + l * c.HalfL * cu - w * c.HalfW * cv > 12) worst = Math.Max(worst, Math.Abs(along + l * c.HalfL * cv + w * c.HalfW * cu) - half);
+                    // the way in is on the right of who looks at the building
+                    if (Math.Abs(deep - 12) < 1) wrong = Math.Max(wrong, leaving ? along : -along);
+                }
+                // with a junction on either side the long ones need all of the driveway to turn in
+                if (what == "junctions" ? worst > 1.5f : worst > 0.1f || wrong > 0.3f) bad.Add($"{what} {side} {lanes} lanes, kind {kind}, from {(fromEast ? "the far side" : "the west")}, {(leaving ? "out" : "in")}: {worst:0.00} beyond, {wrong:0.00} over");
+                if (crossed == 0) bad.Add($"{what} {side} {lanes} lanes, kind {kind}, from {(fromEast ? "the far side" : "the west")}, {(leaving ? "out" : "in")}: never crossed the edge of the lot");
+                if (!leaving) Assert.True(inside || crossed == 0);
+            }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    [Fact]
+    public void A_dead_end_is_driven_into_straight_ahead()
+    {
+        var roads = new RoadNetwork();
+        Line(roads, 20, 20, 50, 20, 2);
+        var s = Streets(roads);
+        (s.Lots[Grid.Index(51, 20)], s.Lots[Grid.Index(50, 21)]) = (1, 2);
+        var went = new List<Int2>();
+        s.OnArrive = c => went.Add(new((int)(c.X / 24), (int)(c.Y / 24)));
+        s.Send(Grid.Index(25, 20), Grid.Index(50, 20), VehicleKinds.Car, 0, s.Now, ends: new(-1, -1, (int)Dir4.E, 1, false));
+        while (went.Count < 1 && s.Now < 600) s.Step();
+        Assert.Equal([new Int2(51, 20)], went);
     }
 
     /// <summary>A bus at its stop is still there, and those behind it wait; then it drives on, or turns round.</summary>

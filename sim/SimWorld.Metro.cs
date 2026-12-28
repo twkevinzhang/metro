@@ -47,8 +47,10 @@ public sealed partial class SimWorld
         _land.Clear(i);
         var b = NewBuilding(cell, kind, ZoneType.None, 1);
         Occupy(i, b.Id);
-        b.AccessCell = FindAccess(b);
+        OpenDoors(b);
         Transit.Metro.CountBoardings(b.Id, b.BoardingState);
+        // it opens at once if the street has power and water
+        RecomputeUtilities();
         return b;
     }
 

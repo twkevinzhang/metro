@@ -50,29 +50,30 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
     {
         for (var id = 0; id < buildings.Count; id++)
         {
-            if (Find(id) is not { Kind: BuildingKind.GarbageDump, AccessCell: >= 0 } dump) continue;
+            if (Find(id) is not { Kind: BuildingKind.GarbageDump, AccessCell: >= 0 } dump || !buildings.HasUtilities(id)) continue;
             var out_ = 0;
             foreach (var t in _trucks.Values) if (t.Dump == dump.Id) out_++;
             var committed = states[id]!.CollectedToday + out_ * GarbageSpecs.TruckCapacity;
             while (out_ < GarbageSpecs.DumpTrucks && committed < GarbageSpecs.DumpDailyCapacity)
             {
-                var target = Nearest(dump.Cell, components.Of(dump.AccessCell), int.MaxValue);
+                var target = Nearest(dump.Cell, dump.Doors, dump, int.MaxValue);
                 if (target < 0) break;
                 var t = new GarbageTruck { Id = _nextTruckId++, Dump = dump.Id, Target = target };
                 _trucks[t.Id] = t;
                 _targeted.Add(target);
                 out_++;
                 committed += GarbageSpecs.TruckCapacity;
-                Go(t, dump.AccessCell, buildings.Lot(target).AccessCell);
+                Go(t, dump, buildings.Lot(target));
             }
         }
     }
 
     /// <summary>The truck may be there before this returns, so it has to be on the books by now.</summary>
-    private void Go(GarbageTruck t, int from, int to) => send(new GarbageOrder.Go(new TripRequest(OwnerOf(t), VehicleKinds.Garbage, from, to)));
+    private void Go(GarbageTruck t, in Lot from, in Lot to) =>
+        send(new GarbageOrder.Go(new TripRequest(OwnerOf(t), VehicleKinds.Garbage, from.AccessCell, to.AccessCell, FromLot: from.Id, ToLot: to.Id)));
 
-    /// <summary>Nearest building with a pile worth a stop, or bags already on the curb, that no other truck is heading to. Closed streets have to wait: a truck sent there would only be lost to the others.</summary>
-    private int Nearest(Int2 from, int component, int maxDist)
+    /// <summary>Nearest building with a pile worth a stop, or bags already on the curb, that no other truck is heading to and from where there is a way back to the dump. Closed streets have to wait: a truck sent there would only be lost to the others.</summary>
+    private int Nearest(Int2 from, Doorway[] doors, in Lot dump, int maxDist)
     {
         var best = -1;
         var bestD = maxDist;
@@ -80,7 +81,7 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
         {
             if (Find(id) is not { Kind: BuildingKind.Zoned, AccessCell: >= 0 } b) continue;
             if (states[id] is { Garbage: < GarbageSpecs.WorthAStop, TrashPile: false }) continue;
-            if (_targeted.Contains(id) || roads.Closed[b.AccessCell] || components.Of(b.AccessCell) != component) continue;
+            if (_targeted.Contains(id) || Array.TrueForAll(b.Doors, d => roads.Closed[d.Cell]) || !components.Meet(doors, b.Doors) || !components.Meet(dump.Doors, b.Doors)) continue;
             var d = b.Cell.ManhattanTo(from);
             if (d < bestD) { bestD = d; best = id; }
         }
@@ -105,27 +106,27 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
         }
 
         var cleared = false;
-        var from = dump.AccessCell;
+        var from = dump;
         if (Find(t.Target) is { Kind: BuildingKind.Zoned } stop)
         {
             cleared = Load(t, stop.Id);
-            from = stop.AccessCell;
+            from = stop;
         }
 
         t.Target = -1;
-        if (t.Load < GarbageSpecs.TruckCapacity * GarbageSpecs.FullEnough && t.Stops < GarbageSpecs.MaxStops && from >= 0)
+        if (t.Load < GarbageSpecs.TruckCapacity * GarbageSpecs.FullEnough && t.Stops < GarbageSpecs.MaxStops && from.AccessCell >= 0)
         {
-            var next = Nearest(Grid.FromIndex(from), components.Of(from), GarbageSpecs.NextStopCells);
+            var next = Nearest(Grid.FromIndex(from.AccessCell), from.Doors, dump, GarbageSpecs.NextStopCells);
             if (next >= 0)
             {
                 t.Target = next;
                 _targeted.Add(next);
-                Go(t, from, buildings.Lot(next).AccessCell);
+                Go(t, from, buildings.Lot(next));
                 return cleared;
             }
         }
         t.Returning = true;
-        Go(t, from, dump.AccessCell);
+        Go(t, from, dump);
         return cleared;
     }
 

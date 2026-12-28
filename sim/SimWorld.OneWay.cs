@@ -10,17 +10,26 @@ public sealed partial class SimWorld
     private static int NodeAt(Int2 c, bool raised) => raised ? RoadNetwork.Deck(Grid.Index(c)) : Grid.Index(c);
     private bool HasRoad(Int2 c, bool raised) => Grid.InBounds(c) && Roads.IsRoad(NodeAt(c, raised));
 
-    /// <summary>Whether a road leads past a ramp or on to one: those are driven both ways.</summary>
-    private bool MeetsRamp(Int2 c, bool raised) =>
-        Roads.RampsBeside(c).Any() || NodeAt(c, raised) is var node && (Roads.IsRamp(node) || Roads.Ramps.Any(r => !r.Side && (r.From == node || r.To == node)));
+    /// <summary>Whether roads cross here: where lanes only part for a ramp a one-way road runs on.</summary>
+    private bool Crosses(int node) => Roads.IsIntersection(node) && !Roads.Parts(node);
+
+    /// <summary>Whether every ramp that can be driven along now still could, if these roads were driven that way.</summary>
+    private bool RampsAllow(IReadOnlySet<int> turned, sbyte way) =>
+        way < 0 || Roads.Ramps.All(r => Usable(r, Roads.Runs(r, node => turned.Contains(node) ? way : Roads.OneWay[node])) || !Usable(r, Roads.Runs(r)));
+
+    private static bool Usable(Ramp r, (bool On, bool Back) runs) => runs.On || !r.Side && runs.Back;
 
     /// <summary>What keeps a one-way road from being laid from cell to cell, or the one that is there from being made one.</summary>
     public Obstacle WhyNoOneWay(Int2 a, Int2 b, bool raised)
     {
         var why = raised ? WhyNoDeck(a, b, OneWayLanes) : WhyNoRoad(a, b, OneWayLanes);
         if (why != Obstacle.None) return why;
-        if (Rect(a, b).Any(c => MeetsRamp(c, raised))) return Obstacle.Ramp;
-        return !raised && Rect(a, b).All(HighwayAt) ? Obstacle.Highway : Obstacle.None;
+        if (Rect(a, b).Any(InElevated)) return Obstacle.Interchange;
+        if (Rect(a, b).Any(c => Roads.IsRamp(NodeAt(c, raised)))) return Obstacle.Ramp;
+        if (!raised && Rect(a, b).All(HighwayAt)) return Obstacle.Highway;
+        // a click turns the whole run; a drag may begin anywhere
+        if (a == b) return WhyNoOneWay(a, raised) == Obstacle.AgainstRamp ? Obstacle.AgainstRamp : Obstacle.None;
+        return RunsOneWay(a, b, raised) || RampsAllow(Rect(a, b).Select(c => NodeAt(c, raised)).Where(Turns).ToHashSet(), (sbyte)Toward(a, b)) ? Obstacle.None : Obstacle.AgainstRamp;
     }
 
     /// <summary>Turning a road that is there costs nothing.</summary>
@@ -37,7 +46,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Junctions stay open to every side, and the highway is not the city's to change.</summary>
-    private bool Turns(int node) => !Roads.Highway[node] && !Roads.IsIntersection(node);
+    private bool Turns(int node) => !Roads.Highway[node] && !Crosses(node);
 
     /// <summary>
     /// Lays a one-way road that is driven from <paramref name="a"/> to <paramref name="b"/>. Where there is a road it only gets that
@@ -85,10 +94,12 @@ public sealed partial class SimWorld
         var node = NodeAt(cell, raised);
         var (horizontal, vertical) = Along(cell, raised);
         return Roads.Highway[node] ? Obstacle.Highway
-            : MeetsRamp(cell, raised) ? Obstacle.Ramp
+            : InElevated(cell) ? Obstacle.Interchange
+            : Roads.IsRamp(node) ? Obstacle.Ramp
             : Roads.IsRing(node) ? Obstacle.Roundabout
-            : Roads.IsIntersection(node) ? Obstacle.Junction
+            : Crosses(node) ? Obstacle.Junction
             : horizontal && vertical ? Obstacle.Corner
+            : NextWay(cell, raised) == Roads.OneWay[node] ? Obstacle.AgainstRamp
             : Obstacle.None;
     }
 
@@ -99,16 +110,26 @@ public sealed partial class SimWorld
     public bool ToggleOneWay(Int2 cell, bool raised = false)
     {
         if (WhyNoOneWay(cell, raised) != Obstacle.None) return false;
-        var (horizontal, vertical) = Along(cell, raised);
-        var (fwd, back) = horizontal || !vertical ? (Dir4.E, Dir4.W) : (Dir4.S, Dir4.N);
-        var cur = Roads.OneWay[NodeAt(cell, raised)];
-        sbyte next = cur == -1 ? (sbyte)fwd : cur == (sbyte)fwd ? (sbyte)back : (sbyte)-1;
-
-        foreach (var c in StraightRun(cell, fwd, raised))
-            if (NodeAt(c, raised) is var node && !Roads.Highway[node]) Roads.SetOneWay(node, next);
+        var next = NextWay(cell, raised);
+        foreach (var node in Run(cell, raised)) Roads.SetOneWay(node, next);
         AfterRoadsChanged();
         return true;
     }
+
+    /// <summary>The way a click turns a run of road to: the next one that is not against a ramp, or the one it has if there is no other.</summary>
+    private sbyte NextWay(Int2 cell, bool raised)
+    {
+        var (fwd, back) = Axis(cell, raised) == Dir4.E ? (Dir4.E, Dir4.W) : (Dir4.S, Dir4.N);
+        var run = Run(cell, raised);
+        var next = Roads.OneWay[NodeAt(cell, raised)];
+        do next = next == -1 ? (sbyte)fwd : next == (sbyte)fwd ? (sbyte)back : (sbyte)-1;
+        while (!RampsAllow(run, next));
+        return next;
+    }
+
+    private Dir4 Axis(Int2 cell, bool raised) => Along(cell, raised) is (false, true) ? Dir4.S : Dir4.E;
+
+    private HashSet<int> Run(Int2 cell, bool raised) => [.. StraightRun(cell, Axis(cell, raised), raised).Select(c => NodeAt(c, raised)).Where(node => !Roads.Highway[node])];
 
     private IEnumerable<Int2> StraightRun(Int2 start, Dir4 axis, bool raised)
     {
@@ -116,7 +137,7 @@ public sealed partial class SimWorld
         foreach (var d in new[] { axis, axis.Opposite() })
         {
             var step = Dirs.Offsets[(int)d];
-            for (var c = start + step; HasRoad(c, raised) && !Roads.IsIntersection(NodeAt(c, raised)) && !MeetsRamp(c, raised) && IsStraight(c); c += step) yield return c;
+            for (var c = start + step; HasRoad(c, raised) && !Crosses(NodeAt(c, raised)) && !Roads.IsRamp(NodeAt(c, raised)) && !InElevated(c) && IsStraight(c); c += step) yield return c;
         }
 
         bool IsStraight(Int2 c)

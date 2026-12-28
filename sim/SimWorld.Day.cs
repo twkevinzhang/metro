@@ -10,9 +10,25 @@ public sealed partial class SimWorld
     /// <summary>How many times the usual upkeep everything but metro and buses costs today.</summary>
     public double UpkeepFactor => UpkeepBySize * Inflation;
 
+    /// <summary>On the hour. The one that ends the day is read while the day is settled, before its counts start afresh.</summary>
+    private void HourEnds()
+    {
+        if ((int)Math.Round(Clock.HourOfDay) % 24 is not (> 0 and var hour)) return;
+        foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+        Jams.Read(Roads, Traffic, hour - 1);
+        Trips.Hour = (byte)hour;
+    }
+
+    private void ReadLastHour()
+    {
+        foreach (var b in Buildings) b?.LastDay.Read(b, 23, dayEnds: true);
+        Jams.Read(Roads, Traffic, 23);
+    }
+
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, stolen = 0, trade = 0, withheld = 0, upkeep = 0;
+        long income = 0, expense = 0, tickets = 0, outsiders = 0, stolen = 0, unsaved = 0, trade = 0, withheld = 0, upkeep = 0;
+        ParkingDaily();
         _wants.CloseDay();
         // the clock says tomorrow already: the day that ends now is paid for at its own prices
         var factor = UpkeepBySize * FinanceSpecs.Inflation(Clock.Day);
@@ -26,6 +42,8 @@ public sealed partial class SimWorld
         IndustryDaily();
         CountIdleLand();
         Life.CountOutings(ref _wentOut);
+        _mood.Cut = ShareCut();
+        Life.ShareAtWork(ref _atWork);
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;
         long outPeople = 0, allPeople = 0;
@@ -35,6 +53,9 @@ public sealed partial class SimWorld
         {
             var b = Buildings[bi];
             if (b is null) continue;
+            stolen += b.CivicState.GotAway;
+            unsaved += b.CivicState.Unsaved;
+            (b.CivicState.GotAway, b.CivicState.Unsaved) = (0, 0);
             if (b.Kind != BuildingKind.Zoned)
             {
                 expense += Specs.UtilityUpkeep(b.Kind, factor);
@@ -70,6 +91,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
+                outsiders += b.MallState.OutsideBy.Sum();
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
                 LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
@@ -77,10 +99,7 @@ public sealed partial class SimWorld
                 var usual = TaxOf(b);
                 var due = b.Zone == ZoneType.Commercial ? (long)(usual * boost) : usual;
                 if (!held) trade += due - usual;
-                var lost = (long)(due * CivicServices.TheftLoss(b.CivicState));
-                b.CivicState.Thefts = 0;
-                stolen += lost;
-                Collect(due - lost);
+                Collect(due);
             }
             // whoever would rather move has had a bad day, and nobody else has
             b.Exit = ExitReasonOf(b, Tuning.ExitAttendance);
@@ -88,6 +107,8 @@ public sealed partial class SimWorld
             DailyGarbage(b);
             // the street in front of it was closed by others: that is not held against it
             if (!held) DerelictClock.CloseDay(b.LandState, bad);
+            if (bad && !held) KeepDay(b, b.Exit);
+            else if (!held && !(b.IsMall && b.WeakDays > 0)) b.Past.Clear();
             var level = b.Level;
             if (DerelictClock.GivesUp(b.LandState)) Abandon(b);
             else if (fullDay && !held) ReviewMall(b);
@@ -104,12 +125,14 @@ public sealed partial class SimWorld
             }
         }
 
+        CollectTrips();
+
         for (var c = 0; c < Grid.CellCount; c++)
             if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
-        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind);
+        foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind, i.Aloft);
         foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)
@@ -121,16 +144,28 @@ public sealed partial class SimWorld
         Life.JoblessLeave();
         DerelictsDaily(derelicts);
         PlanShopping();
+        Outsiders.PlanDay(_malls.Standing, Clock.Day);
         PlanOutings();
         EventsDaily(trade);
 
+        foreach (var b in Buildings) b?.LastDay.DayBegins(b);
+        Trips.DayEnds();
+        Jams.DayEnds();
         _garbage.EmptyDumps();
         Traffic.StartDay();
         MetroDaily(ref income, ref expense);
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;
-        TheftLossYesterday = stolen;
+        Budget.LastExports = (long)_freight.CloseExports() * FirmSpecs.ExportPay;
+        income += Budget.LastExports;
+        Budget.LastParking = ParkingFees();
+        income += Budget.LastParking;
+        Budget.LastOutsideTrade = outsiders * CommerceSpecs.OutsiderPays;
+        income += Budget.LastOutsideTrade;
+        CrimeLossYesterday = (long)Math.Round(stolen * CivicSpecs.CrimeCost * factor);
+        UnsavedLossYesterday = (long)Math.Round(unsaved * CivicSpecs.UnsavedCost * factor);
+        expense += CrimeLossYesterday + UnsavedLossYesterday;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
         CityVersion++;

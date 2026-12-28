@@ -110,6 +110,46 @@ public sealed partial class FactRow : HBoxContainer
     }
 }
 
+/// <summary>A line of the building card with a number for the player to set.</summary>
+public sealed partial class SliderRow : HBoxContainer
+{
+    private readonly string _key;
+    private readonly Label _name, _value;
+    private readonly HSlider _slider;
+    private int _language = -1;
+
+    public event Action<int>? Changed;
+    internal HSlider Slider => _slider;
+
+    public SliderRow(Control parent, string key, int min, int max)
+    {
+        _key = key;
+        MouseFilter = MouseFilterEnum.Pass;
+        AddThemeConstantOverride("separation", 0);
+        parent.AddChild(this);
+        _name = Hud.NewLabel(this, 14, FactRow.Soft);
+        _name.CustomMinimumSize = new Vector2(FactRow.NameWidth, 0);
+        AddChild(_slider = new HSlider { MinValue = min, MaxValue = max, Step = 1, CustomMinimumSize = new Vector2(120, 24), SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, FocusMode = FocusModeEnum.None });
+        _value = Hud.NewLabel(this, 16);
+        _value.CustomMinimumSize = new Vector2(64, 0);
+        _value.HorizontalAlignment = HorizontalAlignment.Right;
+        _slider.ValueChanged += v => Changed?.Invoke((int)v);
+    }
+
+    public void Show(int value, string text)
+    {
+        Visible = true;
+        if (_language != Settings.Language)
+        {
+            _language = Settings.Language;
+            _name.Text = L10n.T(_key);
+            TooltipText = _slider.TooltipText = L10n.Tip(_key);
+        }
+        _value.Text = text;
+        _slider.SetValueNoSignal(value);
+    }
+}
+
 /// <summary>A line of the building card that says how a whole falls into parts: a bar cut in proportion, and under it what each colour stands for.</summary>
 public sealed partial class SplitRow : HBoxContainer
 {
@@ -119,9 +159,8 @@ public sealed partial class SplitRow : HBoxContainer
     public static readonly (string Icon, Color Tint, string Key)[] Ways =
     [
         ("car", Grey, "way.Car"), ("bus", Palette.Bus, "way.Bus"), ("metro", Domains.Look(Domain.Metro).tint, "way.Metro"), ("walk", Domains.Look(Domain.Parks).tint, "way.Walk"),
+        ("parkRide", CommuteRenderer.Tint[(int)ShopMode.ParkRide].Lightened(0.25f), "way.ParkRide"),
     ];
-    /// <summary>The order on the card: those on foot first.</summary>
-    private static readonly int[] WaysOrder = [(int)ShopMode.Walk, (int)ShopMode.Metro, (int)ShopMode.Bus, (int)ShopMode.Car];
     public static readonly (string Icon, Color Tint, string Key)[] Origins = [("zoneR", Palette.ZoneR, "from.city"), ("highway", Grey, "from.outside")];
     public static readonly (string Icon, Color Tint, string Key)[] Suppliers = [("zoneI", Palette.Industry(IndustryKind.Logistics), "from.park"), ("highway", Grey, "from.outside")];
     private static readonly Color Learn = new(0.72f, 0.6f, 1f);
@@ -140,7 +179,7 @@ public sealed partial class SplitRow : HBoxContainer
     public SplitRow(Control parent, string key, (string Icon, Color Tint, string Key)[] parts)
     {
         (_key, _parts) = (key, parts);
-        _order = parts == Ways ? WaysOrder : [.. Enumerable.Range(0, parts.Length)];
+        _order = parts == Ways ? [.. CommuteRenderer.Order.Select(m => (int)m)] : [.. Enumerable.Range(0, parts.Length)];
         MouseFilter = MouseFilterEnum.Pass;
         AddThemeConstantOverride("separation", 0);
         parent.AddChild(this);

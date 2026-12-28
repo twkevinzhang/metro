@@ -43,6 +43,8 @@ public sealed class PowerGrid
             for (var id = 0; id < states.Count; id++)
             {
                 if (states[id] is null || buildings.Lot(id) is var lot && lot.Kind != kind) continue;
+                // power and water have been handed out by now
+                if (UtilitySpecs.StopsWithout(kind) && states[id] is not { Powered: true, Watered: true }) continue;
                 capacity += UtilitySpecs.PlantCapacity;
                 for (var dy = -1; dy <= lot.Size; dy++)
                 for (var dx = -1; dx <= lot.Size; dx++)
@@ -76,27 +78,54 @@ public sealed class PowerGrid
                     var id = buildingAt[n];
                     if (id < 0 || !served.Add(id)) continue;
                     var lot = buildings.Lot(id);
+                    if (lot.Kind != BuildingKind.Zoned)
+                    {
+                        mark(states[id]!);
+                        continue;
+                    }
                     var load = UtilitySpecs.Load(lot.Kind, lot.Zone, lot.Industry, buildings.Level(id), buildings.Abandoned(id));
                     if (load == 0 || load > capacity) continue;
                     capacity -= load;
                     mark(states[id]!);
                 }
             }
+            // a park may lie away from every road: it hangs on the one nearest to it
+            for (var id = 0; id < states.Count; id++)
+                if (states[id] is { } s && !served.Contains(id) && buildings.Lot(id) is var lot && UtilitySpecs.StopsWithout(lot.Kind) && NearestRoadIn(reach, lot)) mark(s);
             return capacity;
+        }
+
+        bool NearestRoadIn(bool[] reach, in Lot lot)
+        {
+            for (var far = 1; far < Grid.Size; far++)
+            {
+                var any = false;
+                for (var y = -far; y < lot.Size + far; y++)
+                for (var x = -far; x < lot.Size + far; x += y == -far || y == lot.Size + far - 1 ? 1 : lot.Size + 2 * far - 1)
+                {
+                    var c = new Int2(lot.Cell.X + x, lot.Cell.Y + y);
+                    if (!roads.IsRoad(c)) continue;
+                    if (reach[Grid.Index(c)]) return true;
+                    any = true;
+                }
+                if (any) return false;
+            }
+            return false;
         }
     }
 
-    /// <summary>Whether a new building on this road cell would get power and water; it can do without a sewer.</summary>
-    public bool CanServe(int roadCell, int load) => _powerReach[roadCell] && _waterReach[roadCell] && PowerSpare >= load && WaterSpare >= load;
+    /// <summary>Whether a new building with these doors would get power and water, be it by different ones; it can do without a sewer.</summary>
+    public bool CanServe(Doorway[] doors, int load) =>
+        Array.Exists(doors, d => _powerReach[d.Cell]) && Array.Exists(doors, d => _waterReach[d.Cell]) && PowerSpare >= load && WaterSpare >= load;
 
     /// <summary>Supplies a new building. Power and water it gets in any case: whoever builds asks <see cref="CanServe"/> first.</summary>
-    /// <param name="roadCell">The road it opens onto, or -1.</param>
-    public void Connect(UtilityState building, int roadCell, int load)
+    /// <param name="doors">Where it opens onto a road.</param>
+    public void Connect(UtilityState building, Doorway[] doors, int load)
     {
         PowerSpare -= load;
         WaterSpare -= load;
         building.Powered = building.Watered = true;
-        if (roadCell >= 0 && _sewerReach[roadCell] && SewerSpare >= load)
+        if (Array.Exists(doors, d => _sewerReach[d.Cell]) && SewerSpare >= load)
         {
             SewerSpare -= load;
             building.Sewered = true;

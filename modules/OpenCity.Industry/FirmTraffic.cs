@@ -32,12 +32,9 @@ public sealed class FirmTraffic
             if (!buildings.Exists(id) || buildings.Lot(id).Industry is var kind && kind == IndustryKind.None) continue;
             var firm = firms[id]!;
             var expected = firm.FreightTripsToday * firm.FreightMean;
-            firm.FreightRatio = expected > 0 ? firm.FreightActualToday / expected : 1f;
+            firm.FreightRatio = RatioOf(firm.FreightActualToday, expected, firm.StrandedSteps, firm.FreightSteps);
             if (firm.StrandedSteps > 0)
             {
-                // goods nobody takes are as bad as lorries that never get there, for as much of the day as that went on
-                var stuck = Math.Min(1f, firm.StrandedSteps / (float)Math.Max(1, firm.FreightSteps));
-                firm.FreightRatio += Math.Max(0, Shared.FreightAwful - firm.FreightRatio) * stuck;
                 if (expected <= 0) expected = Math.Max(firm.FreightMean, 1f);
                 firm.FreightActualToday = expected * firm.FreightRatio;
             }
@@ -54,6 +51,14 @@ public sealed class FirmTraffic
             _commuteSum[k] = 0;
             _commuteCount[k] = 0;
         }
+    }
+
+    /// <summary>How much longer than on empty streets lorries took, 1 when none went out. Goods nobody takes are as bad as lorries that never get there, for as much of the time as that went on.</summary>
+    /// <param name="stranded">Of <paramref name="steps"/> at work, those on which the goods had nowhere to go.</param>
+    public static float RatioOf(float took, float free, float stranded, float steps)
+    {
+        var ratio = free > 0 ? took / free : 1f;
+        return stranded > 0 ? ratio + Math.Max(0, Shared.FreightAwful - ratio) * Math.Min(1f, stranded / Math.Max(1, steps)) : ratio;
     }
 
     public SavedFirmTraffic Capture() => new([.. _commuteYesterday], [.. _freightYesterday], [.. _commuteSum], [.. _commuteCount]);

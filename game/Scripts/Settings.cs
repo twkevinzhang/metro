@@ -34,9 +34,6 @@ public static class Settings
     /// <summary>A station or bus stop goes on a line as it is built.</summary>
     public static bool AutoLink { get; private set; } = true;
 
-    /// <summary>Derelict buildings that are past saving come down by themselves.</summary>
-    public static bool ClearDerelicts { get; private set; }
-
     /// <summary>The frame rate is shown at the top right.</summary>
     public static bool ShowFps { get; private set; }
 
@@ -60,8 +57,6 @@ public static class Settings
         Signals = signals.VariantType != Variant.Type.Bool || signals.AsBool();
         var link = cfg.GetValue("game", "auto_link", true);
         AutoLink = link.VariantType != Variant.Type.Bool || link.AsBool();
-        var clear = cfg.GetValue("game", "clear_derelicts", false);
-        ClearDerelicts = clear.VariantType == Variant.Type.Bool && clear.AsBool();
         var fps = cfg.GetValue("video", "fps", false);
         ShowFps = fps.VariantType == Variant.Type.Bool && fps.AsBool();
         var night = cfg.GetValue("video", "night_light", 0f);
@@ -121,12 +116,6 @@ public static class Settings
         Save();
     }
 
-    public static void SetClearDerelicts(bool on)
-    {
-        ClearDerelicts = on;
-        Save();
-    }
-
     public static void SetShowFps(bool on)
     {
         ShowFps = on;
@@ -152,7 +141,6 @@ public static class Settings
         cfg.SetValue("game", "time_jump", TimeJump);
         cfg.SetValue("game", "signals", Signals);
         cfg.SetValue("game", "auto_link", AutoLink);
-        cfg.SetValue("game", "clear_derelicts", ClearDerelicts);
         cfg.Save(FilePath);
         Changed?.Invoke();
     }

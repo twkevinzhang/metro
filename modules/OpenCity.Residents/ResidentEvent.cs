@@ -11,7 +11,8 @@ public abstract record ResidentEvent;
 /// <param name="Kind">The car they would take, one of <see cref="VehicleKinds"/>.</param>
 /// <param name="Commute">To or from work.</param>
 /// <param name="RememberedDrive">Commutes: physics seconds this drive took last time, 0 when there is nothing to remember.</param>
-public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive) : ResidentEvent;
+/// <param name="RememberedParkRide">Commutes: the same for the whole way, of somebody who last left the car at a car park and rode on.</param>
+public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive, float RememberedParkRide = 0) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this mall now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
 public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree) : ResidentEvent;
@@ -21,7 +22,7 @@ public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree)
 public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>A customer never got to the mall and is back home.</summary>
-public sealed record MissedMall(int Mall) : ResidentEvent;
+public sealed record MissedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this park now. The answer is <see cref="ResidentLife.GoToPark"/>, given at once.</summary>
 public sealed record WantsToVisit(int Resident, int Home, int Park, bool CarFree) : ResidentEvent;
@@ -32,6 +33,15 @@ public sealed record ReachedPark(int Resident, int Park) : ResidentEvent;
 
 /// <summary>Somebody who was let into a park is on the way out, or gone for good: their place is free.</summary>
 public sealed record LeftPark(int Park) : ResidentEvent;
+
+/// <summary>Somebody lives here no more, or no longer comes in from outside.</summary>
+/// <param name="Token">Who it was; see <see cref="Residents.Token"/>.</param>
+public sealed record LeftCity(int Token) : ResidentEvent;
+
+/// <summary>How somebody's trip to work ended, told before anything comes of it: after too many bad ones they give the job up.</summary>
+/// <param name="Home">A building's number, or <see cref="Residents.Outside"/>; so is <paramref name="Job"/>.</param>
+/// <param name="Bad">It failed or took too long to count as having come.</param>
+public sealed record WentToWork(int Resident, int Home, int Job, ShopMode Way, bool Bad) : ResidentEvent;
 
 /// <summary>A trip to work is over, whether or not it got there in time.</summary>
 /// <param name="Minutes">Game minutes it took, <see cref="Shared.CommuteFailMinutes"/> at most.</param>

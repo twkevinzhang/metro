@@ -176,4 +176,20 @@ public class WalkToWorkTests
         Assert.Equal([(2, 20f), (1, 100f)], there);
         Assert.Equal(0, foot.Count);
     }
+
+    [Fact]
+    public void OfSeveralDoors_TheNearestTwoAreTaken()
+    {
+        Street(10, 10, 40, 10);
+        Street(10, 12, 40, 12);
+        Street(10, 10, 10, 12);
+        Doorway[] home = [new(At(30, 10), S, true), new(At(20, 12), N, true)], shop = [new(At(30, 12), N, true), new(At(24, 12), N, true)];
+        Assert.Equal(_walk.AllTheWay(home[1].Foot, shop[1].Foot), _walk.AllTheWay(home, shop));
+        Assert.Equal((home[1].Foot, shop[1].Foot), _walk.Nearest(home, shop));
+        var seconds = _walk.SetOut(home, shop, 0, out var left, out var reached);
+        Assert.Equal((home[1].Foot, shop[1].Foot, _walk.AllTheWay(home, shop)), (left, reached, seconds));
+        // each pair is measured by itself: one within eight cells is enough
+        Assert.Equal(float.PositiveInfinity, _walk.AllTheWay(home[0].Foot, shop[1].Foot));
+        Assert.Equal(float.PositiveInfinity, _walk.AllTheWay(Array.Empty<Doorway>(), shop));
+    }
 }

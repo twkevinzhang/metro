@@ -245,7 +245,7 @@ public class ShoppingTests
         var t = WithShoppers(1);
         t.Life.GoShopping(0, Mall);
         t.Fail(0);
-        Assert.Equal(new MissedMall(Mall), t.Told[^1]);
+        Assert.Equal((0, Mall), t.Told[^1] is MissedMall m ? (m.Resident, m.Mall) : default);
         Assert.Equal(ResidentState.Home, t.People.State[0]);
     }
 

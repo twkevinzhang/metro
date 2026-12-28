@@ -11,39 +11,28 @@ public readonly record struct Pressure(int Used, int Capacity)
 }
 
 /// <summary>A bar from green to red with a pointer over it, like the dial on a boiler. The pointer blinks once it is past the end.</summary>
-/// <param name="busy">The share where yellow starts.</param>
-/// <param name="strained">The share where red starts.</param>
-/// <param name="end">The share at the right end.</param>
-/// <param name="limit">Whether the right end is all there is, so that going past it is an emergency.</param>
-public sealed partial class PressureGauge(float busy, float strained, float end, bool limit) : Control
+public sealed partial class PressureGauge : Control
 {
+    /// <summary>The shares where yellow and red start.</summary>
+    private const float Busy = 0.7f, Strained = 0.9f;
     private const float BarTop = 11, BarHeight = 10, Arrow = 7;
     private const int TextSize = 12;
     private float _share;
     private double _time;
 
-    /// <summary>The gauge that goes with a view, or null when it has none.</summary>
-    public static PressureGauge? For(string view) => view switch
-    {
-        "power.reach" or "water.reach" or "sewage.reach" => new PressureGauge(0.7f, 0.9f, 1, true),
-        // the advisers too start to worry at this many piles
-        "garbage.piles" => new PressureGauge(0.05f, 0.15f, 0.2f, false),
-        _ => null,
-    };
-
-    private bool Over => limit && _share > end;
+    private bool Over => _share > 1;
 
     public override void _Ready()
     {
         CustomMinimumSize = new Vector2(0, BarTop + BarHeight + 18);
-        MouseFilter = MouseFilterEnum.Stop;
+        MouseFilter = MouseFilterEnum.Pass;
         SetProcess(false);
     }
 
     public void Show(Pressure pressure)
     {
         _share = pressure.Share;
-        TooltipText = L10n.T(limit ? "gauge.load" : "gauge.piles");
+        TooltipText = L10n.T("gauge.load");
         SetProcess(Over);
         QueueRedraw();
     }
@@ -56,15 +45,17 @@ public sealed partial class PressureGauge(float busy, float strained, float end,
 
     public override void _Draw()
     {
-        float X(float share) => Size.X * Mathf.Clamp(share / end, 0, 1);
+        // not laid out yet
+        if (Size.X <= 2 * Arrow) return;
+        float X(float share) => Size.X * Mathf.Clamp(share, 0, 1);
         void Zone(float from, float to, Color color) => DrawRect(new Rect2(X(from), BarTop, X(to) - X(from), BarHeight), color);
-        Zone(0, busy, Domains.Good);
-        Zone(busy, strained, Domains.Mid);
-        Zone(strained, end, Domains.Bad);
+        Zone(0, Busy, Domains.Good);
+        Zone(Busy, Strained, Domains.Mid);
+        Zone(Strained, 1, Domains.Bad);
 
         var font = GetThemeDefaultFont();
         var pale = new Color(0.75f, 0.79f, 0.85f);
-        foreach (var share in new[] { 0, busy, strained })
+        foreach (var share in new[] { 0, Busy, Strained })
         {
             var text = $"{share * 100:0}%";
             var width = font.GetStringSize(text, fontSize: TextSize).X;

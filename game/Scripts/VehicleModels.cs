@@ -18,7 +18,7 @@ public static class VehicleModels
     private readonly record struct Slice(float X, float Y0, float Y1, float Y2, float W0, float W1, float W2);
 
     private static MeshKit _k = new();
-    private static bool _far;
+    private static bool _far, _dark;
 
     private static Color M(Mat m, float shade = 1) => new(shade, shade, shade, (int)m / 32f);
 
@@ -31,7 +31,9 @@ public static class VehicleModels
         for (var i = 0; i < kinds.Length; i++)
         {
             var c = _k.C[i];
-            kinds[i] = new Vector2(Mathf.Round(c.A * 32), 0);
+            var kind = (Mat)Mathf.RoundToInt(c.A * 32);
+            if (_dark) kind = kind switch { Mat.HeadLight => Mat.Silver, Mat.TailLight or Mat.Amber => Mat.Trim, _ => kind };
+            kinds[i] = new Vector2((int)kind, 0);
             _k.C[i] = new Color(c.R, c.G, c.B);
         }
         var arrays = new Godot.Collections.Array();
@@ -43,6 +45,15 @@ public static class VehicleModels
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
+        return mesh;
+    }
+
+    /// <summary>The same model as it stands parked: plain, and with its lights off.</summary>
+    public static ArrayMesh BuildParked(Action model, Material material)
+    {
+        _dark = true;
+        var mesh = Build(model, far: true, material);
+        _dark = false;
         return mesh;
     }
 

@@ -11,6 +11,8 @@ public enum WantCause : byte
     OpenJobs, Outsiders, OutsideJobs, Jobless, People,
     ShopNear, Shoppers, Malls,
     Market, Commute, Freight, Vacancies,
+    /// <summary>What looks like slow lorries is goods that nobody takes.</summary>
+    Unshipped,
     NoLand, Education, LandValue,
 }
 

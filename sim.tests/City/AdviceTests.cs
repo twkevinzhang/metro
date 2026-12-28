@@ -19,10 +19,10 @@ public class AdviceTests
         w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && (zone is null || b.Zone == zone)).Select(b => b!).ToArray();
 
     [Theory]
-    [InlineData(0.6f, AdviceGrade.Fine)]
-    [InlineData(0.59f, AdviceGrade.Trouble)]
-    [InlineData(0.4f, AdviceGrade.Trouble)]
-    [InlineData(0.39f, AdviceGrade.Awful)]
+    [InlineData(0.7f, AdviceGrade.Fine)]
+    [InlineData(0.69f, AdviceGrade.Trouble)]
+    [InlineData(0.6f, AdviceGrade.Trouble)]
+    [InlineData(0.59f, AdviceGrade.Awful)]
     public void Homes_GoByHappiness(float happiness, AdviceGrade grade)
     {
         var w = Town();
@@ -68,6 +68,116 @@ public class AdviceTests
         var said = w.AdviceFrom(Adviser.Roads);
         Assert.Equal((grade, AdviceFact.Commute), (said.Grade, said.Fact));
         Assert.Equal(minutes, said.Value, 2);
+    }
+
+    private const int Highway = SimWorld.HighwayX;
+
+    /// <summary>Cars crawl on so many cells of the highway, or of the street in the east of the town.</summary>
+    private static void Jam(SimWorld w, int cells, bool highway = true)
+    {
+        for (var i = 0; i < cells; i++)
+        {
+            var link = highway ? RoadNetwork.LinkId(Grid.Index(Highway, 1 + i), (int)Dir4.S) : RoadNetwork.LinkId(Grid.Index(30 + i, MallTown.Y), (int)Dir4.E);
+            Assert.True(w.Roads.LinkExists(link));
+            w.Traffic.SetLinkSpeed(link, 1);
+        }
+    }
+
+    /// <summary>Clears the roads and has everybody at work after a short commute.</summary>
+    private static SimWorld QuietTown()
+    {
+        var w = Town();
+        for (var link = 0; link < RoadNetwork.LinkCount; link++) w.Traffic.SetLinkSpeed(link, 0);
+        foreach (var h in Zoned(w, ZoneType.Residential)) h.CommuteYesterday = 10;
+        Late(w, 0);
+        return w;
+    }
+
+    private static void Late(SimWorld w, int percent)
+    {
+        foreach (var f in Zoned(w, ZoneType.Industrial))
+        {
+            f.LastDay.Clear();
+            (f.DueToday, f.ArrivalsToday, f.CommuteCountToday) = (0, 0, 0);
+            f.LastDay.DayBegins(f);
+            // everybody has been heard of
+            (f.DueToday, f.ArrivalsToday, f.CommuteCountToday) = (100, 100 - percent, 100);
+            f.LastDay.Read(f, 9);
+        }
+    }
+
+    [Theory]
+    [InlineData(20, AdviceGrade.Fine, AdviceFact.Commute, 10, RoadTip.None)]
+    [InlineData(21, AdviceGrade.Trouble, AdviceFact.Jam, 21, RoadTip.OnlyDoor)]
+    [InlineData(61, AdviceGrade.Awful, AdviceFact.Jam, 61, RoadTip.OnlyDoor)]
+    public void Roads_AJamNow_CountsHoweverShortTheCommutesOfResidentsAre(int cells, AdviceGrade grade, AdviceFact fact, float value, RoadTip tip)
+    {
+        var w = QuietTown();
+        Jam(w, cells);
+        Assert.Equal(new Advice(grade, fact, value, tip), w.AdviceFrom(Adviser.Roads));
+    }
+
+    [Theory]
+    [InlineData(10, AdviceGrade.Fine, AdviceFact.Commute)]
+    [InlineData(11, AdviceGrade.Trouble, AdviceFact.Late)]
+    [InlineData(31, AdviceGrade.Awful, AdviceFact.Late)]
+    public void Roads_GoByStaffWhoDidNotGetToWork(int percent, AdviceGrade grade, AdviceFact fact)
+    {
+        var w = QuietTown();
+        Late(w, percent);
+        var said = w.AdviceFrom(Adviser.Roads);
+        Assert.Equal((grade, fact), (said.Grade, said.Fact));
+        // no road was jammed all day
+        Assert.Equal(grade == AdviceGrade.Fine ? RoadTip.None : RoadTip.Transit, said.Tip);
+    }
+
+    [Fact]
+    public void Roads_TheWorstComesFirst()
+    {
+        var w = QuietTown();
+        Jam(w, 21);
+        Late(w, 40);
+        Assert.Equal(AdviceFact.Late, w.AdviceFrom(Adviser.Roads).Fact);
+        Jam(w, 61);
+        Assert.Equal(AdviceFact.Jam, w.AdviceFrom(Adviser.Roads).Fact);
+    }
+
+    [Fact]
+    public void Roads_TheTipGoesByWhereTheJamIs()
+    {
+        var w = QuietTown();
+        Jam(w, 30, highway: false);
+        Assert.Equal(RoadTip.Widen, w.AdviceFrom(Adviser.Roads).Tip);
+        Jam(w, 40);
+        Assert.Equal(RoadTip.OnlyDoor, w.AdviceFrom(Adviser.Roads).Tip);
+        // a second way in
+        Assert.True(w.PlaceRoad(new(Highway, 120), new(Highway + 10, 120), 2));
+        w.Step();
+        Jam(w, 40);
+        Assert.Equal(RoadTip.Interchange, w.AdviceFrom(Adviser.Roads).Tip);
+    }
+
+    [Fact]
+    public void Roads_WithAnInterchangeInPlaceOfTheLights_AskForAnotherWayIn()
+    {
+        var w = QuietTown();
+        Assert.True(w.PlaceInterchange(new(Highway, MallTown.Y), InterchangeKind.Trumpet));
+        w.Step();
+        Jam(w, 40);
+        Assert.Equal(RoadTip.AnotherDoor, w.AdviceFrom(Adviser.Roads).Tip);
+    }
+
+    [Fact]
+    public void Roads_ThatHaveClearedSince_AreJudgedByTheJamsOfTheDay()
+    {
+        var w = QuietTown();
+        Late(w, 40);
+        Jam(w, 61);
+        w.Jams.Read(w.Roads, w.Traffic, 9);
+        w.Trips.Hour = 13;
+        for (var link = 0; link < RoadNetwork.LinkCount; link++) w.Traffic.SetLinkSpeed(link, 0);
+        var said = w.AdviceFrom(Adviser.Roads);
+        Assert.Equal((AdviceFact.Late, RoadTip.OnlyDoor), (said.Fact, said.Tip));
     }
 
     [Theory]
@@ -148,6 +258,8 @@ public class AdviceTests
     {
         var w = MallTown.Create(homes: 20, factories: 20, metro: true);
         var line = w.Metro.Lines[0];
+        // no train has run yet: there is nothing to say how full it is
+        Assert.Equal(new Advice(AdviceGrade.Fine, AdviceFact.Load, -1), w.AdviceFrom(Adviser.Metro));
         foreach (var (load, grade) in new[] { (0.5f, AdviceGrade.Fine), (0.95f, AdviceGrade.Fine), (0.97f, AdviceGrade.Awful) })
         {
             (line.LoadSumToday, line.LoadCountToday) = (load, 1);

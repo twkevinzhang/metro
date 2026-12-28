@@ -87,18 +87,18 @@ public class GarbageTrucksTests
     public void Dump_SendsATruckToEachPile_NearestFirst()
     {
         var t = new Town();
-        t.AddHome(90);
-        t.AddHome(62);
+        var far = t.AddHome(90);
+        var near = t.AddHome(62);
         t.AddHome(61, garbage: 9); // not worth a stop
         t.AddHome(63, access: -1);
         t.AddHome(64, access: Grid.Index(25, 20)); // no way there
-        t.Add(BuildingKind.GarbageDump, 60);
+        var dump = t.Add(BuildingKind.GarbageDump, 60);
         t.Add(BuildingKind.GarbageDump, 58, access: -1);
         t.Trucks.SendOut();
         Assert.Equal(
             [
-                new TripRequest(new(TripPurpose.Garbage, 0), VehicleKinds.Garbage, Town.Street(60), Town.Street(62)),
-                new TripRequest(new(TripPurpose.Garbage, 1), VehicleKinds.Garbage, Town.Street(60), Town.Street(90)),
+                new TripRequest(new(TripPurpose.Garbage, 0), VehicleKinds.Garbage, Town.Street(60), Town.Street(62), FromLot: dump, ToLot: near),
+                new TripRequest(new(TripPurpose.Garbage, 1), VehicleKinds.Garbage, Town.Street(60), Town.Street(90), FromLot: dump, ToLot: far),
             ], t.Trips);
         t.Trucks.SendOut();
         Assert.Equal(2, t.Trucks.Out); // both piles are spoken for

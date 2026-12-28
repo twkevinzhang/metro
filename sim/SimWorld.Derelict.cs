@@ -1,11 +1,8 @@
 namespace OpenCity.Sim;
 
-/// <summary>What becomes of a building that was given up: people come back to it, or it is pulled down.</summary>
+/// <summary>What becomes of a building that was given up: people come back to it, or the player pulls it down.</summary>
 public sealed partial class SimWorld
 {
-    /// <summary>The player has those that are past saving pulled down each midnight, at the usual price.</summary>
-    public bool ClearDerelicts { get; set; }
-
     /// <summary>Midnight, once everybody else has closed the day.</summary>
     private void DerelictsDaily(List<Building> derelicts)
     {
@@ -13,13 +10,14 @@ public sealed partial class SimWorld
         {
             DerelictClock.CloseEmptyDay(b.LandState, IsMended(b));
             if (DerelictClock.ComesBack(b.LandState)) Reopen(b);
-            else if (ClearDerelicts && DerelictClock.IsLost(b.LandState) && Budget.TrySpend(Specs.BulldozeCost)) Demolish(b.Id);
         }
     }
 
     private void Reopen(Building b)
     {
         DerelictClock.Reopen(b.LandState);
+        b.Past.Clear();
+        b.OpenedDay = Clock.Day;
         _grid.Reserve(b.UtilityLoad);
         if (b.IsMall) _malls.Reopened(b.Id);
         CityVersion++;
@@ -28,7 +26,7 @@ public sealed partial class SimWorld
     /// <summary>Whether what drove everybody out of a derelict building would do so no longer. The plants must have room for it as well: while it is empty it takes nothing.</summary>
     private bool IsMended(Building b)
     {
-        if (!_grid.CanServe(b.AccessCell, b.Level * b.LoadPerLevel)) return false;
+        if (!_grid.CanServe(b.Doors, b.Level * b.LoadPerLevel)) return false;
         if (b.Exit == ExitReason.Customers) return ExpectedCustomers(Grid.Index(b.Cell)) >= CommerceSpecs.CustomersNeeded(b.Level) * CommerceSpecs.WeakRate;
         if (b.Exit is not (ExitReason.Commute or ExitReason.Attendance or ExitReason.Freight)) return true;
         // with nobody anywhere to go by, they give it a try

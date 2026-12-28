@@ -48,6 +48,7 @@ public sealed partial class SimWorld
     private void IndustryDaily()
     {
         _freight.CountStuck();
+        ReadLastHour();
         _firmTraffic.CloseDay(View, FirmStates);
     }
 

@@ -21,7 +21,7 @@ public sealed partial class SimWorld
 
     public HashSet<int> DisplacedByOneWay(Int2 a, Int2 b, bool raised) => a == b ? [] : ZonedOn(Rect(a, b).Where(c => !HasRoad(c, raised)));
 
-    public HashSet<int> DisplacedByRamp(Ramp ramp) => ramp.Side ? [] : ZonedOn(ramp.Cells);
+    public HashSet<int> DisplacedByRamp(Ramp ramp) => ZonedOn(ClearedFor(ramp));
 
     public HashSet<int> DisplacedByInterchange(Int2 centre, InterchangeKind kind, bool across = false) => ZonedOn(Box(InterchangeFor(centre, kind, across)));
 

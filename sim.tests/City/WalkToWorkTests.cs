@@ -57,13 +57,17 @@ public class WalkToWorkTests
     [Fact]
     public void LeapingOrNot_TheyChooseTheSame()
     {
-        var (slow, _, _, staff) = Town(5);
-        var (fast, _, _, same) = Town(5);
+        var (slow, _, near, staff) = Town(5);
+        var (fast, _, nearToo, same) = Town(5);
+        // so far away they walk only when they cannot park: there is a space for the first car alone
+        slow.FillSpaces(near, but: 1);
+        fast.FillSpaces(nearToo, but: 1);
         fast.BeginLeap();
         Dictionary<int, ShopMode> a = Mornings(slow, staff), b = Mornings(fast, same);
         Assert.Equal(staff, same);
         Assert.All(staff, r => Assert.Equal(a[r], b[r]));
         Assert.Contains(ShopMode.Walk, a.Values);
+        Assert.Contains(ShopMode.Car, a.Values);
     }
 
     [Fact]
@@ -139,6 +143,7 @@ public class WalkToWorkTests
     public void TheyAreSeenOnTheStreet_FromDoorToDoor(int apart)
     {
         var (w, home, firm, staff) = Town(apart);
+        w.FillSpaces(firm); // from further than next door they would rather drive
         var r = OnTheWay(w, staff);
         for (var i = 0; i < 12; i++) w.Step();
         var life = new StreetLife();

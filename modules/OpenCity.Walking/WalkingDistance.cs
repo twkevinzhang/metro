@@ -31,11 +31,38 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
     private (int Roads, int Crossings) _version = (-1, -1);
 
     /// <summary>The same for people who walk all the way: not farther than <see cref="MaxCells"/>.</summary>
-    public float AllTheWay(Footing from, Footing to) => InBounds(from) && InBounds(to) && Between(from, to) <= MaxCells ? Seconds(from, to) : float.PositiveInfinity;
+    public float AllTheWay(Doorsteps from, Doorsteps to) => Shortest(from, to, MaxCells).Seconds;
 
-    public float Seconds(Footing from, Footing to)
+    public float Seconds(Doorsteps from, Doorsteps to) => Shortest(from, to, int.MaxValue).Seconds;
+
+    /// <summary>The two doors with the shortest walk between them; where nobody would walk, those that are nearest. Cell -1 where there is no door.</summary>
+    public (Footing From, Footing To) Nearest(Doorsteps from, Doorsteps to)
     {
-        if (!InBounds(from) || !InBounds(to)) return float.PositiveInfinity;
+        if (from.Count == 0 || to.Count == 0) return (from.Count > 0 ? from[0] : new(-1), to.Count > 0 ? to[0] : new(-1));
+        if (from.Count == 1 && to.Count == 1) return (from[0], to[0]);
+        var best = Shortest(from, to, int.MaxValue);
+        if (float.IsFinite(best.Seconds)) return (best.From, best.To);
+        var least = int.MaxValue;
+        for (var i = 0; i < from.Count; i++)
+        for (var j = 0; j < to.Count; j++)
+            if (InBounds(from[i]) && InBounds(to[j]) && Between(from[i], to[j]) is var cells && cells < least) (least, best.From, best.To) = (cells, from[i], to[j]);
+        return (best.From, best.To);
+    }
+
+    private (Footing From, Footing To, float Seconds) Shortest(Doorsteps from, Doorsteps to, int cells)
+    {
+        var best = (From: from.Count > 0 ? from[0] : new(-1), To: to.Count > 0 ? to[0] : new(-1), Seconds: float.PositiveInfinity);
+        for (var i = 0; i < from.Count; i++)
+        for (var j = 0; j < to.Count; j++)
+        {
+            var (a, b) = (from[i], to[j]);
+            if (InBounds(a) && InBounds(b) && Between(a, b) <= cells && OneWay(a, b) is var t && t < best.Seconds) best = (a, b, t);
+        }
+        return best;
+    }
+
+    private float OneWay(Footing from, Footing to)
+    {
         Refresh();
         if (_seconds.TryGetValue((from, to), out var known)) return known;
         // there and back are the same: many go to one place, and from there home again
@@ -43,7 +70,15 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
         return _seconds[(from, to)] = seconds;
     }
 
-    public float SetOut(Footing from, Footing to, double now)
+    public float SetOut(Doorsteps from, Doorsteps to, double now) => SetOut(from, to, now, out _, out _);
+
+    public float SetOut(Doorsteps from, Doorsteps to, double now, out Footing left, out Footing reached)
+    {
+        (left, reached) = Nearest(from, to);
+        return SetOut(left, reached, now);
+    }
+
+    private float SetOut(Footing from, Footing to, double now)
     {
         if (!InBounds(from) || !InBounds(to)) return 0;
         Refresh();

@@ -5,15 +5,17 @@ public sealed partial class SimWorld
 {
     internal void AfterRoadsChanged()
     {
+        Roads.ForgetArterials();
+        Roads.RampsFollow();
         var opened = LeaveLostRoads();
         ForgetCrosswalks();
         _components.Recompute();
-        Traffic.OnRoadsChanged();
-        foreach (var b in Buildings)
-            if (b is not null) b.AccessCell = FindAccess(b);
+        Traffic.OnRoadsChanged(MoveDoors);
         RecomputeUtilities();
         RecomputeCivic();
         BusesAfterRoadsChanged();
+        // a terminal may have its stop at another door now
+        if (Buses.Coaches.Count > 0) ForgetCrosswalks();
         if (opened) Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);
         CityVersion++;
     }
@@ -39,6 +41,7 @@ public sealed partial class SimWorld
         RestockMalls();
         SendFactoryFreight();
         SendParkFreight();
+        LaySome();
         CityVersion++;
     }
 
@@ -56,6 +59,7 @@ public sealed partial class SimWorld
         BusMinute(minute);
         MetroMinute();
         Life.ShoppingMinute(minute);
+        OutsidersMinute(minute);
         Life.OutingMinute(minute);
         Crowd.Minute(minute);
         _carpool.Minute();

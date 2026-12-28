@@ -16,13 +16,23 @@ public sealed partial class SimWorld
     private void OnCarLeaves(CarLeaves car)
     {
         // the gate may have gone while they were waiting for each other
-        var from = car.ComesIn && !IsGate(car.From) ? GateFor(car.To, car.PartyId, inbound: true) : car.From;
-        if (from < 0) OnPartyArrive(car.PartyId, true, 0);
-        else Dispatch(new TripRequest(new(TripPurpose.Party, car.PartyId), car.Kind, from, car.To, FromOutside: car.ComesIn));
+        var from = car.ComesIn && !IsGate(car.From) ? GateFor(CarDoors(car.ToLot) is { Length: > 0 } doors ? doors : Doors.Street(car.To), car.PartyId, inbound: true) : car.From;
+        if (from < 0)
+        {
+            OnPartyArrive(car.PartyId, true, 0, car.To);
+            return;
+        }
+        // by now there may be a quicker door than when the first of them came out
+        var trip = AtDoors(new TripRequest(new(TripPurpose.Party, car.PartyId), car.Kind, from, car.To, FromOutside: car.ComesIn, FromLot: car.FromLot, ToLot: car.ToLot));
+        _carpool.TookDoor(car.PartyId, trip.From);
+        Traffic.Send(trip, Clock.PhysicsSeconds);
     }
 
-    private void OnPartyArrive(int id, bool failed, float travel)
+    /// <param name="at">The road cell the car went to in the end.</param>
+    private void OnPartyArrive(int id, bool failed, float travel, int at)
     {
-        foreach (var (token, lost) in _carpool.Arrived(id)) PersonTripEnded(token, failed, travel + lost);
+        var there = _carpool.Arrived(id) with { To = at };
+        if (there.Place >= 0) ParkedThere(there, failed, travel);
+        else foreach (var (token, lost, _) in there.Riders) PersonTripEnded(token, failed, travel + lost);
     }
 }

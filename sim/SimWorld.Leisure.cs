@@ -45,6 +45,7 @@ public sealed partial class SimWorld
         float[] Nearness(int home, bool carFree)
         {
             var door = CellOf(home);
+            carFree &= !NeedsParking;
             var from = (door < 0 ? -1 : BlockOf(door), carFree);
             if (known.TryGetValue(from, out var near)) return near;
             near = new float[_outingParks.Count];
@@ -77,7 +78,12 @@ public sealed partial class SimWorld
         for (var i = 0; i < _outingParks.Count; i++)
         {
             var other = _outingParks[(after + i) % _outingParks.Count];
-            if (!IsParkWithRoom(other) || ParkNearness(BlockOf(door), other, who.CarFree) <= 0) continue;
+            if (!IsParkWithRoom(other) || ParkNearness(BlockOf(door), other, who.CarFree && !NeedsParking) <= 0) continue;
+            if (NeedsParking && !GetsTo(who.Home, other, KindVisitor))
+            {
+                if (other == who.Park) KeptAway(who.Home, other);
+                continue;
+            }
             Life.GoToPark(who.Resident, other);
             return;
         }

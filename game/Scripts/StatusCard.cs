@@ -24,21 +24,27 @@ public partial class StatusCard : PanelContainer
     private readonly StyleBoxFlat _bandBox = new() { ContentMarginLeft = Side, ContentMarginRight = Side, ContentMarginTop = 7, ContentMarginBottom = 8 };
 
     // derelict
-    private FactRow _closed = null!, _mended = null!;
+    private FactRow _closed = null!, _mended = null!, _noPower = null!, _noWater = null!;
+    private readonly System.Collections.Generic.Dictionary<ExitReason, FactRow> _trends = [];
     // homes
     private FactRow _residents = null!, _happiness = null!, _homeCommute = null!, _outings = null!;
     private SplitRow _homeWays = null!, _schooled = null!;
     // malls
-    private FactRow _customers = null!, _stock = null!, _empty = null!;
+    private FactRow _customers = null!, _outsiders = null!, _stock = null!, _empty = null!;
     private SplitRow _customerWays = null!, _suppliers = null!;
     // firms with lorries
-    private FactRow _freight = null!, _waiting = null!, _fleet = null!, _served = null!;
+    private FactRow _freight = null!, _waiting = null!, _fleet = null!, _served = null!, _exports = null!;
     // wherever people work
     private FactRow _staff = null!, _attendance = null!, _staffCommute = null!, _short = null!, _campus = null!;
     private SplitRow _staffWays = null!, _staffFrom = null!;
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _grow = null!, _tax = null!;
+    // spaces for cars
+    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
+    // coach terminals
+    private SliderRow _coaches = null!, _coachesRush = null!;
+    private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
     private readonly Chip[] _chips = new Chip[12];
     /// <summary>The groups of rows, each with a line above it once something stands before it.</summary>
     private readonly System.Collections.Generic.List<(Control Rule, VBoxContainer Rows)> _groups = [];
@@ -46,7 +52,7 @@ public partial class StatusCard : PanelContainer
     private static readonly UpgradeNeed[] Missing =
         [UpgradeNeed.Full, UpgradeNeed.Demand, UpgradeNeed.Customers, UpgradeNeed.Homes, UpgradeNeed.Shop, UpgradeNeed.LandValue, UpgradeNeed.Power, UpgradeNeed.Water, UpgradeNeed.Sewage, UpgradeNeed.Trash];
 
-    private Button _close = null!, _map = null!, _move = null!, _commutes = null!;
+    private Button _close = null!, _map = null!, _move = null!, _own = null!;
     private Control _deeds = null!;
     private int _id = -1;
     private Domain _domain;
@@ -55,13 +61,18 @@ public partial class StatusCard : PanelContainer
     public event Action? Close;
     /// <summary>The player asked for the domain map of the building shown.</summary>
     public event Action<Domain>? OpenMap;
-    /// <summary>The player asked how the staff of the building shown come in.</summary>
-    public event Action? OpenCommutes;
+    /// <summary>The player asked for the map of the building shown alone.</summary>
+    public event Action? OpenBuildingMap;
+    /// <summary>The player chose how many coaches the terminal shown runs.</summary>
+    public event Action<int, int>? SetCoaches;
+    /// <summary>The same for the rush hours.</summary>
+    public event Action<int, int>? SetRushCoaches;
     /// <summary>The player wants to carry the building shown somewhere else.</summary>
     public event Action<int>? Move;
     internal Vector2 ClosePoint => _close.GetGlobalRect().GetCenter();
-    internal Vector2 CommutesPoint => _commutes.GetGlobalRect().GetCenter();
+    internal Vector2 BuildingMapPoint => _own.GetGlobalRect().GetCenter();
     internal Vector2 MovePoint => _move.GetGlobalRect().GetCenter();
+    internal string PoliceTip => _chips[(int)Need.Police].TooltipText;
     internal bool ShopBadgeIsRed => _chips[(int)Need.Shop] is { Visible: true, IsBad: true };
 
     private enum Need { Power, Water, Sewage, Trash, Police, Fire, Clinic, School1, School2, University, Park, Shop }
@@ -137,6 +148,9 @@ public partial class StatusCard : PanelContainer
 
         var derelict = Group();
         _closed = new FactRow(derelict, "row.closed", meter: false);
+        foreach (var why in new[] { ExitReason.Attendance, ExitReason.Commute, ExitReason.Freight, ExitReason.Customers }) _trends[why] = new FactRow(derelict, "trend." + why, meter: false);
+        _noPower = new FactRow(derelict, "trend.power", meter: false);
+        _noWater = new FactRow(derelict, "trend.water", meter: false);
         _mended = new FactRow(derelict, "row.mended");
 
         var living = Group();
@@ -150,6 +164,7 @@ public partial class StatusCard : PanelContainer
 
         var trade = Group();
         _customers = new FactRow(trade, "row.customers");
+        _outsiders = new FactRow(trade, "row.outsiders", meter: false);
         _customerWays = new SplitRow(trade, "row.customerWays", SplitRow.Ways);
         _stock = new FactRow(trade, "row.stock");
         _suppliers = new SplitRow(trade, "row.suppliers", SplitRow.Suppliers);
@@ -160,6 +175,7 @@ public partial class StatusCard : PanelContainer
         _waiting = new FactRow(goods, "row.waiting");
         _fleet = new FactRow(goods, "row.fleet");
         _served = new FactRow(goods, "row.served", meter: false);
+        _exports = new FactRow(goods, "row.exports", meter: false);
 
         var work = Group();
         _staff = new FactRow(work, "row.staff");
@@ -168,6 +184,25 @@ public partial class StatusCard : PanelContainer
         _staffCommute = new FactRow(work, "row.staffCommute");
         _staffWays = new SplitRow(work, "row.staffWays", SplitRow.Ways);
         _staffFrom = new SplitRow(work, "row.staffFrom", SplitRow.Origins);
+
+        var spaces = Group();
+        _spaces = new FactRow(spaces, "row.spaces");
+        _spacesPeak = new FactRow(spaces, "row.spacesPeak");
+        _spacesStopped = new FactRow(spaces, "row.spacesStopped", meter: false);
+        _spacesRode = new FactRow(spaces, "row.spacesRode", meter: false);
+        _spacesBalance = new FactRow(spaces, "row.spacesBalance", meter: false);
+        _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
+        _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
+
+        var coaches = Group();
+        _coaches = new SliderRow(coaches, "row.coaches", BusNetwork.MinBuses, BusNetwork.MaxBuses);
+        _coaches.Changed += count => SetCoaches?.Invoke(_id, count);
+        _coachesRush = new SliderRow(coaches, "row.coachesRush", BusNetwork.MinBuses, BusNetwork.MaxBuses);
+        _coachesRush.Changed += count => SetRushCoaches?.Invoke(_id, count);
+        _coachRiders = new FactRow(coaches, "row.coachRiders", meter: false);
+        _coachOutside = new FactRow(coaches, "row.coachOutside", meter: false);
+        _coachHere = new FactRow(coaches, "row.coachHere", meter: false);
+        _coachBalance = new FactRow(coaches, "row.coachBalance", meter: false);
 
         var civic = Group();
         _use = new FactRow(civic, "row.use");
@@ -204,9 +239,9 @@ public partial class StatusCard : PanelContainer
             deeds.AddChild(b);
             return b;
         }
-        _commutes = Deed("walk", () => OpenCommutes?.Invoke());
+        _own = Deed("pin", () => OpenBuildingMap?.Invoke());
         _map = Deed("zoneI", () => OpenMap?.Invoke(_domain));
-        _commutes.SizeFlagsHorizontal = _map.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _own.SizeFlagsHorizontal = _map.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _move = Deed("move", () => Move?.Invoke(_id));
         _move.IconAlignment = HorizontalAlignment.Center;
     }
@@ -217,33 +252,44 @@ public partial class StatusCard : PanelContainer
         static (string, Color) Say(string key, Color tone, string about = "") => (string.Format(L10n.T("hint." + key), about), tone);
         if (s.Kind != BuildingKind.Zoned)
         {
+            if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
+            if (UtilitySpecs.StopsWithout(s.Kind) && !(s.Powered && s.Watered)) return Say(s.Powered ? "water" : "power", Urgent);
+            if (Specs.IsCarPark(s.Kind))
+                return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
+                    : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;
+            if (s.Parking is { MissedYesterday: > 0 }) return Say("spaces", Soon);
             if (s.Use < 0) return null;
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
             // a school never holds more than its seats: that it is too small shows in who waits
-            return s.Use > 1 || s.Use > 0.95f && s.School is { Waiting: > 0 } ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name) : Say("enough", Calm, name);
+            return s.Use > 1 || s.Use > 0.95f && s.School is { Waiting: > 0 } ? Say("over", Urgent, name) : s.Use > 0.8f ? Say("near", s.Use > 0.95f ? Urgent : Soon, name)
+                // the lorries of a new dump have yet to go round
+                : s.Kind == BuildingKind.GarbageDump && !s.HasFullDay ? null : Say("enough", Calm, name);
         }
         if (s.Abandoned) return Say("abandoned", Plain);
         if (s.Vacant && s.Block != IndustryBlock.None) return Say("blocked", Plain, L10n.T("block." + s.Block));
+        // whether it is supplied shows at once, whatever last night made of it
+        if (!s.Powered) return Say("power", Urgent);
+        if (!s.Watered) return Say("water", Urgent);
         // they want to leave: what for, and what would keep them
-        if (s.Exit != ExitReason.None)
+        var noSpace = s.Parking?.MissedYesterday ?? 0;
+        if (s.Exit is not (ExitReason.None or ExitReason.Utilities))
         {
             var cure = s.Exit switch
             {
-                ExitReason.Attendance => "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute",
-                ExitReason.Utilities => s.Powered ? "water" : "power", _ => null,
+                ExitReason.Attendance => noSpace > 0 ? "spaces" : "staff", ExitReason.Freight => "freight", ExitReason.Commute => "commute", _ => null,
             };
-            return ($"{L10n.T("exit." + s.Exit)}：{(cure is null ? "" : Split(L10n.T("hint." + cure)).todo)}", Urgent);
+            // what is missing has to be named as well: the first line only says that the goods stayed
+            var advice = s.Exit == ExitReason.Freight && s.Unshipped ? L10n.T("hint.unshipped") : cure is null ? "" : Split(L10n.T("hint." + cure)).todo;
+            return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{advice}", Urgent);
         }
-        if (!s.Powered) return Say("power", Urgent);
-        if (!s.Watered) return Say("water", Urgent);
         if (!s.Sewered) return Say("sewage", Urgent);
         if (s.Vacant) return null;
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
-        if (!home && s.Occupants > 0 && s.Attendance < 0.5f) return Say("staff", Urgent);
-        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < 0.35f) return Say("freight", Urgent);
+        if (!home && s.Occupants > 0 && s.Attendance is >= 0 and < 0.5f) return noSpace > 0 ? Say("spaces", Urgent) : Say("staff", Urgent);
+        if (s.Industry != IndustryKind.None && IndustrySpecs.RunsLorries(s.Industry) && SimWorld.FreightScoreOf(s.FreightRatio) < SimWorld.JammedFreight) return Say(s.Unshipped ? "unshipped" : "freight", Urgent);
         if (s.NeedsServices)
         {
             if (s.Police <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.PoliceStation)));
@@ -251,12 +297,21 @@ public partial class StatusCard : PanelContainer
             if (home && s.Clinic <= 0) return Say("service", Urgent, L10n.T(nameof(BuildingKind.Clinic)));
         }
         if (home && s.NeedsServices && s.Leisure < 0.8f) return Say("stayin", s.Leisure < 0.5f ? Urgent : Soon);
-        if (s.Mall && s.EmptyYesterday > 0 && s.EmptyYesterday * 5 >= Math.Max(0, s.Customers))
-            return (L10n.T(!s.HasLoads ? "tip.unstocked.cut" : s.OutsideShare > 0.5f ? "tip.unstocked.park" : "tip.unstocked.road"), Urgent);
+        if (noSpace > 0) return Say("spaces", Soon);
+        if (s.NobodyCanTake > 0) return Say("spaces.hire", Soon);
+        if (s.Mall && s.LeftEmpty > 0 && s.LeftEmpty * 5 >= s.Served)
+            return s.StockTrouble switch
+            {
+                StockTrouble.CutOff => (L10n.T("tip.unstocked.cut"), Urgent),
+                StockTrouble.Jammed => (L10n.T("tip.unstocked.road"), Urgent),
+                StockTrouble.FarAway => (L10n.T("tip.unstocked.park"), Urgent),
+                _ => (L10n.T("tip.unstocked.fast"), Soon),
+            };
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
         if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
-        if (s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
+        // people take a while to move in
+        if (s.HasFullDay && s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return s.GoodDaysToGo < 0 ? Say("fine", Calm) : s.GoodDaysToGo == 0 ? Say("grow.soon", Calm) : Say("grow.days", Calm, s.GoodDaysToGo.ToString());
         return Say("grow", Soon, StillMissing(s.Needs));
     }
@@ -313,6 +368,7 @@ public partial class StatusCard : PanelContainer
         if (zoned && s.Abandoned)
         {
             if (s.Exit != ExitReason.None) _closed.Show(L10n.T("closed." + s.Exit), Urgent);
+            Trend(s);
             _mended.Show(s.MendedDays.ToString(), s.MendedDays / (float)MoveOut.DaysToReturn, Palette.Good, cells: MoveOut.DaysToReturn, of: $" / {string.Format(L10n.T("days.n"), MoveOut.DaysToReturn)}");
         }
         if (alive && home) Home(s);
@@ -320,6 +376,7 @@ public partial class StatusCard : PanelContainer
         if (alive && firm && IndustrySpecs.RunsLorries(s.Industry)) Goods(s);
         if (alive && !home) Work(s, firm);
         if (!zoned) Civic(s);
+        if (s.Parking is { } parking) Spaces(s, parking);
         if (zoned)
         {
             _services.Visible = true;
@@ -328,7 +385,7 @@ public partial class StatusCard : PanelContainer
             if (s.Campus) _campus.Show($"+{(TaxRules.CampusTax - 1) * 100:0}%", Gold);
             // while people hold the road nothing is paid
             if (alive && s.InProtest) _tax.Show("0", Urgent, " " + L10n.T("card.protest"));
-            else if (alive) _tax.Show("+" + s.Tax.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            else if (alive && s.HasYesterday) _tax.Show("+" + s.Tax.ToString("#,0"), Palette.Good.Lightened(0.25f));
         }
 
         var before = false;
@@ -339,6 +396,32 @@ public partial class StatusCard : PanelContainer
             rows.Visible = any;
             rule.Visible = any && before;
             before |= any;
+        }
+    }
+
+    /// <summary>How what drove everybody out grew worse from one day to the next.</summary>
+    private void Trend(HudData.BuildingInfo s)
+    {
+        if (s.Past.Length == 0) return;
+        if (_trends.TryGetValue(s.Exit, out var row))
+        {
+            Func<PastDay, string> figure = s.Exit switch
+            {
+                ExitReason.Attendance => d => $"{d.Attendance * 100:0}",
+                ExitReason.Commute => d => $"{d.Commute:0}",
+                ExitReason.Freight => d => d.FreightRatio.ToString("0.0"),
+                _ => d => d.Trips.Served.ToString("#,0"),
+            };
+            var unit = s.Exit switch { ExitReason.Attendance => "%", ExitReason.Commute => " " + L10n.T("minutes"), ExitReason.Freight => L10n.T("times"), _ => "" };
+            row.Show(string.Join("→", Array.ConvertAll(s.Past, d => figure(d))) + unit);
+        }
+        Cut(_noPower, d => !d.Powered);
+        Cut(_noWater, d => !d.Watered);
+
+        void Cut(FactRow without, Predicate<PastDay> dry)
+        {
+            var days = Array.ConvertAll(Array.FindAll(s.Past, dry), d => d.Day + 1);
+            if (days.Length > 0) without.Show(string.Format(L10n.T("past.day.n"), days.Length == 1 ? days[0].ToString() : days[^1] - days[0] == days.Length - 1 ? $"{days[0]}–{days[^1]}" : string.Join(", ", days)), Urgent);
         }
     }
 
@@ -354,6 +437,8 @@ public partial class StatusCard : PanelContainer
             BuildingKind.SewagePlant => ("sewage", Palette.Sewage),
             BuildingKind.GarbageDump => ("garbage", Palette.Garbage),
             BuildingKind.BusDepot => ("bus", Palette.Bus),
+            BuildingKind.CoachTerminal => ("bus", Palette.Coach.Lightened(0.45f)),
+            BuildingKind.CarPark or BuildingKind.ParkingGarage => ("parking", Palette.Parking),
             BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),
@@ -389,13 +474,15 @@ public partial class StatusCard : PanelContainer
 
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;
-        _commutes.Visible = zoned && s is { Abandoned: false, Vacant: false, Occupants: > 0 } && (s.Zone != ZoneType.Residential || s.HasWorkers);
+        _own.Visible = s.Views.Length > 0;
+        _own.Disabled = s.Abandoned && s.Past.Length == 0;
+        _own.Modulate = new Color(1, 1, 1, _own.Disabled ? 0.4f : 1);
+        _own.TooltipText = L10n.T(_own.Disabled ? "card.building.none" : "card.building.d");
         _move.Visible = s.Kind is not (BuildingKind.Zoned or BuildingKind.MetroPortal);
-        _deeds.GetParent<Control>().GetParent<Control>().Visible = _map.Visible || _move.Visible || _commutes.Visible;
+        _deeds.GetParent<Control>().GetParent<Control>().Visible = _map.Visible || _move.Visible || _own.Visible;
         if (domain == _domain && _language == Settings.Language) return;
         (_domain, _language) = (domain, Settings.Language);
-        _commutes.Text = " " + L10n.T("card.commutes");
-        _commutes.TooltipText = L10n.T("card.commutes.d");
+        _own.Text = " " + L10n.T("domain.Building");
         _move.TooltipText = L10n.Tip("card.move");
         _close.TooltipText = L10n.T("close");
         _band.TooltipText = L10n.T("card.band");
@@ -417,7 +504,7 @@ public partial class StatusCard : PanelContainer
             var mood = Hud.MoodTone(s.Happiness);
             _happiness.Show($"{Hud.MoodPercent(s.Happiness)}%", s.Happiness, mood, Happiness.StartsBelow, tone: mood);
         }
-        if (s.Occupants > 0)
+        if (s.Occupants > 0 && s.HasFullDay)
         {
             var tone = Domains.Grade(MathF.Round(s.Leisure * 10) / 10).Lightened(0.15f);
             _outings.Show(Percent(s.OutShare), s.OutShare, tone, tone: tone);
@@ -438,10 +525,11 @@ public partial class StatusCard : PanelContainer
         if (s.Customers >= 0)
         {
             var most = s.CustomersNeeded * CommerceSpecs.FullRate;
-            var tone = Domains.CustomerTone(s.Customers / (float)s.CustomersNeeded);
+            var tone = Domains.CustomerTone((s.Customers + s.Outsiders) / (float)s.CustomersNeeded);
             _customers.About = string.Format(L10n.T("row.customers.d"), s.CustomersNeeded, Mathf.CeilToInt(s.CustomersNeeded * CommerceSpecs.WeakRate));
-            _customers.Show(s.Customers.ToString("#,0"), s.Customers / most, tone, CommerceSpecs.WeakRate / CommerceSpecs.FullRate, of: $" / {most:#,0}");
+            _customers.Show(s.Customers.ToString("#,0"), (s.Customers + s.Outsiders) / most, tone, CommerceSpecs.WeakRate / CommerceSpecs.FullRate, of: $" / {most:#,0}");
         }
+        if (s.Outsiders > 0) _outsiders.Show("＋" + s.Outsiders.ToString("#,0"));
         _customerWays.Show(s.ArrivedBy);
         var fill = s.StockCap > 0 ? s.Stock / (float)s.StockCap : 0;
         _stock.Show(s.Stock.ToString(), fill, Domains.Grade(Mathf.Clamp(fill / CommerceSpecs.ReorderShare, 0, 1)), of: $" / {s.StockCap}", tone: s.Stock == 0 ? Urgent : null);
@@ -450,18 +538,19 @@ public partial class StatusCard : PanelContainer
             var outside = Mathf.RoundToInt(s.OutsideShare * 100);
             _suppliers.Show([100 - outside, outside], unit: null);
         }
-        if (s.EmptyYesterday > 0) _empty.Show(string.Format(L10n.T("people.n"), s.EmptyYesterday.ToString("#,0")), Urgent);
+        if (s.LeftEmpty > 0) _empty.Show(string.Format(L10n.T("people.n"), s.LeftEmpty.ToString("#,0")), Urgent);
     }
 
     private void Goods(HudData.BuildingInfo s)
     {
         var slow = Math.Max(1, s.FreightRatio);
         var tone = Domains.Grade(SimWorld.FreightScoreOf(s.FreightRatio)).Lightened(0.1f);
-        _freight.Show(slow < 1.15f ? L10n.T("freight.clear") : string.Format(L10n.T("freight.slow"), slow.ToString("0.0")), (slow - 1) / (Shared.FreightAwful - 1), tone, 1, tone: tone);
+        if (s.FreightRatio >= 0) _freight.Show(slow < 1.15f ? L10n.T("freight.clear") : string.Format(L10n.T("freight.slow"), slow.ToString("0.0")), (slow - 1) / (Shared.FreightAwful - 1), tone, 1, tone: tone);
         if (s.Industry != IndustryKind.Logistics) return;
         _waiting.Show(s.Waiting.ToString(), s.WaitingCap > 0 ? s.Waiting / (float)s.WaitingCap : 0, s.Waiting >= s.WaitingCap ? Palette.Power : Palette.Good, of: $" / {string.Format(L10n.T("loads.n"), s.WaitingCap)}");
         _fleet.Show(s.LorriesBusy.ToString(), s.Lorries > 0 ? s.LorriesBusy / (float)s.Lorries : 0, Palette.Good, cells: s.Lorries, of: $" / {string.Format(L10n.T("lorries.out"), s.Lorries)}");
         _served.Show(string.Format(L10n.T("malls.n"), s.ServedMalls));
+        if (s.HasYesterday) _exports.Show(string.Format(L10n.T("exports.n"), s.Exports.ToString("#,0"), (s.Exports * FirmSpecs.ExportPay).ToString("#,0")));
     }
 
     private void Work(HudData.BuildingInfo s, bool firm)
@@ -473,7 +562,7 @@ public partial class StatusCard : PanelContainer
             _short.About = string.Format(L10n.T("row.short.d"), L10n.T("schooled." + (int)s.Wanted));
             _short.Show("−" + s.Short.ToString("#,0"), Urgent, " " + L10n.T("schooled." + (int)s.Wanted));
         }
-        if (s.Occupants > 0)
+        if (s.Occupants > 0 && s.Attendance >= 0)
         {
             var limit = firm ? MoveOut.FirmAttendance : MoveOut.ShopAttendance;
             var tone = Against(s.Attendance, limit);
@@ -490,8 +579,42 @@ public partial class StatusCard : PanelContainer
         _staffFrom.Show(s.StaffFrom);
     }
 
+    /// <summary>The spaces at a car park, or those a building has of its own and near it.</summary>
+    private void Spaces(HudData.BuildingInfo s, ParkingReport p)
+    {
+        var carPark = Specs.IsCarPark(s.Kind);
+        if (carPark && !s.NeedsParking || p.Spaces == 0) return;
+        void Bar(FactRow row, int cars) => row.Show(cars.ToString(), cars / (float)p.Spaces, cars >= p.Spaces ? Palette.Power : Palette.Good, of: $" / {p.Spaces}");
+        Bar(_spaces, p.Taken);
+        if (carPark)
+        {
+            if (!s.HasYesterday) return;
+            Bar(_spacesPeak, p.PeakYesterday);
+            _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
+            if (s.HasRides) _spacesRode.Show(string.Format(L10n.T("cars.n"), p.RodeYesterday.ToString("#,0")));
+            if (p.StoppedYesterday > 0) Balance(_spacesBalance, p.StoppedYesterday * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
+            return;
+        }
+        _spacesNear.Show(s.SpacesNear is { } free ? string.Format(L10n.T("spaces.free"), free.ToString("#,0")) : L10n.T("spaces.none"));
+        if (p.MissedYesterday > 0) _spacesMissed.Show(string.Format(L10n.T("people.n"), p.MissedYesterday.ToString("#,0")), Urgent);
+    }
+
+    private static void Balance(FactRow row, long of) => row.Show((of < 0 ? "−$" : "+$") + Math.Abs(of).ToString("#,0"), of < 0 ? Urgent : Palette.Good.Lightened(0.25f));
+
     private void Civic(HudData.BuildingInfo s)
     {
+        if (s.Coaches is { } c)
+        {
+            string People(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
+            _coaches.Show(c.Coaches, string.Format(L10n.T("line.count.bus"), c.Coaches));
+            _coachesRush.Show(c.RushCoaches, string.Format(L10n.T("line.count.bus"), c.RushCoaches));
+            if (s.HasYesterday) _coachRiders.Show(People(c.RidersYesterday));
+            _coachOutside.Show(People(c.WaitingOutside));
+            _coachHere.Show(People(c.WaitingHere));
+            // the terminal's own upkeep is in it
+            if (c.Balance is { } balance) Balance(_coachBalance, balance);
+            return;
+        }
         if (s.Use >= 0)
         {
             // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
@@ -518,9 +641,11 @@ public partial class StatusCard : PanelContainer
         _chips[(int)Need.Trash].Set(!s.Vacant, s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
         // a missing service is a fault only once the city is big enough to need it
         Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
-        _chips[(int)Need.Police].Set(Service(s.Police));
-        _chips[(int)Need.Fire].Set(Service(s.Fire));
-        _chips[(int)Need.Clinic].Set(home, Service(s.Clinic));
+        var why = s.NeedsServices && s.Unschooled > 0 ? string.Format(L10n.T("need.unschooled"), s.Unschooled.ToString("#,0")) : "";
+        _chips[(int)Need.Police].Set(true, Service(s.Police), why);
+        _chips[(int)Need.Fire].Set(true, Service(s.Fire), why);
+        // where people without schooling are, somebody may be taken ill as well
+        _chips[(int)Need.Clinic].Set(home || why.Length > 0, Service(s.Clinic), why);
         _chips[(int)Need.School1].Set(home, s.Elementary > 0.5f ? Chip.State.Ok : s.Elementary > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.University].Set(home, s.University > 0.5f ? Chip.State.Ok : s.University > 0 ? Chip.State.Part : Chip.State.Off);
@@ -571,10 +696,11 @@ public partial class StatusCard : PanelContainer
 
         public void Set(State s) => Set(true, s);
 
-        public void Set(bool shown, State s)
+        /// <param name="why">What makes it matter more here, on a line of its own.</param>
+        public void Set(bool shown, State s, string why = "")
         {
             Visible = shown;
-            TooltipText = $"{L10n.T("need." + _name)}：{L10n.T("state." + s)}\n{L10n.T("need." + _name + ".d")}";
+            TooltipText = $"{L10n.T("need." + _name)}：{L10n.T("state." + s)}\n{L10n.T("need." + _name + ".d")}{(why.Length > 0 ? "\n" + why : "")}";
             if (s == _state) return;
             _state = s;
             QueueRedraw();

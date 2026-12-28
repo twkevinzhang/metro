@@ -30,6 +30,11 @@ public sealed partial class SimWorld
         var i = Grid.Index(cell);
         if (Buses.Stops.ContainsKey(i))
         {
+            if (WhyBusStopStays(cell) != Obstacle.None)
+            {
+                Emit(SimEvent.Invalid);
+                return false;
+            }
             Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
             return true;
         }
@@ -57,7 +62,11 @@ public sealed partial class SimWorld
         return made;
     }
 
+    /// <inheritdoc cref="BusService.SetBuses"/>
     public bool SetLineBuses(int lineId, int count) => Transit.Buses.SetBuses(lineId, count, Clock.PhysicsSeconds);
+
+    /// <inheritdoc cref="BusService.SetRushBuses"/>
+    public bool SetLineRushBuses(int lineId, int count) => Transit.Buses.SetRushBuses(lineId, count, Clock.PhysicsSeconds);
 
     public bool DeleteBusLine(int lineId) => Transit.Buses.DeleteLine(lineId);
 
@@ -91,8 +100,8 @@ public sealed partial class SimWorld
         return changed;
     }
 
-    /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
-    public float BusHeadwayMinutes(BusLine line) => Transit.Buses.HeadwayMinutes(line);
+    /// <inheritdoc cref="BusService.HeadwayMinutes"/>
+    public float BusHeadwayMinutes(BusLine line, bool atRush = false) => Transit.Buses.HeadwayMinutes(line, atRush);
 
     /// <summary>Road cells a line's buses drive, stop to stop (for drawing).</summary>
     public void BusRoutePath(BusLine line, List<int> cells) => Transit.Buses.RoutePath(line, cells);
@@ -107,12 +116,14 @@ public sealed partial class SimWorld
     {
         Traffic.Snapshot(output);
         _busAt.Clear();
+        var inside = output.Count;
+        Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
         for (var i = 0; i < output.Count; i++)
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
             var bus = TripOwner.Of(v.Tag);
-            if (bus.Purpose == TripPurpose.Bus) _busAt[bus.Id] = new(v.X, v.Y, v.Z);
+            if (bus.Purpose == TripPurpose.Bus && i < inside) _busAt[bus.Id] = new(v.X, v.Y, v.Z);
             v.Tag = bus.Purpose == TripPurpose.Bus ? Transit.Buses.ColorOf(bus.Id) : 0;
             output[i] = v;
         }
@@ -125,7 +136,6 @@ public sealed partial class SimWorld
             _busAt[bus.Id] = new(v.X, v.Y, v.Z);
             output.Add(v);
         }
-        Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
     }
 
     /// <summary>Where a bus was when <see cref="SnapshotVehicles"/> last looked, or null when it was not on the road.</summary>

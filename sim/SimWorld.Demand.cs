@@ -6,11 +6,13 @@ public sealed partial class SimWorld
     private readonly List<int> _commercial = [];
 
     public int OutsideJobs { get; private set; }
+    /// <summary>The work that <see cref="DemandR"/> goes by.</summary>
+    internal JobMarket WorkToBeHad { get; private set; }
 
     private void UpdateDemand()
     {
         var (pop, employed, unemployed, external, outsideJobs) = Life.Count();
-        int jobsC = 0, jobsI = 0, filled = 0, customers = 0;
+        int jobsC = 0, jobsI = 0, vacant = 0, customers = 0;
         _commercial.Clear();
         _malls.Clear();
         foreach (var b in Buildings)
@@ -27,7 +29,8 @@ public sealed partial class SimWorld
                 }
             }
             if (b.Zone == ZoneType.Industrial) jobsI += b.Capacity;
-            if (b.Zone != ZoneType.Residential) filled += b.Occupants;
+            // whoever moves in has yet to go to school, and could not take the others
+            if (b.Zone != ZoneType.Residential && Shared.SchoolingNeeded(b.Industry) == Schooling.None) vacant += b.Capacity - b.Occupants;
         }
         Population = pop;
         Employed = employed;
@@ -35,14 +38,14 @@ public sealed partial class SimWorld
         ExternalWorkers = external;
         OutsideJobs = outsideJobs;
         Jobs = jobsC + jobsI;
-        var vacant = Jobs - filled;
         // people come for jobs (those who commute in from outside would rather live here), shops come for people:
         // only industry grows on its own account
         var outsideLeft = Gates.Count > 0 ? Math.Max(0, IndustrySpecs.OutsideJobs - outsideJobs) : 0;
-        DemandR = HomeDemand.Of(new JobMarket(vacant, external, outsideLeft, unemployed, pop));
+        WorkToBeHad = new(vacant, external, outsideLeft, unemployed, pop);
+        DemandR = HomeDemand.Of(WorkToBeHad);
         DemandC = Malls.Demand(pop, customers);
         UpdateIndustryDemand();
-        _wants.Homes(new JobMarket(vacant, external, outsideLeft, unemployed, pop));
+        _wants.Homes(WorkToBeHad);
         _wants.Malls(pop, customers);
         foreach (var k in FirmSpecs.All) _wants.Industry(k, _industryDemand.FactorsOf(k));
         CountFootfall();

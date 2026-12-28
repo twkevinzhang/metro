@@ -6,7 +6,7 @@ namespace OpenCity.Game;
 
 /// <summary>
 /// What the advisers say. Each has a set of lines for having nothing to go by yet (start), for every grade (fine, trouble, awful),
-/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot).
+/// and where the reason calls for other words, one named after it (protest, burning, noline, broken, nodepot, nospaces, notneeded, onlydoor).
 /// Those who look after homes, shops and industry speak of what the city wants instead, by what there is to do about it,
 /// unless things are awful.
 /// </summary>
@@ -21,6 +21,8 @@ public static class AdviserLines
             var market = tip.Tip is WantTip.Zone or WantTip.EmptyLand && wants is not null && Slump(wants);
             return $"{who}.{(market ? "market" : tip.Tip)}".ToLowerInvariant();
         }
+        // only of a queue that stands there now, and only while all of it waits for the same lights
+        if (said is { Fact: AdviceFact.Jam, Grade: AdviceGrade.Awful, Tip: RoadTip.OnlyDoor }) return "roads.onlydoor";
         var reason = $"{who}.{said.Fact}".ToLowerInvariant();
         if (Lines.ContainsKey(reason)) return reason;
         return $"{who}.{(said.Fact == AdviceFact.None ? "start" : said.Grade.ToString())}".ToLowerInvariant();
@@ -54,6 +56,9 @@ public static class AdviserLines
         _ => string.Format(L10n.T($"tip.{tip.Tip}"), L10n.T(NameOf(tip.About)), tip.Cells.ToString("#,0")),
     };
 
+    /// <summary>What to do about the roads.</summary>
+    public static string Tip(RoadTip tip) => tip == RoadTip.None ? "" : L10n.T($"tip.Roads.{tip}");
+
     public static string NameOf(Want w) => w switch { Want.Homes => "ZoneR.high", Want.Shops => "ZoneC.low", Want.Malls => "ZoneC.high", _ => IndustryPanel.KeyOf(Wants.KindOf(w)) };
 
     public static string Say(string set, int turn)
@@ -66,20 +71,24 @@ public static class AdviserLines
     /// <summary>The figure behind it, in words; nothing while there is none.</summary>
     public static string Figure(Adviser who, Advice said)
     {
+        if (said.Value < 0) return "";
         // a few that are left out are never rounded away
         var share = said.Value > 0 ? Math.Max(1, (int)MathF.Round(said.Value * 100)) : 0;
         return said.Fact switch
         {
             AdviceFact.None => "",
-            AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) }), share),
+            AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + Service()), share),
+            AdviceFact.Stretched => string.Format(L10n.T("short." + Service()), said.Value.ToString("0")),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Outsiders or AdviceFact.Unschooled => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
+            AdviceFact.Happiness or AdviceFact.CutProtest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
         };
 
         string Named() => $"advice.{who}.{said.Fact}";
+        string Service() => who switch { Adviser.Police => nameof(BuildingKind.PoliceStation), Adviser.Fire => nameof(BuildingKind.FireStation), Adviser.Health => nameof(BuildingKind.Clinic), _ => nameof(BuildingKind.ElementarySchool) };
     }
 
     /// <summary>Every set, for the pictures that show them all.</summary>
@@ -183,6 +192,11 @@ public static class AdviserLines
             ("廠商想來，但貨車卡在路上，來一家勸退一家。", "Firms would come, but the lorries are stuck. Every one of them turns back."),
             ("貨車司機跟我說，他在路上過完生日了。", "A lorry driver told me he spent his birthday on the road."),
         ],
+        ["industry.unshipped"] =
+        [
+            ("貨做好了，可是沒有倉儲收，全堆在廠裡。", "The goods are ready, but no warehouse takes them. They pile up in the yard."),
+            ("貨車洗得很乾淨，因為根本沒地方送。", "The lorries are spotless. They have nowhere to go."),
+        ],
         ["industry.staff"] =
         [
             ("機器有了，人呢？我一個人顧三台。", "We have the machines. Where are the people? I run three of them alone."),
@@ -229,6 +243,12 @@ public static class AdviserLines
             ("這不是道路，是停車場，而且還沒收費。", "This is not a road. It is a car park, and you forgot to charge for it."),
             ("有人在車陣裡求婚，等車動的時候都金婚了。", "Somebody proposed in that queue. By the time it moved they were celebrating fifty years."),
             ("您畫這些路的時候，眼睛有看著螢幕嗎？", "When you drew these roads, were you looking at the screen?"),
+        ],
+        ["roads.onlydoor"] =
+        [
+            ("高速公路排隊排到看不見尾巴了，您只開一個門，是在辦演唱會嗎？", "You cannot see the end of the queue on the highway. One way in for everybody? Is there a concert on?"),
+            ("外地來的人還卡在高速公路上，他們老闆已經在寫資遣單了。", "Everybody from out of town is stuck on the highway. Their bosses are writing the notices."),
+            ("六線高速公路接一個紅綠燈，這是誰畫的？喔，是您。", "A six-lane highway that ends at one set of lights. Who draws a thing like that? Oh. You."),
         ],
         // ---- 電工 / electrician ----
         ["power.start"] =
@@ -385,6 +405,24 @@ public static class AdviserLines
             ("巡邏圖上有幾塊空白，那不是裝飾。", "There are blank spots on my patrol map. They are not decoration."),
             ("報案的人問多久會到，我只能說『看市長』。", "People ask how soon we will be there. I tell them it depends on the Mayor."),
         ],
+        ["police.outsiders"] =
+        [
+            ("每天有一大批外地人進城，我一個都不認識。給我更多警察局，明年也一樣。", "Crowds come in from outside and I know none of them. Give me more stations. Next year too."),
+            ("外地人不會進我們的小學，所以這班我得一直站下去。", "They will never sit in our schools, so I will be standing this watch for good."),
+            ("省下公寓的錢，記得留給警車。", "What you save on apartments, keep for patrol cars."),
+        ],
+        ["police.unschooled"] =
+        [
+            ("我抓到的人，悔過書連名字都寫錯。先蓋小學吧。", "They cannot spell their own names on the confession. Build an elementary school first."),
+            ("一間教室抵得過三台警車，而且比較安靜。", "One classroom is worth three patrol cars, and it is quieter."),
+            ("白天沒地方上課的人，晚上就來找我。", "Those with no class to go to by day come to see me by night."),
+        ],
+        ["police.stretched"] =
+        [
+            ("到處都有警察局，可是到處都只有我一個人。", "There are stations everywhere, and in every one of them there is only me."),
+            ("報案電話要抽號碼牌了，現在叫到上禮拜。", "Callers take a number now. We are serving last week."),
+            ("人手不夠。我昨天派了那隻走丟的貓去巡邏。", "We are short of hands. Yesterday I sent the lost cat on patrol."),
+        ],
         ["police.awful"] =
         [
             ("市長，我們沒有蝙蝠俠，因此我建議您蓋一些警察局。", "Mayor, we do not have Batman. I therefore suggest you build some police stations."),
@@ -414,6 +452,12 @@ public static class AdviserLines
             ("燒起來會很壯觀，建議您先截圖。", "It will be quite a sight when it burns. Take a screenshot now."),
             ("我見過大火，也見過濃煙，沒見過這種膽量。", "I have seen flames and I have seen smoke. I have never seen nerve like yours."),
         ],
+        ["fire.stretched"] =
+        [
+            ("局蓋得夠近，人卻不夠。水管要有人拿啊。", "The stations are close enough. But somebody has to hold the hose."),
+            ("我們一天跑太多趟，消防車已經自己認得路了。", "We go out so often that the engine knows the way by itself."),
+            ("隊上輪班輪到連那隻貓都排進去了。", "The roster is so thin that the cat is on it."),
+        ],
         ["fire.burning"] =
         [
             ("失火了！您還在這裡看我說話？", "Something is on fire! And you are sitting here reading what I say?"),
@@ -442,6 +486,12 @@ public static class AdviserLines
             ("這麼多人看不到醫生。您的處方是『忍耐』嗎？", "So many people without a doctor. Is your prescription 'put up with it'?"),
             ("這座城市的病我診斷出來了，病名是市長。", "I have found out what ails this city. It is the Mayor."),
             ("您可以重新讀檔，居民只有一條命。", "You can load a save. They only get one life."),
+        ],
+        ["health.stretched"] =
+        [
+            ("診所就在巷口，隊伍也排到巷口。", "The clinic is just round the corner. So is the end of the queue."),
+            ("醫生看診一位三十秒，其中二十秒是道歉。", "Thirty seconds a patient, and twenty of them are an apology."),
+            ("護理師也需要護理師了。", "The nurses could do with a nurse."),
         ],
         // ---- 站長 / stationmaster ----
         ["metro.start"] =
@@ -495,11 +545,43 @@ public static class AdviserLines
             ("我在站牌等我自己的車。沒有總站，它不會來的。", "I am at the stop waiting for my own bus. Without a depot it is not coming."),
             ("沒有總站，我的公車只好停在我家客廳。", "Without a depot, I would have to park the bus in my living room."),
         ],
+        ["bus.nomalls"] =
+        [
+            ("客運空空的。把轉運站搬到商場旁邊，外地人就會來逛街。", "The coaches run empty. Move the terminal next to the malls and people will come in to shop."),
+            ("沒人想在這裡下車。搬到三家大商場走得到的地方吧。", "Nobody wants to get off here. Move it within a walk of three big malls."),
+            ("司機比乘客還多。轉運站蓋在商場旁，才有人搭。", "More drivers than riders. A terminal by the malls would fill the seats."),
+        ],
         ["bus.awful"] =
         [
             ("擠到連我都快沒位子坐了，而我是司機。", "It is so full I nearly lost my seat, and I am the driver."),
             ("下一班也是滿的，再下一班也是。加車吧，老大。", "The next one is full too, and the one after. Add buses, chief."),
             ("您按了三倍速，乘客可是一秒一秒站完的。", "You had it on fast forward. The passengers stood through every second."),
+        ],
+        // ---- 停車場管理員 / car park attendant ----
+        ["parking.start"] =
+        [
+            ("大家現在都找得到位子。等公司變大，您就會想起我。", "Everybody finds a space for now. Once the firms grow you will think of me."),
+        ],
+        ["parking.notneeded"] =
+        [
+            ("這座城市不管車位，蓋了也沒人來停。我就坐在這裡喝茶。", "Nobody looks for a space in this city. Build one and it stays empty. I will just sit here with my tea."),
+        ],
+        ["parking.fine"] =
+        [
+            ("沒有人找不到位子。我終於可以把報紙看完。", "Nobody goes without a space. I finally got to finish my paper."),
+            ("位子夠停。再蓋下去，搭捷運的人就要變少囉。", "There are spaces enough. Build more and fewer will take the metro."),
+            ("車都停得好好的，只有一台跨了兩格。我記住車牌了。", "Everybody parked nicely, except the one across two bays. I noted the plate."),
+        ],
+        ["parking.nospaces"] =
+        [
+            ("沒位子的人乾脆不來上班了。找塊走得到的空地，蓋停車場吧。", "Those without a space just stayed at home. Find some land within a walk and build a car park."),
+            ("我站在門口揮了一早上『客滿』，手好痠。", "I stood at the gate waving 'full' all morning. My arm hurts."),
+            ("停車場不用蓋在門口，走得到就好。大家需要運動。", "It need not be at the door, as long as they can walk. They could use the exercise."),
+        ],
+        ["parking.nospacesnoroom"] =
+        [
+            ("位子不夠，附近也沒空地了。叫站長或公車司機來吧，我不介意。", "No spaces, and no land left for more. Call the stationmaster or the bus driver. I will not mind."),
+            ("車沒地方停，我也沒地方蓋。讓他們搭車來上班吧。", "Nowhere to park and nowhere to build. Let them come by metro or bus."),
         ],
         // ---- 主持人 / host ----
         ["events.start"] =

@@ -37,6 +37,11 @@ public sealed partial class SimWorld
             var i = Grid.Index(c);
             if (only is null or { Roads: true })
             {
+                if (InterchangeAt(c) is { Aloft: not Aloft.None } up)
+                {
+                    d.Interchanges.Add(up);
+                    continue;
+                }
                 // what is on top goes first, and hides what is below it
                 if (Roads.IsBeside(i))
                 {
@@ -62,7 +67,7 @@ public sealed partial class SimWorld
             }
             if (only is { Buses: true })
             {
-                if (Buses.Stops.ContainsKey(i)) d.Stops.Add(i);
+                if (Buses.Stops.ContainsKey(i) && WhyBusStopStays(c) == Obstacle.None) d.Stops.Add(i);
                 if (Roads.BusLane[i]) d.BusLanes.Add(i);
             }
             if (Zones[i] != ZoneType.None && (only is null || Zones[i] == only.Zone)) d.Zones.Add(i);

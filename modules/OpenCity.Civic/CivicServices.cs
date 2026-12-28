@@ -11,14 +11,15 @@ public sealed class CivicServices
     /// <param name="streets">Dice of crimes, patrols and park visitors, who take turns at them.</param>
     /// <param name="emergencies">Dice of fires and calls.</param>
     /// <param name="send">Told of everything the services want done.</param>
+    /// <param name="parking">Where visitors leave their cars; without it at the gate.</param>
     public CivicServices(IBuildings buildings, IReadOnlyList<CivicState?> states, int[] buildingAt, RoadNetwork roads, RoadComponents components,
-        ITravelTimes drives, SimClock clock, Random streets, Random emergencies, Action<ServiceOrder> send)
+        ITravelTimes drives, SimClock clock, Random streets, Random emergencies, Action<ServiceOrder> send, VisitorParking? parking = null)
     {
         var map = new CityMap(buildings, buildingAt, roads, components);
         Coverage = new Coverage(map, states);
         Safety = new Safety(map, states, clock, streets, send);
         Emergency = new Emergency(map, states, drives, clock, emergencies, send);
-        Visitors = new Visitors(map, states, clock, streets, send);
+        Visitors = new Visitors(map, states, clock, streets, send, parking);
     }
 
     public Coverage Coverage { get; }
@@ -30,7 +31,7 @@ public sealed class CivicServices
     public static bool IsTown(int population) => population >= CivicSpecs.ServicesFromPopulation;
 
     /// <summary>First half of looking the services over: where they reach and what they do to the land. The land has to be valued by it before <see cref="Assess"/>.</summary>
-    public void Survey(int heads) => Coverage.Survey(heads);
+    public void Survey(in Headcount people) => Coverage.Survey(people.Load);
 
     /// <summary>Second half: schooling, crime, fire risk and health of every building.</summary>
     /// <param name="conditions">By building number.</param>
@@ -62,9 +63,6 @@ public sealed class CivicServices
 
     /// <summary>Share of a home's workers that is off sick on a day.</summary>
     public static float SickLeave(CivicState state) => Math.Clamp((1 - state.Health) * CivicSpecs.SickPerHealth, 0, CivicSpecs.SickMax);
-
-    /// <summary>Share of its tax that thieves have left a building short of today.</summary>
-    public static float TheftLoss(CivicState state) => Math.Min(CivicSpecs.TheftLossMax, state.Thefts * CivicSpecs.TheftLoss);
 
     /// <summary>Land value a building of a town loses to crime, fire risk and (homes only) poor health.</summary>
     public static float LandGap(CivicState state, ZoneType zone)

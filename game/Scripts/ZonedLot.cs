@@ -51,7 +51,8 @@ internal sealed partial class ZonedLot
     private bool Chance(int k, float p) => R(k) < p;
 
     /// <summary>Adds one building with its lot; returns the colour of the lot's ground.</summary>
-    public Color Build(Building b, PartSet far, PartSet near)
+    /// <param name="faces">Its four sides; the front alone when left out.</param>
+    public Color Build(Building b, PartSet far, PartSet near, Face[]? faces = null)
     {
         _far = far;
         _near = near;
@@ -66,7 +67,10 @@ internal sealed partial class ZonedLot
             yaw = Mathf.Atan2(a.X - b.Cell.X, a.Y - b.Cell.Y);   // +Z of the lot looks at its road
         }
         _basis = new Basis(Vector3.Up, yaw);
-        return (b.Zone, (int)b.Level) switch
+        _faces = faces ?? Faces.None;
+        _lorries = b.Zone == ZoneType.Industrial && b.Industry != IndustryKind.Headquarters;
+        KeepClear();
+        var ground = (b.Zone, (int)b.Level) switch
         {
             (ZoneType.Residential, 1) => Houses(),
             (ZoneType.Residential, 2) => Flats(),
@@ -76,12 +80,17 @@ internal sealed partial class ZonedLot
             (ZoneType.Commercial, _) => Mall(b.Level > 2),
             _ => IndustryLot(b.Industry, b.Level),
         };
+        var mall = b.Zone == ZoneType.Commercial;
+        Entrances(mall ? Palette.Pick(MallWalls, H(11)) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
+        return ground;
     }
 
     // ---------- primitives ----------
 
     private void Emit(PartSet set, Part p, float x, float y, float z, float w, float h, float d, Color c, Color custom, float yaw = 0, float pitch = 0)
     {
+        if (set == _near && InTheWay(x, y, z, w, h, d, yaw)) return;
+        if (p == Part.Cyl && !_adding) (x, z) = BesideWays(x, z, w);
         var bs = _basis;
         if (yaw != 0) bs *= new Basis(Vector3.Up, yaw);
         if (pitch != 0) bs *= new Basis(Vector3.Back, pitch);
@@ -97,8 +106,11 @@ internal sealed partial class ZonedLot
     private Color Data(int style, int mat, float acc) => new(style, _s % 1000, (_dark ? 1 : 0) + 2 * mat, acc);
 
     /// <summary>Far box: centre x/z, base y.</summary>
-    private void B(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float acc = 0, float yaw = 0) =>
+    private void B(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float acc = 0, float yaw = 0)
+    {
+        if (!_adding && h > 2.4f && yaw == 0) _walls.Add((x - w / 2, z - d / 2, x + w / 2, z + d / 2, y, y + h, style == StPlain));
         Emit(_far, Part.Box, x, y, z, w, h, d, c, Data(style, mat, acc), yaw);
+    }
 
     /// <summary>Near (detail) box.</summary>
     private void D(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float yaw = 0, float pitch = 0) =>

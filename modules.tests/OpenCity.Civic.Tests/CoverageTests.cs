@@ -141,8 +141,8 @@ public class CoverageTests
         t.States[home]!.Crime = t.States[home]!.FireRisk = 0.9f; // from a time when the place was larger
         t.LookOver();
         Assert.Equal(town, CivicServices.IsTown(population));
-        // 0.25 + 0.35 * (1 - 0.5) + 0.15 without a school; 0.35 for a building of level 1
-        Assert.Equal(town ? 0.575f : 0, t.States[home]!.Crime, 5);
+        // 0.25 + 0.35 * (1 - 0.5); 0.35 for a building of level 1
+        Assert.Equal(town ? 0.425f : 0, t.States[home]!.Crime, 5);
         Assert.Equal(town ? 0.35f : 0, t.States[home]!.FireRisk, 5);
         // a village does not miss its clinic
         Assert.Equal(town ? 0.6f : 0.9f, t.States[home]!.Health, 5);
@@ -170,5 +170,29 @@ public class CoverageTests
         t.SetAccess(0, -1);
         t.LookOver();
         Assert.False(c.CampusNear(new(64, 82), 1));
+    }
+
+    [Theory]
+    [InlineData(BuildingKind.Clinic)]
+    [InlineData(BuildingKind.PoliceStation)]
+    [InlineData(BuildingKind.FireStation)]
+    [InlineData(BuildingKind.ElementarySchool)]
+    [InlineData(BuildingKind.SmallPark)]
+    public void WithoutPowerOrWater_AServiceIsAsGoodAsNone(BuildingKind kind)
+    {
+        var t = new Town();
+        var id = t.Add(kind, 60, size: kind == BuildingKind.SmallPark ? 1 : 2);
+        t.LookOver();
+        Assert.True(Works());
+        t.Houses[id]!.Watered = false;
+        t.LookOver();
+        Assert.False(Works());
+
+        bool Works()
+        {
+            var c = t.Civic.Coverage;
+            var near = new Int2(63, 81);
+            return c.Clinic.At(near) + c.Police.At(near) + c.Fire.At(near) > 0 || c.ElementarySeats > 0 || c.ParkNear(near);
+        }
     }
 }

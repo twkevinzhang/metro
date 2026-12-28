@@ -25,9 +25,15 @@ public partial class ToolController
 
     private static int Kind01(Tool t) => t is Tool.BusStop or Tool.BusLine ? 1 : 0;
 
-    /// <summary>The lines of the network the tool in hand builds on, with their colour and number of stops.</summary>
-    public IReadOnlyList<(int Id, int Color, int Stops)> LinkLines { get; private set; } = [];
+    /// <summary>The lines of the network the tool in hand builds on, with their colour, number of stops and whether they run in a circle.</summary>
+    public IReadOnlyList<(int Id, int Color, int Stops, bool Loop)> LinkLines { get; private set; } = [];
     public bool LinesFull { get; private set; }
+    /// <summary>The colour the next new line gets.</summary>
+    public int NextColor { get; private set; }
+    /// <summary>The first stop of a new line stands, and waits for the second.</summary>
+    public bool LineBegun => _linkFrom is not null;
+    /// <summary>The line pointed at in the tray, to stand out on the map; -1 for none.</summary>
+    public int Lit = -1;
     public int LinkTo => _linkTo[Kind01(Tool)];
 
     /// <summary>What a click would do; null when nothing is under the pointer or it cannot be done.</summary>
@@ -58,8 +64,9 @@ public partial class ToolController
         Follow(0, w.Metro.Lines.Select(l => l.Id));
         Follow(1, w.Buses.Lines.Select(l => l.Id));
         var bus = Kind01(Tool) == 1;
-        LinkLines = bus ? [.. w.Buses.Lines.Select(l => (l.Id, l.Color, l.Stops.Count))] : [.. w.Metro.Lines.Select(l => (l.Id, l.Color, l.Stations.Count))];
+        LinkLines = bus ? [.. w.Buses.Lines.Select(l => (l.Id, l.Color, l.Stops.Count, l.Loop))] : [.. w.Metro.Lines.Select(l => (l.Id, l.Color, l.Stations.Count, l.Loop))];
         LinesFull = LinkLines.Count >= (bus ? BusNetwork.MaxLines : MetroNetwork.MaxLines);
+        NextColor = bus ? w.Buses.FreeColorOrDefault() : w.Metro.FreeColorOrDefault();
         Ready = Tool is Tool.BusLine or Tool.MetroLine ? (Drawn >= 2 && Fits(w, false), Drawn >= 1 && Fits(w, true)) : default;
 
         void Follow(int kind, IEnumerable<int> ids)

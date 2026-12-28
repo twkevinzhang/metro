@@ -70,6 +70,8 @@ public static class CivicSpecs
         BuildingKind.PoliceStation => (0.10f, 8),
         BuildingKind.FireStation => (0.10f, 8),
         BuildingKind.Clinic => (0.12f, 8),
+        BuildingKind.CarPark => (0.08f, 8),
+        BuildingKind.ParkingGarage => (0.10f, 8),
         BuildingKind.PowerPlant => (-0.10f, 4),
         BuildingKind.SewagePlant => (-0.12f, 4),
         BuildingKind.GarbageDump => (-0.15f, 5),
@@ -129,9 +131,9 @@ public static class CivicSpecs
     public const float CrimeLandValue = 0.10f;
     /// <summary>Patrol cars each open police station keeps on the road.</summary>
     public const int PatrolCars = 3;
-    /// <summary>What <see cref="CivicState.Crime"/> is made of: a floor, then what poor land, joblessness, missing schools and derelict neighbours add.</summary>
+    /// <summary>What <see cref="CivicState.Crime"/> is made of: a floor, then what poor land, joblessness and derelict neighbours add.</summary>
     public const float CrimeBase = 0.25f, CrimeFromLowValue = 0.35f, CrimeFromUnemployment = 2f, CrimeFromUnemploymentMax = 0.2f,
-        CrimeFromNoSchool = 0.15f, CrimeFromBlight = 0.3f;
+        CrimeFromBlight = 0.3f;
     /// <summary>A derelict building is felt this many cells away, and each adds this much of the worst there is.</summary>
     public const int BlightRadius = 3;
     public const float BlightPerBuilding = 1 / 3f;
@@ -145,8 +147,12 @@ public static class CivicSpecs
     public const int CrimeMinutes = 40, PatrolSight = 2;
     /// <summary>Change in a building's <see cref="CivicState.CrimeHeat"/> per crime that got away (up) or was caught (down), and what is left of it a day later.</summary>
     public const float CrimeHeatStep = 0.03f, CrimeHeatKeep = 0.7f, CrimeHeatMax = 0.3f, CrimeHeatMin = -0.15f;
-    /// <summary>Share of a day's tax that a shop or firm is short of for each theft or burglary nobody stopped, and the most it can come to.</summary>
-    public const float TheftLoss = 0.1f, TheftLossMax = 0.3f;
+    /// <summary>Somebody who never finished elementary school keeps police, fire brigade and clinics as busy as so many others, whether they live here or not.</summary>
+    public const int UnschooledCountAs = 3;
+    /// <summary>What every hundred people without schooling add to <see cref="CivicState.Crime"/> and <see cref="CivicState.FireRisk"/> of the place they are at, up to a limit, and to how often it calls an ambulance (1: as often as a home with health 0).</summary>
+    public const float CrimePerHundredUnschooled = 0.8f, CrimeFromUnschooledMax = 0.6f, FirePerHundredUnschooled = 0.4f, FireFromUnschooledMax = 0.4f, CallsPerHundredUnschooled = 4f;
+    /// <summary>What the city pays for each crime nobody stopped and each person no ambulance reached, times what upkeep has risen by.</summary>
+    public const int CrimeCost = 40, UnsavedCost = 40;
     /// <summary>Game minutes until a street forgets a patrol passed.</summary>
     public const int PatrolFadeMinutes = 180;
     /// <summary>Spots a patrol car thinks of before it settles for going back to the station.</summary>

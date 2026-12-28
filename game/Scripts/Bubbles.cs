@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Cheap, Roadless, Unvisited, Unstocked, Protest, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Cheap, Roadless, Unvisited, Unstocked, Protest, Coaches, Parking, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -39,15 +39,20 @@ public partial class Bubbles : Node3D
         Problem.Theft => ("crime", new Color(0.2f, 0.4f, 0.85f)),
         Problem.Fire => ("fire", new Color(0.95f, 0.25f, 0.05f)),
         Problem.Protest => ("protest", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Coaches => ("bus", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Parking => ("parking", new Color(0.86f, 0.16f, 0.16f)),
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
-    /// <summary>Every problem a zoned building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
+    /// <summary>Every problem a building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
     public static int ProblemsOf(SimWorld w, Building b)
     {
-        if (b.Kind != BuildingKind.Zoned) return 0;
+        if (b.Kind == BuildingKind.CoachTerminal && w.CoachesOf(b.Id) is { Trouble: not CoachTrouble.None }) return 1 << (int)Problem.Coaches;
+        // people or staff who find no space for the car, or a car park no car gets into
+        var parking = w.NeedsParking && !b.Abandoned && (Specs.IsCarPark(b.Kind) ? b.AccessCell < 0 : w.SpacesShort(b.Id) > 0) ? 1 << (int)Problem.Parking : 0;
+        if (b.Kind != BuildingKind.Zoned) return !UtilitySpecs.StopsWithout(b.Kind) ? parking : (b.Powered ? 0 : 1 << (int)Problem.Power) | (b.Watered ? 0 : 1 << (int)Problem.Water) | parking;
         if (b.Abandoned) return 1 << (int)(b.Exit == ExitReason.Customers ? Problem.Quiet : Problem.Abandoned);
-        var m = 0;
+        var m = parking;
         if (!b.Powered) m |= 1 << (int)Problem.Power;
         if (!b.Watered) m |= 1 << (int)Problem.Water;
         if (!b.Sewered) m |= 1 << (int)Problem.Sewage;
@@ -56,11 +61,11 @@ public partial class Bubbles : Node3D
         if (b.IsMall && b.Stock == 0) m |= 1 << (int)Problem.Unstocked;
         if (b.Zone == ZoneType.Residential)
         {
-            if (b.CommuteYesterday > MoveOut.HomeCommuteMinutes) m |= 1 << (int)Problem.Jam;
+            if (b.LastDay.Commute > MoveOut.HomeCommuteMinutes) m |= 1 << (int)Problem.Jam;
         }
-        else if (b.Industry != IndustryKind.None && b.BadDays > 0 && b.Exit != ExitReason.None)
+        else if (b.Industry != IndustryKind.None && b.BadDays > 0 && b.Exit != ExitReason.None && (b.Exit != ExitReason.Utilities || !b.HasUtilities))
             m |= 1 << (int)(b.Exit switch { ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
-        else if (b.Occupants > 0 && b.Attendance < MoveOut.ShopAttendance && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
+        else if (b.Occupants > 0 && b.LastDay.Attendance < MoveOut.ShopAttendance) m |= 1 << (int)Problem.Empty;
         return m;
     }
 
@@ -143,6 +148,7 @@ public partial class Bubbles : Node3D
         var events = new HashCode();
         foreach (var f in w.Fires) events.Add(f.Cell);
         foreach (var e in w.Crimes) events.Add(e);
+        foreach (var line in w.Buses.Coaches) if (w.CoachesOf(line.Terminal) is { Trouble: not CoachTrouble.None and var trouble }) events.Add((line.Id, trouble));
         var now = events.ToHashCode();
         if (_version == w.CityVersion && grain == _grain && now == _events) return;
         _events = now;

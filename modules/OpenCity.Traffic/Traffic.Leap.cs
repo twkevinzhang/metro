@@ -8,6 +8,12 @@ public sealed partial class Traffic
 {
     /// <summary>Seconds of green each car takes to get over the stop line, per lane; and round a corner. Measured on the solid vehicles at one crossing.</summary>
     private const double Headway = 1.15, TurnHeadway = 2.25;
+    /// <summary>
+    /// How many times as long a car takes to clear a junction with a street of six lanes, straight on and round a corner, under fixed
+    /// lights: the way across is longer, and whoever is still on it when the light changes holds up the others. Measured where such a
+    /// street crosses one of two or four lanes and a fifth or two of the cars turn.
+    /// </summary>
+    private const double WideStraight = 1.3, WideTurn = 2;
     /// <summary>Seconds each car takes on to the ring of a large roundabout, by however many lanes its street has: the ring has no more room for that.</summary>
     private const double RingHeadway = 1.6;
     /// <summary>Seconds over which it is counted how many come across a street.</summary>
@@ -36,7 +42,8 @@ public sealed partial class Traffic
         public int Links;
         /// <summary>The last link of that stretch, -1 before it sets off; and the cell where it leaves it.</summary>
         public int Link, Cell;
-        public int Dest, Owner, Seed, Index, DepotCell;
+        public int Dest, Owner, Seed, Index;
+        public LotEnds Ends;
         public byte Kind;
         public double Start, Entered, Drives, BlockedSince = -1;
         /// <summary>Its turn at the junction has come, rather than it having just driven up.</summary>
@@ -66,6 +73,8 @@ public sealed partial class Traffic
     /// <summary>Per link: the road its traffic runs along up to the next junction, itself included.</summary>
     private readonly int[][] _stretch = new int[LinkSlots][];
     private int _stretchVersion = -1;
+    /// <summary>Per road cell: how many are still to set off from there.</summary>
+    private readonly int[] _setsOff = new int[RoadNetwork.NodeCount];
     private double _now;
 
     public bool Leaping { get; private set; }
@@ -90,9 +99,9 @@ public sealed partial class Traffic
             // a bus at its stop sets off from there when the time comes
             if (c.Standing) continue;
             var link = SolidTraffic.LinkOf(c);
-            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell), link, now, c.Along % RoadNetwork.LinkLength);
+            Enter(Add(-1, RoadNetwork.LinkFrom(link), c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.Ends), link, now, c.Along % RoadNetwork.LinkLength);
         }
-        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.DepotCell), now);
+        foreach (var c in _streets.Parked) Plan(Add(-1, c.Origin, c.Dest, c.Owner, c.Kind, c.Started, c.Seed, c.Ends), now);
         _streets.Remove(_ => true);
     }
 
@@ -106,7 +115,7 @@ public sealed partial class Traffic
         // who came first stands at the front, the others further and further back
         var trips = _trips.OrderBy(t => t.Entered).ThenBy(t => t.Index).Select(t => (trip: t, at: t.Link < 0 ? t.Cell : QueuesAt(t))).ToArray();
         ForgetTrips();
-        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed, t.DepotCell);
+        foreach (var (t, at) in trips) Spawn(at, t.Dest, t.Owner, t.Kind, t.Start, t.Seed, t.Ends);
 
         int QueuesAt(Trip t)
         {
@@ -125,10 +134,11 @@ public sealed partial class Traffic
         return RoadNetwork.LinkFrom(t.Road[i]);
     }
 
-    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed, int depotCell)
+    private Trip Add(int link, int cell, int dest, int owner, byte kind, double start, int seed, in LotEnds ends)
     {
-        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count, DepotCell = depotCell };
+        var t = new Trip { Link = link, Cell = cell, Dest = dest, Owner = owner, Kind = kind, Start = start, Seed = seed, Entered = _now, Index = _trips.Count, Ends = ends };
         _trips.Add(t);
+        if (link < 0) _setsOff[cell]++;
         return t;
     }
 
@@ -186,7 +196,7 @@ public sealed partial class Traffic
             }
             var turn = own ? at : Math.Max(at, _nextOut[t.Link]);
             // fixed lights: the queue moves only while the street has green, and a bus lane waits for it too
-            if (FixedSignals && _roads.HasLights(t.Cell)) turn = _streets.NextGreen(t.Cell, _roads.Way(t.Link), turn);
+            if (AtFixedLights(t.Cell)) turn = _streets.NextGreen(t.Cell, _roads.Way(t.Link), turn);
             if (turn > at)
             {
                 Plan(t, turn);
@@ -195,7 +205,8 @@ public sealed partial class Traffic
             t.HasTurn = true;
             if (!own)
             {
-                _nextOut[t.Link] = at + Clears(t.Link, next) / Math.Min(Green(t.Cell, axis, at), LetThrough(t, at));
+                _nextOut[t.Link] = at + Wide(t, next) * Clears(t.Link, next) / Math.Min(Green(t.Cell, axis, at), LetThrough(t, at));
+                if (TurnsLast(t, next)) _nextOut[t.Link] = Math.Max(_nextOut[t.Link], at + (_streets.NextGreen(t.Cell, _roads.Way(t.Link) + 1, at) - at) / LanesOpen(t.Link));
                 LeaveLine(t, at);
             }
         }
@@ -218,7 +229,7 @@ public sealed partial class Traffic
         {
             var street = t.Cell * 2 + axis;
             (_crossing[street], _crossed[street]) = (Crossing(street, at) + 1 / CountSeconds, at);
-            if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + TurnHeadway / Green(t.Cell, axis, at);
+            if (Oncoming(t.Link, next) is >= 0 and var held) _nextOut[held] = Math.Max(at, _nextOut[held]) + Wide(t, next) * TurnHeadway / Green(t.Cell, axis, at);
         }
         Leave(t, at);
         Enter(t, next, at, 0);
@@ -227,6 +238,7 @@ public sealed partial class Traffic
     /// <summary>On to a stretch of road, <paramref name="along"/> metres down its first link, as far as the next junction or the end of the journey.</summary>
     private void Enter(Trip t, int link, double at, float along)
     {
+        if (t.Link < 0) _setsOff[t.Cell]--;
         t.Entered = at;
         t.HasTurn = t.Holds = false;
         t.BlockedSince = -1;
@@ -324,6 +336,14 @@ public sealed partial class Traffic
     /// <summary>Seconds of green a car takes from the queue behind it: straight on they leave by every lane, round a corner only by the one next to it.</summary>
     private double Clears(int link, int next) => _roads.IsRingJoint(_roads.LinkTo(link)) && _roads.ComesToRoundabout(link) ? RingHeadway : ((_roads.Way(link) ^ _roads.Way(next)) & 1) == 0 ? Headway / LanesOpen(link) : (_roads.IsMerge(_roads.LinkTo(link)) ? Headway : TurnHeadway) / (_roads.AllTurn(link) ? LanesOpen(link) : 1);
 
+    /// <summary>How many times as long as elsewhere a car takes to clear the junction it stands at.</summary>
+    private double Wide(Trip t, int next) => !AtFixedLights(t.Cell) || _roads.Lanes[t.Cell] < 6 ? 1 : ((_roads.Way(t.Link) ^ _roads.Way(next)) & 1) == 0 ? WideStraight : WideTurn;
+
+    /// <summary>Whether it turns left while somebody queues on the other side: a fixed light lets it over only as it changes, and until then nobody else has its lane.</summary>
+    private bool TurnsLast(Trip t, int next) => AtFixedLights(t.Cell) && Oncoming(t.Link, next) is >= 0 and var facing && _line[facing] is { Count: > 0 };
+
+    private bool AtFixedLights(int cell) => FixedSignals && _roads.HasLights(cell);
+
     /// <summary>The road whose traffic has to wait while one turns left across it, -1 if nobody has to.</summary>
     private int Oncoming(int link, int next)
     {
@@ -360,11 +380,12 @@ public sealed partial class Traffic
     {
         Leave(t, at);
         Drop(t);
-        Report(t.Owner, outcome, (float)(at - t.Start));
+        Report(t.Owner, outcome, (float)(at - t.Start), t.Dest);
     }
 
     private void Drop(Trip t)
     {
+        if (t.Link < 0) _setsOff[t.Cell]--;
         t.Stamp++;
         _trips[t.Index] = _trips[^1];
         _trips[t.Index].Index = t.Index;
@@ -374,6 +395,7 @@ public sealed partial class Traffic
     private void ForgetTrips()
     {
         _trips.Clear();
+        Array.Clear(_setsOff);
         _moves.Clear();
         foreach (var q in _line) q?.Clear();
         foreach (var q in _waiting) q?.Clear();

@@ -31,6 +31,17 @@ public class BusTests
     }
 
     [Fact]
+    public void WhoChangesBuses_PaysTwice()
+    {
+        var t = Street();
+        t.BusLine(false, West, Mid);
+        t.BusLine(false, Mid, East);
+        Assert.Equal(2 * BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+        t.BusLine(false, West, East);
+        Assert.Equal(BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+    }
+
+    [Fact]
     public void StopsWithoutALine_TakeNobody()
     {
         var t = Street();
@@ -134,9 +145,9 @@ public class BusTests
         t.Run(5000);
         foreach (var trips in t.Heard.OfType<BusGo>().Select(g => g.Trip).GroupBy(g => g.Owner.Id))
         {
-            Assert.Equal((depot, depot), (trips.First().From, trips.First().DepotCell));
-            if (trips.Count() > 1) Assert.Equal((depot, depot), (trips.Last().To, trips.Last().DepotCell));
-            Assert.All(trips.Skip(1).SkipLast(1), trip => Assert.Equal(-1, trip.DepotCell));
+            Assert.Equal((depot, (int)Dir4.S), (trips.First().From, trips.First().FromSide));
+            if (trips.Count() > 1) Assert.Equal((depot, (int)Dir4.S), (trips.Last().To, trips.Last().ToSide));
+            Assert.All(trips.Skip(1).SkipLast(1), trip => Assert.Equal((-1, -1), (trip.FromSide, trip.ToSide)));
         }
         Assert.Equal(0, t.Buses.ColorOf(0));
     }

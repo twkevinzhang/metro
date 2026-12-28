@@ -22,7 +22,8 @@ public class SupplyTests
         var w = MallTown.Create(malls: [(46, 3)]);
         var m = w.At(46); m.Stock = 1000;
         w.RunTo(1, 20);
-        Assert.Equal(1000 - m.CustomersToday, m.Stock);
+        Assert.True(m.MallState.OutsideBy.Sum() > 0);
+        Assert.Equal(1000 - m.CustomersToday - m.MallState.OutsideBy.Sum(), m.Stock);
     }
 
     [Fact] public void EmptyMall_SendsCustomersHomeEmptyHanded()
@@ -53,10 +54,50 @@ public class SupplyTests
     {
         var w = MallTown.Create(homes: 2, factories: 2, malls: [(46, 3)]);
         var m = w.At(46);
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);   // 不然外地客人就夠它撐住（第 62.4 節）
         w.RunTo(14, 0);   // 人太少，依第 19.2 節降級
         Assert.True(m.Level < 3);
         // 降級當下補滿；之後被客人用掉一些，但不超過上限
         Assert.InRange(m.Stock, 0, CommerceSpecs.StockCap(m.Level));
+    }
+
+    [Fact] public void ANewMallThatSellsOut_IsNotSaidToBeCutOff()
+    {
+        var w = MallTown.Create(malls: [(46, 1)]);
+        var m = w.At(46); m.Stock = 0;
+        m.OpenedDay = w.Clock.Day;
+        Assert.True(w.RunUntil(() => m.OnTheWay > 0, MallTown.Day));
+        Assert.Equal(StockTrouble.SellsFast, w.StockTroubleOf(m));
+        Assert.True(w.RunUntil(() => m.OutsideLoadsToday + m.ParkLoadsToday > 0, MallTown.Day));
+        Assert.Equal(StockTrouble.SellsFast, w.StockTroubleOf(m));
+        m.MallState.LastLoadRatio = Shared.FreightAwful;
+        Assert.Equal(StockTrouble.Jammed, w.StockTroubleOf(m));
+    }
+
+    [Fact] public void AMallNoLorryGetsTo_IsSaidToBeCutOffAtOnce()
+    {
+        var w = MallTown.Create(malls: [(46, 1)]);
+        var m = w.At(46); m.Stock = 0;
+        m.OpenedDay = w.Clock.Day;
+        var gap = new Int2(SimWorld.StreetEndX + 1, MallTown.Y);
+        w.Bulldoze(gap, gap);
+        w.RunToWithIdleFactories(w.Clock.Day, 12);
+        Assert.Equal(StockTrouble.CutOff, w.StockTroubleOf(m));
+    }
+
+    [Fact] public void ABuildingKnowsWhenItHasADayBehindIt_AlsoAfterLoading()
+    {
+        var w = MallTown.Create(homes: 0, factories: 0);
+        var b = MallTown.Grow(w, new(46, MallTown.Y - 1), ZoneType.Commercial, 1);
+        var day = w.Clock.Day;
+        b = SimWorld.Restore(SaveGame.Capture(w)).Buildings[b.Id]!;
+        Assert.Equal((false, true), (b.HasYesterday(day), b.HasYesterday(day + 1)));
+        Assert.Equal((false, true), (b.HasFullDay(day + 1), b.HasFullDay(day + 2)));
+        // a save that does not say
+        var d = SaveGame.Capture(w);
+        foreach (var x in d.Buildings) x.OpenedDay = null;
+        Assert.True(SimWorld.Restore(d).Buildings[b.Id]!.HasFullDay(day));
     }
 
     [Fact] public void SmallTown_IsSuppliedFromOutside()

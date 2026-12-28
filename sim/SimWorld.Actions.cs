@@ -63,7 +63,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 || Roads.IsCovered(i) || Water[i] || InterchangeAt(c) is not null || Roads.RoundaboutAt(c) is not null || zone != ZoneType.None && IsBesideHighway(c)) continue;
+            if (Roads.Lanes[i] > 0 || Roads.IsCovered(i) || Roads.IsBeside(i) || Water[i] || InterchangeAt(c) is not null || Roads.RoundaboutAt(c) is not null || zone != ZoneType.None && IsBesideHighway(c)) continue;
             PaintZoneCell(i, zone, low);
         }
         CityVersion++;
@@ -96,8 +96,8 @@ public sealed partial class SimWorld
         return cells;
     }
 
-    /// <summary>Whether zoning may go on a cell: land away from the highway, no road, nothing hand-placed on it.</summary>
-    public bool CanZone(Int2 c) => Grid.InBounds(c) && IndustryCanTake(Grid.Index(c));
+    /// <summary>Whether zoning may go on a cell: no road, nothing hand-placed on it, and a street of its own if it lies beside the highway.</summary>
+    public bool CanZone(Int2 c) => WhyNoZone(c) == Obstacle.None;
 
     /// <summary>What pasting costs: the industrial land prepared afresh. Homes and shops are zoned for nothing.</summary>
     public long QuotePasteZones(Int2 at, IReadOnlyList<ZoneCell> cells)
@@ -131,8 +131,7 @@ public sealed partial class SimWorld
         return true;
     }
 
-    private bool IndustryCanTake(int i) =>
-        Roads.Lanes[i] == 0 && !Roads.IsCovered(i) && !Water[i] && InterchangeAt(Grid.FromIndex(i)) is null && Roads.RoundaboutAt(Grid.FromIndex(i)) is null && !IsBesideHighway(Grid.FromIndex(i)) && (BuildingAt[i] < 0 || Buildings[BuildingAt[i]]!.Kind == BuildingKind.Zoned);
+    private bool IndustryCanTake(int i) => WhyNoZone(Grid.FromIndex(i)) == Obstacle.None;
 
     /// <summary>What preparing the rectangle for a kind of industry costs: every cell that is not that kind yet.</summary>
     public long QuoteIndustry(Int2 a, Int2 b, IndustryKind kind)
@@ -201,7 +200,8 @@ public sealed partial class SimWorld
         }
         var b = NewBuilding(cell, kind, ZoneType.None, size);
         foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
-        b.AccessCell = FindAccess(b);
+        OpenDoors(b);
+        if (kind == BuildingKind.CoachTerminal) OpenTerminal(b);
         RecomputeUtilities();
         RecomputeCivic();
         Emit(SimEvent.Built);
@@ -217,7 +217,7 @@ public sealed partial class SimWorld
     private Building NewBuilding(Int2 cell, BuildingKind kind, ZoneType zone, int size)
     {
         var id = _freeBuildingIds.Count > 0 ? _freeBuildingIds.Pop() : Buildings.Count;
-        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next(), LastCollectedDay = Clock.Day };
+        var b = new Building { Id = id, Cell = cell, Kind = kind, Zone = zone, Size = size, Seed = Rng.Next(), LastCollectedDay = Clock.Day, OpenedDay = Clock.Day };
         if (id == Buildings.Count) Buildings.Add(b);
         else Buildings[id] = b;
         CityVersion++;
@@ -232,7 +232,10 @@ public sealed partial class SimWorld
         EvictOccupants(b);
         if (b.IsMall) VoidDeliveries(id);
         if (b.IsMall) Life.ForgetMall(id);
+        if (b.IsMall) Outsiders.MallGone(id);
         if (Specs.IsPark(b.Kind)) Life.ForgetPark(id);
+        _parks.Close(id);
+        ForgetTrips(id);
         ForgetVenue(id);
         for (var dy = 0; dy < b.Size; dy++)
         for (var dx = 0; dx < b.Size; dx++)
@@ -240,6 +243,7 @@ public sealed partial class SimWorld
         Buildings[id] = null;
         _freeBuildingIds.Push(id);
         if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) Transit.Metro.RemoveStation(id, b.AccessCell, Clock.PhysicsSeconds);
+        if (b.Kind == BuildingKind.CoachTerminal) Transit.Buses.RemoveTerminal(id, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);

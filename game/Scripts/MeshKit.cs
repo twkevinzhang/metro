@@ -375,6 +375,32 @@ public sealed class MeshKit
     /// </summary>
     public MeshKit Without(float size)
     {
+        var (part, box) = Loose();
+        var kit = new MeshKit { Map = Map };
+        for (var i = 0; i < part.Length * 3; i++)
+        {
+            var d = box[part[i / 3]].Size;
+            var second = d.X + d.Y + d.Z - Mathf.Max(d.X, Mathf.Max(d.Y, d.Z)) - Mathf.Min(d.X, Mathf.Min(d.Y, d.Z));
+            if (second < size) continue;
+            kit.V.Add(V[i]);
+            kit.N.Add(N[i]);
+            kit.C.Add(C[i]);
+        }
+        return kit;
+    }
+
+    /// <summary>The boxes around the parts that hang together by shared corners.</summary>
+    public List<Aabb> Parts()
+    {
+        var (part, box) = Loose();
+        var parts = new List<Aabb>();
+        for (var t = 0; t < part.Length; t++) if (part[t] == t) parts.Add(box[t]);
+        return parts;
+    }
+
+    /// <summary>By triangle: one that stands for the part it belongs to, and by such a triangle the box around that part.</summary>
+    private (int[] Part, Aabb[] Box) Loose()
+    {
         var count = V.Count / 3;
         var group = new int[count];
         for (var t = 0; t < count; t++) group[t] = t;
@@ -398,18 +424,89 @@ public sealed class MeshKit
             var r = Root(i / 3);
             (min[r], max[r]) = (min[r].Min(V[i]), max[r].Max(V[i]));
         }
-        var kit = new MeshKit { Map = Map };
-        for (var i = 0; i < count * 3; i++)
+        var box = new Aabb[count];
+        for (var t = 0; t < count; t++)
         {
-            var r = Root(i / 3);
-            var d = max[r] - min[r];
-            var second = d.X + d.Y + d.Z - Mathf.Max(d.X, Mathf.Max(d.Y, d.Z)) - Mathf.Min(d.X, Mathf.Min(d.Y, d.Z));
-            if (second < size) continue;
-            kit.V.Add(V[i]);
-            kit.N.Add(N[i]);
-            kit.C.Add(C[i]);
+            group[t] = Root(t);
+            if (group[t] == t) box[t] = new(min[t], max[t] - min[t]);
+        }
+        return (group, box);
+    }
+
+    /// <summary>
+    /// A copy with some of the ground left free, as rectangles in x and z: small things that stand there are gone, fences and other
+    /// low or thin things end where it begins. The ground itself stays, and so does what hangs above.
+    /// </summary>
+    public MeshKit Without(Godot.Rect2[] free)
+    {
+        const float ground = 0.17f, above = 3.4f, small = 5;
+        var (part, box) = Loose();
+        var kit = new MeshKit { Map = Map };
+        // a parked bus goes whole, with its wheels and windows
+        var buses = new List<Godot.Rect2>();
+        for (var t = 0; t < part.Length; t++)
+        {
+            if (part[t] != t || box[t] is not { Position.Y: < 1.5f, Size.Y: > 1.5f and < above } b) continue;
+            float wide = System.Math.Max(b.Size.X, b.Size.Z), deep = System.Math.Min(b.Size.X, b.Size.Z);
+            var at = new Godot.Rect2(b.Position.X, b.Position.Z, b.Size.X, b.Size.Z);
+            if (wide is >= small and < 14 && deep is > 1.8f and < 3 && System.Array.Exists(free, f => f.Intersects(at))) buses.Add(at.Grow(0.4f));
+        }
+        for (var t = 0; t < part.Length; t++)
+        {
+            var b = box[part[t]];
+            var over = new Godot.Rect2(b.Position.X, b.Position.Z, b.Size.X, b.Size.Z);
+            var shape = new List<(Vector3 V, Vector3 N, Color C)> { (V[t * 3], N[t * 3], C[t * 3]), (V[t * 3 + 1], N[t * 3 + 1], C[t * 3 + 1]), (V[t * 3 + 2], N[t * 3 + 2], C[t * 3 + 2]) };
+            if (b.End.Y > ground && buses.Exists(at => at.Encloses(over))) continue;
+            List<List<(Vector3 V, Vector3 N, Color C)>> left = [shape];
+            foreach (var r in free)
+            {
+                if (b.End.Y <= ground || !r.Intersects(over)) continue;
+                if (System.Math.Max(b.Size.X, b.Size.Z) < small)
+                {
+                    if (r.HasPoint(over.GetCenter()) || b.Position.Y < above && r.Intersection(over).Area > 0.3f * over.Area) { left.Clear(); break; }
+                }
+                else if (b.Position.Y < above && (b.End.Y < above || System.Math.Min(b.Size.X, b.Size.Z) < 0.6f))
+                {
+                    var next = new List<List<(Vector3 V, Vector3 N, Color C)>>();
+                    foreach (var piece in left) Around(piece, r, next);
+                    left = next;
+                }
+            }
+            foreach (var piece in left)
+                for (var i = 1; i + 1 < piece.Count; i++)
+                    foreach (var p in new[] { piece[0], piece[i], piece[i + 1] }) { kit.V.Add(p.V); kit.N.Add(p.N); kit.C.Add(p.C); }
         }
         return kit;
+    }
+
+    /// <summary>Cuts a flat shape into what lies on each side of a rectangle and drops what lies within.</summary>
+    private static void Around(List<(Vector3 V, Vector3 N, Color C)> shape, Godot.Rect2 r, List<List<(Vector3 V, Vector3 N, Color C)>> into)
+    {
+        System.Func<Vector3, float>[] beyond = [p => r.Position.X - p.X, p => p.X - r.End.X, p => r.Position.Y - p.Z, p => p.Z - r.End.Y];
+        foreach (var side in beyond)
+        {
+            var outside = Cut(shape, side, 1);
+            if (outside.Count > 2) into.Add(outside);
+            shape = Cut(shape, side, -1);
+            if (shape.Count < 3) return;
+        }
+
+        static List<(Vector3, Vector3, Color)> Cut(List<(Vector3 V, Vector3 N, Color C)> shape, System.Func<Vector3, float> side, int sign)
+        {
+            var kept = new List<(Vector3, Vector3, Color)>();
+            for (var i = 0; i < shape.Count; i++)
+            {
+                var (a, b) = (shape[i], shape[(i + 1) % shape.Count]);
+                float da = side(a.V) * sign, db = side(b.V) * sign;
+                if (da >= 0) kept.Add(a);
+                if (da > 0 && db < 0 || da < 0 && db > 0)
+                {
+                    var t = da / (da - db);
+                    kept.Add((a.V.Lerp(b.V, t), a.N.Lerp(b.N, t), a.C.Lerp(b.C, t)));
+                }
+            }
+            return kept;
+        }
     }
 
     public ArrayMesh ToMesh(Material? material = null, ArrayMesh? into = null)

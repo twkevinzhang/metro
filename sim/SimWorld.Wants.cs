@@ -13,6 +13,8 @@ public enum WantTip : byte
     /// <summary>Homes: nobody comes without work. Shops: nobody lives here yet.</summary>
     MoreJobs, MoreHomes,
     Commute, Freight, Staff,
+    /// <summary>Its goods have nowhere to go: build logistics.</summary>
+    Unshipped,
     Schools, LandValue,
 }
 
@@ -49,7 +51,22 @@ public sealed partial class SimWorld
     public WantNote Explain(Want w)
     {
         var note = _wants.Explain(w);
+        if (note is { Cause: WantCause.Freight, Turn: WantTurn.Low or WantTurn.Fell } && Unshipped(Wants.KindOf(w))) note = note with { Cause = WantCause.Unshipped };
         return note.Now >= WorthZoning && KeptOffBy(w) is { } cause ? note with { Cause = cause, Turn = WantTurn.Low, Figure = 0 } : note;
+    }
+
+    /// <summary>Whether firms of this kind are held up more by nobody taking their goods than by the roads.</summary>
+    private bool Unshipped(IndustryKind k)
+    {
+        var (roads, yard) = (0f, 0f);
+        foreach (var b in Buildings)
+        {
+            if (b is not { Zone: ZoneType.Industrial, Abandoned: false } || b.Industry != k) continue;
+            var held = b.LastDay.HeldUp;
+            roads += held.Roads;
+            yard += held.Yard;
+        }
+        return yard > roads;
     }
 
     private WantCause? KeptOffBy(Want w)
@@ -82,7 +99,7 @@ public sealed partial class SimWorld
                 foreach (var k in FirmSpecs.All)
                     if (_wants.WorstTrouble(k) is var t && t.Lost > lost) (trouble, lost, whose) = (t.Cause, t.Lost, Wants.Of(k));
                 if (lost >= TroubleCounts)
-                    return new(trouble switch { WantCause.Commute => WantTip.Commute, WantCause.Freight => WantTip.Freight, _ => WantTip.Staff }, whose);
+                    return new(trouble switch { WantCause.Commute => WantTip.Commute, WantCause.Freight => Unshipped(Wants.KindOf(whose)) ? WantTip.Unshipped : WantTip.Freight, _ => WantTip.Staff }, whose);
                 // the keenest that could come, or else what stands in the way of the keenest
                 WantAdvice blocked = default;
                 foreach (var w in WantsOf(who).OrderByDescending(w => IndustryDemand(Wants.KindOf(w))))

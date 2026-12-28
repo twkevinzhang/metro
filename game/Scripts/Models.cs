@@ -12,13 +12,17 @@ namespace OpenCity.Game;
 /// ground, and faces +Z: gates, entrances and driveways are on the +Z edge.
 /// Built like a model kit: many small parts, each painted (vertex colour) and given a surface kind (see ModelShaders).
 /// </summary>
-public static class Models
+public static partial class Models
 {
-    private static readonly Dictionary<BuildingKind, ArrayMesh> Cache = new();
+    private static readonly Dictionary<(BuildingKind, Sides), ArrayMesh> Cache = new();
 
-    public static ArrayMesh Build(BuildingKind kind)
+    public static bool Has(BuildingKind kind, Face[]? faces) => Cache.ContainsKey(KeyOf(kind, faces));
+
+    /// <param name="faces">What it has on its four sides; as it is for show, with one street in front, when left out.</param>
+    public static ArrayMesh Build(BuildingKind kind, Face[]? faces = null)
     {
-        if (Cache.TryGetValue(kind, out var m)) return m;
+        var key = KeyOf(kind, faces);
+        if (Cache.TryGetValue(key, out var m)) return m;
         _k = new MeshKit();
         _g = new MeshKit();
         _r = new Random(1000 + (int)kind);
@@ -29,6 +33,9 @@ public static class Models
             case BuildingKind.SewagePlant: SewagePlant(); break;
             case BuildingKind.GarbageDump: GarbageDump(); break;
             case BuildingKind.BusDepot: BusDepot(); break;
+            case BuildingKind.CoachTerminal: CoachTerminal(); break;
+            case BuildingKind.CarPark: CarPark(faces ?? InFront); break;
+            case BuildingKind.ParkingGarage: ParkingGarage(faces ?? InFront); break;
             case BuildingKind.MetroStation: MetroStation(); break;
             case BuildingKind.MetroPortal: MetroPortal(); break;
             case BuildingKind.ElementarySchool: ElementarySchool(); break;
@@ -47,31 +54,36 @@ public static class Models
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));
                 break;
         }
+        if (faces is not null && !Specs.IsCarPark(kind)) Entrances(kind, faces);
         var paint = KitMaterial(allNight: kind is BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic);
         var mesh = new ArrayMesh();
         _k.AppendSurface(mesh, paint);
         _g.AppendSurface(mesh, GlowMaterial());
         Triangles[kind] = _k.Triangles + _g.Triangles;
-        Lean[kind] = Array.ConvertAll(LeanSizes, size =>
+        Lean[key] = Array.ConvertAll(LeanSizes, size =>
         {
             var lean = new ArrayMesh();
             _k.Without(size).AppendSurface(lean, paint);
             _g.Without(size).AppendSurface(lean, GlowMaterial());
             return lean;
         });
-        return Cache[kind] = mesh;
+        return Cache[key] = mesh;
     }
 
     /// <summary>Parts thinner than this many metres are left off the models seen from the middle distance and from far away.</summary>
     private static readonly float[] LeanSizes = { 0.7f, 1.8f };
-    private static readonly Dictionary<BuildingKind, ArrayMesh[]> Lean = new();
+    private static readonly Dictionary<(BuildingKind, Sides), ArrayMesh[]> Lean = new();
 
     /// <summary>The model without its small parts: 0 for the middle distance, 1 for far away.</summary>
-    public static ArrayMesh BuildLean(BuildingKind kind, int level)
+    public static ArrayMesh BuildLean(BuildingKind kind, int level, Face[]? faces = null)
     {
-        Build(kind);
-        return Lean[kind][level];
+        Build(kind, faces);
+        return Lean[KeyOf(kind, faces)][level];
     }
+
+    private static readonly Face[] InFront = [new(FaceKind.Full, 0, 0), default, default, default];
+
+    private static (BuildingKind, Sides) KeyOf(BuildingKind kind, Face[]? faces) => (kind, Faces.CodeOf(faces));
 
     /// <summary>Triangle count of each model built so far.</summary>
     public static readonly Dictionary<BuildingKind, int> Triangles = new();
@@ -2396,6 +2408,58 @@ public static class Models
         Box(-4, 8.4f, 20.3f, 4, 10.7f, 20.36f, As(C(0xffffff), Sign));
         for (var i = 0; i < 4; i++) Box(-3.6f + i * 1.8f, 9.4f, 20.36f, -2.1f + i * 1.8f, 10.4f, 20.4f, As(C(0x2f6fb0), Sign));
         foreach (var x in new[] { -2.5f, 2.5f }) _k.Tube(V(x, 8.4f, 20.2f), V(x, 8.4f, 20.45f), 0.6f, 10, DarkSteel);
+    }
+
+    /// <summary>Three platforms side by side under one curved white roof, open all round, with coaches between them and a hall at the back.</summary>
+    private static void CoachTerminal()
+    {
+        const uint coach = 0x1b6272;
+        var petrol = C(coach, Metal);
+        Lot(23.6f, C(0xb0ab9e, Concrete), Conc);
+        Rect(-22.8f, -11, 22.8f, 23.3f, 0.06f, Asph);
+        // --- the hall where people wait: glass to the platforms, a petrol band along its edge
+        Box(-22, 0, -22, 22, 5.2f, -13, C(0xe6e3da, Concrete));
+        Box(-22.4f, 5.2f, -22.4f, 22.4f, 5.9f, -12.2f, petrol);
+        for (var i = 0; i < 11; i++) Box(-21.2f + i * 3.9f, 0.5f, -13, -17.9f + i * 3.9f, 4.4f, -12.9f, C(0x9fc6d8, Gloss));
+        Rect(-22.8f, -12.9f, 22.8f, -10.6f, 0.1f, Paver);
+        // --- three platforms, each with its columns, benches and a sign
+        for (var i = 0; i < 3; i++)
+        {
+            var x = -14f + i * 14f;
+            Box(x - 1.7f, 0, -10.6f, x + 1.7f, 0.3f, 17, Paver);
+            Box(x - 1.75f, 0.3f, -10.6f, x - 1.5f, 0.34f, 17, Yellow);
+            Box(x + 1.5f, 0.3f, -10.6f, x + 1.75f, 0.34f, 17, Yellow);
+            foreach (var z in new[] { -7f, 3f, 13f })
+            {
+                Box(x - 0.25f, 0.3f, z - 0.25f, x + 0.25f, 7.4f, z + 0.25f, White);
+                Box(x - 0.45f, 6.9f, z - 1.6f, x + 0.45f, 7.1f, z + 1.6f, LampCool, bottom: true);
+            }
+            foreach (var z in new[] { -2f, 8f }) Box(x - 0.4f, 0.75f, z - 1.8f, x + 0.4f, 0.9f, z + 1.8f, C(0x9a6b3f));
+            Box(x - 1.1f, 4.2f, 16.2f, x + 1.1f, 6, 16.5f, As(C(coach), Sign));
+            for (var n = 0; n <= i; n++) Box(x - 0.2f * i - 0.1f + n * 0.4f, 4.6f, 16.5f, x - 0.2f * i + 0.1f + n * 0.4f, 5.6f, 16.54f, As(C(0xffffff), Sign));
+            _g.Fan(V(x, 0.36f, 3), 8f, 12, new Color(0.42f, 0.45f, 0.48f), Colors.Black, 1.2f, 0.8f);
+        }
+        // --- one roof over all three, a shallow wave from platform to platform
+        const int steps = 24;
+        float Wave(float x) => 7.6f + 1.1f * Mathf.Cos(x / 14f * Mathf.Tau);
+        for (var i = 0; i < steps; i++)
+        {
+            float x0 = -21 + i * 42f / steps, x1 = -21 + (i + 1) * 42f / steps, y0 = Wave(x0), y1 = Wave(x1);
+            // glass over the lanes, so the coaches show
+            var sheet = Mathf.Abs(Mathf.PosMod((x0 + x1) / 2 + 7, 14) - 7) > 4.4f ? C(0xb9d6de, Gloss) : White;
+            var n = new Vector3(y0 - y1, x1 - x0, 0).Normalized();
+            _k.QuadAuto(V(x0, y0, 15.5f), V(x1, y1, 15.5f), V(x1, y1, -9.5f), V(x0, y0, -9.5f), n, sheet);
+            _k.QuadAuto(V(x0, y0 - 0.35f, 15.5f), V(x1, y1 - 0.35f, 15.5f), V(x1, y1 - 0.35f, -9.5f), V(x0, y0 - 0.35f, -9.5f), -n, C(0xd9dcdc, Metal));
+            _k.QuadAuto(V(x0, y0 - 0.35f, 15.5f), V(x1, y1 - 0.35f, 15.5f), V(x1, y1, 15.5f), V(x0, y0, 15.5f), Vector3.Back, petrol);
+        }
+        // --- coaches in two of the lanes, nose to the street
+        Bus(-7, 9.5f, 90, coach);
+        Bus(7, 4.5f, 90, coach);
+        // --- a mast to be seen from afar
+        Box(20.2f, 0, 19.6f, 20.8f, 12.5f, 20.2f, White);
+        Box(18.6f, 8.8f, 19.5f, 22.4f, 12.4f, 20.3f, petrol);
+        Box(19.2f, 9.7f, 20.3f, 21.8f, 11.6f, 20.36f, As(C(0xffffff), Sign));
+        for (var i = 0; i < 3; i++) Box(19.4f + i * 0.8f, 10.6f, 20.36f, 20f + i * 0.8f, 11.3f, 20.4f, As(C(coach), Sign));
     }
 
     private static void FireStation()

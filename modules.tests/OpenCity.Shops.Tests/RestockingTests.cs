@@ -132,7 +132,7 @@ public class RestockingTests
         var a = t.Restocking.Order(mall, Offer.FromOutside(Gate, 10), [])!.Value;
         t.Restocking.Order(other, Offer.FromOutside(Gate, 10), []);
         var b = t.Restocking.Order(mall, NoGate, [Park(7, 10)])!.Value;
-        Assert.Equal([new(a.Trip.Owner, ShopTown.Street(50), -1), new(b.Trip.Owner, ShopTown.Street(50), 7)], t.Restocking.Cancel(mall));
+        Assert.Equal([new(a.Trip.Owner, -1), new(b.Trip.Owner, 7)], t.Restocking.Cancel(mall));
         Assert.Equal((0, 75), (t[mall].OnTheWay, t[other].OnTheWay));
         Assert.Empty(t.Restocking.Cancel(mall));
 

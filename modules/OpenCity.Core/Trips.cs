@@ -63,13 +63,19 @@ public readonly record struct TripOwner(TripPurpose Purpose, int Id)
 /// <summary>A vehicle to be sent from one road cell to another.</summary>
 /// <param name="Kind">One of <see cref="VehicleKinds"/>.</param>
 /// <param name="FromOutside">It drives up from beyond the edge of the map and enters through the gate <paramref name="From"/>.</param>
-/// <param name="DepotCell">For a bus that starts or ends its trip in its depot: the depot's road cell; -1 for everybody else.</param>
-public readonly record struct TripRequest(TripOwner Owner, byte Kind, int From, int To, bool FromOutside = false, int DepotCell = -1);
+/// <param name="ToOutside">A bus that drives on off the map at <paramref name="To"/>, a gate, in place of standing there.</param>
+/// <param name="FromLot">The building it comes out of, -1 when it sets off in the street. Whoever puts it on the road picks the door.</param>
+/// <param name="ToLot">The building it goes into, -1 when it stops in the street.</param>
+/// <param name="FromSide">The side of <paramref name="From"/> (a <see cref="Dir4"/>) with the building it comes out of, -1 for the street itself.</param>
+/// <param name="ToSide">The same for <paramref name="To"/>.</param>
+public readonly record struct TripRequest(TripOwner Owner, byte Kind, int From, int To, bool FromOutside = false, bool ToOutside = false,
+    int FromLot = -1, int ToLot = -1, int FromSide = -1, int ToSide = -1);
 
 public enum TripOutcome : byte { Arrived, NoRoute, RoadGone, TurnedBack, GaveUp, GateClosed }
 
 /// <summary>How a trip ended, and the physics seconds it took.</summary>
-public readonly record struct TripResult(TripOwner Owner, TripOutcome Outcome, float Seconds)
+/// <param name="At">The road cell it was bound for by then, or -1.</param>
+public readonly record struct TripResult(TripOwner Owner, TripOutcome Outcome, float Seconds, int At = -1)
 {
     public bool Failed => Outcome != TripOutcome.Arrived;
 }

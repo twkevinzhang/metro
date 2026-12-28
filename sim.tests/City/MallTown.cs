@@ -35,6 +35,14 @@ internal static class MallTown
         return w;
     }
 
+    /// <summary>Power and water for whatever stands, where a test has no use for plants. Until the city next looks at its supplies.</summary>
+    public static void LightUp(this SimWorld w)
+    {
+        foreach (var b in w.Buildings)
+            if (b is not null) (b.Powered, b.Watered) = (true, true);
+        w.RecomputeCivic();
+    }
+
     /// <summary>Puts up one building, whatever the demand, and fixes its size.</summary>
     public static Building Grow(SimWorld w, Int2 cell, ZoneType zone, int level, bool low = false)
     {
@@ -72,6 +80,12 @@ internal static class MallTown
 
     /// <summary>Land of the other density: what stands on it neither grows nor changes by itself.</summary>
     public static void Fix(SimWorld w, Building b) => w.LowDensity[Grid.Index(b.Cell)] = !b.Low;
+
+    /// <summary>Has cars of nobody's stand on the spaces a building has left, all but so many: whoever finds none has to walk or ride.</summary>
+    public static void FillSpaces(this SimWorld w, Building b, int but = 0)
+    {
+        while (w.Parks.Report(b.Id) is var now && now.Taken < now.Spaces - but) Assert.True(w.Parks.Take(b.Id, staff: false) >= 0);
+    }
 
     public static Building At(this SimWorld w, int x) => w.BuildingOn(new(x, Y - 1))!;
 

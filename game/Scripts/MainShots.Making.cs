@@ -96,7 +96,7 @@ public partial class Main
         await Click(new(48, y), "07-bus-second");
         await Click(new(48, y + 12), "08-bus-round");
         await Click(new(43, y), "09-bus-loop");
-        await Button(_hud.LinkButtons(true).ChipPoint(-1), MouseButton.Left);
+        await Button(_hud.LinkButtons(true).StripPoint(-1), MouseButton.Left);
         await Click(new(60, y + 12), "10-bus-new");
         await Click(new(48, y + 12), "11-bus-interchange");
         _hud.PressTool(Tool.MetroLine);
@@ -114,6 +114,52 @@ public partial class Main
         foreach (var at in new Int2[] { new(43, y), new(48, y), new(60, y + 12) }) await Click(at);
         await Button(_hud.LinkButtons(true).LoopPoint, MouseButton.Left);
         await Shot("16-looped");
+        // the lines to choose from: a circle, one with more stops than there is room for, as many lines as there can be, and one pointed at
+        _hud.PressTool(Tool.Station);
+        await Shot("20-strips-metro");
+        _hud.PressTool(Tool.BusStop);
+        await Shot("21-strips-few");
+        Host.ReadLocked(w =>
+        {
+            for (var x = 32; x < 70; x += 3) if (!w.Buses.Stops.ContainsKey(Grid.Index(x, y))) w.ToggleBusStop(new(x, y));
+            w.CreateBusLine([.. Enumerable.Range(0, 12).Select(i => new Int2(32 + i * 3, y))], false);
+            for (var x = 32; w.Buses.Lines.Count < BusNetwork.MaxLines; x += 3) w.CreateBusLine([new(x, y), new(x + 3, y), new(x + 6, y)], false);
+        });
+        await Wait(0.3);
+        await Shot("22-strips-full");
+        var strip = _hud.LinkButtons(true).StripPoint(Tools.LinkLines[1].Id);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = ToWindow(strip), GlobalPosition = ToWindow(strip) });
+        await Shot("23-strips-pointed");
+        GD.Print($"LINKING pointed lit={Tools.Lit}=={Tools.LinkLines[1].Id}");
+        // the bin of a bus line goes at the second press, that of a metro line asks first
+        async Task Point(Vector2 at)
+        {
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = ToWindow(at), GlobalPosition = ToWindow(at) });
+            await Wait(0.3);
+        }
+        var doomed = Tools.LinkLines[3].Id;
+        await Point(_hud.LinkButtons(true).StripPoint(doomed));
+        await Shot("24-bin");
+        await Button(_hud.LinkButtons(true).BinPoint(doomed), MouseButton.Left);
+        await Wait(0.3);
+        GD.Print($"LINKING bin once lines={Tools.LinkLines.Count}==12");
+        await Shot("25-bin-armed");
+        await Button(_hud.LinkButtons(true).BinPoint(doomed), MouseButton.Left);
+        await Wait(0.5);
+        GD.Print($"LINKING bin twice lines={Tools.LinkLines.Count}==11 gone={Tools.LinkLines.All(l => l.Id != doomed)}");
+        await Shot("26-bin-gone");
+        _hud.PressTool(Tool.Station);
+        await Wait(0.3);
+        var tube = Tools.LinkLines[0].Id;
+        await Point(_hud.LinkButtons(false).StripPoint(tube));
+        await Shot("27-metro-bin");
+        await Button(_hud.LinkButtons(false).BinPoint(tube), MouseButton.Left);
+        await Wait(0.3);
+        await Shot("28-metro-asks");
+        _hud.Answer(true);
+        await Wait(0.5);
+        GD.Print($"LINKING metro lines={Tools.LinkLines.Count}==0");
+        await Shot("29-metro-gone");
         Settings.SetAutoLink(false);
         _hud.PressTool(Tool.BusStop);
         await Click(new(55, y));

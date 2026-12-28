@@ -24,6 +24,8 @@ public sealed class Safety
         /// <summary>Road cell the car was last seen on.</summary>
         public int Cell;
         public int Dest;
+        /// <summary>The building it is at or bound for, its own station included; -1 while it only cruises the streets.</summary>
+        public int Lot;
         public bool Driving;
         /// <summary>Heading for a crime rather than cruising.</summary>
         public bool Chasing;
@@ -103,7 +105,7 @@ public sealed class Safety
     // ---- crime level ----
 
     /// <summary>
-    /// Crime of every zoned building: poor land, a jobless city, unschooled homes and derelict neighbours raise it,
+    /// Crime of every zoned building: poor land, a jobless city, derelict neighbours and people without schooling raise it,
     /// police cover and streets that patrols really get to lower it. Villages have none.
     /// </summary>
     internal void Assess(in Headcount people, ReadOnlySpan<Conditions> conditions, ServiceReach police)
@@ -130,10 +132,10 @@ public sealed class Safety
             var occupants = _map.Buildings.Occupants(b.Id);
             var crime = CivicSpecs.CrimeBase + CivicSpecs.CrimeFromLowValue * (1 - conditions[b.Id].LandValue) + jobless
                 + CivicSpecs.CrimeFromBlight * Math.Min(1f, _blight[i])
+                + Math.Min(CivicSpecs.CrimeFromUnschooledMax, CivicSpecs.CrimePerHundredUnschooled * conditions[b.Id].Unschooled / 100)
                 - CivicSpecs.CrimePoliceRelief * police.At(i)
                 - CivicSpecs.CrimePatrolRelief * _patrolAvg[i]
                 + state.CrimeHeat;
-            if (b.Zone == ZoneType.Residential) crime += CivicSpecs.CrimeFromNoSchool * (1 - state.Education);
             state.Crime = Math.Clamp(crime, 0f, 1f);
             sum += state.Crime * occupants;
             heads += occupants;
@@ -188,7 +190,7 @@ public sealed class Safety
         {
             if (tick - _crimes[i].StartTick < CrimeTicks) continue;
             Heat(_crimes[i].Cell, CivicSpecs.CrimeHeatStep);
-            if (_crimes[i].Steals && _map.On(_crimes[i].Cell) is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial or ZoneType.Industrial } robbed) _states[robbed.Id]!.Thefts++;
+            if (_map.On(_crimes[i].Cell) is { Kind: BuildingKind.Zoned } victim) _states[victim.Id]!.GotAway++;
             _crimes.RemoveAt(i);
         }
         if (minute % CivicSpecs.RefillMinutes == 0) EnsurePatrols();
@@ -272,7 +274,7 @@ public sealed class Safety
         return null;
     }
 
-    private Lot? OpenStation(int id) => _map.Find(id) is { Kind: BuildingKind.PoliceStation, AccessCell: >= 0 } s ? s : null;
+    private Lot? OpenStation(int id) => _map.Find(id) is { Kind: BuildingKind.PoliceStation } s && _map.Open(s) ? s : null;
 
     /// <summary>Every open station has its full set of cars out; cars of a station that lost its road go home.</summary>
     private void EnsurePatrols()
@@ -284,12 +286,12 @@ public sealed class Safety
         }
         foreach (var b in _map.Lots())
         {
-            if (b is not { Kind: BuildingKind.PoliceStation, AccessCell: >= 0 }) continue;
+            if (b.Kind != BuildingKind.PoliceStation || !_map.Open(b)) continue;
             var out_ = 0;
             foreach (var car in _patrols)
                 if (car.Station == b.Id) out_++;
             for (; out_ < CivicSpecs.PatrolCars; out_++)
-                _patrols.Add(new PatrolCar { Id = _nextPatrolId++, Station = b.Id, Cell = b.AccessCell, Dest = b.AccessCell });
+                _patrols.Add(new PatrolCar { Id = _nextPatrolId++, Station = b.Id, Cell = b.AccessCell, Dest = b.AccessCell, Lot = b.Id });
         }
     }
 
@@ -314,19 +316,19 @@ public sealed class Safety
     {
         if (OpenStation(car.Station) is not { } station) return;
         var roads = _map.Roads;
-        var from = car.Cell >= 0 && roads.Lanes[car.Cell] > 0 && !roads.Highway[car.Cell] ? car.Cell : station.AccessCell;
-        var comp = _map.ComponentOf(station.AccessCell);
+        var stays = car.Cell >= 0 && roads.Lanes[car.Cell] > 0 && !roads.Highway[car.Cell];
+        var (from, fromLot) = stays ? (car.Cell, car.Lot) : (station.AccessCell, station.Id);
         var here = Grid.FromIndex(from);
-        var dest = -1;
+        int dest = -1, lot = -1;
         if (!car.Failed)
         {
             var best = int.MaxValue;
             foreach (var e in _crimes)
             {
-                if (_map.On(e.Cell) is not { AccessCell: >= 0 } b || _map.ComponentOf(b.AccessCell) != comp) continue;
-                if (!Reach.Covers(station.Cell, station.Size, e.Cell, CivicSpecs.ServiceRadius) || Chased(b.AccessCell)) continue;
+                if (_map.On(e.Cell) is not { AccessCell: >= 0 } b || !_map.Meet(station, b)) continue;
+                if (!Reach.Covers(station.Cell, station.Size, e.Cell, CivicSpecs.ServiceRadius) || Chased(b)) continue;
                 var d = e.Cell.ManhattanTo(here);
-                if (d < best) { best = d; dest = b.AccessCell; }
+                if (d < best) (best, dest, lot) = (d, b.AccessCell, b.Id);
             }
         }
         car.Chasing = dest >= 0;
@@ -337,21 +339,31 @@ public sealed class Safety
             var c = new Int2(station.Cell.X - CivicSpecs.ServiceRadius + _rng.Next(side), station.Cell.Y - CivicSpecs.ServiceRadius + _rng.Next(side));
             if (!Grid.InBounds(c) || !Reach.Covers(station.Cell, station.Size, c, CivicSpecs.ServiceRadius)) continue;
             var i = Grid.Index(c);
-            if (i != from && roads.Lanes[i] > 0 && !roads.Highway[i] && _map.ComponentOf(i) == comp) dest = i;
+            if (i != from && roads.Lanes[i] > 0 && !roads.Highway[i] && Array.Exists(station.Doors, d => _map.ComponentOf(d.Cell) == _map.ComponentOf(i))) dest = i;
         }
-        if (dest < 0) dest = station.AccessCell;
+        if (dest < 0) (dest, lot) = (station.AccessCell, station.Id);
         if (dest == from && !car.Chasing) return;
         // a crime on this very cell is reached within the order, so the car has to be on its way before
         car.Cell = from;
         car.Dest = dest;
+        car.Lot = lot;
         car.Driving = true;
-        _send(new ServiceOrder.Go(new TripRequest(OwnerOf(car), VehicleKinds.Police, from, dest)));
+        _send(new ServiceOrder.Go(new TripRequest(OwnerOf(car), VehicleKinds.Police, from, dest, FromLot: fromLot, ToLot: lot)));
     }
 
-    private bool Chased(int accessCell)
+    private bool Chased(in Lot building)
     {
         foreach (var car in _patrols)
-            if (car.Driving && car.Chasing && car.Dest == accessCell) return true;
+            if (car.Driving && car.Chasing && building.Doors.At(car.Dest)) return true;
+        return false;
+    }
+
+    /// <summary>Whether a car is on its way to a crime that still goes on.</summary>
+    public bool Chases(int id)
+    {
+        if (Patrol(id) is not { Driving: true, Chasing: true } car) return false;
+        foreach (var e in _crimes)
+            if (_map.On(e.Cell) is { } b && b.Doors.At(car.Dest)) return true;
         return false;
     }
 
@@ -360,7 +372,12 @@ public sealed class Safety
         if (Patrol(id) is not { } car) return;
         car.Driving = false;
         car.Failed = failed;
-        if (failed) return;
+        if (failed)
+        {
+            // it stands in the street, not at the building it was sent to
+            car.Lot = -1;
+            return;
+        }
         car.Cell = car.Dest;
         PatrolPasses(car.Cell);
     }

@@ -61,7 +61,15 @@ public sealed partial class SimWorld
         var b = Buildings[id]!;
         var station = b.Kind == BuildingKind.MetroStation;
         if (!Pay(QuoteMove(id, to), bond && station)) return false;
+        Shift(b, to);
+        Emit(SimEvent.Built);
+        return true;
+    }
 
+    /// <summary>Has a hand-placed building stand somewhere else; whatever grew there makes way.</summary>
+    private void Shift(Building b, Int2 to)
+    {
+        var id = b.Id;
         foreach (var c in Lot(b.Cell, b.Size)) Occupy(Grid.Index(c), -1);
         foreach (var c in Lot(to, b.Size))
         {
@@ -72,16 +80,16 @@ public sealed partial class SimWorld
         }
         var oldAccess = b.AccessCell;
         if (b.IsMall) VoidDeliveries(id);
+        _parks.Close(id);
         b.Cell = to;
-        b.AccessCell = FindAccess(b);
-        if (station) Transit.Metro.MoveStation(id, oldAccess, Clock.PhysicsSeconds);
+        OpenDoors(b);
+        if (b.Kind == BuildingKind.CoachTerminal) CoachesAfterChange();
+        if (b.Kind == BuildingKind.MetroStation) Transit.Metro.MoveStation(id, oldAccess, Clock.PhysicsSeconds);
         if (b.Kind == BuildingKind.GarbageDump) RecallTrucks(id);
         if (b.Kind == BuildingKind.PoliceStation) RecallPatrols(id);
         if (b.Kind is BuildingKind.FireStation or BuildingKind.Clinic) RecallResponders(id);
         RecomputeUtilities();
         RecomputeCivic();
         CityVersion++;
-        Emit(SimEvent.Built);
-        return true;
     }
 }

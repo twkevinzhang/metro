@@ -98,9 +98,15 @@ public static class Palette
         new(0.62f, 0.36f, 0.86f), new(0.1f, 0.74f, 0.78f), new(0.93f, 0.45f, 0.7f), new(0.6f, 0.42f, 0.25f),
     ];
 
+    /// <summary>Car parks: the blue of their signs.</summary>
+    public static readonly Color Parking = new(0.5f, 0.62f, 1f);
+
     public static Color MetroLine(int slot) => MetroLines[(slot % MetroLines.Length + MetroLines.Length) % MetroLines.Length];
 
-    public static Color BusLine(int slot) => BusLines[(slot % BusLines.Length + BusLines.Length) % BusLines.Length];
+    /// <summary>The coaches of every terminal: a petrol blue no line in the city has.</summary>
+    public static readonly Color Coach = new(0.06f, 0.36f, 0.46f);
+
+    public static Color BusLine(int slot) => slot == BusNetwork.CoachColor ? Coach : BusLines[(slot % BusLines.Length + BusLines.Length) % BusLines.Length];
 
     /// <summary>The same colour for 3D meshes, whose vertex and instance colours are read as linear.</summary>
     public static Color BusLine3D(int slot) => BusLine(slot).SrgbToLinear();

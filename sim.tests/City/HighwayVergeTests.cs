@@ -1,6 +1,6 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>Nothing is built on the strip along both sides of the highway itself; its ramps do not keep anybody away.</summary>
+/// <summary>Nothing is built on the strip along both sides of the highway itself unless a street runs there too; its ramps do not keep anybody away.</summary>
 public class HighwayVergeTests
 {
     private const int X = SimWorld.HighwayX, Y = 40;
@@ -30,7 +30,27 @@ public class HighwayVergeTests
         Assert.Equal(Obstacle.None, w.WhyNoLot(new(X - size - 1, 20), BuildingKind.LargePark));
         // said before that there is no street either
         Assert.Equal(Obstacle.BesideHighway, w.WhyNoLot(new(X + 1, 20), BuildingKind.Clinic));
-        Assert.False(w.PlaceStation(new(X + 1, Y + 1)));
+        Assert.False(w.PlaceStation(new(X + 1, 20)));
+    }
+
+    [Fact]
+    public void WithAStreetOfItsOwnTheStripMayBeBuiltOn()
+    {
+        var w = Town();
+        var beside = new Int2(X + 1, Y + 1);
+        Assert.Equal(Obstacle.None, w.WhyNoZone(beside));
+        w.PaintZone(beside, beside, ZoneType.Residential);
+        Assert.Equal(ZoneType.Residential, w.Zones[Grid.Index(beside)]);
+        w.PaintIndustry(new(X + 1, Y - 1), new(X + 1, Y - 1), IndustryKind.Headquarters);
+        Assert.Equal(IndustryKind.Headquarters, w.Industry[Grid.Index(X + 1, Y - 1)]);
+        // a street along the strip opens all of it, as the one across opens its end
+        Assert.Equal(Obstacle.BesideHighway, w.WhyNoZone(new(X + 1, Y + 5)));
+        Assert.True(w.PlaceRoad(new(X + 2, Y), new(X + 2, Y + 8), 2));
+        Assert.Equal(Obstacle.None, w.WhyNoZone(new(X + 1, Y + 5)));
+        // a big lot needs a street along any side of it
+        var size = Specs.Size(BuildingKind.LargePark);
+        Assert.Equal(Obstacle.None, w.WhyNoLot(new(X + 1, Y - size), BuildingKind.LargePark));
+        Assert.Equal(Obstacle.None, w.WhyNoLot(new(X + 1, Y - Specs.Size(BuildingKind.Clinic)), BuildingKind.Clinic));
     }
 
     [Fact]
@@ -82,7 +102,7 @@ public class HighwayVergeTests
     }
 
     [Fact]
-    public void LandZonedBeforeTheRule_StaysEmpty_AndWhatStandsThereStays()
+    public void LandZonedThere_FillsUpOnceItHasAStreet_AndMayBeClearedAway()
     {
         var w = Town();
         w.PlaceUtility(new(X + 5, Y + 1), BuildingKind.PowerPlant);
@@ -91,12 +111,14 @@ public class HighwayVergeTests
         w.Zones[Grid.Index(X + 1, Y + 1)] = ZoneType.Residential;
         w.PaintZone(new(X + 2, Y - 1), new(X + 4, Y - 1), ZoneType.Residential);
         var old = w.Build(new(X + 1, Y + 1));
+        w.Zones[Grid.Index(X + 1, 20)] = ZoneType.Residential;
         w.Prebuild(400);
-        Assert.Null(w.BuildingOn(new Int2(X + 1, Y - 1)));
+        Assert.NotNull(w.BuildingOn(new Int2(X + 1, Y - 1)));
+        Assert.Null(w.BuildingOn(new Int2(X + 1, 20)));
         Assert.NotNull(w.BuildingOn(new Int2(X + 2, Y - 1)));
         Assert.Same(old, w.BuildingOn(new Int2(X + 1, Y + 1)));
         // and may be cleared away
-        w.PaintZone(new(X + 1, Y - 1), new(X + 1, Y - 1), ZoneType.None);
-        Assert.Equal(ZoneType.None, w.Zones[Grid.Index(X + 1, Y - 1)]);
+        w.PaintZone(new(X + 1, 20), new(X + 1, 20), ZoneType.None);
+        Assert.Equal(ZoneType.None, w.Zones[Grid.Index(X + 1, 20)]);
     }
 }

@@ -222,22 +222,25 @@ public class EmergencyTests
     public void Fire_IsFoughtByTheEngineThatGetsThereSoonest()
     {
         var t = new Town();
-        t.AddHome(70);
+        var home = t.AddHome(70);
         t.Add(BuildingKind.FireStation, 66, size: 2);
-        t.Add(BuildingKind.FireStation, 100, size: 2);
+        var quick = t.Add(BuildingKind.FireStation, 100, size: 2);
         t.SetDrive(Town.Street(66), 90);
         t.SetDrive(Town.Street(100), 30);
         t.Civic.Emergency.StartFire(Scene);
         t.Civic.Emergency.Minute(0);
         // two engines each: 0 and 1 stand at the slow station
         var trip = Assert.Single(t.Trips);
-        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70)), trip);
+        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70), FromLot: quick, ToLot: home), trip);
         Assert.Equal(1, t.Civic.Emergency.FireEnginesOut);
 
         t.AtMinute(6);
         t.Civic.Emergency.Minute(6);
         Assert.Single(t.Trips); // somebody is on the way
+        Assert.True(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 0));
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
         Assert.True(Assert.Single(t.Civic.Emergency.Fires).Attended);
         Assert.Equal(6, t.Civic.Emergency.FireResponseToday);
 
@@ -246,6 +249,7 @@ public class EmergencyTests
         Assert.Empty(t.Civic.Emergency.Fires);
         Assert.Equal(1, t.Civic.Emergency.FiresOutToday);
         Assert.Equal((Town.Street(70), Town.Street(100)), (t.Trips[^1].From, t.Trips[^1].To));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2)); // on its way back
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
         Assert.Equal(0, t.Civic.Emergency.FireEnginesOut);
     }

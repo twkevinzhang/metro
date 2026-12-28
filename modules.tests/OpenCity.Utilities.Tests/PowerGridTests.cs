@@ -159,11 +159,11 @@ public class PowerGridTests
     public void ANewBuilding_TakesItsShare_AndAnUpgradeMore()
     {
         var g = AllThree(out var road);
-        Assert.True(g.CanServe(road, 400));
-        Assert.False(g.CanServe(road, 401));
-        Assert.False(g.CanServe(Grid.Index(60, Y), 1));
+        Assert.True(g.CanServe(Doors.Street(road), 400));
+        Assert.False(g.CanServe(Doors.Street(road), 401));
+        Assert.False(g.CanServe(Doors.Street(Grid.Index(60, Y)), 1));
         var b = new UtilityState();
-        g.Connect(b, road, 4);
+        g.Connect(b, Doors.Street(road), 4);
         Assert.Equal((true, true, true), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((396, 396, 396), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
         g.Reserve(4);
@@ -175,7 +175,7 @@ public class PowerGridTests
     {
         var g = AllThree(out var road, sewage: false);
         var b = new UtilityState();
-        g.Connect(b, road, 4);
+        g.Connect(b, Doors.Street(road), 4);
         Assert.Equal((true, true, false), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((396, 396, 0), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
     }
@@ -185,7 +185,7 @@ public class PowerGridTests
     {
         var g = new PowerGrid();
         var b = new UtilityState();
-        g.Connect(b, -1, 4);
+        g.Connect(b, [], 4);
         Assert.Equal((true, true, false), (b.Powered, b.Watered, b.Sewered));
         Assert.Equal((-4, -4, 0), (g.PowerSpare, g.WaterSpare, g.SewerSpare));
     }
@@ -210,5 +210,44 @@ public class PowerGridTests
         Assert.Equal(12, UtilitySpecs.Load(BuildingKind.Zoned, ZoneType.Industrial, IndustryKind.Electronics, 3, abandoned: false));
         Assert.Equal(0, UtilitySpecs.Load(BuildingKind.Zoned, ZoneType.Industrial, IndustryKind.Electronics, 3, abandoned: true));
         Assert.Equal(0, UtilitySpecs.Load(BuildingKind.Clinic, ZoneType.None, IndustryKind.None, 1, abandoned: false));
+    }
+
+    [Fact]
+    public void Services_AreSuppliedByTheRoad_AndTakeNothing()
+    {
+        var t = new FakeTown().Road(Y, 20, 40).Road(Y + 20, 20, 40);
+        t.Put(20, Y + 1, BuildingKind.PowerPlant);
+        t.Put(24, Y + 1, BuildingKind.WaterPump);
+        int clinic = t.Put(30, Y + 1, BuildingKind.Clinic), apart = t.Put(30, Y + 21, BuildingKind.Clinic);
+        var g = t.Supply();
+        Assert.Equal((true, false), (t.HasUtilities(clinic), t.HasUtilities(apart)));
+        Assert.Equal((400, 400), (g.PowerSpare, g.WaterSpare));
+    }
+
+    [Fact]
+    public void ASewagePlant_StandsStillWithoutPowerOrWater()
+    {
+        var t = new FakeTown().Road(Y, 20, 40);
+        var home = t.Put(36, Y - 1, BuildingKind.Zoned, 1);
+        t.Put(20, Y + 1, BuildingKind.SewagePlant);
+        var plant = t.Put(24, Y + 1, BuildingKind.PowerPlant);
+        t.Put(28, Y + 1, BuildingKind.WaterPump);
+        t.Supply();
+        Assert.True(t.States[home]!.Sewered);
+        t.Clear(plant);
+        Assert.Equal(0, t.Supply().SewerSpare);
+        // the waterworks go on without power
+        Assert.Equal((false, true, false), (t.States[home]!.Powered, t.States[home]!.Watered, t.States[home]!.Sewered));
+    }
+
+    [Fact]
+    public void AParkAwayFromEveryRoad_HangsOnTheNearest()
+    {
+        var t = new FakeTown().Road(Y, 20, 40).Road(Y + 30, 20, 40);
+        t.Put(20, Y + 1, BuildingKind.PowerPlant);
+        t.Put(24, Y + 1, BuildingKind.WaterPump);
+        int near = t.Put(30, Y + 5, BuildingKind.SmallPark, 1), other = t.Put(30, Y + 25, BuildingKind.LargePark);
+        t.Supply();
+        Assert.Equal((true, false), (t.HasUtilities(near), t.HasUtilities(other)));
     }
 }

@@ -5,6 +5,9 @@ public sealed partial class SimWorld
 {
     private readonly FreightDesk _freight;
 
+    /// <summary>Loads that left town since midnight.</summary>
+    public int ExportsToday { get => _freight.ExportsToday; internal set => _freight.ExportsToday = value; }
+
     internal int LorriesOut(int firm) => _freight.LorriesOut(firm);
 
     /// <summary>Lorries a firm has, and how many of them are out, on their way back or loading.</summary>
@@ -37,10 +40,11 @@ public sealed partial class SimWorld
                 var mall = park >= 0 ? null : ShortMallFor(b);
                 state.Stranded = park < 0 && mall is null;
                 if (state.Stranded) break;
-                var dest = mall?.AccessCell ?? Buildings[park]!.AccessCell;
+                var way = Traffic.Paths.Quickest(Doors.ForCars(b.Doors), Doors.ForCars((mall ?? Buildings[park]!).Doors));
+                var dest = way.To.Cell;
                 FreightDestinations.Add(dest);
                 if (mall is not null) _factoryLoads[_freight.NextRound] = (mall.Id, mall.Seed, _restocking.Expect(mall.Id));
-                _freight.Send(b.Id, dest, park);
+                _freight.Send(b.Id, dest, park, mall?.Id ?? -1, way.From.Cell);
             }
             // how much of the day its goods had nowhere to go is what the day is scored by
             state.FreightSteps++;
@@ -56,7 +60,7 @@ public sealed partial class SimWorld
         foreach (var m in Buildings)
         {
             if (m is not { IsMall: true } || !_restocking.IsDue(m.Id)) continue;
-            var time = Traffic.Paths.TravelSeconds(factory.AccessCell, m.AccessCell);
+            var time = Traffic.Paths.Seconds(Doors.ForCars(factory.Doors), Doors.ForCars(m.Doors));
             if (time >= best) continue;
             (best, found) = (time, m);
         }
@@ -73,12 +77,13 @@ public sealed partial class SimWorld
             if (b is not { Industry: IndustryKind.Logistics }) continue;
             while (_freight.IsDue(b.Id, keep))
             {
-                var dest = GateFor(b.AccessCell, b.Id, inbound: false);
+                var doors = Doors.ForCars(b.Doors);
+                var dest = GateFor(doors, b.Id, inbound: false);
                 // a park that cannot reach any gate still tries, and the failed delivery counts against its site
                 if (dest < 0 && Gates.Count > 0) dest = Gates[0];
                 if (dest < 0) break;
                 FreightDestinations.Add(dest);
-                _freight.Send(b.Id, dest);
+                _freight.Send(b.Id, dest, door: doors.Length < 2 ? -1 : Traffic.Paths.Quickest(doors, Doors.Street(dest)).From.Cell);
             }
         }
     }

@@ -53,8 +53,14 @@ public class PeopleTests
         var zoned = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned }).Select(b => b!).ToList();
         var paid = zoned.Sum(b => b.TaxPaid);
         Assert.True(paid > 1000);
-        // the rest of the income is fares and tickets
-        Assert.InRange(paid, w.Budget.LastIncome * 0.8, w.Budget.LastIncome);
+        // whatever else came in is counted where it was paid
+        var built = w.Buildings.Where(b => b is not null).Select(b => b!).ToList();
+        var exports = built.Sum(b => (long)b.ExportsYesterday) * FirmSpecs.ExportPay;
+        var parking = built.Where(b => Specs.IsCarPark(b.Kind)).Sum(b => (long)w.ParkingOf(b.Id).StoppedYesterday) * Specs.ParkingFee;
+        var outsiders = built.Sum(b => (long)b.MallState.OutsideByYesterday.Sum()) * CommerceSpecs.OutsiderPays;
+        var fares = (long)w.Metro.RidersYesterday * MetroNetwork.Fare + (long)w.Buses.RidersYesterday * BusNetwork.Fare;
+        Assert.Equal((exports, parking, outsiders), (w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade));
+        Assert.Equal(paid + exports + parking + outsiders + fares + w.Budget.LastTickets, w.Budget.LastIncome);
         using var ms = new MemoryStream();
         SaveGame.Save(w, ms);
         ms.Position = 0;

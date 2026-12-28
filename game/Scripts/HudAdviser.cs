@@ -123,6 +123,7 @@ public partial class Hud
         (_adviserFigure.Text, _adviserAside.Text) = d.Wants.Count > 0 ? ("", figure) : (figure, "");
         _adviserFigure.Visible = _adviserFigure.Text != "";
         ShowDemand(who.Value, d.Wants, d.Tip);
+        ShowRoadTip(d.Advice.Tip);
         _adviser.Visible = true;
     }
 
@@ -151,6 +152,14 @@ public partial class Hud
         _adviserTip.Text = wants.Count > 0 ? "→ " + AdviserLines.Tip(who, tip) : "";
     }
 
+    /// <summary>The traffic officer has no demand to explain, only something to do.</summary>
+    private void ShowRoadTip(RoadTip tip)
+    {
+        if (tip == RoadTip.None) return;
+        _adviserTip.Text = "→ " + AdviserLines.Tip(tip);
+        _adviserTip.Visible = true;
+    }
+
     /// <summary>Pops up from below; whoever is beside themselves shakes with it.</summary>
     private void Greet(AdviceGrade grade, bool came)
     {
@@ -172,18 +181,13 @@ public partial class Hud
         _adviserMove.TweenProperty(_adviserFace, "position", Vector2.Zero, 0.05);
     }
 
-    /// <summary>To the left of the tray, which makes room where there is none.</summary>
+    /// <summary>At the left edge, with the tray moved over to stand beside it.</summary>
     private void PlaceAdviser(Vector2 screen, float margin)
     {
         if (!_adviser.Visible) return;
         _adviser.Size = Vector2.Zero;
-        var x = _adviserTray.Position.X - _adviser.Size.X - 8;
-        if (x < margin)
-        {
-            x = margin;
-            _adviserTray.Position = new Vector2(Mathf.Min(x + _adviser.Size.X + 8, screen.X - _adviserTray.Size.X - margin), _adviserTray.Position.Y);
-        }
-        _adviser.Position = new Vector2(x, _adviserTray.Position.Y + _adviserTray.Size.Y - _adviser.Size.Y);
+        _adviserTray.Position = new Vector2(Mathf.Min(margin + _adviser.Size.X + 8, screen.X - _adviserTray.Size.X - margin), _adviserTray.Position.Y);
+        _adviser.Position = new Vector2(margin, _adviserTray.Position.Y + _adviserTray.Size.Y - _adviser.Size.Y);
     }
 
     /// <summary>How tall the bubble gets with the longest thing anybody says (development checks).</summary>
@@ -226,7 +230,7 @@ public partial class Hud
 
     /// <summary>For the automated playtest.</summary>
     internal (Rect2 adviser, Rect2 tray) AdviserPlace => (_adviser.GetGlobalRect(), _adviserTray.GetGlobalRect());
-    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}{_adviserAside.Text}{DemandSaid()}" : "";
+    internal string AdviserSays => _adviser.Visible ? $"{_adviserSet}: {_adviserLine.Text} | {_adviserFigure.Text}{_adviserAside.Text}{(_adviserTip.Visible && !_adviserWants.Visible ? $" | {_adviserTip.Text}" : "")}{DemandSaid()}" : "";
 
     private string DemandSaid()
     {

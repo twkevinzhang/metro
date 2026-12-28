@@ -28,6 +28,43 @@ public sealed partial class RoadNetwork
     /// <summary>Whether a link leads from an open road on to a closed one.</summary>
     public bool ShutsOut(int link) => LinkTo(link) is >= 0 and var to && Closed[to] && !Closed[link >> 2];
 
+    /// <summary>Which street has priority at each junction on the ground: bit 1 the one from east to west, bit 2 the one from north to south.</summary>
+    public readonly byte[] Arterial = new byte[Grid.CellCount];
+
+    /// <summary>Whether priority counts for anything now: not while the lights go by whoever waits. Traffic says so.</summary>
+    public bool ArterialsCount { get; private set; } = true;
+
+    public void SetArterialsCount(bool on)
+    {
+        if (ArterialsCount == on) return;
+        ArterialsCount = on;
+        if (Arterial.AsSpan().ContainsAnyExcept((byte)0)) Version++;
+    }
+
+    /// <summary>Gives the street along an axis (0 east to west, 1 north to south) priority at a junction, or takes it away.</summary>
+    internal bool SetArterial(int cell, int axis, bool on)
+    {
+        var now = (byte)(on ? Arterial[cell] | 1 << axis : Arterial[cell] & ~(1 << axis));
+        if (now == Arterial[cell]) return false;
+        Arterial[cell] = now;
+        Version++;
+        return true;
+    }
+
+    /// <summary>Takes priority away where there are no lights any more.</summary>
+    internal bool ForgetArterials()
+    {
+        var gone = false;
+        for (var cell = 0; cell < Arterial.Length; cell++)
+        {
+            if (Arterial[cell] == 0 || HasLights(cell)) continue;
+            Arterial[cell] = 0;
+            gone = true;
+        }
+        if (gone) Version++;
+        return gone;
+    }
+
     public const float HighwaySpeed = 25f;
     /// <summary>Speed limits of the city's streets by how many lanes they have, in metres per second.</summary>
     private const float SixLaneSpeed = 17f, FourLaneSpeed = 14f, TwoLaneSpeed = 11f;
@@ -95,7 +132,7 @@ public sealed partial class RoadNetwork
     {
         var to = LinkTo(link);
         if (Highway[link >> 2] && Highway[to]) return OneWay[link >> 2] < 0 && OneWay[to] < 0 ? HighwaySpeed : RampSpeed;
-        if (_sideOn[link] != 0 || IsRamp(link >> 2) || IsRamp(to)) return RampSpeed;
+        if (_sideOn[link] != 0 || IsRamp(link >> 2) || IsRamp(to) || _slopes[link >> 2] is not null || _slopes[to] is not null) return RampSpeed;
         if (IsDeck(link >> 2)) return DeckSpeed;
         var l = LinkLanes(link >> 2, to);
         return l >= 6 ? SixLaneSpeed : l >= 4 ? FourLaneSpeed : TwoLaneSpeed;
@@ -294,13 +331,13 @@ public sealed partial class RoadNetwork
     {
         Lay(cell, lanes);
         // the lanes beside a ramp depend on how many there are
-        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any() || cell < Grid.CellCount && NearSlip(cell)) Wire();
+        if (_ramps.Count > 0 && RampsBeside(Grid.FromIndex(cell)).Any() || NearSlip(cell)) Wire();
     }
 
     private void Lay(int cell, byte lanes)
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
-        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; }
+        if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; if (cell < Grid.CellCount) Arterial[cell] = 0; }
         Lanes[cell] = lanes;
         Version++;
     }

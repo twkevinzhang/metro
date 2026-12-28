@@ -5,7 +5,8 @@ public enum ZoneType : byte { None = 0, Residential = 1, Commercial = 2, Industr
 public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, MetroStation = 3, SewagePlant = 4, GarbageDump = 5,
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
     PoliceStation = 11, FireStation = 12, Clinic = 13,
-    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18,
+    Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18, CoachTerminal = 19,
+    CarPark = 20, ParkingGarage = 21,
 }
 
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
@@ -29,7 +30,18 @@ public enum ExitReason : byte
 }
 
 /// <summary>How somebody travels; a bus combined with the metro counts as metro.</summary>
-public enum ShopMode : byte { Car, Bus, Metro, Walk }
+public enum ShopMode : byte
+{
+    Car, Bus, Metro, Walk,
+    /// <summary>To work only: by car as far as a car park, and on from there by bus or metro.</summary>
+    ParkRide,
+}
+
+public static class ShopModes
+{
+    /// <summary>How many ways there are to get to work. Shoppers know all but the last.</summary>
+    public const int ToWork = 5;
+}
 
 /// <summary>What a building still lacks to grow a level.</summary>
 [Flags]

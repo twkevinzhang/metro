@@ -7,6 +7,8 @@ public static class CommerceSpecs
     public const float FullRate = ShopSpecs.FullRate;
     /// <inheritdoc cref="ShopSpecs.TopTrade"/>
     public const float TopTrade = ShopSpecs.TopTrade;
+    /// <summary>Dollars the city gets for each shopper from outside who finds something to buy.</summary>
+    public const int OutsiderPays = 4;
 
     /// <summary>Days a mall that just opened, grew or shrank is left in peace.</summary>
     public const int GraceDays = MallState.GraceDays;

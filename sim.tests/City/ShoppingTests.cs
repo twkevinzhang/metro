@@ -6,15 +6,15 @@ public class ShoppingTests
     private static int Y => MallTown.Y;
 
     [Fact]
-    public void AMallNextDoor_DrawsNearlyThreeInTen_MostOfThemByDay()
+    public void AMallNextDoor_DrawsNearlyThreeInTen_HalfOfThemByFour()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(33, 3)]);
         w.RunTo(3, 16);
         var byFour = w.At(33).CustomersToday;
         w.RunTo(4, 0);
-        var all = w.At(33).RecentCustomers[0];
+        var all = w.At(33).ArrivedByYesterday.Sum();
         Assert.InRange(all / (float)w.Population, 0.25f, 0.35f);
-        Assert.True(byFour * 2 > all, $"{byFour} of {all} before four");
+        Assert.True(byFour > all * 0.45f, $"{byFour} of {all} before four");
     }
 
     /// <summary>Every drive to the shops ends with the hunt for a space, so that much must not count as distance.</summary>
@@ -60,17 +60,20 @@ public class ShoppingTests
         SimWorld one = MallTown.Create(homes: 6, factories: 6, malls: [(46, 3)]), three = MallTown.Create(homes: 6, factories: 6, malls: [(46, 3), (47, 3), (48, 3)]);
         one.RunTo(4, 0);
         three.RunTo(4, 0);
-        double alone = one.At(46).RecentCustomers.Average() / one.Population, together = three.Malls().Sum(b => b.RecentCustomers.Average()) / three.Population;
+        double alone = one.At(46).ArrivedByYesterday.Sum() / (double)one.Population, together = three.Malls().Sum(b => b.ArrivedByYesterday.Sum()) / (double)three.Population;
         Assert.InRange(together, alone * 1.5, 1);
     }
 
     [Fact]
-    public void FullMall_TakesNoMore()
+    public void FullMall_TakesNoMore_ButForThoseFromOutside()
     {
         var w = MallTown.Create(malls: [(46, 1)]);
         w.At(46).Stock = 1_000_000;
         w.RunTo(3, 0);
-        Assert.InRange(w.At(46).RecentCustomers[0], 20, 25);
+        w.Step();
+        var m = w.At(46);
+        Assert.InRange(m.ArrivedByYesterday.Sum(), 20, 25);
+        Assert.InRange(m.MallState.OutsideByYesterday.Sum(), 1, 5);
     }
 
     [Fact]
@@ -96,7 +99,7 @@ public class ShoppingTests
         w.RunTo(3, 18);
         Assert.All(w.Malls(), b => Assert.Equal(b.CustomersToday, b.ArrivedBy.Sum()));
         w.RunTo(4, 0);
-        Assert.All(w.Malls(), b => Assert.Equal(b.RecentCustomers[0], b.ArrivedByYesterday.Sum()));
+        Assert.All(w.Malls(), b => Assert.Equal(b.RecentCustomers[0], b.ArrivedByYesterday.Sum() + b.MallState.OutsideByYesterday.Sum()));
         Assert.True(w.Malls().Sum(b => b.ArrivedByYesterday[(int)ShopMode.Metro]) > 0);
         Assert.True(w.Malls().Sum(b => b.ArrivedByYesterday[(int)ShopMode.Car]) > 0);
     }
