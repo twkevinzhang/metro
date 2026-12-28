@@ -892,7 +892,7 @@ public partial class Main : Node3D
         var quality = Settings.Quality;
         Settings.SetQuality(1);
         _hud.ShowSettings();
-        _hud.PickQuality(3);
+        _hud.PickQuality(2);
         await Shot("8-ask-quality", At(shop.X, shop.Y), 230, 42, 15);
         _hud.Answer(true);
         await Wait(1.5);
