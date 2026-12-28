@@ -35,7 +35,7 @@ public partial class CivicRenderer : Node3D
     public override void _ExitTree() => Settings.Changed -= ApplyRanges;
 
     /// <summary>How far off the full model gives way to the one for the middle distance, and that one to the one for far away.</summary>
-    private static (float mid, float far) Ranges() => Settings.Quality switch { 0 => (300, 750), 1 => (360, 900), 2 => (430, 1050), _ => (500, 1200) };
+    private static (float mid, float far) Ranges() => Settings.Quality switch { 0 => (300, 750), 1 => (360, 900), _ => (500, 1200) };
 
     /// <summary>Full model, middle distance, far away: one of the three is drawn, by how far the camera is.</summary>
     private static void SetRanges(MeshInstance3D[] steps)

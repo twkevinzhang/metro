@@ -60,7 +60,7 @@ public partial class Scenery : Node3D
     public override void _ExitTree() => Settings.Changed -= ApplyRanges;
 
     /// <summary>How far off (to the middle of a chunk) the modelled trees give way to the flat-sided ones.</summary>
-    private static float FarFrom() => Settings.Quality switch { 0 => 800, 1 => 900, 2 => 1000, _ => 1100 };
+    private static float FarFrom() => Settings.Quality switch { 0 => 800, 1 => 900, _ => 1100 };
 
     private static void SetRanges(MultiMeshInstance3D near, MultiMeshInstance3D far)
     {

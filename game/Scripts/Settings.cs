@@ -8,12 +8,12 @@ public static class Settings
 {
     private const string FilePath = "user://settings.cfg";
     public const float PanMin = 0.1f, PanMax = 2f, PanDefault = 0.5f;
-    public const int QualityDefault = 2;
+    public const int QualityDefault = 1;
     /// <summary>The highest is global illumination, which a browser's renderer does not have.</summary>
-    public static int QualityMost => Web.On ? 2 : 3;
+    public static int QualityMost => Web.On ? 1 : 2;
 
     public static float PanSensitivity { get; private set; } = PanDefault;
-    /// <summary>0 low, 1 medium, 2 high, 3 ultra.</summary>
+    /// <summary>0 low, 1 medium, 2 high.</summary>
     public static int Quality { get; private set; } = QualityDefault;
 
     public const float VolumeDefault = 0.7f;
