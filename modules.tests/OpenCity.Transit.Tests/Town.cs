@@ -15,10 +15,12 @@ internal sealed class Town : IBuildings
     public Town()
     {
         _streets = new Pathfinder(Roads, Roads.SpeedLimit);
-        Transit = new TransitSystem(Roads, this, Hear);
+        Transit = new TransitSystem(Roads, this, Hear, gates: () => Gates);
     }
 
     public RoadNetwork Roads { get; } = new();
+    /// <summary>Road cells that lead out of the map.</summary>
+    public List<int> Gates { get; } = [];
     public TransitSystem Transit { get; }
     public MetroService Metro => Transit.Metro;
     public BusService Buses => Transit.Buses;
@@ -38,10 +40,11 @@ internal sealed class Town : IBuildings
         switch (e)
         {
             case BusGo { Trip: var trip }:
-                Assert.Equal((TripPurpose.Bus, VehicleKinds.Bus, false), (trip.Owner.Purpose, trip.Kind, trip.FromOutside));
+                Assert.Equal((TripPurpose.Bus, VehicleKinds.Bus), (trip.Owner.Purpose, trip.Kind));
+                Assert.True(!trip.FromOutside || Gates.Contains(trip.From));
                 _out.Add(trip.Owner.Id);
                 if (trip.From == trip.To) Buses.Arrived(trip.Owner.Id, false, Now);
-                else if (!Standstill) _driving.Enqueue(trip.Owner.Id, Now + Math.Min(60, _streets.TravelSeconds(trip.From, trip.To)));
+                else if (!Standstill) _driving.Enqueue(trip.Owner.Id, Now + (trip.FromOutside ? Shared.ApproachSeconds : 0) + Math.Min(60, _streets.TravelSeconds(trip.From, trip.To)));
                 break;
             case BusRecall { Bus.Id: var id }: _out.Remove(id); break;
         }
@@ -73,6 +76,21 @@ internal sealed class Town : IBuildings
         return done();
     }
 
+    /// <summary>Sets the clock of a town that nothing runs in yet; it starts at midnight.</summary>
+    public Town At(int minute)
+    {
+        Tick = minute * (long)Minute;
+        Buses.SetTime(minute, Now);
+        return this;
+    }
+
+    /// <summary>Goes on until the clock shows this minute of the day, today or tomorrow.</summary>
+    public void RunTo(int minute)
+    {
+        do Step();
+        while (Tick % Day != minute * (long)Minute);
+    }
+
     // ---- building ----
 
     public Town Street(Int2 a, Int2 b, byte lanes = 2)
@@ -92,6 +110,25 @@ internal sealed class Town : IBuildings
         return id;
     }
 
+    /// <summary>The same with several doors, by the road cells before them, the main one first.</summary>
+    public int Build(BuildingKind kind, Int2 cell, params Int2[] doors)
+    {
+        var id = Build(kind, cell, Grid.Index(doors[0]));
+        Doors(id, doors);
+        return id;
+    }
+
+    public void Doors(int id, params Int2[] at) =>
+        _lots[id] = Lot(id) with { AccessCell = Grid.Index(at[0]), AllDoors = [.. at.Select(d => new Doorway(Grid.Index(d), OpenCity.Sim.Doors.SideOf(Lot(id).Cell, 1, Grid.Index(d)), true))] };
+
+    /// <summary>A coach terminal with this many coaches, whose door is the road cell at <paramref name="access"/>.</summary>
+    public int Terminal(Int2 cell, int access, int coaches = BusNetwork.DefaultBuses)
+    {
+        var id = Build(BuildingKind.CoachTerminal, cell, access);
+        Buses.AddTerminal(id, coaches, Now);
+        return id;
+    }
+
     public int Station(Int2 cell, int access = -1)
     {
         var id = Build(BuildingKind.MetroStation, cell, access);
@@ -105,6 +142,7 @@ internal sealed class Town : IBuildings
     {
         var lot = Lot(id);
         _lots[id] = null;
+        if (lot.Kind == BuildingKind.CoachTerminal) Buses.RemoveTerminal(id, Now);
         if (lot.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) Metro.RemoveStation(id, lot.AccessCell, Now);
     }
 
@@ -112,7 +150,8 @@ internal sealed class Town : IBuildings
     {
         var old = Lot(id);
         _lots[id] = old with { Cell = to, AccessCell = access };
-        Metro.MoveStation(id, old.AccessCell, Now);
+        if (old.Kind == BuildingKind.CoachTerminal) Buses.RouteCoaches(Now);
+        else Metro.MoveStation(id, old.AccessCell, Now);
     }
 
     public BoardingState Boarded(int station) => _boardings[station];

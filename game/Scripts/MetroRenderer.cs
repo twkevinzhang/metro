@@ -15,7 +15,7 @@ public partial class MetroRenderer : Node3D
     private MeshInstance3D _lines = null!;
     private MultiMesh _trains = null!;
     private readonly List<MetroTrainView> _views = new();
-    private readonly List<(Vector3 a, Vector3 b, int line)> _hops = new();
+    private readonly List<(Vector3 a, Vector3 b, int line, int hop)> _hops = new();
     private readonly Dictionary<(int, int), int> _shared = new();
     /// <summary>How far a line is drawn beyond the edge: as far as its trains go.</summary>
     private const float Beyond = MetroNetwork.OffMapCells / 2f * Grid.CellMeters;
@@ -51,7 +51,7 @@ public partial class MetroRenderer : Node3D
     private static Vector3 Center(Building b) => new((b.Cell.X + b.Size * 0.5f) * Grid.CellMeters, 0.6f, (b.Cell.Y + b.Size * 0.5f) * Grid.CellMeters);
 
     /// <summary>Call under the sim lock every frame.</summary>
-    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? next, int extending, int pendingVersion, bool drawing)
+    public void Sync(SimWorld w, IReadOnlyList<Int2> pending, Int2? next, int extending, int pendingVersion, bool drawing, LinkQuote? link, int linkTo, (int Line, int Hop)? pulled)
     {
         if (_edges != drawing || _version != w.Metro.Version || _cityVersion != w.CityVersion || _pendingVersion != pendingVersion || _shownLine != SelectedLine)
         {
@@ -60,7 +60,7 @@ public partial class MetroRenderer : Node3D
             _pendingVersion = pendingVersion;
             _shownLine = SelectedLine;
             _edges = drawing;
-            Rebuild(w, pending, next, extending);
+            Rebuild(w, pending, next, extending, link, linkTo, pulled);
         }
 
         w.SnapshotTrains(_views);
@@ -73,7 +73,7 @@ public partial class MetroRenderer : Node3D
         }
     }
 
-    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int extending)
+    private void Rebuild(SimWorld w, IReadOnlyList<Int2> pending, Int2? nextStop, int extending, LinkQuote? link, int linkTo, (int Line, int Hop)? pulled)
     {
         _hops.Clear();
         _shared.Clear();
@@ -94,8 +94,10 @@ public partial class MetroRenderer : Node3D
                 var lane = _shared.GetValueOrDefault(key);
                 _shared[key] = lane + 1;
                 var hop = ia < ib ? line.Track[i] : line.Track[i].Back();
+                // the hop in hand is shown where it is pulled to
+                if (pulled == (line.Id, i)) continue;
                 var shift = (lane + 1) / 2 * 3.4f * (lane % 2 == 0 ? 1 : -1);
-                Ribbon(hop, shift, 0.6f, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f), line.Id);
+                Ribbon(hop, shift, 0.6f, bold ? 5.5f : 3.6f, new Color(color, faded ? 0.08f : 0.25f), line.Id, i);
                 Ribbon(hop, shift, 0.65f, bold ? 2f : 1.2f, new Color(color, faded ? 0.3f : 0.95f));
             }
             foreach (var id in line.Stations)
@@ -134,6 +136,8 @@ public partial class MetroRenderer : Node3D
         var round = way.Count > 3 && way[0].Cell == way[^1].Cell;
         if (round) way.RemoveAt(way.Count - 1);
         foreach (var hop in MetroTrack.Lay(way, round)) Ribbon(hop, 0, 0.8f, 1.6f, new Color(next, 0.95f));
+        if (link is { Stops.Count: > 1 }) Planned(w, link.Stops, link.Loop, w.Metro.Line(linkTo));
+        foreach (var (near, plan) in link?.Joins ?? []) Planned(w, plan.Stops, plan.Loop, w.Metro.Line(near));
         // where the line may leave the map
         if (_edges)
             for (var k = 0; k < Grid.Size; k++)
@@ -147,6 +151,32 @@ public partial class MetroRenderer : Node3D
         _kit.ToMesh(null, (ArrayMesh)_lines.Mesh);
     }
 
+    /// <summary>What a station under the pointer would add to its line, dashed.</summary>
+    private void Planned(SimWorld w, IReadOnlyList<int> stops, bool loop, MetroLine? line)
+    {
+        var color = new Color(Palette.MetroLine(line?.Color ?? w.Metro.FreeColorOrDefault()).SrgbToLinear(), 0.95f);
+        var had = new HashSet<(int, int)>();
+        for (var i = 0; line is not null && i < (line.Loop ? line.Stations.Count : line.Stations.Count - 1); i++)
+            had.Add((Cell(line.Stations[i]), Cell(line.Stations[(i + 1) % line.Stations.Count])));
+        var way = new List<(Int2 Cell, bool Portal)>();
+        foreach (var at in stops) way.Add((Grid.FromIndex(at), w.BuildingOn(Grid.FromIndex(at)) is { Kind: BuildingKind.MetroPortal }));
+        var hops = MetroTrack.Lay(way, loop);
+        for (var i = 0; i < hops.Length; i++)
+            if (!had.Contains((stops[i], stops[(i + 1) % stops.Count]))) Dashes(hops[i], 1.2f, 2.2f, color);
+
+        int Cell(int id) => Grid.Index(w.Buildings[id]!.Cell);
+    }
+
+    private void Dashes(MetroHop hop, float y, float half, Color c)
+    {
+        const float dash = 16, gap = 10;
+        for (float s = 0; s < hop.Length; s += dash + gap)
+        {
+            var (a, b) = (hop.At(s / hop.Length), hop.At(Mathf.Min(1, (s + dash) / hop.Length)));
+            Band(new Vector3(a.X, y, a.Y), new Vector3(b.X, y, b.Y), half, c);
+        }
+    }
+
     private static Vector3 Outward(Int2 cell)
     {
         var d = Dirs.Offsets[(int)SimWorld.GateSide(Grid.Index(cell))];
@@ -154,7 +184,7 @@ public partial class MetroRenderer : Node3D
     }
 
     /// <summary>A band along the track; beside its middle line by <paramref name="shift"/>, but back in the middle at the stations.</summary>
-    private void Ribbon(MetroHop hop, float shift, float y, float half, Color c, int line = -1)
+    private void Ribbon(MetroHop hop, float shift, float y, float half, Color c, int line = -1, int index = -1)
     {
         const int steps = 24;
         (Vector3 at, Vector3 side) Cut(int k)
@@ -169,7 +199,7 @@ public partial class MetroRenderer : Node3D
         {
             var (b, sb) = Cut(k);
             _kit.Quad(a - sa, a + sa, b + sb, b - sb, Vector3.Up, c);
-            if (line >= 0) _hops.Add((a, b, line));
+            if (line >= 0) _hops.Add((a, b, line, index));
             (a, sa) = (b, sb);
         }
     }
@@ -185,17 +215,36 @@ public partial class MetroRenderer : Node3D
         _kit.Quad(p + new Vector3(-r, 0, 0), p + new Vector3(0, 0, -r), p + new Vector3(r, 0, 0), p + new Vector3(0, 0, r), Vector3.Up, c);
     }
 
+    /// <summary>How near to a line one has to click.</summary>
+    private const float Within = Grid.CellMeters * 0.75f;
+
+    private static float Off(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var ab = new Vector2(b.X - a.X, b.Z - a.Z);
+        var ap = new Vector2(p.X - a.X, p.Z - a.Z);
+        return (ap - ab * Mathf.Clamp(ap.Dot(ab) / Mathf.Max(ab.LengthSquared(), 1), 0, 1)).Length();
+    }
+
+    /// <summary>The hop within reach of a point that is nearest to it; of the preferred line, if that runs there.</summary>
+    public (int Line, int Hop)? HopAt(Vector3 p, int preferred)
+    {
+        (int, int)? best = null;
+        var least = (true, Within);
+        foreach (var (a, b, line, hop) in _hops)
+        {
+            var off = (line != preferred, Off(p, a, b));
+            if (off.Item2 >= Within || off.CompareTo(least) >= 0) continue;
+            (least, best) = (off, (line, hop));
+        }
+        return best;
+    }
+
     /// <summary>The line running within reach of a point; clicking again steps to the next one sharing the spot.</summary>
     public int LineAt(Vector3 p, int after)
     {
         var found = new List<int>();
-        foreach (var (a, b, line) in _hops)
-        {
-            var ab = new Vector2(b.X - a.X, b.Z - a.Z);
-            var ap = new Vector2(p.X - a.X, p.Z - a.Z);
-            var t = Mathf.Clamp(ap.Dot(ab) / Mathf.Max(ab.LengthSquared(), 1), 0, 1);
-            if ((ap - ab * t).Length() < Grid.CellMeters * 0.75f && !found.Contains(line)) found.Add(line);
-        }
+        foreach (var (a, b, line, _) in _hops)
+            if (Off(p, a, b) < Within && !found.Contains(line)) found.Add(line);
         if (found.Count == 0) return -1;
         var at = found.IndexOf(after);
         return found[(at + 1) % found.Count];

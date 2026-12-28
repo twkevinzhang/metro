@@ -283,7 +283,7 @@ public class CrowdTests
         h.Crowd.Arrived(guests[100].Guest, failed: true);
         h.Run(1100, 1440);
 
-        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Medium, Day, Planned: 6_000, Admitted: 100, Missed: 5_900, Income: 2_000, Fee: 45_000), h.Crowd.Close());
+        Assert.Equal(new EventReport(EventKind.Concert, EventSize.Medium, Day, Planned: 6_000, Admitted: 100, Missed: 5_900, Income: 2_000, Fee: 112_500), h.Crowd.Close());
         Assert.Null(h.Crowd.Running);
         Assert.Equal((0, 0, 0, 0L, 0), (h.Crowd.Planned, h.Crowd.Admitted, h.Crowd.Missed, h.Crowd.Income, h.Crowd.WentOutFrom(1)));
     }

@@ -1,6 +1,6 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>Low-density shops serve the homes around them: without one, land there has a ceiling.</summary>
+/// <summary>Corner shops serve the homes around them: without one, land there has a ceiling.</summary>
 public class CornerShopTests
 {
     private static int Y => MallTown.Y;
@@ -8,10 +8,10 @@ public class CornerShopTests
     private static List<Building> Homes(SimWorld w) => w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).ToList()!;
 
     /// <summary>Four homes whose own merits are worth 0.95, and after a city step what their land is worth.</summary>
-    private static SimWorld Street(bool low = false)
+    private static SimWorld Street()
     {
         var w = MallTown.Create(homes: 8, factories: 8);
-        foreach (var h in Homes(w)) (h.OwnValue, h.Low) = (0.95f, low);
+        foreach (var h in Homes(w)) h.OwnValue = 0.95f;
         return w;
     }
 
@@ -24,12 +24,10 @@ public class CornerShopTests
         return b;
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NoShop_CapsTheLand(bool low)
+    [Fact]
+    public void NoShop_CapsTheLand()
     {
-        var w = Street(low);
+        var w = Street();
         w.PaintZone(new(28, Y - 2), new(28, Y - 2), ZoneType.Residential);
         w.RecomputeCivic();
         Assert.All(Homes(w), h => Assert.Equal(0.70f, h.LandValue));
@@ -149,13 +147,27 @@ public class CornerShopTests
     }
 
     [Fact]
-    public void RepaintedMall_MakesWayForTheNewDensity()
+    public void RepaintedMall_MakesWayForACornerShop()
     {
         var w = MallTown.Create(homes: 8, factories: 8, malls: [(32, 3)]);
         var mall = w.At(32);
         w.PaintZone(mall.Cell, mall.Cell, ZoneType.Commercial, low: true);
         Assert.Null(w.BuildingOn(mall.Cell));
         Assert.True(w.LowDensity[Grid.Index(mall.Cell)]);
+    }
+
+    [Fact]
+    public void WantedByHomesWithoutOne_AlsoAfterLoading()
+    {
+        var w = MallTown.Create(homes: 8, factories: 8, malls: []);
+        Assert.Equal(1, w.DemandCorner);
+        w.PaintZone(new(32, Y - 1), new(34, Y - 1), ZoneType.Commercial, low: true);
+        w.Prebuild(60);
+        var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }).ToList();
+        var without = homes.Where(b => !w.ShopPlanned(b!.Cell)).Sum(b => b!.Occupants) / (float)homes.Sum(b => b!.Occupants);
+        Assert.True(without < 1);
+        Assert.Equal(without, w.DemandCorner, 0.05f); // people move in after it was counted
+        Assert.Equal(without, SimWorld.Restore(SaveGame.Capture(w)).DemandCorner, 0.001f);
     }
 
     [Fact]

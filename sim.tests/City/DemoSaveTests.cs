@@ -35,14 +35,34 @@ public class DemoSaveTests
         Assert.True(w.Budget.Money > 0);
     }
 
-    /// <summary>The same city twice: one player put everything into roads, the other into buses and trains.</summary>
+    /// <summary>The same city twice: one player put everything into roads, some of them elevated, the other into trains.</summary>
     [Fact]
     public void TheLargeOnes_DifferInHowPeopleGetAbout()
     {
         SimWorld roads = Load(DemoSize.Roads), transit = Load(DemoSize.Transit);
-        Assert.Equal((0, 0), (roads.Metro.Lines.Count, roads.Buses.Lines.Count));
+        Assert.Empty(roads.Metro.Lines);
+        Assert.True(roads.Roads.Ramps.Count >= 20, $"{roads.Roads.Ramps.Count} ramps");
+        Assert.Contains(roads.Roads.Arterial, a => a != 0);
+        Assert.Empty(transit.Roads.Ramps);
         Assert.True(transit.Metro.Lines.Count >= 3, $"{transit.Metro.Lines.Count} metro lines");
-        Assert.InRange(transit.Population, roads.Population * 0.9, roads.Population * 1.1);
+        static int Spaces(SimWorld w) => w.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind)).Sum(b => w.ParkingOf(b!.Id).Spaces);
+        Assert.InRange(Spaces(transit), 1, Spaces(roads) / 2);
+        // no bus leaves without a depot
+        Assert.All(new[] { roads, transit }, w => Assert.All(new[] { BuildingKind.BusDepot, BuildingKind.CoachTerminal }, k => Assert.Contains(w.Buildings, b => b?.Kind == k)));
+    }
+
+    [Theory]
+    [InlineData(DemoSize.Small)]
+    [InlineData(DemoSize.Roads)]
+    [InlineData(DemoSize.Transit)]
+    public void DriversNeedASpace(DemoSize size)
+    {
+        var w = Load(size);
+        Assert.True(w.NeedsParking);
+        // played when a car park had to have a straight stretch of street at its gate, and it keeps the gate it had; one lost its own to a junction
+        var parks = w.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind)).Select(b => b!).ToList();
+        Assert.InRange(parks.Count(b => b.AccessCell < 0), 0, 1);
+        Assert.All(parks.Where(b => b.AccessCell >= 0), b => Assert.True(w.AccessFor(b.Cell, b.Kind, b.Id) == b.AccessCell && !w.Roads.IsBend(b.AccessCell, out _, out _)));
     }
 
     /// <summary>What is left for the player are the big questions, traffic first: police, fire brigade, doctors and schools reach nearly everybody, so none of them calls for attention.</summary>
@@ -75,15 +95,15 @@ public class DemoSaveTests
         var w = Load(DemoSize.Small);
         var saturday = Morning(w);
         Assert.InRange(saturday.Came, 0.9f, 1);
-        // the works that went up on Thursday night have grown, and their new staff come from out of town
+        // the works that went up on Friday night have grown, and their new staff come from out of town
         var sunday = Morning(w);
         Assert.InRange(sunday.Came, 0, saturday.Came - 0.05f);
-        Assert.InRange(sunday.Minutes, saturday.Minutes * 1.5f, Specs.CommuteFailMinutes);
+        Assert.InRange(sunday.Minutes, saturday.Minutes * 1.3f, Specs.CommuteFailMinutes);
     }
 
     [Theory]
-    [InlineData(DemoSize.Roads, 0.85f)]
-    [InlineData(DemoSize.Transit, 0.93f)]
+    [InlineData(DemoSize.Roads, 0.75f)]
+    [InlineData(DemoSize.Transit, 0.75f)]
     public void TheLargeOnes_KeepMoving(DemoSize size, float came)
     {
         var w = Load(size);

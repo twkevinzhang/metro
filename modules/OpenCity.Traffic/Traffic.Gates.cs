@@ -8,14 +8,14 @@ public sealed partial class Traffic
 {
     public const int GateCarsPerLaneMinute = 2;
     /// <summary>Physics seconds a car is seen on the road beyond the edge, driving up to the gate or away from it.</summary>
-    public const float ApproachSeconds = 40f;
+    public const float ApproachSeconds = Shared.ApproachSeconds;
     private const float ApproachSpeed = RoadNetwork.HighwaySpeed;
     /// <summary>Gates whose trip takes at most this much longer than the quickest share the traffic with it.</summary>
     private const float GateTie = 1.2f;
     private const int GateTicks = SimClock.TicksPerGameMinute / GateCarsPerLaneMinute;
 
-    private readonly record struct Incoming(int Dest, int Owner, byte Kind, int Seed, double ReadyAt);
-    private readonly record struct Outgoing(int Gate, int Lane, byte Kind, int Seed, double At);
+    private readonly record struct Incoming(int Dest, int Owner, byte Kind, int Seed, double ReadyAt, LotEnds Ends);
+    private readonly record struct Outgoing(int Gate, int Lane, int Owner, byte Kind, int Seed, double At);
 
     private readonly List<int> _gates = [];
     private readonly HashSet<int> _outsideComps = [];
@@ -92,14 +92,20 @@ public sealed partial class Traffic
             : q.Count / (float)(GateCarsPerLaneMinute * LanesIn(gate)) * 60 / (float)SimClock.CalendarPerPhysics;
 
     /// <summary>The gate with the quickest drive to (inbound) or from a cell, the wait outside included; near ties are shared out by who asks. -1 when no gate can be reached.</summary>
-    public int GateFor(int cell, int who, bool inbound)
+    /// <param name="by">Ways to go by instead of the city's own, for those who only look on.</param>
+    public int GateFor(int cell, int who, bool inbound, Pathfinder? by = null) => GateFor(Doors.Street(cell), who, inbound, by);
+
+    /// <summary>The same for a building, by whichever of its doors is quickest for each gate.</summary>
+    public int GateFor(Doorway[] doors, int who, bool inbound, Pathfinder? by = null)
     {
-        if (cell < 0) return -1;
+        by ??= Paths;
+        if (doors.Length == 0) return -1;
         Span<float> time = stackalloc float[_gates.Count];
         var best = float.PositiveInfinity;
         for (var i = 0; i < time.Length; i++)
         {
-            time[i] = inbound ? Paths.TravelSeconds(_gates[i], cell) + GateWait(_gates[i]) : Paths.TravelSeconds(cell, _gates[i]);
+            time[i] = float.PositiveInfinity;
+            foreach (var d in doors) time[i] = Math.Min(time[i], inbound ? by.TravelSeconds(_gates[i], d.Cell) + GateWait(_gates[i]) : by.TravelSeconds(d.Cell, _gates[i]));
             best = Math.Min(best, time[i]);
         }
         if (!float.IsFinite(best)) return -1;
@@ -113,8 +119,8 @@ public sealed partial class Traffic
     }
 
     /// <summary>Sends a car in from outside: it drives up to the gate, and at a gate of the player's own waits its turn. Its trip is timed from its arrival at the gate.</summary>
-    private void EnterCity(int gate, int dest, int owner, byte kind, double now) =>
-        Join(gate, new Incoming(dest, owner, kind, ++_incomingSeed, now + ApproachSeconds));
+    private void EnterCity(int gate, int dest, int owner, byte kind, double now, in LotEnds ends) =>
+        Join(gate, new Incoming(dest, owner, kind, ++_incomingSeed, now + ApproachSeconds, ends));
 
     private void Join(int gate, Incoming car)
     {
@@ -133,7 +139,7 @@ public sealed partial class Traffic
             while (room > 0 && q.TryPeek(out var car) && car.ReadyAt <= now)
             {
                 q.Dequeue();
-                Spawn(gate, car.Dest, car.Owner, car.Kind, car.ReadyAt, car.Seed);
+                Spawn(gate, car.Dest, car.Owner, car.Kind, car.ReadyAt, car.Seed, car.Ends);
                 room--;
             }
         }
@@ -146,7 +152,7 @@ public sealed partial class Traffic
         foreach (var g in _gates) _outsideComps.Add(_components.Of(g));
         var gone = before.Where(g => !_gates.Contains(g)).ToArray();
         if (gone.Length == 0) return;
-        Redirect(gone, (at, owner) => GateFor(at, owner, inbound: false));
+        _streets.Redirect((c, at) => Array.IndexOf(gone, c.Dest) >= 0 ? GateFor(at, c.Owner, inbound: false) : -1);
         foreach (var g in gone)
         {
             if (!_incoming.Remove(g, out var q)) continue;
@@ -156,7 +162,7 @@ public sealed partial class Traffic
         }
     }
 
-    private void DriveOff(Car c) => _outgoing.Enqueue(new Outgoing(c.Dest, c.Lane, c.Kind, c.Seed, _now));
+    private void DriveOff(Car c) => _outgoing.Enqueue(new Outgoing(c.Dest, c.Lane, c.Owner, c.Kind, c.Seed, _now));
 
     /// <summary>Cars on the road beyond the edge: driving up, standing in the queue, or driving away.</summary>
     public void SnapshotOutside(List<VehicleView> output, double now)
@@ -174,14 +180,14 @@ public sealed partial class Traffic
                 var natural = (float)Math.Max(0, car.ReadyAt - now) * ApproachSpeed;
                 var distance = tail[lane] = Math.Max(natural, tail[lane] + Gap);
                 if (distance > ApproachSeconds * ApproachSpeed) continue;
-                output.Add(Beyond(gate, lane, distance, true, car.Kind, car.Seed, distance > natural ? 0 : ApproachSpeed));
+                output.Add(Beyond(gate, lane, distance, true, car.Owner, car.Kind, car.Seed, distance > natural ? 0 : ApproachSpeed));
             }
         }
         foreach (var car in _outgoing)
-            if (IsGate(car.Gate)) output.Add(Beyond(car.Gate, car.Lane, (float)(now - car.At) * ApproachSpeed, false, car.Kind, car.Seed, ApproachSpeed));
+            if (IsGate(car.Gate)) output.Add(Beyond(car.Gate, car.Lane, (float)(now - car.At) * ApproachSpeed, false, car.Owner, car.Kind, car.Seed, ApproachSpeed));
     }
 
-    private static VehicleView Beyond(int gate, int lane, float distance, bool inbound, byte kind, int seed, float speed)
+    private static VehicleView Beyond(int gate, int lane, float distance, bool inbound, int owner, byte kind, int seed, float speed)
     {
         var side = Edge.SideOf(gate);
         var c = Grid.FromIndex(gate);
@@ -192,7 +198,7 @@ public sealed partial class Traffic
         return new VehicleView
         {
             X = (c.X + 0.5f) * Grid.CellMeters + off.X * distance - ahead.Y * lateral, Z = (c.Y + 0.5f) * Grid.CellMeters + off.Y * distance + ahead.X * lateral,
-            Dir = (byte)dir, Heading = (int)dir * MathF.PI / 2, Kind = kind, Seed = seed, Speed = speed, Tag = -1,
+            Dir = (byte)dir, Heading = (int)dir * MathF.PI / 2, Kind = kind, Seed = seed, Speed = speed, Tag = kind == VehicleKinds.Bus ? owner : -1,
         };
     }
 }

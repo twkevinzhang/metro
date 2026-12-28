@@ -36,6 +36,7 @@ public class CivicTests
         var w = Street();
         Assert.True(w.PlaceUtility(new Int2(60, 81), BuildingKind.LargePark));
         Assert.True(w.PlaceUtility(new Int2(100, 81), BuildingKind.SmallPark));
+        w.LightUp();
         var next = w.ParkBonusAt(new Int2(62, 81));
         var far = w.ParkBonusAt(new Int2(61 + Specs.LargeParkRadius, 81));
         Assert.InRange(next, Specs.LargeParkBonus * 0.7f, Specs.LargeParkBonus);

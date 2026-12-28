@@ -47,8 +47,10 @@ public sealed partial class SimWorld
         _land.Clear(i);
         var b = NewBuilding(cell, kind, ZoneType.None, 1);
         Occupy(i, b.Id);
-        b.AccessCell = FindAccess(b);
+        OpenDoors(b);
         Transit.Metro.CountBoardings(b.Id, b.BoardingState);
+        // it opens at once if the street has power and water
+        RecomputeUtilities();
         return b;
     }
 
@@ -101,12 +103,14 @@ public sealed partial class SimWorld
         return true;
     }
 
-    /// <summary>Each train added is bought; taking trains away refunds nothing.</summary>
+    /// <summary>Each train added is bought, each one taken away is sold for <see cref="MetroNetwork.TrainResale"/>.</summary>
     public void SetMetroTrains(int lineId, int count, bool bond = false)
     {
         if (Metro.Line(lineId) is not { } line) return;
         count = Math.Clamp(count, MetroNetwork.MinTrains, MetroNetwork.MaxTrains);
-        if (Pay((long)(count - line.Trains) * MetroNetwork.TrainCost, bond)) Transit.Metro.SetTrains(lineId, count, Clock.PhysicsSeconds);
+        var more = count - line.Trains;
+        if (more < 0) Budget.Money -= (long)more * MetroNetwork.TrainResale;
+        if (Pay((long)more * MetroNetwork.TrainCost, bond)) Transit.Metro.SetTrains(lineId, count, Clock.PhysicsSeconds);
     }
 
     /// <summary>What is lost when the line is deleted. 0 when there is no such line.</summary>

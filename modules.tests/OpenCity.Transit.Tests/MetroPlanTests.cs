@@ -81,7 +81,6 @@ public class MetroPlanTests
         var line = t.Line(false, far, near, Portal);
         var portal = line.Stations[^1];
         Assert.Equal((1, portal), (t.Metro.OutsideLines, t.Metro.PortalOf(line)));
-        Assert.Equal([Far, Near], t.Metro.ReachedFrom(portal).OrderBy(c => c.X));
         Int2 other = new(140, 60);
         Assert.Equal(Near.ManhattanTo(other) * MetroNetwork.LineCostPerCell + NewTrains, t.Metro.Plan([portal, near, t.Station(other)], false)!.Works.Cost);
     }

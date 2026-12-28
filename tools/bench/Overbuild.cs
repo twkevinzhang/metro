@@ -33,7 +33,7 @@ internal static class Overbuild
         w.Tuning.CarSeats = int.Parse(Option("seats") ?? "4");
         w.Tuning.LogisticsLorries = (Option("lorries") ?? "3/6/9").Split('/').Select(int.Parse).ToArray();
         if ((Option("signal") ?? "20") is var signal && signal != "auto") (w.Traffic.FixedSignals, w.Traffic.SignalCycle) = (true, double.Parse(signal));
-        w.Traffic.GivesUpAfter = float.Parse(Option("giveup") ?? "0");
+        w.Traffic.GivesUpAfter = float.Parse(Option("giveup") ?? "180");
         w.Traffic.FollowSeconds = float.Parse(Option("follow") ?? "0");
         w.Tuning.FactoryLoads = float.Parse(Option("loads") ?? "1");
         if (Option("tolerate") is { } tolerate) w.Tuning.ExitAttendance = float.Parse(tolerate);

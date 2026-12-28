@@ -39,7 +39,7 @@ public partial class TouchInput : Node
                 _elsewhere.Remove(t.Index);
                 _main.Unexplain(true);
                 _still = null;
-                if (_main.Asking || _main.PanelAt(t.Position))
+                if (_main.Asking || _main.Covered || _main.PanelAt(t.Position))
                 {
                     if (_elsewhere.Count == 0) _still = (t.Index, t.Position, 0);
                     _elsewhere.Add(t.Index);

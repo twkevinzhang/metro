@@ -130,6 +130,47 @@ public class LeapTests
         Assert.True(estimated > actuated + 3, $"fixed {estimated:F1} s, actuated {actuated:F1} s, driven {real:F1} s");
     }
 
+    /// <summary>
+    /// Cars that get over a crossing in ten minutes under fixed lights, with more waiting on every side than it takes: this share
+    /// of them turns left, as many right.
+    /// </summary>
+    private static int CrossedAtFixedLights(bool leap, byte lanes, byte across, double turning)
+    {
+        var s = new Streets().Lay(30, 50, 70, 50, lanes).Lay(50, 30, 50, 49, across).Lay(50, 51, 50, 70, across);
+        int[] ends = [At(30, 50), At(50, 30), At(70, 50), At(50, 70)];
+        foreach (var e in ends) s.Traffic.Exits[e] = true;
+        s.Traffic.FixedSignals = true;
+        var rng = new Random(5);
+        var under = new int[4];
+        int sent = 0, over = 0;
+        s.Told = r =>
+        {
+            under[r.Owner.Id % 4]--;
+            if (!r.Failed && s.Now > 300) over++;
+        };
+        if (leap) s.Traffic.BeginLeap(0);
+        while (s.Now < 900)
+        {
+            for (var a = 0; a < 4; a++)
+                for (; under[a] < 120; under[a]++)
+                {
+                    var way = rng.NextDouble();
+                    s.Go(ends[a], ends[(a + (way < turning ? 3 : way < 2 * turning ? 1 : 2)) % 4], sent++ * 4 + a);
+                }
+            s.Run(1);
+        }
+        return over;
+    }
+
+    /// <summary>Under fixed lights those who turn hold up everybody else, and at a street of six lanes for longer, estimated or not.</summary>
+    [Theory]
+    [InlineData(4, 4, 0.2), InlineData(6, 4, 0), InlineData(6, 4, 0.2), InlineData(6, 2, 0), InlineData(6, 2, 0.2)]
+    public void FixedLights_LetAboutAsManyOverAsRealOnes(byte lanes, byte across, double turning)
+    {
+        int estimated = CrossedAtFixedLights(true, lanes, across, turning), real = CrossedAtFixedLights(false, lanes, across, turning);
+        Assert.True(estimated / (float)real is > 0.8f and < 1.2f, $"estimated {estimated}, real {real}");
+    }
+
     /// <summary>Whoever is under way when the leap begins, or when it ends, arrives once, with the time already lost counted.</summary>
     [Theory]
     [InlineData(false), InlineData(true)]

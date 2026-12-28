@@ -3,7 +3,7 @@ namespace OpenCity.Sim;
 /// <summary>A building on fire. <see cref="Attended"/>: an engine is at it and the fire will be out shortly.</summary>
 public readonly record struct FireEvent(Int2 Cell, int StartTick, bool Attended);
 
-/// <summary>Someone at a home waiting for an ambulance.</summary>
+/// <summary>Someone at a home, a shop or a firm waiting for an ambulance.</summary>
 public readonly record struct SickCall(Int2 Cell, int StartTick);
 
 /// <summary>Fire risk and fires, health and emergency calls, and the engines and ambulances that drive out to them.</summary>
@@ -47,7 +47,7 @@ public sealed class Emergency
     private readonly Dictionary<Int2, List<Int2>> _blazeOf = [];
     private readonly HashSet<Int2> _spread = [];
     private readonly List<SickCall> _calls = [];
-    /// <summary>Buildings that can catch fire and homes that can call, with running totals of their weights for a weighted draw.</summary>
+    /// <summary>Buildings that can catch fire and those that can call, with running totals of their weights for a weighted draw.</summary>
     private readonly List<int> _fireIds = [], _callIds = [];
     private readonly List<float> _fireCum = [], _callCum = [];
     private float _fireWeight, _callWeight;
@@ -106,6 +106,14 @@ public sealed class Emergency
     /// <summary>Estimated game minutes an ambulance needs from the nearest open clinic to the road at a cell, as traffic is now.</summary>
     public float AmbulanceMinutesAt(Int2 cell) => MinutesAt(_ambulanceMinutes, cell);
 
+    /// <summary>Whether a vehicle is on its way to where it is needed, rather than back.</summary>
+    public bool Answers(byte kind, int id)
+    {
+        foreach (var r in _responders)
+            if (r.Id == id && r.Kind == kind) return r.Duty == Duty.ToScene;
+        return false;
+    }
+
     private int Out(byte kind)
     {
         var n = 0;
@@ -117,9 +125,9 @@ public sealed class Emergency
     // ---- risk and health ----
 
     /// <summary>
-    /// Fire risk of every zoned building (industry, tall buildings and derelict neighbours raise it, a fire station in
+    /// Fire risk of every zoned building (industry, tall buildings, people without schooling, standing derelict and derelict neighbours raise it, a fire station in
     /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer and industry
-    /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings).
+    /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings). Everybody calls an ambulance by how many without schooling are there, homes by how poor their health is as well.
     /// </summary>
     /// <param name="blight">By cell, from the last time crime was looked at.</param>
     internal void Assess(bool town, ReadOnlySpan<Conditions> conditions, ReadOnlySpan<float> blight, ReadOnlySpan<float> parkBonus, ServiceReach fire, ServiceReach clinic)
@@ -139,21 +147,29 @@ public sealed class Emergency
             var state = _states[b.Id]!;
             var live = _map.Alive(b.Id);
             state.FireRisk = 0;
+            var unschooled = conditions[b.Id].Unschooled;
+            var calls = CivicSpecs.CallsPerHundredUnschooled * unschooled / 100;
             if (town)
             {
                 var risk = CivicSpecs.FireRiskBase + CivicSpecs.FireRiskPerLevel * (_map.Buildings.Level(b.Id) - 1)
                     + (b.Zone == ZoneType.Industrial ? CivicSpecs.FireRiskIndustry : b.Zone == ZoneType.Commercial ? CivicSpecs.FireRiskCommerce : 0)
                     + CivicSpecs.FireRiskFromBlight * Math.Min(1f, blight[i])
+                    + (_map.Buildings.Abandoned(b.Id) ? CivicSpecs.FireRiskDerelict : 0)
+                    + Math.Min(CivicSpecs.FireFromUnschooledMax, CivicSpecs.FirePerHundredUnschooled * unschooled / 100)
                     - CivicSpecs.FireStationRelief * fire.At(i);
                 state.FireRisk = Math.Clamp(risk, 0f, 1f);
-                if (live && state.FireRisk > 0)
+                if (CanBurn(b.Id) && state.FireRisk > 0)
                 {
                     _fireWeight += state.FireRisk;
                     _fireIds.Add(b.Id);
                     _fireCum.Add(_fireWeight);
                 }
             }
-            if (b.Zone != ZoneType.Residential) continue;
+            if (b.Zone != ZoneType.Residential)
+            {
+                if (town && live) MayCall(b.Id, calls);
+                continue;
+            }
             var c = conditions[b.Id];
             var health = CivicSpecs.HealthBase + CivicSpecs.HealthFromClinic * (!town ? 1 : clinic.At(i))
                 + Math.Min(CivicSpecs.HealthFromParkMax, parkBonus[i])
@@ -164,13 +180,18 @@ public sealed class Emergency
             var occupants = _map.Buildings.Occupants(b.Id);
             sum += state.Health * occupants;
             people += occupants;
-            if (!town || !live || state.Health >= 1) continue;
-            _callWeight += 1 - state.Health;
-            _callIds.Add(b.Id);
-            _callCum.Add(_callWeight);
+            if (town && live) MayCall(b.Id, 1 - state.Health + calls);
         }
         HealthRate = people > 0 ? (float)(sum / people) : 0;
         RefreshResponseMaps();
+
+        void MayCall(int id, float weight)
+        {
+            if (weight <= 0) return;
+            _callWeight += weight;
+            _callIds.Add(id);
+            _callCum.Add(_callWeight);
+        }
     }
 
     private void SpreadDirt(ReadOnlySpan<Conditions> conditions)
@@ -233,17 +254,18 @@ public sealed class Emergency
         for (var i = _calls.Count - 1; i >= 0; i--)
         {
             var e = _calls[i];
-            if (HomeOn(e.Cell) is null) _calls.RemoveAt(i);
+            if (CallerOn(e.Cell) is not { } caller) _calls.RemoveAt(i);
             else if (tick - e.StartTick >= CallWaitTicks)
             {
                 _calls.RemoveAt(i);
                 MissedToday++;
+                _states[caller.Id]!.Unsaved++;
             }
         }
         for (var n = Due(_fireWeight * CivicSpecs.FireEventRate); n > 0 && _fires.Count < MaxFires; n--)
-            if (Pick(_fireIds, _fireCum, _fireWeight) is { } b) StartFire(b.Cell);
+            if (Pick(_fireIds, _fireCum, _fireWeight) is { } b && CanBurn(b.Id)) StartFire(b.Cell);
         for (var n = Due(_callWeight * CivicSpecs.CallRate); n > 0 && _calls.Count < MaxCalls; n--)
-            if (Pick(_callIds, _callCum, _callWeight) is { Zone: ZoneType.Residential } b) StartCall(b.Cell);
+            if (Pick(_callIds, _callCum, _callWeight) is { } b && _map.Alive(b.Id)) StartCall(b.Cell);
         // oldest first, each to the free vehicle that gets there soonest
         for (var i = 0; i < _fires.Count; i++)
             if (!_fires[i].Attended && !Assigned(VehicleKinds.FireEngine, _fires[i].Cell)) SendOut(VehicleKinds.FireEngine, _fires[i].Cell);
@@ -262,8 +284,11 @@ public sealed class Emergency
     {
         var at = cum.BinarySearch((float)(_rng.NextDouble() * weight));
         if (at < 0) at = ~at;
-        return at < ids.Count && _map.Find(ids[at]) is { Kind: BuildingKind.Zoned } b && _map.Alive(b.Id) ? b : null;
+        return at < ids.Count && _map.Find(ids[at]) is { Kind: BuildingKind.Zoned } b ? b : null;
     }
+
+    /// <summary>Whether a building catches fire by itself: where people are, and where they have given it up; not where they have yet to move in.</summary>
+    private bool CanBurn(int id) => _map.Alive(id) || _map.Buildings.Abandoned(id);
 
     private int FireIndex(Int2 cell)
     {
@@ -279,9 +304,9 @@ public sealed class Emergency
         return -1;
     }
 
-    /// <summary>The home on a cell that has not been given up, empty or not.</summary>
-    private Lot? HomeOn(Int2 cell) =>
-        _map.On(cell) is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential } b && !_map.Buildings.Abandoned(b.Id) ? b : null;
+    /// <summary>The home, shop or firm on a cell that has not been given up, empty or not.</summary>
+    private Lot? CallerOn(Int2 cell) =>
+        _map.On(cell) is { Kind: BuildingKind.Zoned } b && !_map.Buildings.Abandoned(b.Id) ? b : null;
 
     /// <summary>Sets a zoned building on fire right now (what the dice do on their own through the day).</summary>
     public bool StartFire(Int2 cell)
@@ -320,10 +345,10 @@ public sealed class Emergency
         if (next is { } caught) Ignite(caught.Cell, blaze);
     }
 
-    /// <summary>Starts an emergency call at a home right now (what the dice do on their own through the day).</summary>
+    /// <summary>Starts an emergency call at a zoned building right now (what the dice do on their own through the day).</summary>
     public bool StartCall(Int2 cell)
     {
-        if (HomeOn(cell) is not { } b || CallIndex(b.Cell) >= 0) return false;
+        if (CallerOn(cell) is not { } b || CallIndex(b.Cell) >= 0) return false;
         _calls.Add(new SickCall(b.Cell, (int)_clock.Tick));
         CallsToday++;
         return true;
@@ -334,7 +359,7 @@ public sealed class Emergency
     private static TripOwner OwnerOf(Responder r) => new(r.Kind == VehicleKinds.FireEngine ? TripPurpose.Fire : TripPurpose.Ambulance, r.Id);
 
     private Lot? OpenBase(int id, byte kind) =>
-        _map.Find(id) is { AccessCell: >= 0 } s && s.Kind == (kind == VehicleKinds.FireEngine ? BuildingKind.FireStation : BuildingKind.Clinic) ? s : null;
+        _map.Find(id) is { } s && _map.Open(s) && s.Kind == (kind == VehicleKinds.FireEngine ? BuildingKind.FireStation : BuildingKind.Clinic) ? s : null;
 
     private bool Assigned(byte kind, Int2 scene)
     {
@@ -353,7 +378,7 @@ public sealed class Emergency
         }
         foreach (var b in _map.Lots())
         {
-            if (b is not { Kind: BuildingKind.FireStation or BuildingKind.Clinic, AccessCell: >= 0 }) continue;
+            if (b.Kind is not (BuildingKind.FireStation or BuildingKind.Clinic) || !_map.Open(b)) continue;
             var (kind, want) = b.Kind == BuildingKind.FireStation ? (VehicleKinds.FireEngine, CivicSpecs.FireEngines) : (VehicleKinds.Ambulance, CivicSpecs.Ambulances);
             var have = 0;
             foreach (var r in _responders)
@@ -370,20 +395,20 @@ public sealed class Emergency
     private void SendOut(byte kind, Int2 scene)
     {
         if (_map.On(scene) is not { AccessCell: >= 0 } b) return;
-        var comp = _map.ComponentOf(b.AccessCell);
         Responder? best = null;
         var bestSeconds = float.PositiveInfinity;
         foreach (var r in _responders)
         {
-            if (r.Kind != kind || r.Duty != Duty.AtStation || OpenBase(r.Station, kind) is not { } s || _map.ComponentOf(s.AccessCell) != comp) continue;
-            var seconds = _drives.TravelSeconds(s.AccessCell, b.AccessCell);
+            if (r.Kind != kind || r.Duty != Duty.AtStation || OpenBase(r.Station, kind) is not { } s || !_map.Meet(s, b)) continue;
+            var seconds = _drives.Seconds(Doors.ForCars(s.Doors), Doors.ForCars(b.Doors));
             if (seconds < bestSeconds) (best, bestSeconds) = (r, seconds);
         }
         if (best is null) return;
         best.Duty = Duty.ToScene;
         best.Scene = scene;
         best.Dest = b.AccessCell;
-        Go(best, OpenBase(best.Station, kind)!.Value.AccessCell, best.Dest);
+        var home = OpenBase(best.Station, kind)!.Value;
+        Go(best, home.AccessCell, best.Dest, home.Id, b.Id);
     }
 
     private void SendHome(Responder r)
@@ -394,11 +419,11 @@ public sealed class Emergency
             return;
         }
         r.Duty = Duty.Returning;
-        Go(r, r.Dest, s.AccessCell);
+        Go(r, r.Dest, s.AccessCell, _map.On(r.Scene)?.Id ?? -1, s.Id);
     }
 
     /// <summary>The vehicle may be there before this returns, so its new duty has to be set by now.</summary>
-    private void Go(Responder r, int from, int to) => _send(new ServiceOrder.Go(new TripRequest(OwnerOf(r), r.Kind, from, to)));
+    private void Go(Responder r, int from, int to, int fromLot, int toLot) => _send(new ServiceOrder.Go(new TripRequest(OwnerOf(r), r.Kind, from, to, FromLot: fromLot, ToLot: toLot)));
 
     /// <param name="kind"><see cref="VehicleKinds.FireEngine"/> or <see cref="VehicleKinds.Ambulance"/>.</param>
     public void Arrived(byte kind, int id, bool failed)
@@ -465,8 +490,12 @@ public sealed class Emergency
         if (!Grid.InBounds(c)) return float.PositiveInfinity;
         var i = Grid.Index(c);
         if (_map.Roads.Lanes[i] > 0) return map[i];
-        if (_map.On(c) is { AccessCell: >= 0 } b) return map[b.AccessCell];
         var best = float.PositiveInfinity;
+        if (_map.On(c) is { AccessCell: >= 0 } b)
+        {
+            foreach (var d in b.Doors) best = Math.Min(best, map[d.Cell]);
+            return best;
+        }
         for (var d = 0; d < 4; d++)
             if (Grid.Neighbor(i, d) is >= 0 and var n && _map.Roads.Lanes[n] > 0) best = Math.Min(best, map[n]);
         return best;
@@ -485,9 +514,13 @@ public sealed class Emergency
         var pq = new PriorityQueue<int, float>();
         foreach (var b in _map.Lots())
         {
-            if (b.Kind != kind || b.AccessCell < 0 || dist[b.AccessCell] == 0) continue;
-            dist[b.AccessCell] = 0;
-            pq.Enqueue(b.AccessCell, 0);
+            if (b.Kind != kind || !_map.Open(b)) continue;
+            foreach (var door in Doors.ForCars(b.Doors))
+            {
+                if (dist[door.Cell] == 0) continue;
+                dist[door.Cell] = 0;
+                pq.Enqueue(door.Cell, 0);
+            }
         }
         // link costs are physics seconds
         const float minutes = (float)(SimClock.CalendarPerPhysics / 60);

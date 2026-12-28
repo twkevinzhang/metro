@@ -8,13 +8,11 @@ public static class FirmRules
     public static float FreightScore(float ratio) => Math.Clamp(1 - (ratio - FirmSpecs.FreightGood) / (Shared.FreightAwful - FirmSpecs.FreightGood), 0f, 1f);
 
     /// <summary>What keeps firms of a kind off a cell set aside for them, or None when they would come.</summary>
-    /// <param name="highwayDistance">In cells; only logistics cares.</param>
     /// <param name="hireable">People schooled enough for this kind whom no post of it is waiting for yet.</param>
     /// <param name="landValue">Counts only where <see cref="JudgesLand"/> says so.</param>
-    public static IndustryBlock BlockOf(IndustryKind kind, int highwayDistance, int hireable, float landValue) => kind switch
+    public static IndustryBlock BlockOf(IndustryKind kind, int hireable, float landValue) => kind switch
     {
         IndustryKind.None => IndustryBlock.NotIndustry,
-        IndustryKind.Logistics when highwayDistance > FirmSpecs.LogisticsHighwayCells => IndustryBlock.Highway,
         var k when hireable < FirmSpecs.TalentNeeded(k) => IndustryBlock.Education,
         IndustryKind.Headquarters when landValue < FirmSpecs.HeadquartersLandValue => IndustryBlock.LandValue,
         _ => IndustryBlock.None,

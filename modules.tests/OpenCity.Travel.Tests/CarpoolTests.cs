@@ -108,7 +108,7 @@ public class CarpoolTests
     [Fact] public void ACarThereBeforeSendingReturns_IsAlreadyOnTheBooks()
     {
         IReadOnlyList<Rider> met = [];
-        _answer = car => met = _pool.Arrived(car.PartyId);
+        _answer = car => met = _pool.Arrived(car.PartyId).Riders;
         _settings.Seats = 2;
         Join(7, lost: 3);
         Join(8);
@@ -121,7 +121,7 @@ public class CarpoolTests
         _settings.Seats = 1;
         _answer = car =>
         {
-            foreach (var p in _pool.Arrived(car.PartyId))
+            foreach (var p in _pool.Arrived(car.PartyId).Riders)
                 if (p.Token == 1) Join(2);
         };
         Join(1);
@@ -133,9 +133,9 @@ public class CarpoolTests
     {
         _settings.Seats = 1;
         Join(1);
-        Assert.Single(_pool.Arrived(0));
-        Assert.Empty(_pool.Arrived(0));
-        Assert.Empty(_pool.Arrived(99));
+        Assert.Single(_pool.Arrived(0).Riders);
+        Assert.Empty(_pool.Arrived(0).Riders);
+        Assert.Empty(_pool.Arrived(99).Riders);
     }
 
     [Fact] public void PartiesLeaveInTheOrderTheyFormed()
@@ -145,5 +145,28 @@ public class CarpoolTests
         Join(3, 90, 130);
         Wait(Carpool.ShareMinutes);
         Assert.Equal([At(30), At(60), At(90)], _left.Select(c => c.From));
+    }
+
+    [Fact] public void PeopleShareACar_OnlyToTheSameCarPark()
+    {
+        const int here = 5, there = 6;
+        void Park(int token, int car, int place, int to) => _pool.Join(At(30), At(to), new(token, 0, 9), VehicleKinds.Car, false, car, place, toLot: place);
+
+        Park(1, 40, here, 100);
+        Assert.Equal((40, -1), (_pool.CarTo(At(35), VehicleKinds.Car, false, here), _pool.CarTo(At(35), VehicleKinds.Car, false, there)));
+        Assert.Equal(-1, _pool.CarTo(At(60), VehicleKinds.Car, false, here));
+        Assert.Equal(-1, _pool.CarTo(At(30), VehicleKinds.Commuter, false, here));
+        Park(2, 41, there, 101);
+        Join(3); // needs no space
+        Assert.Equal(3, _pool.WaitingForCompany);
+        Assert.Empty(_left);
+
+        for (var i = 4; i < 7; i++) Park(i, 40, here, 100);
+        Assert.Equal(here, Assert.Single(_left).ToLot);
+        Assert.Equal(-1, _pool.CarTo(At(30), VehicleKinds.Car, false, here));
+        var there4 = _pool.Arrived(_left[0].PartyId);
+        Assert.Equal([1, 4, 5, 6], there4.Riders.Select(r => r.Token));
+        Assert.Equal((At(100), here), (there4.To, there4.Place));
+        Assert.All(there4.Riders, r => Assert.Equal(9, r.Goal));
     }
 }

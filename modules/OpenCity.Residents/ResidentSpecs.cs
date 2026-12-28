@@ -3,6 +3,8 @@ namespace OpenCity.Sim;
 /// <summary>Figures of how people move in, find work, go there and go shopping.</summary>
 public static class ResidentSpecs
 {
+    /// <summary>Cells people walk to work at most.</summary>
+    public const int WalkCells = 8;
     // ---- moving in ----
 
     /// <summary>City steps in which an empty home would fill up, if the city grew at pace 1.</summary>
@@ -25,17 +27,27 @@ public static class ResidentSpecs
 
     /// <summary>Jobs beyond the map that residents can commute to, once the city has none left.</summary>
     public const int OutsideJobs = 200;
+    /// <summary>Whoever has a job looks for one that costs less to get to, in time and money, on one day in this many, and takes it if that is at least this many times less.</summary>
+    public const int DaysBetweenLooks = 7, TimesQuickerToMove = 2;
+    /// <summary>Whoever took longer than this to get to work (game minutes) looks for a quicker way to work without waiting for that day.</summary>
+    public const float LongCommute = 20;
+    /// <summary>Whoever got to work by train or bus within this many game minutes does not look at all.</summary>
+    public const float ContentRide = 30;
+    /// <summary>Firms somebody weighs up: so many of the nearest, and so many of those a ride takes them to.</summary>
+    public const int NearFirmsWeighed = 5, RideFirmsWeighed = 5;
+    /// <summary>Once the ways to so many firms have been looked up in a city step, whoever else looks around does so in the next: all at once would be a hitch in a large city.</summary>
+    public const int FirmsLookedUpPerStep = 60;
     /// <summary>Nobody is hired from outside while more than one in this many residents is out of work.</summary>
     public const int ResidentsPerJobless = 20;
     /// <summary>People from outside hired per city step at pace 1.</summary>
     public const int HiresPerStep = 40;
-    /// <summary>People a line from outside brings to open jobs near its stations per city step, on top of those who come anyway.</summary>
-    public const int HiresPerOutsideLine = 40;
+    /// <summary>People from outside go by what the way to a firm was like at most so many game minutes ago; no more than so many are looked up per city step, as each takes a search of the whole road network.</summary>
+    public const int OutsideWayMinutes = 60, OutsideWaysPerStep = 30;
     /// <summary>One in this many open places of a firm is filled from outside at a time; the rest wait for residents.</summary>
     public const int PlacesPerHire = 4;
-    /// <summary>People from outside the city's firms can always win over, and the share of all jobs they can hold: without and with a metro line to the outside.</summary>
+    /// <summary>People from outside the city's firms can always win over, and the share of all jobs they can hold: as it is, and with a metro line to the outside or an elevated road that leads from the highway into town.</summary>
     public const int OutsidersAlways = 200;
-    public const float OutsiderShare = 0.5f, OutsiderShareByMetro = 0.7f;
+    public const float OutsiderShare = 0.5f, OutsiderShareWideOpen = 0.7f;
 
     // ---- shopping ----
 

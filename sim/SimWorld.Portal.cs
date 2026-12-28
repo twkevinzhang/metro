@@ -43,14 +43,20 @@ public sealed partial class SimWorld
     /// </summary>
     private void DriveOn(int token, int from, int to, double start)
     {
-        // a guest of an event (below zero) is nobody the residents know of, and comes in a car of the guests' kind
-        var guest = token < 0;
-        if (!guest) Life.ChangedToCar(token);
+        // a guest of an event is nobody the residents know of, and comes in a car of the guests' kind
+        var guest = token < 0 && !IsOutsider(token);
+        if (token >= 0 && StuckParkAndRider(token, from, ref to, start)) return;
+        if (!guest && NeedsParking && HasSpaces(BoundFor(token)))
+        {
+            DriveOnAndPark(token, from, start);
+            return;
+        }
+        if (!guest) ChangedToCar(token);
         if (from == OffMap)
         {
-            if (GateFor(to, token, inbound: true) is >= 0 and var gate)
+            if (GateFor(!guest && CarDoors(BoundFor(token)) is { Length: > 0 } doors ? doors : Doors.Street(to), token, inbound: true) is >= 0 and var gate)
             {
-                _carpool.Join(gate, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCommuter, comesIn: true);
+                _carpool.Join(gate, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCommuter, comesIn: true, toLot: guest ? -1 : BoundFor(token));
                 return;
             }
         }
@@ -59,7 +65,7 @@ public sealed partial class SimWorld
             if (to == OffMap) to = GateFor(from, token, inbound: false);
             if (from >= 0 && to >= 0)
             {
-                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCar, comesIn: false);
+                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCar, comesIn: false, toLot: guest ? -1 : BoundFor(token));
                 return;
             }
         }

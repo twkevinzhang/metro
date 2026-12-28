@@ -39,6 +39,43 @@ public partial class Hud
         fold.Scroll.CustomMinimumSize = fold.Body.GetCombinedMinimumSize().Min(room.Max(Vector2.Zero));
     }
 
+    /// <summary>How high a panel is with all of its content in sight.</summary>
+    private float WholeHeight(PanelContainer panel) =>
+        _folds.TryGetValue(panel, out var fold) ? fold.Body.GetCombinedMinimumSize().Y + panel.GetThemeStylebox("panel").GetMinimumSize().Y : panel.GetCombinedMinimumSize().Y;
+
+    /// <summary>Keeps something that fills the screen clear of the camera hole and the corners.</summary>
+    private static void Inset(Control c, Rect2 free, Vector2 view) =>
+        (c.OffsetLeft, c.OffsetTop, c.OffsetRight, c.OffsetBottom) = (free.Position.X, free.Position.Y, free.End.X - view.X, free.End.Y - view.Y);
+
+    /// <summary>The start screen and the saves, made to fit the room beside the buttons in the corner.</summary>
+    private void FitWall(Rect2 free)
+    {
+        var view = GetViewport().GetVisibleRect().Size;
+        if (_start.Visible)
+        {
+            var left = new Rect2(free.Position, free.Size - new Vector2(_topRight.Size.X + 8, 0));
+            Inset(_startMiddle, left, view);
+            _startCards.CustomMinimumSize = new Vector2(Mathf.Min(1120, left.Size.X), 0);
+            var high = Mathf.Min(580, left.Size.Y - Between);
+            foreach (var (row, share) in new[] { (0, 0.57f), (1, 0.43f) })
+                foreach (var card in _startCards.GetChild(row).GetChildren()) ((Control)card).CustomMinimumSize = new Vector2(0, high * share);
+        }
+        if (!_saves.Visible) return;
+        Inset(_saveMiddle, free, view);
+        (_saveCorner.OffsetRight, _saveCorner.OffsetTop) = (free.End.X - view.X, free.Position.Y);
+    }
+
+    /// <summary>Three saves beside each other as wide as there is room; returns the size of the wall for rows this high.</summary>
+    private Vector2 FitSaves(float high)
+    {
+        var free = TouchMode.Safe(GetWindow(), GetViewport().GetVisibleRect().Size).Size;
+        // the cross in the corner is on one side only, but the wall stands in the middle
+        var wide = Mathf.Min(1144, free.X - 2 * (_saveCorner.GetCombinedMinimumSize().X + 8));
+        _saveWide = Mathf.Min(362, (wide - (SavesAcross - 1) * Between) / SavesAcross);
+        var others = _otherCities.Visible ? _otherCities.GetCombinedMinimumSize().Y + 28 : 0;
+        return new Vector2(wide, Mathf.Clamp(high, 0, free.Y - others));
+    }
+
     /// <summary>The toolbar button to scroll to, once everything stands where the last scroll put it.</summary>
     private Control? _reveal;
 
@@ -52,13 +89,20 @@ public partial class Hud
     // ---------- buttons for what the mouse and its other buttons do ----------
     private Button _ok = null!, _back = null!, _turnIt = null!, _level = null!;
     private Control _root = null!;
+    /// <summary>Which line a new station or stop goes on. With a mouse that is in the tray, which is folded away here once its tool is in hand.</summary>
+    private HBoxContainer? _lineChoice;
+    private PanelContainer _lineChoices = null!;
 
     private void BuildTouch(Control root)
     {
         _root = root;
+        _lineChoices = NewPanel(_city, 0.92f);
+        _lineChoice = new HBoxContainer();
+        _lineChoices.AddChild(_lineChoice);
+        Fold(_lineChoices);
         Button Round(string icon, Color? tint, float size, int px)
         {
-            var b = NewButton(root, icon, tint, px);
+            var b = NewButton(_city, icon, tint, px);
             b.CustomMinimumSize = new Vector2(size, size);
             b.AddThemeStyleboxOverride("normal", Panel());
             b.AddThemeStyleboxOverride("hover", Panel());
@@ -149,7 +193,8 @@ public partial class Hud
         for (var c = GetViewport().GuiGetHoveredControl(); c is not null && text == ""; c = c.GetParentControl())
         {
             button ??= c as BaseButton;
-            text = c.TooltipText;
+            // a chart says what it shows just there
+            text = c.GetTooltip(c.GetGlobalTransformWithCanvas().AffineInverse() * at).Trim();
         }
         if (text == "") return;
         _told = true;
@@ -167,15 +212,16 @@ public partial class Hud
     /// <summary>A panel or a button is at this point of the screen.</summary>
     public bool Covers(Vector2 at)
     {
-        foreach (var n in _root.GetChildren())
-            if (n is Control { Visible: true } c && (c == _card || c.MouseFilter != Control.MouseFilterEnum.Ignore) && c.GetGlobalRect().HasPoint(at)) return true;
+        if (Covered) return true;
+        foreach (var n in _root.GetChildren().Concat(_city.GetChildren()))
+            if (n is Control { Visible: true } c && (c == _card || c == _adviser || c.MouseFilter != Control.MouseFilterEnum.Ignore) && c.GetGlobalRect().HasPoint(at)) return true;
         return false;
     }
 
     /// <summary>From the one that must be dealt with first to the one that can wait: only the first of them is on screen.</summary>
     private IEnumerable<Control> ByUrgency()
     {
-        foreach (var p in new Control[] { _ask, _pay, _bankrupt, _start, _saves, _settings, _jump }) yield return p;
+        foreach (var p in new Control[] { _ask, _pay, _bankrupt, _settings, _jump, _wants }) yield return p;
         yield return _eventTray;
         yield return _card;
         yield return _line;
@@ -197,13 +243,15 @@ public partial class Hud
             else p.Position = new Vector2(-10_000, 0);
         }
         if (_front != _card) _leader.Visible = false;
+        if (_front != _adviserTray) _adviser.Position = new Vector2(-10_000, 0);
+        FitWall(free);
 
         var tools = _main.Tools;
         var clear = _front is null || _front == _domain || _front == _card || _front == _line || _front == _eventTray;
         _ok.Visible = clear && tools.Confirmable;
         _back.Visible = clear && tools.Cancellable;
         _turnIt.Visible = clear && tools.CanTurn;
-        _ok.Modulate = new Color(1, 1, 1, tools.Fits ? 1 : 0.45f);
+        _ok.Modulate = new Color(1, 1, 1, tools.Fitting ? 1 : 0.45f);
         var y = bottom;
         foreach (var b in new[] { _ok, _back, _turnIt })
         {
@@ -213,8 +261,23 @@ public partial class Hud
             if (_front is not null && _front.GetGlobalRect().Intersects(b.GetGlobalRect())) b.Visible = false;
             y -= 8;
         }
+        PlaceLineChoice(free, bottom);
         _level.Size = _level.CustomMinimumSize;
-        _level.Position = new Vector2(_topRight.Position.X - 8 - _level.Size.X, free.Position.Y + (_topRight.Size.Y - _level.Size.Y) / 2);
+        // under the buttons in the corner, with what is booked beside it
+        _level.Position = new Vector2(free.End.X - _level.Size.X, free.Position.Y + _topRight.Size.Y + 8);
+        _level.Visible = _front is null || !_front.GetGlobalRect().Intersects(_level.GetGlobalRect());
+        _eventsSoon.Position -= new Vector2(_level.Size.X + 8, 0);
+    }
+
+    /// <summary>Beside the panel of the map, up to the buttons at the right.</summary>
+    private void PlaceLineChoice(Rect2 free, float bottom)
+    {
+        _lineChoices.Visible = (_front is null || _front == _domain) && (_metroLink.Visible || _busLink.Visible);
+        if (!_lineChoices.Visible) return;
+        var from = _front is null ? free.Position.X : _front.Position.X + _front.Size.X + 8;
+        FitFold(_lineChoices, new Vector2(free.End.X - _ok.CustomMinimumSize.X - 8 - from, bottom - (_time.Position.Y + _time.Size.Y + 8)));
+        _lineChoices.Size = Vector2.Zero;
+        _lineChoices.Position = new Vector2(from, bottom - _lineChoices.Size.Y);
     }
 
     /// <summary>One step back, as the phone's own back gesture asks for: from what lies on top to the plain city. False when there is nothing left to leave.</summary>
@@ -223,15 +286,11 @@ public partial class Hud
         if (_main.Host.SkipProgress is not null) _main.Host.StopSkip();
         else if (_ask.Visible) Answer(false);
         else if (_pay.Visible) AnswerPay(false);
-        // these want a choice
-        else if (_bankrupt.Visible || _start.Visible) return false;
-        else if (_saves.Visible)
-        {
-            if (_newWarn.Visible) ShowSaveList();
-            else CloseSaves();
-        }
-        else if (_settings.Visible) _gear.ButtonPressed = false;
-        else if (_jump.Visible) _jump.Visible = false;
+        // this wants a choice
+        else if (_city.Visible && _bankrupt.Visible) return false;
+        else if (ShutPanels()) return true;
+        else if (_saves.Visible) LeaveSaves();
+        else if (_start.Visible) return false;
         else if (_card.Visible || _line.Visible) _main.ClearSelection();
         else if (_main.Tools.Cancellable) _main.Tools.CancelDraft();
         else return false;
@@ -260,19 +319,18 @@ public partial class Hud
     internal bool EventsShown => _front == _eventTray;
     internal int EventVenue => _events.Venue;
     internal Vector2 SpeedPoint(Sim.GameSpeed s) => _speed[(int)s].GetGlobalRect().GetCenter();
-    internal Vector2 SaveListed => ((Control)_saveRows.GetChild(0)).GlobalPosition;
+    internal Vector2 SaveListed => ((Control)_saveCards.GetChild(0)).GlobalPosition;
     internal bool SavesOpen => _saves.Visible;
     internal bool SettingsOpen => _settings.Visible;
     internal bool SettingsShown => _front == _settings;
     internal bool CardShown => _front == _card;
     internal string? Explained => _why.Visible ? _whyText.Text : null;
-    internal Vector2 GearPoint => _gear.GetGlobalRect().GetCenter();
-    internal Control? ZoneRow()
+    /// <summary>A chart that is not the one of the open map, scrolled into sight.</summary>
+    internal Control? OtherChart()
     {
-        var row = _domainBody.FindChildren("*", nameof(VBoxContainer), true, false).OfType<ZoneTable>().FirstOrDefault()?.GetChild<Control>(0);
-        for (var p = row?.GetParentControl(); p is not null; p = p.GetParentControl())
-            if (p is ScrollContainer scroll) scroll.EnsureControlVisible(row);
-        return row;
+        var chart = _charts.Values.FirstOrDefault(c => !c.Chosen);
+        if (chart is not null && _folds.TryGetValue(_domain, out var fold)) fold.Scroll.EnsureControlVisible(chart);
+        return chart;
     }
     internal bool OkShown => _ok.Visible;
 }

@@ -30,9 +30,15 @@ public sealed record PlaceInterchange(Int2 Centre, InterchangeKind Kind, bool Ac
     public void Apply(SimWorld w) => w.PlaceInterchange(Centre, Kind, Across);
 }
 
+/// <summary>In place of the lights where streets cross.</summary>
+public sealed record PlaceRoundabout(Int2 Centre, RoundaboutSize Size) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceRoundabout(Centre, Size);
+}
+
 public sealed record Bulldoze(Int2 A, Int2 B, Scope? Only = null) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.Bulldoze(A, B, Only);
+    public void Apply(SimWorld w) => w.Bulldoze(A, B, Only, byHand: true);
 }
 
 /// <summary>A one-way road, driven from A to B; at a single cell the road that is there is turned.</summary>
@@ -81,6 +87,24 @@ public sealed record PlaceStation(Int2 Cell, bool Bond = false) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceStation(Cell, Bond);
 }
 
+/// <inheritdoc cref="SimWorld.LinkStation"/>
+public sealed record LinkStation(Int2 Cell, int Line, Int2? From = null, bool Bond = false, bool Closes = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.LinkStation(Cell, Line, From, Bond, Closes);
+}
+
+/// <inheritdoc cref="SimWorld.PullMetroLine"/>
+public sealed record PullMetroLine(int Line, int Hop, Int2 Station, bool Bond = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PullMetroLine(Line, Hop, Station, Bond);
+}
+
+/// <inheritdoc cref="SimWorld.LinkStop"/>
+public sealed record LinkStop(Int2 Cell, int Line, Int2? From = null, bool Closes = false) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.LinkStop(Cell, Line, From, Closes);
+}
+
 public sealed record CreateMetroLine(Int2[] Stations, bool Loop, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.CreateMetroLine(Stations, Loop, Bond);
@@ -106,6 +130,11 @@ public sealed record ToggleBusStop(Int2 Cell) : ISimCommand
     public void Apply(SimWorld w) => w.ToggleBusStop(Cell);
 }
 
+public sealed record ToggleCrosswalk(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ToggleCrosswalk(Cell);
+}
+
 public sealed record CreateBusLine(Int2[] Stops, bool Loop) : ISimCommand
 {
     public void Apply(SimWorld w) => w.CreateBusLine(Stops, Loop);
@@ -114,6 +143,24 @@ public sealed record CreateBusLine(Int2[] Stops, bool Loop) : ISimCommand
 public sealed record SetLineBuses(int Line, int Buses) : ISimCommand
 {
     public void Apply(SimWorld w) => w.SetLineBuses(Line, Buses);
+}
+
+/// <inheritdoc cref="SimWorld.SetLineRushBuses"/>
+public sealed record SetLineRushBuses(int Line, int Buses) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetLineRushBuses(Line, Buses);
+}
+
+/// <inheritdoc cref="SimWorld.SetRushCoaches"/>
+public sealed record SetRushCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetRushCoaches(Terminal, Count);
+}
+
+/// <inheritdoc cref="SimWorld.SetCoaches"/>
+public sealed record SetCoaches(int Terminal, int Count) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetCoaches(Terminal, Count);
 }
 
 public sealed record DeleteBusLine(int Line) : ISimCommand
@@ -126,7 +173,28 @@ public sealed record PaintBusLane(Int2 A, Int2 B, bool On) : ISimCommand
     public void Apply(SimWorld w) => w.PaintBusLane(A, B, On);
 }
 
+/// <inheritdoc cref="SimWorld.SetArterial"/>
+public sealed record SetArterial(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.SetArterial(A, B);
+}
+
 public sealed record MoveBuilding(int Id, Int2 To, bool Bond = false) : ISimCommand
 {
     public void Apply(SimWorld w) => w.MoveBuilding(Id, To, Bond);
+}
+
+/// <summary>Orders that came from one gesture of the player, so that they are taken back as one.</summary>
+public sealed record Together(params ISimCommand[] All) : ISimCommand
+{
+    public void Apply(SimWorld w)
+    {
+        foreach (var c in All) c.Apply(w);
+    }
+}
+
+/// <inheritdoc cref="SimWorld.Undo"/>
+public sealed record Undo : ISimCommand
+{
+    public void Apply(SimWorld w) => w.Undo();
 }

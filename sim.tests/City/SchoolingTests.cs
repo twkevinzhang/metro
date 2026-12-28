@@ -54,6 +54,31 @@ public class SchoolingTests
                 Assert.True(w.People.Home[r] >= 0 && w.People.Schooled[r] >= Schooling.HighSchool);
     }
 
+    [Theory]
+    [InlineData(IndustryKind.Electronics, false)]
+    [InlineData(IndustryKind.Manufacturing, true)]
+    public void OnlyJobsThatAskForNoSchooling_DrawPeopleToTheCity(IndustryKind kind, bool draws)
+    {
+        var w = IndustryTests.IndustryTown(kind);
+        IndustryTests.Ticks(w, SimWorld.CityStepTicks * 40);
+        w.TeachEveryone(Schooling.HighSchool);
+        IndustryTests.Ticks(w, SimWorld.CityStepTicks * 60);
+        // counted afresh when a city is loaded
+        int Open()
+        {
+            var file = new MemoryStream();
+            SaveGame.Save(w, file);
+            return SaveGame.Load(new MemoryStream(file.ToArray())).WorkToBeHad.Vacant;
+        }
+        var before = Open();
+        var firm = w.Buildings.First(b => b is { Abandoned: false } && b.Industry == kind)!;
+        var more = firm.Capacity;
+        firm.Level++;
+        more = firm.Capacity - more;
+        Assert.True(more > 0);
+        Assert.Equal(before + (draws ? more : 0), Open());
+    }
+
     [Fact]
     public void AHome_TellsHowSchooledItsPeopleAre()
     {

@@ -19,12 +19,12 @@ public class EventBookTests
         Assert.Equal((0.6f, 15), (EventSpecs.ElectionTurnout, EventSpecs.ElectionStayMinutes));
 
         Assert.Equal((2_000, 6_000, 15_000), (EventSpecs.Audience(EventKind.Concert, EventSize.Small), EventSpecs.Audience(EventKind.Concert, EventSize.Medium), EventSpecs.Audience(EventKind.Concert, EventSize.Large)));
-        Assert.Equal((15_000, 45_000, 100_000), (EventSpecs.Fee(EventKind.Concert, EventSize.Small), EventSpecs.Fee(EventKind.Concert, EventSize.Medium), EventSpecs.Fee(EventKind.Concert, EventSize.Large)));
+        Assert.Equal((37_500, 112_500, 250_000), (EventSpecs.Fee(EventKind.Concert, EventSize.Small), EventSpecs.Fee(EventKind.Concert, EventSize.Medium), EventSpecs.Fee(EventKind.Concert, EventSize.Large)));
         Assert.Equal((20, 0.8f, (1020, 1140), 1320, BuildingKind.AmusementPark),
             (EventSpecs.PerHead(EventKind.Concert), EventSpecs.OutsiderShare(EventKind.Concert), EventSpecs.Doors(EventKind.Concert), EventSpecs.EndsAt(EventKind.Concert), EventSpecs.Venue(EventKind.Concert)));
 
         Assert.Equal((1_500, 4_000, 10_000), (EventSpecs.Audience(EventKind.Sports, EventSize.Small), EventSpecs.Audience(EventKind.Sports, EventSize.Medium), EventSpecs.Audience(EventKind.Sports, EventSize.Large)));
-        Assert.Equal((8_000, 20_000, 50_000), (EventSpecs.Fee(EventKind.Sports, EventSize.Small), EventSpecs.Fee(EventKind.Sports, EventSize.Medium), EventSpecs.Fee(EventKind.Sports, EventSize.Large)));
+        Assert.Equal((20_000, 50_000, 125_000), (EventSpecs.Fee(EventKind.Sports, EventSize.Small), EventSpecs.Fee(EventKind.Sports, EventSize.Medium), EventSpecs.Fee(EventKind.Sports, EventSize.Large)));
         Assert.Equal((12, 0.5f, (720, 840), 1020, BuildingKind.SportsPark),
             (EventSpecs.PerHead(EventKind.Sports), EventSpecs.OutsiderShare(EventKind.Sports), EventSpecs.Doors(EventKind.Sports), EventSpecs.EndsAt(EventKind.Sports), EventSpecs.Venue(EventKind.Sports)));
 
@@ -45,12 +45,33 @@ public class EventBookTests
     }
 
     [Fact]
+    public void ShopsGain_ByHowManyGotIn_AndNothingFromAnElection()
+    {
+        Assert.Equal((2, 3, 5), (EventSpecs.ShopBoost(EventKind.Concert, EventSize.Small), EventSpecs.ShopBoost(EventKind.Sports, EventSize.Medium), EventSpecs.ShopBoost(EventKind.Concert, EventSize.Large)));
+        Assert.Equal(5, EventSpecs.ShopBoost(EventKind.Concert, EventSize.Large, 15_000, 15_000));
+        Assert.Equal(3, EventSpecs.ShopBoost(EventKind.Concert, EventSize.Large, 7_500, 15_000));
+        Assert.Equal(1, EventSpecs.ShopBoost(EventKind.Concert, EventSize.Large, 0, 15_000));
+        Assert.Equal(1, EventSpecs.ShopBoost(EventKind.Sports, EventSize.Large, 0, 0));
+        Assert.Equal(1, EventSpecs.ShopBoost(EventKind.Election, EventSize.Small, 900, 900));
+    }
+
+    [Fact]
+    public void AReportFromBeforeShopsGained_StillLoads()
+    {
+        var book = new EventBook();
+        book.Restore(new([], [], [[2, 0, 5, 2_000, 1_000, 1_000, 20_000, 15_000], [2, 0, 5, 2_000, 1_000, 1_000, 20_000, 37_500, 30_000]]));
+        Assert.Equal((0L, 5_000L), (book.Recent[0].Trade, book.Recent[0].Net));
+        Assert.Equal((30_000L, 12_500L), (book.Recent[1].Trade, book.Recent[1].Net));
+        Assert.Equal(30_000, book.Capture().Recent[1][8]);
+    }
+
+    [Fact]
     public void TheFee_HasToBeThere()
     {
         var book = new EventBook();
-        Assert.Equal(BookRefusal.NoMoney, book.Check(Concert(Today + 2, EventSize.Large), Today, 99_999, true));
-        Assert.Equal(BookRefusal.None, book.Check(Concert(Today + 2, EventSize.Large), Today, 100_000, true));
-        Assert.Equal(100_000, book.Book(Concert(Today + 2, EventSize.Large)));
+        Assert.Equal(BookRefusal.NoMoney, book.Check(Concert(Today + 2, EventSize.Large), Today, 249_999, true));
+        Assert.Equal(BookRefusal.None, book.Check(Concert(Today + 2, EventSize.Large), Today, 250_000, true));
+        Assert.Equal(250_000, book.Book(Concert(Today + 2, EventSize.Large)));
         Assert.Equal([Concert(Today + 2, EventSize.Large)], book.Booked);
     }
 

@@ -57,9 +57,7 @@ public class BusTests
     {
         const int Y = 20, Depot = 25, Stop = 45, Other = 35;
         var s = new Streets().Lay(20, Y, 60, Y, 2);
-        for (var x = 20; x <= 60; x++) s.Traffic.SetLot(At(x, Y + 1), LotKind.Building);
-        s.Traffic.SetLot(At(Depot, Y + 1), LotKind.BusDepot);
-        s.Traffic.SetLot(At(Other, Y + 1), LotKind.BusDepot);
+        for (var x = 20; x <= 60; x++) s.Building(At(x, Y + 1), x);
         static bool InLot(VehicleView v) => v.Z / Grid.CellMeters >= Y + 1;
 
         s.Bus(At(Depot, Y), At(Stop, Y), depot: At(Depot, Y));
@@ -91,7 +89,7 @@ public class BusTests
     {
         const int Y = 20;
         var s = new Streets().Lay(20, Y, 60, Y, 2);
-        s.Traffic.SetLot(At(25, Y + 1), LotKind.BusDepot);
+        s.Building(At(25, Y + 1));
         s.Bus(At(55, Y), At(25, Y), depot: At(25, Y));
         s.Run(50);
         s.Traffic.BeginLeap(s.Now);
@@ -112,7 +110,7 @@ public class BusTests
     public void WhereNoLotIsLeft_CarsStopInTheStreet()
     {
         var s = new Streets().Lay(20, 20, 60, 20, 2);
-        s.Traffic.SetLot(At(50, 21), LotKind.Building);
+        s.Building(At(50, 21));
         float Deepest(int id)
         {
             var z = 0f;
@@ -125,7 +123,121 @@ public class BusTests
             return z;
         }
         Assert.True(Deepest(1) > 21);
-        s.Traffic.SetLot(At(50, 21), LotKind.None);
+        s.Building(At(50, 21), -1);
         Assert.True(Deepest(2) < 21);
+    }
+
+    [Fact]
+    public void CarsTurnIntoTheCarPark_NotTheHouseOpposite()
+    {
+        const int Y = 20;
+        var s = new Streets().Lay(20, Y, 60, Y, 2);
+        const int House = (int)Dir4.S, Park = (int)Dir4.N;
+        s.Building(At(50, Y + 1), 1).Building(At(50, Y - 1), 2);
+        int home = At(25, Y), door = At(50, Y);
+        // rows of the lots they were seen in, on the way to somewhere or back from there
+        (float Least, float Most) Seen(int from, int to, int id, int side)
+        {
+            var (least, most) = (float.MaxValue, 0f);
+            s.Traffic.Send(new TripRequest(Streets.Person(id), VehicleKinds.Car, from, to, FromSide: from == door ? side : -1, ToSide: to == door ? side : -1), s.Now);
+            s.RunUntil(() =>
+            {
+                foreach (var v in s.Views()) (least, most) = (Math.Min(least, v.Z / Grid.CellMeters), Math.Max(most, v.Z / Grid.CellMeters));
+                return s.Results.Count == id;
+            });
+            return (least, most);
+        }
+        Assert.True(Seen(home, door, 1, Park) is { Least: < Y, Most: < Y + 1 }, "into the car park");
+        Assert.True(Seen(door, home, 2, Park) is { Least: < Y, Most: < Y + 1 }, "out of it");
+        Assert.True(Seen(home, door, 3, House) is { Least: >= Y, Most: > Y + 1 }, "to the house, whoever goes there");
+    }
+
+    /// <summary>The street comes to a cell from one side and leads on to another, or ends there; the lot lies on a side without a street.</summary>
+    public static TheoryData<int, int, int> EndsAndBends()
+    {
+        var all = new TheoryData<int, int, int>();
+        for (var from = 0; from < 4; from++)
+        {
+            all.Add(from, -1, (from + 2) & 3);
+            foreach (var to in new[] { (from + 1) & 3, (from + 3) & 3 })
+            {
+                all.Add(from, to, (from + 2) & 3);
+                all.Add(from, to, (to + 2) & 3);
+            }
+        }
+        return all;
+    }
+
+    private static Streets EndOrBend(int from, int to, int lot, out int door, out int home, byte lanes)
+    {
+        Int2 c = new(50, 50);
+        var s = new Streets();
+        foreach (var arm in to < 0 ? new[] { from } : [from, to])
+        {
+            var far = c + new Int2(Dirs.Offsets[arm].X * 20, Dirs.Offsets[arm].Y * 20);
+            s.Lay(Math.Min(c.X, far.X), Math.Min(c.Y, far.Y), Math.Max(c.X, far.X), Math.Max(c.Y, far.Y), lanes);
+        }
+        s.Building(Grid.Index(c + Dirs.Offsets[lot]));
+        (door, home) = (Grid.Index(c), Grid.Index(c + new Int2(Dirs.Offsets[from].X * 15, Dirs.Offsets[from].Y * 15)));
+        return s;
+    }
+
+    [Theory]
+    [MemberData(nameof(EndsAndBends))]
+    public void CarsDriveIntoACarPark_WhereTheStreetEndsOrBends(int from, int to, int lot)
+    {
+        foreach (var lanes in new byte[] { 2, 4, 6 })
+        {
+            var s = EndOrBend(from, to, lot, out var door, out var home, lanes);
+            Int2 at = Grid.FromIndex(door), side = Dirs.Offsets[lot];
+            // how far into the lot, and how far it jumps or strays from street and lot
+            float Deepest(int start, int end, int id)
+            {
+                var (deep, last, seen) = (0f, new Dictionary<int, (float X, float Z)>(), false);
+                s.Go(start, end, id);
+                s.RunUntil(() =>
+                {
+                    foreach (var v in s.Views())
+                    {
+                        seen = true;
+                        float x = v.X / Grid.CellMeters, z = v.Z / Grid.CellMeters;
+                        deep = Math.Max(deep, (x - at.X - 0.5f) * side.X + (z - at.Y - 0.5f) * side.Y);
+                        var cell = new Int2((int)x, (int)z);
+                        Assert.True(s.Roads.IsRoad(Grid.Index(cell)) || cell == at + side, $"{lanes} lanes: on {cell}");
+                        if (last.TryGetValue(0, out var was)) Assert.True(MathF.Abs(x - was.X) + MathF.Abs(z - was.Z) < 0.2f, $"{lanes} lanes: a jump at {cell}");
+                        last[0] = (x, z);
+                    }
+                    return s.Results.Count == id;
+                });
+                Assert.True(seen);
+                Assert.Equal(TripOutcome.Arrived, s.Results[^1].Outcome);
+                return deep;
+            }
+            Assert.True(Deepest(home, door, 1) > 0.7f, $"{lanes} lanes: in");
+            Assert.True(Deepest(door, home, 2) > 0.7f, $"{lanes} lanes: out");
+        }
+    }
+
+    [Fact]
+    public void ACarParkAtABend_LetsTheOthersPast()
+    {
+        // comes from the west and the street turns right: whoever comes round the bend the other way is in between
+        var s = EndOrBend(2, 1, 0, out var door, out var home, 2);
+        var far = At(50, 65);
+        for (var i = 0; i < 12; i++)
+        {
+            s.Go(far, home, 100 + i);
+            s.Go(home, door, 200 + i);
+            s.Go(door, i % 2 == 0 ? home : far, 300 + i);
+        }
+        s.RunUntil(() =>
+        {
+            var all = s.Views().ToList();
+            for (var i = 0; i < all.Count; i++)
+            for (var j = 0; j < i; j++)
+                Assert.True(MathF.Abs(all[i].X - all[j].X) + MathF.Abs(all[i].Z - all[j].Z) > 1.2f, $"two in one place at {all[i].X / Grid.CellMeters:0.0},{all[i].Z / Grid.CellMeters:0.0}");
+            return s.Results.Count == 36;
+        });
+        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
     }
 }

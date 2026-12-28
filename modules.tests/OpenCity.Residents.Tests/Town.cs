@@ -1,7 +1,7 @@
 namespace OpenCity.Sim.Tests;
 
 /// <summary>Buildings beside two streets that do not meet, people in them, and a list of everything the people asked for.</summary>
-internal sealed class Town : IBuildings
+internal sealed class Town : IBuildings, ICommutes
 {
     /// <summary>Rows the two streets run along.</summary>
     public const int Main = 80, Island = 84;
@@ -30,7 +30,7 @@ internal sealed class Town : IBuildings
         }
         _components = new RoadComponents(roads);
         _components.Recompute();
-        Life = new ResidentLife(People, this, new Staff(this), _components, Clock, e =>
+        Life = new ResidentLife(People, this, new Staff(this), _components, Clock, this, e =>
         {
             Told.Add(e);
             Answer?.Invoke(e);
@@ -79,6 +79,46 @@ internal sealed class Town : IBuildings
     /// <summary>Somebody on their way gets there after this many game minutes.</summary>
     public void Arrive(int r, float minutes) => Life.TripEnded(People.Token(r), false, minutes * 60 / (float)SimClock.CalendarPerPhysics);
     public void Fail(int r) => Life.TripEnded(People.Token(r), true, 0);
+
+    /// <summary>What the way to a firm takes from every home by car and by train; to all others it is a drive of <see cref="PerCell"/> a cell.</summary>
+    public readonly Dictionary<int, (float Drive, float Metro)> WayTo = [];
+    public readonly List<RideEnd> Trains = [];
+    private const float PerCell = 0.4f;
+
+    /// <summary>In a city where people need a space: the firms nobody new can drive to.</summary>
+    public readonly HashSet<int> NoSpace = [];
+    public bool CountsSpaces => NoSpace.Count > 0;
+    public bool MayDriveTo(int firm) => !NoSpace.Contains(firm);
+    public readonly List<(int Resident, int Firm, ShopMode By)> Hired = [];
+    public void Took(int resident, int firm, ShopMode by) => Hired.Add((resident, firm, by));
+    /// <summary>What it costs people from outside to get to a firm by car, 10 where nothing else is said; and those they come to by train.</summary>
+    public readonly Dictionary<int, float> FromOutside = [];
+    public readonly HashSet<int> TrainFromOutside = [];
+    public CommuteChoice? ComesFromOutside(int firm) => TrainFromOutside.Contains(firm) ? new(ShopMode.Metro, 20) : MayDriveTo(firm) ? new(ShopMode.Car, FromOutside.GetValueOrDefault(firm, 10)) : null;
+
+    public CommuteChoice Choose(int resident, int home, int firm, bool carFree, float jam)
+    {
+        var (drive, metro) = (MayDriveTo(firm) ? DriveMinutes(home, firm) * jam : float.PositiveInfinity, WayTo.TryGetValue(firm, out var way) ? way.Metro : float.PositiveInfinity);
+        return metro < drive ? new(ShopMode.Metro, metro) : new(ShopMode.Car, drive, DriveMoney);
+    }
+
+    /// <summary>What getting to work costs everybody by car, in minutes.</summary>
+    public float DriveMoney;
+    public float ParkingMinutes { get; set; }
+    public float MoneyFor(int resident, ShopMode by, float minutes) => by == ShopMode.Car ? DriveMoney : 0;
+    public float DriveMinutes(int home, int firm) => WayTo.TryGetValue(firm, out var way) ? way.Drive : Lot(firm).Cell.ManhattanTo(Lot(home).Cell) * PerCell;
+    public IReadOnlyList<RideEnd> RidesFrom(int home) => Trains;
+
+    /// <summary>Everybody with a job gets home from work on this day; those already there have done so.</summary>
+    public void ComeHome(int day)
+    {
+        AtMidnight(day);
+        foreach (var r in Everybody.Where(r => People.State[r] == ResidentState.Home && People.Job[r] != Residents.None).ToList())
+        {
+            People.State[r] = ResidentState.ToHome;
+            Life.TripEnded(People.Token(r), false, 0);
+        }
+    }
 
     public IEnumerable<int> Everybody => Enumerable.Range(0, People.Capacity).Where(r => People.Alive[r]);
 

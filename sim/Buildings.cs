@@ -13,12 +13,23 @@ public sealed class Building
     public ZoneType Zone;
     /// <summary>What kind of industry an industrial building is; None for everything else.</summary>
     public IndustryKind Industry;
-    /// <summary>A home or shop built as low density: it keeps that kind even when the land is repainted around it.</summary>
+    /// <summary>A corner shop rather than a mall.</summary>
     public bool Low;
     public int Seed;
-    public int AccessCell = -1;
+    /// <summary>All its doors, at most one to a side, the main one first; none when it has no street.</summary>
+    public Doorway[] Doors = [];
+    /// <summary>The road cell at its main door, or -1: its address, wherever one is all that is asked for. Setting it leaves it no other.</summary>
+    public int AccessCell { get => Doors is [var main, ..] ? main.Cell : -1; set => Doors = OpenCity.Sim.Doors.Only(Cell, Size, value); }
+    /// <summary>The day it was put up, or came back into use; long ago when nobody noted it.</summary>
+    public int OpenedDay = LongAgo;
+    private const int LongAgo = -1000;
 
-    public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell);
+    /// <summary>Whether it stood here yesterday at all, so that yesterday's figures say something.</summary>
+    public bool HasYesterday(int today) => today > OpenedDay;
+    /// <summary>Whether it has been through a day from midnight to midnight, and can be judged by it.</summary>
+    public bool HasFullDay(int today) => today > OpenedDay + 1;
+
+    public Lot Lot => new(Id, Seed, Cell, Size, Kind, Zone, Industry, Low, AccessCell, Doors);
 
     public LandState LandState { get; } = new();
     public byte Level { get => LandState.Level; set => LandState.Level = value; }
@@ -34,6 +45,7 @@ public sealed class Building
     public StaffState StaffState { get; } = new();
     public int Occupants { get => StaffState.Occupants; set => StaffState.Occupants = value; }
     public int ArrivalsToday { get => StaffState.ArrivalsToday; set => StaffState.ArrivalsToday = value; }
+    public int IdleToday { get => StaffState.IdleToday; set => StaffState.IdleToday = value; }
     public int DueToday { get => StaffState.DueToday; set => StaffState.DueToday = value; }
     public float CommuteSumToday { get => StaffState.CommuteSumToday; set => StaffState.CommuteSumToday = value; }
     public int CommuteCountToday { get => StaffState.CommuteCountToday; set => StaffState.CommuteCountToday = value; }
@@ -66,6 +78,9 @@ public sealed class Building
     public float FireRisk { get => CivicState.FireRisk; set => CivicState.FireRisk = value; }
     public float Health { get => CivicState.Health; set => CivicState.Health = value; }
 
+    /// <summary>Homes: see <see cref="HappinessState"/>.</summary>
+    public HappinessState Happiness { get; } = new();
+
     public FirmState FirmState { get; } = new();
     public float FreightMean { get => FirmState.FreightMean; set => FirmState.FreightMean = value; }
     public float FreightActualToday { get => FirmState.FreightActualToday; set => FirmState.FreightActualToday = value; }
@@ -77,6 +92,9 @@ public sealed class Building
     public int LoadsWaiting { get => FirmState.Waiting; set => FirmState.Waiting = value; }
     public int DeliveriesToday { get => FirmState.DeliveriesToday; set => FirmState.DeliveriesToday = value; }
     public float LastDeliveryRatio { get => FirmState.LastDeliveryRatio; set => FirmState.LastDeliveryRatio = value; }
+    /// <inheritdoc cref="FirmState.ExportsToday"/>
+    public int ExportsToday { get => FirmState.ExportsToday; set => FirmState.ExportsToday = value; }
+    public int ExportsYesterday { get => FirmState.ExportsYesterday; set => FirmState.ExportsYesterday = value; }
     public HashSet<int> ServedMalls => FirmState.ServedMalls;
 
     public MallState MallState { get; } = new();
@@ -96,6 +114,11 @@ public sealed class Building
     public bool OpenAllDay { get => MallState.OpenAllDay; set => MallState.OpenAllDay = value; }
     public int Grace { get => MallState.Grace; set => MallState.Grace = value; }
     public int WeakDays { get => MallState.WeakDays; set => MallState.WeakDays = value; }
+
+    /// <summary>What the player is shown of its traffic; see <see cref="OpenCity.Sim.LastDay"/>.</summary>
+    public LastDay LastDay { get; } = new();
+    /// <summary>Its last bad days in a row, the oldest first; see <see cref="SimWorld.PastDaysOf"/>.</summary>
+    public List<PastDay> Past { get; } = [];
 
     public TaxState TaxState { get; } = new();
     public long TaxPaid { get => TaxState.TaxPaid; set => TaxState.TaxPaid = value; }
@@ -122,8 +145,11 @@ public static class Specs
     public const int RoadCostPer2Lanes = 100;
     public const int RoadUpkeepPer2Lanes = 2;
     public const int BulldozeCost = 20;
-    public static int InterchangeCost(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 15_000, InterchangeKind.Roundabout => 20_000, InterchangeKind.Trumpet => 25_000, _ => 45_000 };
-    public static int InterchangeUpkeep(InterchangeKind kind) => kind switch { InterchangeKind.Diamond => 100, InterchangeKind.Roundabout => 120, InterchangeKind.Trumpet => 150, _ => 250 };
+    public static int InterchangeCost(InterchangeKind kind, Aloft aloft = Aloft.None) => aloft != Aloft.None ? kind == InterchangeKind.Trumpet ? 40_000 : 70_000 : kind switch { InterchangeKind.Diamond => 15_000, InterchangeKind.Roundabout => 20_000, InterchangeKind.Trumpet => 25_000, _ => 45_000 };
+    public static int InterchangeUpkeep(InterchangeKind kind, Aloft aloft = Aloft.None) => aloft != Aloft.None ? kind == InterchangeKind.Trumpet ? 250 : 400 : kind switch { InterchangeKind.Diamond => 100, InterchangeKind.Roundabout => 120, InterchangeKind.Trumpet => 150, _ => 250 };
+    public static int RoundaboutCost(RoundaboutSize size) => size == RoundaboutSize.Large ? 8_000 : 3_000;
+    /// <summary>For all of a large one, its ring included.</summary>
+    public static int RoundaboutUpkeep(RoundaboutSize size) => size == RoundaboutSize.Large ? 50 : 20;
     public const int PowerPlantCost = UtilitySpecs.PowerPlantCost;
     public const int WaterPumpCost = UtilitySpecs.WaterPumpCost;
     public const int PowerPlantUpkeep = UtilitySpecs.PowerPlantUpkeep;
@@ -137,11 +163,19 @@ public static class Specs
     public const int GarbageDumpCost = 10_000;
     public const int GarbageDumpUpkeep = 150;
     public const int BusDepotCost = 8_000, BusDepotUpkeep = 100;
+    public const int CoachTerminalCost = 20_000, CoachTerminalUpkeep = 200;
+    public const int CarParkCost = 8_000, CarParkUpkeep = 40, CarParkSpaces = 80;
+    public const int ParkingGarageCost = 30_000, ParkingGarageUpkeep = 150, ParkingGarageSpaces = 240;
+    /// <summary>What a car pays each time it parks at a car park, whoever is in it and however long it stays.</summary>
+    public const int ParkingFee = 3;
+    /// <summary>Spaces every building has for the cars of its own staff and customers, and those a mall has besides, which its staff leave to the customers.</summary>
+    public const int OwnSpaces = 20, MallCustomerSpaces = 10;
+    public static bool IsCarPark(BuildingKind k) => k is BuildingKind.CarPark or BuildingKind.ParkingGarage;
     public const int DumpDailyCapacity = GarbageSpecs.DumpDailyCapacity;
 
     public static int Capacity(ZoneType z, int level, bool low = false) => z switch
     {
-        ZoneType.Residential => HomeSpecs.Capacity(level, low),
+        ZoneType.Residential => HomeSpecs.Capacity(level),
         ZoneType.Commercial => ShopSpecs.Capacity(level, low),
         ZoneType.Industrial => level switch { 1 => 10, 2 => 40, _ => 120 },
         _ => 0,
@@ -174,9 +208,9 @@ public static class Specs
     /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
     public static int LandTier(float value) => LandValue.Tier(value);
 
-    public const int PoliceCost = 12_000, PoliceUpkeep = 220, PoliceServes = CivicSpecs.PoliceServes;
-    public const int FireStationCost = 12_000, FireStationUpkeep = 200, FireStationServes = CivicSpecs.FireStationServes;
-    public const int ClinicCost = 15_000, ClinicUpkeep = 260, ClinicServes = CivicSpecs.ClinicServes;
+    public const int PoliceCost = 6_000, PoliceUpkeep = 275, PoliceServes = CivicSpecs.PoliceServes;
+    public const int FireStationCost = 6_000, FireStationUpkeep = 250, FireStationServes = CivicSpecs.FireStationServes;
+    public const int ClinicCost = 7_500, ClinicUpkeep = 325, ClinicServes = CivicSpecs.ClinicServes;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = CivicSpecs.ServiceRadius;
     /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1, and at a home with <see cref="Building.Health"/> 0.</summary>
@@ -221,8 +255,16 @@ public static class Specs
         BuildingKind.SewagePlant => SewagePlantCost,
         BuildingKind.GarbageDump => GarbageDumpCost,
         BuildingKind.BusDepot => BusDepotCost,
+        BuildingKind.CoachTerminal => CoachTerminalCost,
+        BuildingKind.CarPark => CarParkCost,
+        BuildingKind.ParkingGarage => ParkingGarageCost,
         _ => WaterPumpCost,
     };
+    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals and car parks cost the same in any.</summary>
+    public static long UtilityUpkeep(BuildingKind k, double factor) =>
+        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+
+    /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
     {
         BuildingKind.ElementarySchool => ElementaryUpkeep,
@@ -241,6 +283,9 @@ public static class Specs
         BuildingKind.SewagePlant => SewagePlantUpkeep,
         BuildingKind.GarbageDump => GarbageDumpUpkeep,
         BuildingKind.BusDepot => BusDepotUpkeep,
+        BuildingKind.CoachTerminal => CoachTerminalUpkeep,
+        BuildingKind.CarPark => CarParkUpkeep,
+        BuildingKind.ParkingGarage => ParkingGarageUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

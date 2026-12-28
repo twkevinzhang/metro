@@ -91,10 +91,12 @@ public class EmergencyTests
         Assert.Equal(0.40f, t.States[shop]!.FireRisk, 5);
         Assert.Equal(0.55f, t.States[plant]!.FireRisk, 5);
 
-        t.Houses[t.AddHome(72)]!.Abandoned = true;
+        var ruin = t.AddHome(72);
+        t.Houses[ruin]!.Abandoned = true;
         t.Add(BuildingKind.FireStation, 108, size: 2);
         t.LookOver();
-        Assert.Equal(0.50f, t.States[home]!.FireRisk, 5);
+        Assert.Equal(0.55f, t.States[home]!.FireRisk, 5);
+        Assert.Equal(0.35f + 0.1f + 0.4f, t.States[ruin]!.FireRisk, 5);
         Assert.Equal(0.15f, t.States[plant]!.FireRisk, 5);
     }
 
@@ -220,22 +222,25 @@ public class EmergencyTests
     public void Fire_IsFoughtByTheEngineThatGetsThereSoonest()
     {
         var t = new Town();
-        t.AddHome(70);
+        var home = t.AddHome(70);
         t.Add(BuildingKind.FireStation, 66, size: 2);
-        t.Add(BuildingKind.FireStation, 100, size: 2);
+        var quick = t.Add(BuildingKind.FireStation, 100, size: 2);
         t.SetDrive(Town.Street(66), 90);
         t.SetDrive(Town.Street(100), 30);
         t.Civic.Emergency.StartFire(Scene);
         t.Civic.Emergency.Minute(0);
         // two engines each: 0 and 1 stand at the slow station
         var trip = Assert.Single(t.Trips);
-        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70)), trip);
+        Assert.Equal(new TripRequest(new(TripPurpose.Fire, 2), VehicleKinds.FireEngine, Town.Street(100), Town.Street(70), FromLot: quick, ToLot: home), trip);
         Assert.Equal(1, t.Civic.Emergency.FireEnginesOut);
 
         t.AtMinute(6);
         t.Civic.Emergency.Minute(6);
         Assert.Single(t.Trips); // somebody is on the way
+        Assert.True(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 0));
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2));
         Assert.True(Assert.Single(t.Civic.Emergency.Fires).Attended);
         Assert.Equal(6, t.Civic.Emergency.FireResponseToday);
 
@@ -244,6 +249,7 @@ public class EmergencyTests
         Assert.Empty(t.Civic.Emergency.Fires);
         Assert.Equal(1, t.Civic.Emergency.FiresOutToday);
         Assert.Equal((Town.Street(70), Town.Street(100)), (t.Trips[^1].From, t.Trips[^1].To));
+        Assert.False(t.Civic.Emergency.Answers(VehicleKinds.FireEngine, 2)); // on its way back
         t.Civic.Emergency.Arrived(VehicleKinds.FireEngine, 2, failed: false);
         Assert.Equal(0, t.Civic.Emergency.FireEnginesOut);
     }
@@ -344,5 +350,24 @@ public class EmergencyTests
         Assert.Equal(12, t.Civic.Emergency.FireMinutesAt(new(72, 79)), 4); // open land beside the street
         Assert.Equal(float.PositiveInfinity, t.Civic.Emergency.FireMinutesAt(new(70, 90)));
         Assert.Equal(float.PositiveInfinity, t.Civic.Emergency.AmbulanceMinutesAt(Scene));
+    }
+
+    [Fact]
+    public void ADerelictBuilding_CatchesFireToo_AnEmptyOneDoesNot()
+    {
+        var t = new Town { People = new(5_000, 5_000, 0, 0) };
+        var house = t.Houses[t.AddHome(70, occupants: 0)]!;
+        void Dice()
+        {
+            t.LookOver();
+            t.Emergencies.Doubles.Clear();
+            foreach (var d in new[] { 0, 0.5, 0.999 }) t.Emergencies.Doubles.Enqueue(d);
+            t.Civic.Emergency.Minute(1);
+        }
+        Dice();
+        Assert.Empty(t.Civic.Emergency.Fires);
+        house.Abandoned = true;
+        Dice();
+        Assert.Equal(Scene, Assert.Single(t.Civic.Emergency.Fires).Cell);
     }
 }

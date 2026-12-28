@@ -11,17 +11,18 @@ public class GarbageTrucksTests
         public readonly SimClock Clock = new();
         public readonly List<GarbageOrder> Orders = [];
         public readonly GarbageTrucks Trucks;
+        public readonly RoadNetwork Roads = new();
         /// <summary>What happens the moment an order is given, besides being written down.</summary>
         public Action<GarbageOrder>? OnOrder;
 
         public Town()
         {
-            var roads = new RoadNetwork();
+            var roads = Roads;
             for (var x = 20; x <= 140; x++) roads.Set(Street(x), 2);
             for (var x = 20; x <= 30; x++) roads.Set(Grid.Index(x, 20), 2); // a road to nowhere
             var components = new RoadComponents(roads);
             components.Recompute();
-            Trucks = new GarbageTrucks(this, States, components, Clock, order =>
+            Trucks = new GarbageTrucks(this, States, roads, components, Clock, order =>
             {
                 Orders.Add(order);
                 OnOrder?.Invoke(order);
@@ -86,18 +87,18 @@ public class GarbageTrucksTests
     public void Dump_SendsATruckToEachPile_NearestFirst()
     {
         var t = new Town();
-        t.AddHome(90);
-        t.AddHome(62);
+        var far = t.AddHome(90);
+        var near = t.AddHome(62);
         t.AddHome(61, garbage: 9); // not worth a stop
         t.AddHome(63, access: -1);
         t.AddHome(64, access: Grid.Index(25, 20)); // no way there
-        t.Add(BuildingKind.GarbageDump, 60);
+        var dump = t.Add(BuildingKind.GarbageDump, 60);
         t.Add(BuildingKind.GarbageDump, 58, access: -1);
         t.Trucks.SendOut();
         Assert.Equal(
             [
-                new TripRequest(new(TripPurpose.Garbage, 0), VehicleKinds.Garbage, Town.Street(60), Town.Street(62)),
-                new TripRequest(new(TripPurpose.Garbage, 1), VehicleKinds.Garbage, Town.Street(60), Town.Street(90)),
+                new TripRequest(new(TripPurpose.Garbage, 0), VehicleKinds.Garbage, Town.Street(60), Town.Street(62), FromLot: dump, ToLot: near),
+                new TripRequest(new(TripPurpose.Garbage, 1), VehicleKinds.Garbage, Town.Street(60), Town.Street(90), FromLot: dump, ToLot: far),
             ], t.Trips);
         t.Trucks.SendOut();
         Assert.Equal(2, t.Trucks.Out); // both piles are spoken for
@@ -210,6 +211,29 @@ public class GarbageTrucksTests
         };
         t.Trucks.SendOut();
         Assert.Equal((0, 100, 0), (t.States[home]!.Garbage, t.States[dump]!.CollectedToday, t.Trucks.Out));
+    }
+
+    [Fact]
+    public void PilesOnAClosedStreet_WaitUntilItOpens()
+    {
+        var t = new Town();
+        // more of them than trucks, and nearer than the one that can be reached
+        for (var x = 61; x < 73; x++) t.AddHome(x);
+        t.AddHome(75);
+        t.AddHome(77);
+        t.Add(BuildingKind.GarbageDump, 60);
+        for (var x = 61; x < 73; x++) t.Roads.Closed[Town.Street(x)] = true;
+        t.Trucks.SendOut();
+        Assert.Equal([Town.Street(75), Town.Street(77)], t.Trips.Select(g => g.To));
+        // nor does a truck on its round go on to one of them
+        t.Trucks.Arrived(1, failed: true);
+        t.States[13]!.Garbage = 0;
+        t.Trucks.Arrived(0, failed: false);
+        Assert.Equal(Town.Street(60), t.Trips[^1].To);
+
+        Array.Clear(t.Roads.Closed);
+        t.Trucks.SendOut();
+        Assert.Equal(Town.Street(61), t.Trips[3].To);
     }
 
     [Fact]

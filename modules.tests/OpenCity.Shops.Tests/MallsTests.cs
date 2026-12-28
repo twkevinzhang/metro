@@ -93,7 +93,7 @@ public class MallsTests
         Assert.Equal(MallVisit.Served, t.Malls.Arrive(mall, ShopMode.Metro));
         Assert.Equal(MallVisit.Served, t.Malls.Arrive(mall, ShopMode.Car));
         Assert.Equal((0, 2, 3), (t[mall].Stock, t[mall].CustomersToday, t[mall].CustomersBound));
-        Assert.Equal([1, 0, 1], t[mall].ArrivedBy);
+        Assert.Equal([1, 0, 1, 0], t[mall].ArrivedBy);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public class MallsTests
         Assert.Equal((0, 0, 0, 2), (s.CustomersToday, s.CustomersBound, s.EmptyToday, s.EmptyYesterday));
         Assert.Equal((3, 4, 0, 0), (s.RecentOutsideLoads[0], s.RecentParkLoads[0], s.OutsideLoadsToday, s.ParkLoadsToday));
         Assert.Equal([7, 0, 2], s.ArrivedByYesterday);
-        Assert.Equal([0, 0, 0], s.ArrivedBy);
+        Assert.Equal([0, 0, 0, 0], s.ArrivedBy);
 
         foreach (var customers in new[] { 1, 2, 3, 4 })
         {
@@ -238,7 +238,7 @@ public class MallsTests
         Assert.Equal((6, 6), (back.CustomersToday, back.CustomersBound));
         Assert.Equal((true, 1, 2), (back.OpenAllDay, back.Grace, back.WeakDays));
         Assert.Equal([10, 11], back.RecentCustomers);
-        Assert.Equal([4, 5, 6], back.ArrivedByYesterday);
+        Assert.Equal([4, 5, 6, 0], back.ArrivedByYesterday);
         Assert.Equal([5, 6, 0], back.RecentOutsideLoads);
         back.Restore(saved, level: 1);
         Assert.Equal(15, back.Stock);
@@ -252,6 +252,6 @@ public class MallsTests
         s.Restore(new(null, null, null, [], [], [], false, 0, 0), level: 3);
         Assert.Equal((100, 0, 0), (s.Stock, s.EmptyYesterday, s.CustomersToday));
         Assert.Empty(s.RecentOutsideLoads);
-        Assert.Equal(3, s.ArrivedBy.Length);
+        Assert.Equal(4, s.ArrivedBy.Length);
     }
 }

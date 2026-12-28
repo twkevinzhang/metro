@@ -30,6 +30,8 @@ public sealed class MetroLine
     /// <summary>How full the trains are on average as they leave a station (0..1).</summary>
     public float AvgLoadToday => LoadCountToday > 0 ? LoadSumToday / LoadCountToday : 0;
     public float AvgLoadYesterday;
+    /// <summary>Whether anything has run today that could be counted.</summary>
+    public bool RanToday => LoadCountToday > 0;
     /// <summary>People on platforms waiting for this line right now.</summary>
     public int Waiting;
     internal float LoadSumToday;
@@ -45,6 +47,8 @@ public sealed class MetroLine
     internal float[] X = [], Z = [];
     /// <summary>The track from Route[i] to Route[i+1].</summary>
     public MetroHop[] Track = [];
+    /// <summary>Physics seconds into the round at which a train gets to each route station.</summary>
+    internal double[] Arrives = [];
     /// <summary>Physics seconds for one full round, dwells included.</summary>
     internal float CycleSeconds;
 
@@ -70,8 +74,10 @@ public sealed class MetroLine
         var hops = MetroTrack.Lay(Stations.Select(id => buildings.Lot(id)).Select(b => (b.Cell, b.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
         Track = Loop ? hops : [.. hops, .. hops.Reverse().Select(h => h.Back())];
         CycleSeconds = 0;
+        Arrives = new double[n];
         for (var i = 0; i < n; i++)
         {
+            Arrives[i] = CycleSeconds;
             SegSeconds[i] = MathF.Max(MetroNetwork.MinHopSeconds, Track[i].Length / MetroNetwork.TrainSpeed);
             CycleSeconds += SegSeconds[i] + MetroNetwork.DwellSeconds + (buildings.Exists(Route[i]) && buildings.Lot(Route[i]).Kind == BuildingKind.MetroPortal ? MetroNetwork.OffMapSeconds : 0);
         }
@@ -81,14 +87,18 @@ public sealed class MetroLine
 internal struct MetroRider
 {
     public int Token;
-    /// <summary>Cell the trip began at.</summary>
-    public int From;
+    /// <summary>Where the trip began: at a bus stop if <see cref="FromStop"/>.</summary>
+    public Doorsteps From;
     public int DestStation;
-    public int DestCell;
+    public Doorsteps Dest;
     /// <summary>Physics time the whole trip began (walking, waiting and riding count toward the commute).</summary>
     public double Start;
     public double WaitingSince;
     public int Line, BoardPos, AlightPos;
+    public bool FromStop;
+    /// <summary>The walk to the station: when it began, and between which doors it goes.</summary>
+    public double FootLeft;
+    public WalkEnd FootFrom, FootTo;
     /// <summary>Fare paid: set at the first boarding, so a transfer is not charged again.</summary>
     public bool Paid;
     /// <summary>Set when a bus ride follows after <see cref="DestStation"/>.</summary>
@@ -99,7 +109,7 @@ internal struct MetroRider
 public struct MetroTrainView
 {
     public float X, Z, Heading;
-    public int Line, Color, Riders;
+    public int Id, Line, Color, Riders;
     public bool AtStation;
 }
 
@@ -122,6 +132,8 @@ public sealed class MetroNetwork
     public const int TunnelUpkeepPerCell = 40;
     /// <summary>Paid once for each train the player adds.</summary>
     public const int TrainCost = 10_000;
+    /// <summary>What a train that is no longer wanted brings in: half, or selling them for the night would save its upkeep.</summary>
+    public const int TrainResale = TrainCost / 2;
     /// <summary>Per train per day.</summary>
     public const int TrainUpkeep = 1_300;
     public const int TrainCapacity = 180;
@@ -155,7 +167,7 @@ public sealed class MetroNetwork
     public int WaitingTotal => Platforms.Values.Sum(q => q.Count);
 
     /// <summary>Riders walking away from their last station: (owner, door-to-door travel) by arrival time.</summary>
-    internal readonly PriorityQueue<(int owner, float travel), double> InTransit = new();
+    internal readonly PriorityQueue<WalkHome, double> InTransit = new();
     /// <summary>Waiting riders by station id, in order of arrival.</summary>
     internal readonly Dictionary<int, List<MetroRider>> Platforms = [];
     /// <summary>Every station that is on a line.</summary>

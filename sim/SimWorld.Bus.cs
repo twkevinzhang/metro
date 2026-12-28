@@ -4,6 +4,7 @@ namespace OpenCity.Sim;
 public sealed partial class SimWorld
 {
     private readonly List<StandingBus> _standing = [];
+    private readonly Dictionary<int, System.Numerics.Vector3> _busAt = [];
 
     public int BusesOut => Transit.Buses.BusesOut;
     public int BusRidersWaiting => Transit.Buses.RidersWaiting;
@@ -29,6 +30,11 @@ public sealed partial class SimWorld
         var i = Grid.Index(cell);
         if (Buses.Stops.ContainsKey(i))
         {
+            if (WhyBusStopStays(cell) != Obstacle.None)
+            {
+                Emit(SimEvent.Invalid);
+                return false;
+            }
             Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
             return true;
         }
@@ -43,6 +49,7 @@ public sealed partial class SimWorld
             return false;
         }
         Transit.Buses.AddStop(i, Clock.PhysicsSeconds);
+        ForgetCrosswalks();
         Emit(SimEvent.Built);
         return true;
     }
@@ -55,7 +62,11 @@ public sealed partial class SimWorld
         return made;
     }
 
+    /// <inheritdoc cref="BusService.SetBuses"/>
     public bool SetLineBuses(int lineId, int count) => Transit.Buses.SetBuses(lineId, count, Clock.PhysicsSeconds);
+
+    /// <inheritdoc cref="BusService.SetRushBuses"/>
+    public bool SetLineRushBuses(int lineId, int count) => Transit.Buses.SetRushBuses(lineId, count, Clock.PhysicsSeconds);
 
     public bool DeleteBusLine(int lineId) => Transit.Buses.DeleteLine(lineId);
 
@@ -66,7 +77,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on && !Roads.Highway[i]) cost += BusNetwork.LaneCostPerCell;
+            if (Roads.Lanes[i] > 0 && Roads.BusLane[i] != on && on && !Roads.Highway[i] && !Roads.IsRing(i)) cost += BusNetwork.LaneCostPerCell;
         }
         if (!Budget.TrySpend(cost))
         {
@@ -77,7 +88,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on || Roads.Highway[i]) continue;
+            if (Roads.Lanes[i] == 0 || Roads.BusLane[i] == on || Roads.Highway[i] || Roads.IsRing(i)) continue;
             Roads.BusLane[i] = on;
             changed = true;
         }
@@ -89,11 +100,14 @@ public sealed partial class SimWorld
         return changed;
     }
 
-    /// <summary>Expected gap between buses at a stop, in game minutes.</summary>
-    public float BusHeadwayMinutes(BusLine line) => Transit.Buses.HeadwayMinutes(line);
+    /// <inheritdoc cref="BusService.HeadwayMinutes"/>
+    public float BusHeadwayMinutes(BusLine line, bool atRush = false) => Transit.Buses.HeadwayMinutes(line, atRush);
 
     /// <summary>Road cells a line's buses drive, stop to stop (for drawing).</summary>
     public void BusRoutePath(BusLine line, List<int> cells) => Transit.Buses.RoutePath(line, cells);
+
+    /// <summary>The same for a line that is still being drawn.</summary>
+    public List<int> BusRouteThrough(IReadOnlyList<Int2> stops, bool loop) => Transit.Buses.RouteThrough([.. stops.Select(Grid.Index)], loop);
 
     // ---- on the road ----
 
@@ -101,19 +115,31 @@ public sealed partial class SimWorld
     public void SnapshotVehicles(List<VehicleView> output)
     {
         Traffic.Snapshot(output);
+        _busAt.Clear();
+        var inside = output.Count;
+        Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
         for (var i = 0; i < output.Count; i++)
         {
             var v = output[i];
             if (v.Kind != KindBus) continue;
-            v.Tag = TripOwner.Of(v.Tag) is { Purpose: TripPurpose.Bus } bus ? Transit.Buses.ColorOf(bus.Id) : 0;
+            var bus = TripOwner.Of(v.Tag);
+            if (bus.Purpose == TripPurpose.Bus && i < inside) _busAt[bus.Id] = new(v.X, v.Y, v.Z);
+            v.Tag = bus.Purpose == TripPurpose.Bus ? Transit.Buses.ColorOf(bus.Id) : 0;
             output[i] = v;
         }
         Transit.Buses.Standing(_standing);
         foreach (var bus in _standing)
+        {
             // seen on the road already, unless time has just leapt
-            if (!Traffic.Stands(new TripOwner(TripPurpose.Bus, bus.Id).Number)) output.Add(Traffic.ViewAt(bus.Link, 0, KindBus, bus.Color, bus.Id));
-        Traffic.SnapshotOutside(output, Clock.PhysicsSeconds);
+            if (Traffic.Stands(new TripOwner(TripPurpose.Bus, bus.Id).Number)) continue;
+            var v = Traffic.ViewAt(bus.Link, 0, KindBus, bus.Color, bus.Id);
+            _busAt[bus.Id] = new(v.X, v.Y, v.Z);
+            output.Add(v);
+        }
     }
+
+    /// <summary>Where a bus was when <see cref="SnapshotVehicles"/> last looked, or null when it was not on the road.</summary>
+    internal System.Numerics.Vector3? WhereIsBus(int id) => _busAt.TryGetValue(id, out var at) ? at : null;
 
     private void OnBusArrive(int id, bool failed) => Transit.Buses.Arrived(id, failed, Clock.PhysicsSeconds);
 

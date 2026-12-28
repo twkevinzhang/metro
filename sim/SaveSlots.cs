@@ -10,15 +10,25 @@ public sealed class SaveSlots(string dir)
     public sealed record Slot(string Id, DateTime SavedAt, int Day, int Population, long Money)
     {
         public string? Thumbnail { get; init; }
-        public bool Auto => Id == AutoId;
+        /// <summary>Made by the game, not by the player.</summary>
+        public bool Auto { get; init; }
     }
 
-    /// <summary>The one save the game makes by itself, when it is put aside.</summary>
-    public const string AutoId = "auto";
-    /// <summary>Where the next autosave is written until it is whole.</summary>
-    internal string AutoDraft => CityPath(AutoId) + ".tmp";
+    private sealed record Meta(DateTime SavedAt, int Day, int Population, long Money, bool Auto = false);
 
-    private sealed record Meta(DateTime SavedAt, int Day, int Population, long Money);
+    /// <summary>A city as it was at one moment. Taking it is quick and needs the world to hold still; writing it does not.</summary>
+    public sealed class Snapshot
+    {
+        internal readonly SaveGame.Data City;
+        internal readonly int Day, Population;
+
+        public Snapshot(SimWorld w) => (City, Day, Population) = (SaveGame.Capture(w), w.Clock.Day + 1, w.Population);
+    }
+
+    /// <summary>How many saves the game keeps of its own.</summary>
+    public const int AutosKept = 3;
+
+    private readonly Lock _writing = new();
 
     private string CityPath(string id) => Path.Combine(dir, id + ".json");
     private string MetaPath(string id) => Path.Combine(dir, id + ".meta");
@@ -37,35 +47,47 @@ public sealed class SaveSlots(string dir)
             try { m = JsonSerializer.Deserialize<Meta>(File.ReadAllText(metaFile)); }
             catch (JsonException) { continue; }
             if (m is null) continue;
-            list.Add(new Slot(id, m.SavedAt, m.Day, m.Population, m.Money) { Thumbnail = File.Exists(PicturePath(id)) ? PicturePath(id) : null });
+            list.Add(new Slot(id, m.SavedAt, m.Day, m.Population, m.Money) { Thumbnail = File.Exists(PicturePath(id)) ? PicturePath(id) : null, Auto = m.Auto });
         }
         list.Sort((a, b) => b.SavedAt != a.SavedAt ? b.SavedAt.CompareTo(a.SavedAt) : string.CompareOrdinal(b.Id, a.Id));
         return list;
     }
 
     /// <summary>Writes <paramref name="w"/> as a new save; the caller holds the world still while this runs.</summary>
-    public Slot Add(SimWorld w, DateTime now, byte[]? picture = null)
+    public Slot Add(SimWorld w, DateTime now, byte[]? picture = null) => Write(new(w), now, picture, auto: false);
+
+    /// <summary>Writes a save of the game's own, from any thread, and then drops the oldest of those beyond <see cref="AutosKept"/>. The player's saves are left alone.</summary>
+    public Slot AddAuto(Snapshot city, DateTime now, byte[]? picture = null)
     {
-        Directory.CreateDirectory(dir);
-        var id = NewId(now);
-        using (var f = File.Create(CityPath(id))) SaveGame.Save(w, f);
-        if (picture is not null) File.WriteAllBytes(PicturePath(id), picture);
-        var meta = new Meta(now, w.Clock.Day + 1, w.Population, w.Budget.Money);
-        File.WriteAllText(MetaPath(id), JsonSerializer.Serialize(meta));
-        return new Slot(id, meta.SavedAt, meta.Day, meta.Population, meta.Money) { Thumbnail = picture is null ? null : PicturePath(id) };
+        lock (_writing)
+        {
+            var slot = Write(city, now, picture, auto: true);
+            foreach (var old in List().Where(s => s.Auto && s.Id != slot.Id).Skip(AutosKept - 1)) Delete(old.Id);
+            return slot;
+        }
     }
 
-    /// <summary>Puts <paramref name="w"/> in place of the last autosave, which stays readable until this one is written to the end.</summary>
-    public Slot AddAuto(SimWorld w, DateTime now)
+    private Slot Write(Snapshot city, DateTime now, byte[]? picture, bool auto)
     {
-        Directory.CreateDirectory(dir);
-        using (var f = File.Create(AutoDraft)) SaveGame.Save(w, f);
-        File.Move(AutoDraft, CityPath(AutoId), overwrite: true);
-        var meta = new Meta(now, w.Clock.Day + 1, w.Population, w.Budget.Money);
-        var draft = MetaPath(AutoId) + ".tmp";
-        File.WriteAllText(draft, JsonSerializer.Serialize(meta));
-        File.Move(draft, MetaPath(AutoId), overwrite: true);
-        return new Slot(AutoId, meta.SavedAt, meta.Day, meta.Population, meta.Money);
+        lock (_writing)
+        {
+            Directory.CreateDirectory(dir);
+            var id = NewId(now);
+            try
+            {
+                using (var f = File.Create(CityPath(id))) SaveGame.Save(city.City, f);
+                if (picture is not null) File.WriteAllBytes(PicturePath(id), picture);
+                var meta = new Meta(now, city.Day, city.Population, city.City.Money, auto);
+                File.WriteAllText(MetaPath(id), JsonSerializer.Serialize(meta));
+                return new Slot(id, meta.SavedAt, meta.Day, meta.Population, meta.Money) { Thumbnail = picture is null ? null : PicturePath(id), Auto = auto };
+            }
+            catch
+            {
+                // a full disk: half a save is of no use to anybody
+                Delete(id);
+                throw;
+            }
+        }
     }
 
     public SimWorld Load(string id)

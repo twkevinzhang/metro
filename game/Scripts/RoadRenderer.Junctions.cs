@@ -44,7 +44,7 @@ public partial class RoadRenderer
                 var edge = conn[beside] ? half[beside] : half[across];
                 Arm(cx, cz, d, edge, H, 0, side * half[d], 0.02f, colour[d]);
                 if (side > 0 || !conn[beside]) Arm(cx, cz, d, 0, edge, 0, side * half[d], 0.02f, middle);
-                if (side > 0 && conn[beside]) Corner(d, beside);
+                if (side > 0 && conn[beside]) KerbCorner(cx, cz, d, half[beside], half[d], verge[beside], verge[d], middle, !fast[d] && !fast[beside]);
 
                 var from = conn[beside] ? half[beside] + verge[beside] : 0;
                 float inner = half[d], outer = half[d] + verge[d];
@@ -82,28 +82,6 @@ public partial class RoadRenderer
 
         static bool Along(int oneWay, int d) => oneWay >= 0 && ((oneWay ^ d) & 1) == 0;
 
-        // the kerb between two roads, round towards the lanes
-        void Corner(int d, int e)
-        {
-            var paved = !fast[d] && !fast[e];
-            var (y, kerb) = paved ? (0.06f, Sidewalk) : (0.03f, Shoulder);
-            float a = half[e], l = half[d], a1 = a + verge[e], l1 = l + verge[d];
-            var radius = Math.Min(Math.Min(verge[d], verge[e]), H - Math.Max(a, l));
-            Arm(cx, cz, d, a, a + radius, l, l + radius, 0.02f, middle);
-            if (a1 > a + radius) Arm(cx, cz, d, a + radius, a1, l, l1, y, kerb);
-            if (l1 > l + radius) Arm(cx, cz, d, a, a + radius, l + radius, l1, y, kerb);
-            var off = Dirs.Offsets[d];
-            Vector3 P(float along, float lateral) => On(cx + off.X * along - off.Y * lateral, y, cz + off.Y * along + off.X * lateral);
-            const int segs = 6;
-            for (var k = 0; k < segs; k++)
-            {
-                var (s0, c0) = MathF.SinCos(k * MathF.PI / 2 / segs);
-                var (s1, c1) = MathF.SinCos((k + 1) * MathF.PI / 2 / segs);
-                float am = a + radius, lm = l + radius;
-                _kit.Tri(P(am, lm), P(am - radius * c0, lm - radius * s0), P(am - radius * c1, lm - radius * s1), Vector3.Up, kerb);
-            }
-        }
-
         // white paint that may reach into the next cell, which can lie on a bridge
         void Paint(int d, float a0, float a1, float l0, float l1)
         {
@@ -113,6 +91,26 @@ public partial class RoadRenderer
             _lift = LiftAt(w, r.Neighbor(i, d));
             Arm(cx, cz, d, Math.Max(a0, H), a1, l0, l1, 0.04f, White);
             _lift = here;
+        }
+    }
+    /// <summary>The kerb between two roads, round towards the lanes: beyond half the width of the one, <paramref name="a"/>, and of the other, <paramref name="l"/>, to the right of the way <paramref name="d"/>.</summary>
+    private void KerbCorner(float cx, float cz, int d, float a, float l, float wide, float side, Color road, bool paved)
+    {
+        var (y, kerb) = paved ? (0.06f, Sidewalk) : (0.03f, Shoulder);
+        float a1 = a + wide, l1 = l + side;
+        var radius = Math.Min(Math.Min(side, wide), H - Math.Max(a, l));
+        Arm(cx, cz, d, a, a + radius, l, l + radius, 0.02f, road);
+        if (a1 > a + radius) Arm(cx, cz, d, a + radius, a1, l, l1, y, kerb);
+        if (l1 > l + radius) Arm(cx, cz, d, a, a + radius, l + radius, l1, y, kerb);
+        var off = Dirs.Offsets[d];
+        Vector3 P(float along, float lateral) => On(cx + off.X * along - off.Y * lateral, y, cz + off.Y * along + off.X * lateral);
+        const int segs = 6;
+        for (var k = 0; k < segs; k++)
+        {
+            var (s0, c0) = MathF.SinCos(k * MathF.PI / 2 / segs);
+            var (s1, c1) = MathF.SinCos((k + 1) * MathF.PI / 2 / segs);
+            float am = a + radius, lm = l + radius;
+            _kit.Tri(P(am, lm), P(am - radius * c0, lm - radius * s0), P(am - radius * c1, lm - radius * s1), Vector3.Up, kerb);
         }
     }
 }

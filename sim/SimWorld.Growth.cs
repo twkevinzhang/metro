@@ -9,16 +9,17 @@ public sealed partial class SimWorld
         {
             var z = Zones[i];
             if (z == ZoneType.None || BuildingAt[i] >= 0 || Roads.Lanes[i] > 0 || Water[i]) continue;
+            // land beside the highway stays empty until it has a street
+            if (IsBesideHighway(Grid.FromIndex(i))) continue;
             // shops ask who would come to this very spot, not for demand in the city at large
             var mall = z == ZoneType.Commercial && !LowDensity[i];
             var corner = z == ZoneType.Commercial && LowDensity[i];
             var demand = mall || corner ? 1 : z == ZoneType.Industrial ? IndustryDemand(Industry[i]) : Demand(z);
             if (demand <= 0) continue;
-            var road = AdjacentRoad(i);
-            if (road < 0) continue;
+            if (AdjacentRoad(i) < 0) continue;
             // a firm the grid cannot supply would stand dark, take nothing, and leave the same gap for the next one
             var load = z == ZoneType.Industrial ? IndustrySpecs.LoadPerLevel(Industry[i]) : 1;
-            if (!_grid.CanServe(road, load)) continue;
+            if (!_grid.CanServe(StreetsBeside(i), load)) continue;
             if (Rng.NextDouble() > demand * LandSpecs.BuildChance) continue;
             if (z == ZoneType.Industrial && IndustryBlockAt(i) != IndustryBlock.None) continue;
             if (mall && ExpectedCustomers(i) < CommerceSpecs.CustomersNeeded(1)) continue;
@@ -38,14 +39,14 @@ public sealed partial class SimWorld
         var b = NewBuilding(cell, BuildingKind.Zoned, Zones[i], 1);
         Occupy(i, b.Id);
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
-        else b.Low = LowDensity[i];
+        else b.Low = b.Zone == ZoneType.Commercial && LowDensity[i];
         Revalue(b);
-        var road = b.AccessCell = AdjacentRoad(i);
-        _grid.Connect(b.UtilityState, road, b.LoadPerLevel);
+        OpenDoors(b);
+        _grid.Connect(b.UtilityState, b.Doors, b.LoadPerLevel);
         return b;
     }
 
-    /// <summary>Whether a higher level is open to this building at all: one whose land was repainted to the other density stays as it is.</summary>
+    /// <summary>Whether a higher level is open to this building at all: a shop whose land was set aside for the other kind stays as it is.</summary>
     public bool CanGrow(Building b) => UpgradeRules.CanGrow(b.Lot, b.LandState, LowDensity[Grid.Index(b.Cell)]);
 
     /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>
@@ -89,7 +90,9 @@ public sealed partial class SimWorld
     {
         if (b.IsMall) VoidDeliveries(b.Id);
         EvictOccupants(b);
+        _parks.Close(b.Id);
         DerelictClock.Abandon(b.LandState);
+        b.LastDay.Clear();
         CityVersion++;
     }
 }

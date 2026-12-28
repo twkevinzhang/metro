@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -17,7 +17,7 @@ public partial class ToolController : Node3D
     /// <summary>A gesture was turned into a command (for feedback sounds).</summary>
     public event Action<Tool>? Committed;
 
-    /// <summary>Zone tools paint low density (small buildings only) while this is on.</summary>
+    /// <summary>The shop tool sets land aside for corner shops while this is on, else for malls.</summary>
     public bool LowDensity { get; private set; }
     public event Action<bool>? DensityChanged;
 
@@ -38,8 +38,8 @@ public partial class ToolController : Node3D
         _lastPreviewEnd = null;
     }
 
-    /// <summary>Which of the two cards for the tool in hand it is: low density, or the one that has to do with the elevated road.</summary>
-    public bool Variant => Tool is Tool.ZoneR or Tool.ZoneC ? LowDensity : (IsRoad(Tool) || Tool == Tool.Ramp) && Raised;
+    /// <summary>Which of the two cards for the tool in hand it is: corner shops, or the one that has to do with the elevated road.</summary>
+    public bool Variant => Tool == Tool.ZoneC ? LowDensity : (IsRoad(Tool) || Tool == Tool.Ramp) && Raised;
 
     /// <summary>The tools that lay roads, on either level.</summary>
     public static bool IsRoad(Tool t) => t is Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.OneWay;
@@ -52,6 +52,9 @@ public partial class ToolController : Node3D
         Tool.Sewage => BuildingKind.SewagePlant,
         Tool.Dump => BuildingKind.GarbageDump,
         Tool.BusDepot => BuildingKind.BusDepot,
+        Tool.CoachTerminal => BuildingKind.CoachTerminal,
+        Tool.CarPark => BuildingKind.CarPark,
+        Tool.ParkingGarage => BuildingKind.ParkingGarage,
         Tool.Station => BuildingKind.MetroStation,
         Tool.School1 => BuildingKind.ElementarySchool,
         Tool.School2 => BuildingKind.HighSchool,
@@ -76,6 +79,8 @@ public partial class ToolController : Node3D
         BuildingKind.University => Grid.Size * 3 / 2,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
+        // what counts is who walks there and who lacks spaces, and that has its own colours
+        BuildingKind.CarPark or BuildingKind.ParkingGarage => 0,
         // the others do nothing to the places around but make them better or worse to live in
         _ => Specs.LandEffect(k).Radius,
     };
@@ -85,13 +90,28 @@ public partial class ToolController : Node3D
     public bool PreviewAffordable { get; private set; } = true;
     /// <summary>What keeps the thing in hand from being built under the mouse.</summary>
     public Obstacle PreviewWhy { get; private set; }
+    /// <summary>The road cells where the coach terminal in hand would have its stops.</summary>
+    public int[] CoachDoors { get; private set; } = [];
+    /// <summary>Where the car park in hand is held, and the road cell it would open onto; null without one, and where it cannot stand.</summary>
+    public (Int2 At, int Door)? CarParkInHand { get; private set; }
+    /// <summary>How many junctions would get priority, 0 where it is taken away.</summary>
+    public int PreviewJunctions { get; private set; }
+    /// <summary>Whether the interchange under the pointer joins an elevated road.</summary>
+    public bool PreviewAloft { get; private set; }
+
+    /// <summary>Whether some of the land being zoned is left out for lying beside the highway without a street.</summary>
+    public bool PreviewSkipsVerge { get; private set; }
+    /// <summary>The buildings that make way for the thing in hand, by the key of their name; the most frequent first.</summary>
+    public IReadOnlyList<(string Name, int Count)> PreviewGone { get; private set; } = [];
+    /// <summary>The name of the building it may not take the place of, when that is <see cref="PreviewWhy"/>.</summary>
+    public string? PreviewInWay { get; private set; }
     /// <summary>What the bulldozer is kept to: the field whose map is open, or null for everything.</summary>
     private Scope? Only => Domains.ScopeOf(_main.Domains.Current);
 
     /// <summary>Placed buildings that cost at least this much are not bulldozed without asking.</summary>
     public const int DearFrom = 5_000;
     private Main _main = null!;
-    /// <summary>World rectangle (x, z) around all the bulldozer is about to clear; the cells of the global <c>spot_map</c> in it glow.</summary>
+    /// <summary>World rectangle (x, z) around all the bulldozer is about to clear, or that would be undone; the cells of the global <c>spot_map</c> in it glow.</summary>
     public Rect2? Spot { get; private set; }
     private readonly byte[] _spotCells = new byte[Grid.CellCount];
     private ImageTexture _spotMap = null!;
@@ -113,7 +133,7 @@ public partial class ToolController : Node3D
     /// <summary>Station cells clicked so far for a new metro line.</summary>
     public IReadOnlyList<Int2> PendingMetro => Tool == Tool.MetroLine ? _lineStops : NoStops;
     public int PendingVersion { get; private set; }
-    /// <summary>The stop under the pointer that the metro line being drawn would go on to.</summary>
+    /// <summary>The stop under the pointer that the metro or bus line being drawn would go on to.</summary>
     public Int2? NextStop { get; private set; }
     /// <summary>The metro line being drawn on from one of its ends, or -1 for a new one.</summary>
     public int Extending { get; private set; } = -1;
@@ -227,25 +247,32 @@ public partial class ToolController : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
-        // a question on screen wants its answer first; fingers come in by TouchInput
-        if (_main.Asking || TouchMode.On) return;
+        // a question on screen wants its answer first, and so does which city to play; fingers come in by TouchInput
+        if (_main.Asking || _main.Covered || TouchMode.On) return;
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } when Tool is Tool.BusLine or Tool.MetroLine:
-                if (Hover is { } stopAt) ClickLineStop(stopAt);
+                if (Hover is not { } stopAt) break;
+                ClickLineStop(stopAt);
+                if (Tool == Tool.MetroLine && _lineStops.Count == 0) Hold(stopAt);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } when Tool is Tool.BusLine or Tool.MetroLine:
+                CommitPull();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 if (Hover is { } h) _dragStart = h;
-                if (Placed(Tool) is not null || Shape(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Inspect or Tool.Move or Tool.Event) Commit();
+                if (Placed(Tool) is not null || Shape(Tool) is not null || Circle(Tool) is not null || Tool is Tool.Ramp or Tool.BusStop or Tool.Crosswalk or Tool.Inspect or Tool.Move or Tool.Event) Commit();
+                // the click has picked the line that is taken hold of
+                if (Tool == Tool.Inspect && Hover is { } taken) Hold(taken);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
+                if (CommitPull()) break;
                 if (_dragStart is not null) Commit();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: false }:
                 if (_main.Rig.RotatedThisDrag) break;
-                if (_dragStart is not null) _dragStart = null;
+                if (_held is not null) LetGo();
+                else if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) FinishLine(false);
                 else PutDown();
                 break;
@@ -262,7 +289,8 @@ public partial class ToolController : Node3D
                 TurnInterchange();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape }:
-                if (_dragStart is not null) _dragStart = null;
+                if (_held is not null) LetGo();
+                else if (_dragStart is not null) _dragStart = null;
                 else if (_lineStops.Count > 0) ClearLine();
                 else PutDown();
                 break;
@@ -271,10 +299,27 @@ public partial class ToolController : Node3D
 
     private void ClearLine()
     {
+        LetGo();
         Extending = -1;
+        _linkFrom = _putDown = _joined = null;
+        SetLink(null);
         if (_lineStops.Count == 0) return;
         _lineStops.Clear();
         PendingVersion++;
+    }
+
+    /// <summary>The bus stop at a cell or right next to it.</summary>
+    private static Int2? BusStopNear(SimWorld w, Int2 at)
+    {
+        Int2? stop = null;
+        var best = 2;
+        foreach (var cell in w.Buses.Stops.Keys)
+        {
+            if (w.Buses.IsOutside(cell)) continue;
+            var d = Grid.FromIndex(cell).ManhattanTo(at);
+            if (d < best) { best = d; stop = Grid.FromIndex(cell); }
+        }
+        return stop;
     }
 
     /// <summary>Add the stop under (or right next to) the cursor to the line; clicking the first stop again closes a loop.</summary>
@@ -298,12 +343,7 @@ public partial class ToolController : Node3D
                 ends = outside && started && stop is not null;
                 return;
             }
-            var best = 2;
-            foreach (var cell in w.Buses.Stops.Keys)
-            {
-                var d = Grid.FromIndex(cell).ManhattanTo(at);
-                if (d < best) { best = d; stop = Grid.FromIndex(cell); }
-            }
+            stop = BusStopNear(w, at);
         });
         if (stop is not { } s) return;
         if (metro && ExtendTo(s, ended)) return;
@@ -388,6 +428,8 @@ public partial class ToolController : Node3D
         void Build(bool bond)
         {
             _main.Host.Enqueue(line >= 0 ? new ExtendMetroLine(line, stations, bond) : new CreateMetroLine(stations, loop, bond));
+            // stations built from here on go on the line extended last
+            if (line >= 0) _linkTo[0] = line;
             Committed?.Invoke(Tool.MetroLine);
             ClearLine();
         }
@@ -439,6 +481,14 @@ public partial class ToolController : Node3D
         _ => null,
     };
 
+    /// <summary>The size of roundabout a tool builds, or null.</summary>
+    public static RoundaboutSize? Circle(Tool t) => t switch
+    {
+        Tool.SmallRoundabout => RoundaboutSize.Small,
+        Tool.LargeRoundabout => RoundaboutSize.Large,
+        _ => null,
+    };
+
     /// <summary>Whether an interchange lifts the road that runs east–west over the other, not the one that runs north–south.</summary>
     public bool Across { get; private set; }
 
@@ -446,6 +496,12 @@ public partial class ToolController : Node3D
     private Int2 JunctionNear(Int2 h, InterchangeKind kind)
     {
         _main.Host.ReadLocked(w => h = w.JunctionNear(h, kind, Across) ?? h);
+        return h;
+    }
+
+    private Int2 CrossingNear(Int2 h, RoundaboutSize size)
+    {
+        _main.Host.ReadLocked(w => h = w.RoundaboutCentre(h, size));
         return h;
     }
 
@@ -465,6 +521,11 @@ public partial class ToolController : Node3D
         {
             // an event is held at a place that stands already: the click says which
             _main.PickEventVenue(h);
+            return;
+        }
+        if (Links(Tool))
+        {
+            CommitLink(h);
             return;
         }
         if (Tool == Tool.CopyZones)
@@ -487,21 +548,23 @@ public partial class ToolController : Node3D
         if (IsRoad(Tool))
         {
             RoadLegs(a, h, _legs);
-            foreach (var (la, lb) in _legs)
-                _main.Host.Enqueue(Tool == Tool.OneWay ? new PlaceOneWay(la, lb, Raised) : Raised ? new PlaceDeck(la, lb, Lanes(Tool)) : new PlaceRoad(la, lb, Lanes(Tool)));
+            _main.Host.Enqueue(new Together([.. _legs.Select(l => (ISimCommand)(Tool == Tool.OneWay ? new PlaceOneWay(l.Item1, l.Item2, Raised) : Raised ? new PlaceDeck(l.Item1, l.Item2, Lanes(Tool)) : new PlaceRoad(l.Item1, l.Item2, Lanes(Tool))))]));
             _lastPreviewEnd = null;
             return;
         }
         ISimCommand? cmd = Placed(Tool) is { } placed ? (placed == BuildingKind.MetroStation ? new PlaceStation(h) : new PlaceUtility(h, placed)) : Tool switch
         {
             Tool.Bulldoze => new Bulldoze(a, h, Only),
-            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, LowDensity),
+            Tool.ZoneR => new PaintZone(a, h, ZoneType.Residential, false),
             Tool.ZoneC => new PaintZone(a, h, ZoneType.Commercial, LowDensity),
             _ when Kind(Tool) is var kind and not IndustryKind.None => new PaintIndustry(a, h, kind),
             Tool.Ramp when RampAt(h) is { } ramp => new PlaceRamp(ramp.Start, ramp.Way, ramp.Down),
             _ when Shape(Tool) is { } shape => new PlaceInterchange(JunctionNear(h, shape), shape, Across),
+            _ when Circle(Tool) is { } size => new PlaceRoundabout(CrossingNear(h, size), size),
             Tool.BusStop => new ToggleBusStop(h),
+            Tool.Crosswalk => new ToggleCrosswalk(h),
             Tool.BusLane => BusLaneCommand(a, RoadEnd(a, h)),
+            Tool.Arterial => new SetArterial(a, RoadEnd(a, h)),
             _ => null,
         };
         if (cmd is PlaceStation)
@@ -525,7 +588,7 @@ public partial class ToolController : Node3D
             var names = new List<string>();
             _main.Host.ReadLocked(w =>
             {
-                var gone = w.Doomed(a, h, Only);
+                var gone = w.Doomed(a, h, Only, byHand: true);
                 foreach (var id in gone.Buildings)
                     if (w.Buildings[id] is { } b && b.Kind != BuildingKind.Zoned && Specs.UtilityCost(b.Kind) >= DearFrom)
                     {
@@ -534,8 +597,14 @@ public partial class ToolController : Node3D
                     }
                 foreach (var it in gone.Interchanges)
                 {
-                    worth += Specs.InterchangeCost(it.Kind);
+                    worth += Specs.InterchangeCost(it.Kind, it.Aloft);
                     names.Add(L10n.T(it.Kind.ToString()));
+                }
+                foreach (var r in gone.Roundabouts)
+                {
+                    if (Specs.RoundaboutCost(r.Size) < DearFrom) continue;
+                    worth += Specs.RoundaboutCost(r.Size);
+                    names.Add(L10n.T(r.Size == RoundaboutSize.Large ? nameof(Tool.LargeRoundabout) : nameof(Tool.SmallRoundabout)));
                 }
             });
             if (worth > 0)
@@ -661,28 +730,52 @@ public partial class ToolController : Node3D
         RenderingServer.GlobalShaderParameterSet("reach_at", Vector4.Zero);
     }
 
+    /// <summary>Where development checks hold the pointer, so that they leave the real one alone.</summary>
+    internal Vector2? Held;
+    internal Vector2 Pointer => Held ?? GetViewport().GetMousePosition();
+
     public override void _Process(double delta)
     {
+        // what the hand would do is out of the way while it is shown what would be undone
         if (TouchMode.On) Follow();
-        else Hover = CellUnder(GetViewport().GetMousePosition());
+        else Hover = ShowsUndo ? null : CellUnder(Pointer);
         UpdatePreview();
+        LightUndo();
+        if (_unbuilt is not { } due || !_model.Visible || (_rested += delta) < 0.12) return;
+        _model.Mesh = Models.Build(due.Kind, due.Faces);
+        _unbuilt = null;
     }
+
+    /// <summary>
+    /// The model in hand with the doors it would have here, when it has not been drawn before: that takes long enough to notice, so
+    /// it waits until the mouse rests and the plain model goes along until then.
+    /// </summary>
+    private (BuildingKind Kind, Face[] Faces)? _unbuilt;
+    private double _rested;
 
     private void UpdatePreview()
     {
         if (Tool != Tool.Bulldoze || Hover is null) Spot = null;
-        if ((Tool != Tool.MetroLine || Hover is null) && NextStop is not null)
+        var (doors, spaces) = (CoachDoors, CarParkInHand);
+        (CoachDoors, CarParkInHand) = ([], null);
+        if (PreviewPull()) return;
+        if ((Tool is not (Tool.MetroLine or Tool.BusLine) || Hover is null) && NextStop is not null)
         {
             NextStop = null;
             PendingVersion++;
         }
+        PreviewDaily = 0;
+        if (Hover is null || !Links(Tool)) SetLink(null);
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
             _ghost.InstanceCount = 0;
             _model.Visible = _arrow.Visible = false;
             HideReach();
             PreviewCost = 0;
+            PreviewJunctions = 0;
             PreviewWhy = Obstacle.None;
+            PreviewGone = [];
+            PreviewInWay = null;
             _lastPreviewEnd = null;
             return;
         }
@@ -697,7 +790,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Tool == Tool.ZoneC && LowDensity || Shape(Tool) is not null || IsRoad(Tool) || Tool is Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk or Tool.Arterial)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -707,8 +800,13 @@ public partial class ToolController : Node3D
         }
         if (_lastDomain != _main.Domains.Current) _lastPreviewEnd = null;
         _lastDomain = _main.Domains.Current;
-        if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool) return;
+        if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool)
+        {
+            (CoachDoors, CarParkInHand) = (doors, spaces);
+            return;
+        }
         _model.Visible = _arrow.Visible = false;
+        _unbuilt = null;
         HideReach();
         _lastPreviewEnd = h;
         _lastPreviewStart = _dragStart;
@@ -726,6 +824,9 @@ public partial class ToolController : Node3D
         float[]? lifts = null;
         var blocked = false;
         PreviewWhy = Obstacle.None;
+        PreviewSkipsVerge = false;
+        PreviewAloft = false;
+        PreviewJunctions = 0;
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -790,6 +891,7 @@ public partial class ToolController : Node3D
                 var shape = Shape(Tool)!.Value;
                 col = Colors.White;
                 tints = [];
+                var heights = new List<float>();
                 _main.Host.ReadLocked(w =>
                 {
                     var here = w.JunctionNear(h, shape, Across);
@@ -799,10 +901,16 @@ public partial class ToolController : Node3D
                         var fits = PreviewWhy == Obstacle.None;
                         var it = w.InterchangeFor(centre, shape, Across);
                         var ramps = it.Ramps().Select(r => r.Cell).ToHashSet();
+                        var climbs = it.Slopes().ToDictionary(s => s.Cell, s => s.Height((s.Cell.X + 0.5f) * Grid.CellMeters, (s.Cell.Y + 0.5f) * Grid.CellMeters));
+                        PreviewAloft = it.Aloft != Aloft.None;
+                        // the road that is off the ground: the elevated one as far as the ramps, or the one that is lifted
+                        bool Over(Int2 c) => it.Aloft == Aloft.Short ? it.IsBelow(c) && it.Out(c) >= it.Street.West && it.Out(c) <= it.Street.East
+                            : it.IsAbove(c) && (it.Aloft == Aloft.Long || Math.Abs(it.Up(c)) < it.Raised);
                         col = fits ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.2f, 0.2f);
                         Rect(it.Low, it.High, cells);
                         // the ramps stand out, and the road that is lifted, as far as it is off the ground
-                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : it.IsAbove(c) && Math.Abs(it.Up(c)) < it.Raised ? 0.6f : 0.3f));
+                        foreach (var c in cells) tints.Add(new Color(col, ramps.Contains(c) ? 0.8f : Over(c) ? 0.6f : 0.3f));
+                        heights.AddRange(cells.Select(c => climbs.TryGetValue(c, out var up) ? up : PreviewAloft && Over(c) ? Interchange.DeckHeight : 0));
                         if (fits) cost = w.QuoteInterchange(centre, shape, Across);
                     }
                     else
@@ -811,10 +919,36 @@ public partial class ToolController : Node3D
                         PreviewWhy = w.WhyNoInterchange(h, shape, Across);
                         cells.Add(h);
                         tints.Add(new Color(1f, 0.2f, 0.2f, 0.55f));
+                        heights.Add(0);
                     }
                     foreach (var site in w.InterchangeSites(shape, Across))
                     {
                         if (site == here) continue;
+                        cells.Add(site);
+                        tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
+                        heights.Add(w.Roads.IsCovered(Grid.Index(site)) ? Interchange.DeckHeight : 0);
+                    }
+                });
+                lifts = [.. heights];
+                break;
+            }
+            case Tool.SmallRoundabout or Tool.LargeRoundabout:
+            {
+                var size = Circle(Tool)!.Value;
+                col = Colors.White;
+                tints = [];
+                _main.Host.ReadLocked(w =>
+                {
+                    var centre = w.RoundaboutCentre(h, size);
+                    PreviewWhy = w.WhyNoRoundabout(centre, size);
+                    var fits = PreviewWhy == Obstacle.None;
+                    // away from any crossing only the cell itself, not ground that nothing would take
+                    cells.AddRange(PreviewWhy == Obstacle.NoLights ? [h] : new Roundabout(centre, size).Cells.Where(Grid.InBounds));
+                    tints.AddRange(cells.Select(_ => fits ? new Color(0.4f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.55f)));
+                    if (fits) cost = w.QuoteRoundabout(centre, size);
+                    foreach (var site in w.RoundaboutSites(size))
+                    {
+                        if (site == centre) continue;
                         cells.Add(site);
                         tints.Add(new Color(0.55f, 0.8f, 1f, 0.75f));
                     }
@@ -830,18 +964,13 @@ public partial class ToolController : Node3D
                 HashSet<Int2> gone = [], above = [];
                 _main.Host.ReadLocked(w =>
                 {
-                    gone = w.Doomed(a, h, Only).Cells;
+                    gone = w.Doomed(a, h, Only, byHand: true).Cells;
+                    if (gone.Count == 0 && a == h && Only is null or { Buses: true }) PreviewWhy = w.WhyBusStopStays(h);
                     if (Only is null or { Roads: true }) above = cells.Where(c => w.Roads.IsCovered(Grid.Index(c)) || w.Roads.IsBeside(Grid.Index(c))).ToHashSet();
                 });
                 lift = c => above.Contains(c) ? Interchange.DeckHeight : 0;
                 tints = cells.ConvertAll(c => gone.Contains(c) ? col : new Color(1, 1, 1, 0.12f));
-                Array.Clear(_spotCells);
-                Spot = null;
-                if (gone.Count == 0) break;
-                foreach (var c in gone) _spotCells[Grid.Index(c)] = 255;
-                _spotMap.Update(Image.CreateFromData(Grid.Size, Grid.Size, false, Image.Format.R8, _spotCells));
-                int x0 = gone.Min(c => c.X), y0 = gone.Min(c => c.Y), x1 = gone.Max(c => c.X), y1 = gone.Max(c => c.Y);
-                Spot = new Rect2(x0 * Grid.CellMeters, y0 * Grid.CellMeters, (x1 - x0 + 1) * Grid.CellMeters, (y1 - y0 + 1) * Grid.CellMeters);
+                LightUp(gone);
                 break;
             }
             case Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH:
@@ -852,21 +981,24 @@ public partial class ToolController : Node3D
                 if (_main.Domains.ClayOn) col = new Color(col.Darkened(0.2f), 0.8f);
                 height = 0.9f;
                 _main.Host.ReadLocked(w => cost = w.QuoteIndustry(a, h, kind));
+                (tints, blocked) = Refused(cells, col);
                 break;
             }
             case Tool.ZoneR or Tool.ZoneC:
                 Rect(a, h, cells);
                 col = Tool == Tool.ZoneR ? Palette.ZoneR : Palette.ZoneC;
-                if (LowDensity) col = col.Lerp(Colors.White, 0.45f);
-                col.A = LowDensity ? 0.3f : 0.45f;
+                var corner = Tool == Tool.ZoneC && LowDensity;
+                if (corner) col = col.Lerp(Colors.White, 0.45f);
+                col.A = corner ? 0.3f : 0.45f;
                 // on a pale domain map a faint tile disappears
-                if (_main.Domains.ClayOn) col = new Color(col.Darkened(LowDensity ? 0.1f : 0.25f), LowDensity ? 0.6f : 0.8f);
-                height = LowDensity ? 0.3f : 0.9f;
-                if (Tool == Tool.ZoneC && LowDensity)
+                if (_main.Domains.ClayOn) col = new Color(col.Darkened(corner ? 0.1f : 0.25f), corner ? 0.6f : 0.8f);
+                height = corner ? 0.3f : 0.9f;
+                if (corner)
                 {
                     ShowReach(new Vector3((h.X + 0.5f) * Grid.CellMeters, 0, (h.Y + 0.5f) * Grid.CellMeters), (CommerceSpecs.CornerShopRadius + 0.5f) * Grid.CellMeters, true);
                     _main.Host.ReadLocked(w => w.HomesWithoutShop(h, _unserved));
                 }
+                (tints, blocked) = Refused(cells, col);
                 break;
             case var _ when (Tool == Tool.Move ? carried : Placed(Tool)) is { } kind:
             {
@@ -876,21 +1008,32 @@ public partial class ToolController : Node3D
                 var free = true;
                 var access = -1;
                 var joins = -1;
+                Face[]? faces = null;
                 cost = Specs.UtilityCost(kind);
                 _main.Host.ReadLocked(w =>
                 {
                     if (Tool == Tool.Move) (free, cost) = (w.CanMove(_moving, h), w.QuoteMove(_moving, h));
                     else free = w.CanPlace(h, kind);
                     if (!free && !(Tool == Tool.Move && w.BuildingOn(h) is { } here && here.Id == _moving && here.Cell == h)) PreviewWhy = w.WhyNoLot(h, kind, Tool == Tool.Move ? _moving : -1);
-                    access = w.AccessFor(h, size);
+                    access = w.AccessFor(h, kind, Tool == Tool.Move ? _moving : -1);
+                    if (access >= 0) faces = Faces.Of(w.Roads, h, kind, w.DoorsAt(h, kind));
+                    if (kind == BuildingKind.CoachTerminal && PreviewWhy == Obstacle.None) CoachDoors = [.. w.DoorsAt(h, kind).Where(d => d.Cars).Select(d => d.Cell)];
+                    if (Specs.IsCarPark(kind) && PreviewWhy == Obstacle.None && access >= 0) CarParkInHand = (h, access);
                     if (kind == BuildingKind.MetroStation && w.MetroLinesUnder(h) is { Count: > 0 } under) joins = w.Metro.Line(under[0])!.Color;
                 });
                 blocked = !free;
+                if (Tool == Tool.Station && Links(Tool))
+                {
+                    _main.Host.ReadLocked(w => joins = Preview(w, h, ref cost, w.Metro.Line(LinkTo)?.Color ?? w.Metro.FreeColorOrDefault()));
+                    blocked = PreviewWhy != Obstacle.None;
+                }
                 // a station on a track wears the colour of the line it becomes a stop of
                 col = joins >= 0 ? new Color(Palette.MetroLine(joins), 0.85f) : new Color(0.5f, 0.85f, 1f, 0.3f);
                 height = 0.15f;
                 var centre = CivicRenderer.Center(h, size);
-                _model.Mesh = Models.Build(kind);
+                var drawn = Models.Has(kind, faces);
+                _model.Mesh = Models.Build(kind, drawn ? faces : null);
+                if (!drawn && faces is not null) (_unbuilt, _rested) = ((kind, faces), 0);
                 _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.Facing(h, size, access)), centre);
                 _model.Visible = true;
                 if (Reach(kind) is var reach and > 0)
@@ -932,12 +1075,34 @@ public partial class ToolController : Node3D
                 height = 3;
                 _main.Host.ReadLocked(w =>
                 {
-                    if (w.Buses.Stops.ContainsKey(Grid.Index(h))) return;
+                    if (Links(Tool))
+                    {
+                        col = new Color(Palette.BusLine(Preview(w, h, ref cost, w.Buses.Line(LinkTo)?.Color ?? w.Buses.FreeColorOrDefault())), 0.8f);
+                        blocked = PreviewWhy != Obstacle.None;
+                        return;
+                    }
+                    if (w.Buses.Stops.ContainsKey(Grid.Index(h)))
+                    {
+                        PreviewWhy = w.WhyBusStopStays(h);
+                        blocked = PreviewWhy != Obstacle.None;
+                        return;
+                    }
                     PreviewWhy = w.WhyNoBusStop(h);
                     blocked = PreviewWhy != Obstacle.None;
                     if (blocked) return;
                     cost = BusNetwork.StopCost;
                     if (w.BusLinesThrough(h) is { Count: > 0 } past) col = new Color(Palette.BusLine(w.Buses.Line(past[0])!.Color), 0.8f);
+                });
+                break;
+            case Tool.Crosswalk:
+                cells.Add(h);
+                col = new Color(1, 1, 1, 0.55f);
+                height = 0.5f;
+                _main.Host.ReadLocked(w =>
+                {
+                    PreviewWhy = w.WhyNoCrosswalk(h);
+                    blocked = PreviewWhy != Obstacle.None;
+                    if (!blocked && !w.Crossings.Midway(Grid.Index(h))) cost = SimWorld.CrosswalkCost;
                 });
                 break;
             case Tool.BusLane:
@@ -955,6 +1120,26 @@ public partial class ToolController : Node3D
                     foreach (var c in cells)
                         if (w.Roads.IsRoad(c) && !w.Roads.BusLane[Grid.Index(c)]) cost += BusNetwork.LaneCostPerCell;
                 });
+                break;
+            }
+            case Tool.Arterial:
+            {
+                var b = RoadEnd(a, h);
+                height = 0.5f;
+                ArterialPlan plan = null!;
+                _main.Host.ReadLocked(w =>
+                {
+                    plan = w.PlanArterial(a, b);
+                    // the junctions that change and the road between them, and nothing else
+                    if (plan.Why == Obstacle.None) Rect(Grid.FromIndex(plan.Junctions[0]), Grid.FromIndex(plan.Junctions[^1]), cells);
+                    else Rect(a, b, cells);
+                    if (plan.Why == Obstacle.None) cells.RemoveAll(c => !w.Roads.IsRoad(c));
+                });
+                (PreviewWhy, cost, blocked) = (plan.Why, plan.Cost, plan.Why != Obstacle.None);
+                col = plan.On ? ArterialRenderer.Tint : ArterialRenderer.Leaving;
+                if (blocked) break;
+                if (plan.On) PreviewJunctions = plan.Junctions.Count;
+                tints = cells.ConvertAll(c => new Color(col, plan.Junctions.Contains(Grid.Index(c)) ? 0.8f : 0.3f));
                 break;
             }
             case Tool.OneWay:
@@ -1004,6 +1189,14 @@ public partial class ToolController : Node3D
                 cells.Add(h);
                 col = new Color(1, 1, 1, 0.3f);
                 height = 0.4f;
+                _main.Host.ReadLocked(w =>
+                {
+                    var next = _lineStops.Count > 0 ? BusStopNear(w, h) : null;
+                    if (next == NextStop) return;
+                    NextStop = next;
+                    PendingVersion++;
+                });
+                _lastPreviewEnd = null;
                 break;
             default:
                 cells.Add(h);
@@ -1011,6 +1204,7 @@ public partial class ToolController : Node3D
                 break;
         }
         PreviewCost = cost;
+        Displace(a, h, carried, cells);
         long money = 0;
         var bond = false;
         // metro works can go on a bond, so a lack of cash alone does not rule them out
@@ -1037,6 +1231,60 @@ public partial class ToolController : Node3D
             _ghost.SetInstanceColor(cells.Count + i, Unserved);
         }
     }
+
+    /// <summary>Colours the cells zoning cannot go on red, and says why when that is all of them.</summary>
+    private (List<Color> Tints, bool Blocked) Refused(List<Int2> cells, Color col)
+    {
+        List<Obstacle> why = [];
+        _main.Host.ReadLocked(w => why = cells.ConvertAll(w.WhyNoZone));
+        var verge = why.Contains(Obstacle.BesideHighway);
+        var none = why.Count > 0 && !why.Contains(Obstacle.None);
+        if (none) PreviewWhy = verge ? Obstacle.BesideHighway : why[0];
+        PreviewSkipsVerge = verge && !none;
+        return (why.ConvertAll(o => o == Obstacle.None ? col : new Color(1f, 0.2f, 0.2f, 0.55f)), none);
+    }
+
+    /// <summary>Finds out what would make way for the thing in hand, or which building will not.</summary>
+    private void Displace(Int2 a, Int2 h, BuildingKind carried, List<Int2> cells)
+    {
+        PreviewGone = [];
+        PreviewInWay = null;
+        _main.Host.ReadLocked(w =>
+        {
+            if (PreviewWhy != Obstacle.None)
+            {
+                if (PreviewWhy == Obstacle.Building)
+                    PreviewInWay = cells.Select(w.BuildingOn).FirstOrDefault(b => b is { Kind: not BuildingKind.Zoned } && (Tool != Tool.Move || b.Id != _moving)) is { } inWay ? NameOf(inWay) : null;
+                return;
+            }
+            HashSet<int> gone = [];
+            switch (Tool)
+            {
+                case Tool.Road2 or Tool.Road4 or Tool.Road6:
+                    foreach (var (la, lb) in _legs) gone.UnionWith(Raised ? w.DisplacedByDeck(la, lb) : w.DisplacedByRoad(la, lb, Lanes(Tool)));
+                    break;
+                case Tool.OneWay:
+                    foreach (var (la, lb) in _legs) gone.UnionWith(w.DisplacedByOneWay(la, lb, Raised));
+                    break;
+                case Tool.Ramp when RampAt(h) is { } ramp: gone = w.DisplacedByRamp(ramp); break;
+                case var _ when Shape(Tool) is { } shape: if (w.JunctionNear(h, shape, Across) is { } centre) gone = w.DisplacedByInterchange(centre, shape, Across); break;
+                case var _ when Circle(Tool) is { } round: gone = w.DisplacedByRoundabout(w.RoundaboutCentre(h, round), round); break;
+                case Tool.ZoneR or Tool.ZoneC: gone = w.DisplacedByZone(a, h, Tool == Tool.ZoneR ? ZoneType.Residential : ZoneType.Commercial, LowDensity); break;
+                case Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH: gone = w.DisplacedByIndustry(a, h, Kind(Tool)); break;
+                case Tool.CopyZones when _copied is not null: gone = w.DisplacedByPaste(PasteAt(h), _copied); break;
+                case Tool.MetroLine when w.CanPlacePortal(h): gone = w.DisplacedByLot(h, BuildingKind.MetroPortal); break;
+                case Tool.Move: gone = w.DisplacedByLot(h, carried, _moving); break;
+                case var _ when Placed(Tool) is { } kind: gone = w.DisplacedByLot(h, kind); break;
+            }
+            PreviewGone = gone.GroupBy(id => NameOf(w.Buildings[id]!)).Select(g => (g.Key, g.Count())).OrderByDescending(g => g.Item2).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+        });
+    }
+
+    /// <summary>The key of what a building is called.</summary>
+    private static string NameOf(Building b) =>
+        b.Kind != BuildingKind.Zoned ? b.Kind.ToString()
+        : b.Zone == ZoneType.Industrial ? IndustryPanel.KeyOf(b.Industry)
+        : (b.Zone == ZoneType.Residential ? "ZoneR" : "ZoneC") + (b.Low ? ".low" : ".high");
 
     /// <summary>The colour a cell of copied zoning has under the pointer, as its own zone tool would paint it.</summary>
     private Color ZoneTint(ZoneCell z)

@@ -72,7 +72,7 @@ public class IndustryTests
         var after = w.Budget.Money;
         Ticks(w, Day);
         // the day starts at 06:00, so the hours after midnight already pay a share of the next day's books
-        Assert.Equal(after - 100 * 15, w.Budget.Money - w.Budget.PaidToday);
+        Assert.Equal(after - 100 * 15 * FinanceSpecs.Inflation(1), w.Budget.Money - w.Budget.PaidToday, 1.0);
     }
 
     [Fact]
@@ -102,11 +102,11 @@ public class IndustryTests
     }
 
     [Fact]
-    public void Logistics_BlockedFarFromHighway()
+    public void Logistics_ComesHoweverFarTheHighwayIs()
     {
         var w = SimWorld.CreateNew(3);
-        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells, IndustryKind.Logistics));
-        Assert.Equal(IndustryBlock.Highway, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells + 1, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 5, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 60, IndustryKind.Logistics));
     }
 
     [Fact]
@@ -308,8 +308,8 @@ public class IndustryTests
             gone.Add(firms.Count(b => b.Abandoned));
         }
         Assert.Equal((0, firms.Count), (gone[2], gone[3]));
-        // nothing pulls them down
-        Assert.Equal(firms.Count, gone[^1]);
+        // nothing pulls them down; with no firm left to go by they try again after four nights
+        Assert.Equal((firms.Count, 0), (gone[6], gone[7]));
         Assert.All(firms, b => Assert.Same(b, w.Buildings[b.Id]));
     }
 
@@ -345,7 +345,7 @@ public class IndustryTests
         Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Logistics)); // no land yet, so nothing is wrong with it
         Assert.Equal(IndustryBlock.Education, w.KindBlock(IndustryKind.Electronics));
         w.PaintIndustry(new(80, 80), new(80, 80), IndustryKind.Logistics);
-        Assert.Equal(IndustryBlock.Highway, w.KindBlock(IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Logistics)); // no highway anywhere on this map
     }
 
     [Fact]

@@ -16,7 +16,8 @@ public sealed partial class ResidentLife
             // whoever is still on last night's way home is due as well
             if (people.Job[r] >= 0) staff[people.Job[r]]!.DueToday++;
             if (people.State[r] != ResidentState.Home || IsSick(r)) continue;
-            SetOut(r, ResidentState.ToWork, people.Home[r], people.Job[r], CarOf(r));
+            if (people.Job[r] >= 0 && !buildings.HasUtilities(people.Job[r])) StandsIdle(r);
+            else SetOut(r, ResidentState.ToWork, people.Home[r], people.Job[r], CarOf(r));
         }
         foreach (var r in _departHome[minute])
         {
@@ -25,8 +26,16 @@ public sealed partial class ResidentLife
         }
     }
 
+    /// <summary>Without power or water nobody works there today, so they need not go. After too many such days in a row they give up the job.</summary>
+    private void StandsIdle(int r)
+    {
+        if (people.Home[r] >= 0) staff[people.Home[r]]!.IdleToday++;
+        people.LooksAround[r] = true;
+        if (++people.FailDays[r] >= ResidentSpecs.FailsToQuit) Quit(r);
+    }
+
     /// <summary>Whether somebody stays in bed today: people take turns, as many at a time as their home makes sick.</summary>
-    private bool IsSick(int r) =>
+    public bool IsSick(int r) =>
         people.Home[r] >= 0 && people.Job[r] != Residents.None && staff[people.Home[r]] is { SickShare: > 0 and var share } && Turns.Falls(Turns.Third(r), share, clock.Day);
 
     private byte CarOf(int r) => people.Home[r] == Residents.Outside ? VehicleKinds.Commuter : VehicleKinds.Car;
@@ -35,9 +44,15 @@ public sealed partial class ResidentLife
     private void SetOut(int r, ResidentState on, int from, int to, byte kind)
     {
         people.State[r] = on;
-        var commute = on is ResidentState.ToWork or ResidentState.ToHome;
-        report(new SetsOut(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0));
+        report(Trip(r, from, to, kind, commute: on is ResidentState.ToWork or ResidentState.ToHome));
     }
+
+    private SetsOut Trip(int r, int from, int to, byte kind, bool commute) =>
+        new(r, people.Token(r), from, to, kind, commute, Residents.CarFree(r), commute ? people.LastDrive[r] * 60 / (float)SimClock.CalendarPerPhysics : 0,
+            commute && people.WorkRide[r] == ShopMode.ParkRide ? people.LastCommute[r] * 60 / (float)SimClock.CalendarPerPhysics : 0);
+
+    /// <summary>The trip that somebody who has a job would set out on in the morning.</summary>
+    public SetsOut TripToWork(int r) => Trip(r, people.Home[r], people.Job[r], CarOf(r), commute: true);
 
     // ---- how they travel ----
 
@@ -51,11 +66,11 @@ public sealed partial class ResidentLife
         people.Drives[r] = road;
     }
 
-    /// <summary>To be told before the ride begins: it may be over, or given up for a car, the moment it does.</summary>
-    public void GoesByTransit(int r, ShopMode mode) => people.Ride[r] = mode;
+    /// <summary>To be told before the ride or the walk begins: it may be over, or given up for a car, the moment it does.</summary>
+    public void GoesWithoutCar(int r, ShopMode mode) => people.Ride[r] = mode;
 
-    /// <summary>To be told once the ride has begun. A drive remembered from an earlier commute fades a little.</summary>
-    public void Boarded(int r, bool commute)
+    /// <summary>To be told once the ride or the walk has begun. A drive remembered from an earlier commute fades a little.</summary>
+    public void SetOff(int r, bool commute)
     {
         people.Drives[r] = false;
         if (commute) people.LastDrive[r] *= ResidentSpecs.DriveMemory;
@@ -68,6 +83,36 @@ public sealed partial class ResidentLife
     }
 
     // ---- getting there ----
+
+    /// <summary>The building somebody is on the way to that is not their home, or a number below 0.</summary>
+    public int BoundFor(int token) => token >= 0 && people.TryResolve(token, out var r) ? people.State[r] switch
+    {
+        ResidentState.ToWork => people.Job[r],
+        ResidentState.ToShop => people.ShopAt[r],
+        ResidentState.ToPark => people.ParkAt[r],
+        _ => Residents.None,
+    } : Residents.None;
+
+    public bool IsOnTheWayToWork(int token) => people.TryResolve(token, out var r) && people.State[r] == ResidentState.ToWork;
+
+    /// <summary>Whether somebody is on the way to work who leaves the car at a car park and rides on from there.</summary>
+    public bool ParksAndRides(int token) => IsOnTheWayToWork(token) && people.TryResolve(token, out var r) && people.Ride[r] == ShopMode.ParkRide;
+
+    /// <summary>Somebody who set out for work is at home after all, as there was no way to get there: a day missed, and no way back in the evening.</summary>
+    public void StaysHome(int token) => GivesUp(token, ResidentState.Home);
+
+    /// <summary>The same for somebody who is on the way already, and has to drive home first.</summary>
+    public void TurnsBack(int token) => GivesUp(token, ResidentState.ToHome);
+
+    private void GivesUp(int token, ResidentState now)
+    {
+        if (!people.TryResolve(token, out var r) || people.State[r] != ResidentState.ToWork) return;
+        people.State[r] = now;
+        (people.Ride[r], people.Drives[r]) = (ShopMode.Car, false);
+        people.LastCommute[r] = Shared.CommuteFailMinutes;
+        people.LooksAround[r] = true;
+        CountCommute(r, Shared.CommuteFailMinutes, bad: true);
+    }
 
     /// <summary>A resident or commuter got where they were going, or failed to. A trip of somebody who has left meanwhile is ignored.</summary>
     /// <param name="seconds">Physics seconds from door to door.</param>
@@ -82,16 +127,21 @@ public sealed partial class ResidentLife
                 people.State[r] = ResidentState.Work;
                 people.LastCommute[r] = minutes;
                 // however late: whoever got there came by something
-                if (!failed && people.Job[r] >= 0) staff[people.Job[r]]!.CameBy[(int)people.Ride[r]]++;
+                if (!failed && people.Job[r] >= 0)
+                {
+                    staff[people.Job[r]]!.CameBy[(int)people.Ride[r]]++;
+                    people.WorkRide[r] = people.Ride[r];
+                }
                 CountCommute(r, minutes, failed || minutes > Shared.CommuteFailMinutes);
                 break;
             case ResidentState.ToHome:
                 people.State[r] = ResidentState.Home;
                 if (people.Home[r] == Residents.Outside && people.Job[r] == Residents.None) Remove(r);
+                else people.LooksAround[r] = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == clock.Day % ResidentSpecs.DaysBetweenLooks;
                 break;
             case ResidentState.ToShop when failed:
                 people.State[r] = ResidentState.Home;
-                report(new MissedMall(people.ShopAt[r]));
+                report(new MissedMall(r, people.ShopAt[r], people.Ride[r]));
                 break;
             case ResidentState.ToShop:
                 report(new ReachedMall(r, people.ShopAt[r], people.Ride[r]));
@@ -115,6 +165,7 @@ public sealed partial class ResidentLife
     private void CountCommute(int r, float minutes, bool bad)
     {
         var counted = Math.Min(minutes, Shared.CommuteFailMinutes);
+        report(new WentToWork(r, people.Home[r], people.Job[r], people.Ride[r], bad));
         if (people.Job[r] >= 0)
         {
             var job = staff[people.Job[r]]!;
@@ -168,7 +219,7 @@ public sealed partial class ResidentLife
         _late.Clear();
     }
 
-    private static long TurnOf(int r, int day) => r + day * 7919L;
+    public static long TurnOf(int r, int day) => r + day * 7919L;
 
     private void Plan(int r, int mall, int day, int fromMinute)
     {
@@ -181,7 +232,7 @@ public sealed partial class ResidentLife
     }
 
     /// <summary>The minute by which this share of the people between two minutes has set out, going by <see cref="ResidentSpecs.ShopHours"/>.</summary>
-    private static int BusyMinute(int from, int to, int weekday, double share)
+    public static int BusyMinute(int from, int to, int weekday, double share)
     {
         int Busy(int minute) => ResidentSpecs.ShopHours[weekday][(minute - Shared.ShopFromMinute) / 60];
         long all = 0;
@@ -242,6 +293,14 @@ public sealed partial class ResidentLife
 
     /// <summary>Who has plans to go shopping today: they do not go on an outing as well.</summary>
     private readonly HashSet<int> _shopsToday = [];
+    /// <summary>The same for outings: when, and to which park.</summary>
+    private readonly Dictionary<int, (int Minute, int Park)> _outToday = [];
+
+    /// <summary>Whether somebody has plans to go to a mall today.</summary>
+    public bool ShopsToday(int r) => _shopsToday.Contains(r);
+    /// <summary>Everybody whose turn it is to go to a park today, whether or not they have been.</summary>
+    public IReadOnlyDictionary<int, (int Minute, int Park)> OutingsToday => _outToday;
+
     /// <summary>By minute of the day: who sets out for which park, or with <see cref="Residents.None"/> has been in one for long enough.</summary>
     private readonly List<(int Resident, int Park)>[] _outing = NewBuckets<(int, int)>();
 
@@ -253,6 +312,7 @@ public sealed partial class ResidentLife
     /// <param name="nearness">For a home and whether its people have no car: how near each of the parks is, 1 = next door, 0 = out of reach.</param>
     public void PlanOutings(IReadOnlyList<int> parks, Func<int, bool, float[]> nearness, int fromMinute = 0)
     {
+        _outToday.Clear();
         if (clock.Weekday < ResidentSpecs.WeekendFrom || parks.Count == 0) return;
         int day = clock.Day, week = day / 7;
         for (var r = 0; r < people.Capacity; r++)
@@ -270,6 +330,7 @@ public sealed partial class ResidentLife
             var from = people.Job[r] != Residents.None ? Math.Max(people.HomeMinute[r] + ResidentSpecs.RestMinutes, ResidentSpecs.OutingFromMinute) : ResidentSpecs.OutingFromMinute;
             if (from >= ResidentSpecs.OutingToMinute) continue;
             var minute = BusyMinute(from, ResidentSpecs.OutingToMinute, clock.Weekday, Turns.Third(TurnOf(r, day)));
+            _outToday[r] = (minute, parks[i]);
             if (minute >= fromMinute) _outing[minute].Add((r, parks[i]));
         }
     }
@@ -341,6 +402,20 @@ public sealed partial class ResidentLife
 
     // ---- midnight ----
 
+    /// <summary>Per building number: the share of those who live there and want to work that have a job; 1 when nobody does.</summary>
+    public void ShareAtWork(ref float[] atWork)
+    {
+        if (atWork.Length < buildings.Count) atWork = new float[buildings.Count];
+        Span<int> workers = new int[buildings.Count], jobless = new int[buildings.Count];
+        for (var r = 0; r < people.Capacity; r++)
+        {
+            if (!people.Alive[r] || people.Home[r] < 0 || !people.Worker[r]) continue;
+            workers[people.Home[r]]++;
+            if (people.Job[r] == Residents.None) jobless[people.Home[r]]++;
+        }
+        for (var id = 0; id < workers.Length; id++) atWork[id] = workers[id] > 0 ? 1 - jobless[id] / (float)workers[id] : 1;
+    }
+
     /// <summary>The building's day so far.</summary>
     public WorkDay Today(int id)
     {
@@ -354,6 +429,7 @@ public sealed partial class ResidentLife
         var day = Today(id);
         var s = staff[id]!;
         (s.DueToday, s.ArrivalsToday, s.CommuteSumToday, s.CommuteCountToday) = (0, 0, 0, 0);
+        s.IdleToday = 0;
         (s.CameBy, s.CameByYesterday) = (s.CameByYesterday, s.CameBy);
         Array.Clear(s.CameBy);
         return day;

@@ -12,7 +12,13 @@ public enum BookRefusal : byte { None, NoMoney, TooSoon, TooLate, DayTaken, Cool
 /// <summary>What became of an event.</summary>
 /// <param name="Planned">People who were to come.</param>
 /// <param name="Missed">Those of them who never got in.</param>
-public readonly record struct EventReport(EventKind Kind, EventSize Size, int Day, int Planned, int Admitted, int Missed, long Income, long Fee);
+/// <param name="Income">Paid at the gate.</param>
+/// <param name="Trade">Tax that shops and malls paid beyond that of any other day; see <see cref="EventSpecs.ShopBoost(EventKind, EventSize)"/>.</param>
+public readonly record struct EventReport(EventKind Kind, EventSize Size, int Day, int Planned, int Admitted, int Missed, long Income, long Fee, long Trade = 0)
+{
+    /// <summary>What the city is better off by.</summary>
+    public long Net => Income + Trade - Fee;
+}
 
 /// <summary>What a save keeps of the events: those booked as kind, size, venue and day; the day each kind was last held; the reports, newest first.</summary>
 public sealed record SavedEvents(int[][] Booked, int[] LastHeld, long[][] Recent);
@@ -85,7 +91,7 @@ public sealed class EventBook
     public SavedEvents Capture() => new(
         [.. _booked.Select(b => new[] { (int)b.Kind, (int)b.Size, b.Venue, b.Day })],
         [.. _lastHeld],
-        [.. _recent.Select(r => new[] { (long)r.Kind, (long)r.Size, r.Day, r.Planned, r.Admitted, r.Missed, r.Income, r.Fee })]);
+        [.. _recent.Select(r => new[] { (long)r.Kind, (long)r.Size, r.Day, r.Planned, r.Admitted, r.Missed, r.Income, r.Fee, r.Trade })]);
 
     /// <summary>Takes up where a save left off; null for a save from before there were events.</summary>
     public void Restore(SavedEvents? d)
@@ -98,7 +104,7 @@ public sealed class EventBook
             if (b is [var kind, var size, var venue, var day] && kind is >= 0 and < EventSpecs.Kinds) Book(new((EventKind)kind, (EventSize)size, venue, day));
         for (var k = 0; k < Math.Min(d.LastHeld.Length, _lastHeld.Length); k++) _lastHeld[k] = d.LastHeld[k];
         foreach (var r in d.Recent.Take(EventSpecs.RecentEvents))
-            if (r is [var kind, var size, var day, var planned, var admitted, var missed, var income, var fee])
-                _recent.Add(new((EventKind)kind, (EventSize)size, (int)day, (int)planned, (int)admitted, (int)missed, income, fee));
+            if (r is [var kind, var size, var day, var planned, var admitted, var missed, var income, var fee, .. var later])
+                _recent.Add(new((EventKind)kind, (EventSize)size, (int)day, (int)planned, (int)admitted, (int)missed, income, fee, later is [var trade, ..] ? trade : 0));
     }
 }

@@ -25,8 +25,11 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
 
     /// <summary>How much the city wants malls, for the player to see: how many more its people could staff, about a quarter of them at most. -1..1.</summary>
     /// <param name="customersNeeded">By all malls that stand.</param>
-    public static float Demand(int population, int customersNeeded) =>
-        Math.Clamp((population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident), -1, 1);
+    public static float Demand(int population, int customersNeeded) => Math.Clamp(UncappedDemand(population, customersNeeded), -1, 1);
+
+    /// <summary><see cref="Demand"/> before it is capped, to tell what moves it.</summary>
+    public static float UncappedDemand(int population, int customersNeeded) =>
+        (population * ShopSpecs.ShopperShare - customersNeeded) / (ShopSpecs.KeenShoppers + population * ShopSpecs.KeenShoppersPerResident);
 
     // ---- customers ----
 
@@ -42,14 +45,17 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
 
     /// <summary>Keeps a place for somebody setting out from home: at this mall, or at the next one in reach when it is full or closed. Returns which, or -1.</summary>
     /// <param name="door">The road cell at their home, -1 for none.</param>
-    public int Admit(int mall, int door, bool carFree)
+    /// <param name="comes">Whether they could get to a mall just now, for cities where that takes a space for the car.</param>
+    public int Admit(int mall, int door, bool carFree, Func<int, bool>? comes = null)
     {
         if (door < 0) return -1;
-        if (Admits(mall, door, carFree)) return Bound(mall);
+        if (Takes(mall)) return Bound(mall);
         var after = _standing.IndexOf(mall);
         for (var i = 1; i <= _standing.Count; i++)
-            if (_standing[(after + i) % _standing.Count] is var other && Admits(other, door, carFree)) return Bound(other);
+            if (_standing[(after + i) % _standing.Count] is var other && Takes(other)) return Bound(other);
         return -1;
+
+        bool Takes(int m) => Admits(m, door, carFree) && comes?.Invoke(m) != false;
     }
 
     private bool Admits(int mall, int door, bool carFree) => IsOpenMall(mall) && !IsFull(mall) && NearnessTo(map.BlockOf(door), mall, carFree) > 0;
@@ -101,10 +107,12 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
     {
         var s = states[mall]!;
         var full = s.OpenAllDay;
-        if (full) s.RecentCustomers = [s.CustomersToday, .. s.RecentCustomers.Take(MallState.RecentDays - 1)];
+        if (full) s.RecentCustomers = [s.CustomersToday + s.OutsideBy.Sum(), .. s.RecentCustomers.Take(MallState.RecentDays - 1)];
         s.OpenAllDay = ShopRules.IsOpen(buildings, mall);
         (s.ArrivedBy, s.ArrivedByYesterday) = (s.ArrivedByYesterday, s.ArrivedBy);
         Array.Clear(s.ArrivedBy);
+        (s.OutsideBy, s.OutsideByYesterday) = (s.OutsideByYesterday, s.OutsideBy);
+        Array.Clear(s.OutsideBy);
         (s.EmptyYesterday, s.EmptyToday) = (s.EmptyToday, 0);
         s.RecentOutsideLoads = [s.OutsideLoadsToday, .. s.RecentOutsideLoads.Take(MallState.RecentDays - 1)];
         s.RecentParkLoads = [s.ParkLoadsToday, .. s.RecentParkLoads.Take(MallState.RecentDays - 1)];
@@ -135,5 +143,12 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         var s = states[mall]!;
         s.Stock = ShopSpecs.StockCap(level);
         (s.Grace, s.WeakDays) = (MallState.GraceDays, 0);
+    }
+
+    /// <summary>A mall that had closed is in business again: like one that has just shrunk, and the customers it once lacked are forgotten.</summary>
+    public void Reopened(int mall)
+    {
+        Shrunk(mall);
+        states[mall]!.RecentCustomers = [];
     }
 }

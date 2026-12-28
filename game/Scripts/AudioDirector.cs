@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
 using Godot;
+using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
 public enum Sfx { Click, Build, Zone, Bulldoze, Invalid, NoMoney, Cash, Loan, Bankrupt, Transit }
 
-/// <summary>All game audio: five looping ambience layers and the UI one-shots, synthesised into PCM at startup (no asset files).</summary>
+/// <summary>A vehicle with its siren on: what drives, which one, where, and how loud it should be (0..1).</summary>
+public readonly record struct Siren(byte Kind, int Tag, Vector3 At, float Loud);
+
+/// <summary>All game audio: five looping ambience layers, the sirens of vehicles near by and the UI one-shots, synthesised into PCM at startup (no asset files).</summary>
 public partial class AudioDirector : Node
 {
     private const int Rate = 22050, Voices = 6;
@@ -26,6 +31,20 @@ public partial class AudioDirector : Node
     private readonly ulong[] _lastPlayed = new ulong[10];
     private readonly Random _pitchRng = new(7);
     private Random _rng = new(20240);
+
+    /// <summary>A siren being heard, which stays with its vehicle until it has died away.</summary>
+    private sealed class Horn
+    {
+        public readonly AudioStreamPlayer3D Player = new() { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, AttenuationFilterCutoffHz = 20500, PanningStrength = 1.4f, VolumeDb = -80f };
+        public Siren Of;
+        public float Level, Target;
+        public bool Busy;
+    }
+
+    private const int Horns = 3;
+    private const float SirenGain = 0.2f;
+    private readonly Horn[] _horns = new Horn[Horns];
+    private readonly Dictionary<byte, AudioStreamWav> _sirens = new();
     private float _volume = 0.8f, _humPitch = 1f;
     private int _nextVoice;
     private bool _ready;
@@ -47,6 +66,8 @@ public partial class AudioDirector : Node
             _sfx[i] = Wav(BuildSfx((Sfx)i), false);
         }
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new AudioStreamPlayer());
+        foreach (var kind in new[] { SimWorld.KindPolice, SimWorld.KindAmbulance, SimWorld.KindFireEngine }) _sirens[kind] = Wav(BuildSiren(kind), true);
+        for (int i = 0; i < Horns; i++) AddChild((_horns[i] = new Horn()).Player);
         _ready = true;
     }
 
@@ -105,6 +126,65 @@ public partial class AudioDirector : Node
         }
         _humPitch += (0.92f + 0.16f * busy - _humPitch) * k;
         _layers[(int)Layer.Hum].PitchScale = _humPitch;
+    }
+
+    /// <summary>Lets the loudest few sirens be heard, each from where its vehicle is. A pause silences them, and they go on after it.</summary>
+    public void UpdateSirens(float delta, List<Siren> near, bool paused)
+    {
+        if (!_ready) return;
+        near.Sort((a, b) => b.Loud.CompareTo(a.Loud));
+        foreach (var h in _horns) h.Target = 0;
+        for (int i = 0; i < Math.Min(Horns, near.Count); i++)
+        {
+            var s = near[i];
+            var horn = Array.Find(_horns, h => h.Busy && h.Of.Tag == s.Tag && h.Of.Kind == s.Kind);
+            if (horn is null)
+            {
+                // one that is still dying away is not cut short: the new one waits until it can hardly be heard
+                if ((horn = Array.Find(_horns, h => !h.Busy) ?? Array.Find(_horns, h => h.Level < 0.05f && !near.Exists(n => n.Tag == h.Of.Tag && n.Kind == h.Of.Kind))) is null) continue;
+                horn.Busy = true;
+                horn.Level = 0;
+                horn.Player.Stream = _sirens[s.Kind];
+                // two of a kind do not wail as one
+                float own = (uint)s.Tag * 0.618f % 1f;
+                horn.Player.PitchScale = 0.97f + 0.06f * own;
+                horn.Player.Play(own * (float)horn.Player.Stream.GetLength());
+            }
+            horn.Of = s;
+            horn.Target = s.Loud;
+        }
+        foreach (var h in _horns)
+        {
+            if (!h.Busy) continue;
+            h.Level += ((paused ? 0 : h.Target) - h.Level) * (1f - Mathf.Exp(-Mathf.Max(delta, 0f) * 6f));
+            float gain = h.Level * SirenGain * Master;
+            h.Player.VolumeDb = Db(gain);
+            h.Player.GlobalPosition = h.Of.At;
+            bool silent = gain < 0.0004f;
+            if (h.Player.StreamPaused != silent) h.Player.StreamPaused = silent;
+            if (h.Target > 0 || h.Level > 0.004f) continue;
+            h.Busy = false;
+            h.Player.Stop();
+        }
+    }
+
+    /// <summary>For the automated tour: the sirens to be heard right now.</summary>
+    internal string SirensHeard()
+    {
+        var on = new List<string>();
+        foreach (var h in _horns)
+            if (h.Busy && !h.Player.StreamPaused)
+                on.Add($"{(h.Of.Kind == SimWorld.KindPolice ? "police" : h.Of.Kind == SimWorld.KindAmbulance ? "ambulance" : "fire")} {h.Level:0.00} {(h.Player.Playing ? "" : "SILENT")}".TrimEnd());
+        return on.Count == 0 ? "-" : string.Join(", ", on);
+    }
+
+    /// <summary>For the automated tour: how loud a vehicle's own siren is, 0 when it has none on.</summary>
+    internal float Hears(byte kind, int tag) => Array.Find(_horns, h => h.Busy && h.Player.Playing && !h.Player.StreamPaused && h.Of.Kind == kind && h.Of.Tag == tag)?.Level ?? 0;
+
+    /// <summary>For the automated tour: the sirens as files, to be listened to.</summary>
+    internal void SaveSirens(string dir)
+    {
+        foreach (var (kind, wav) in _sirens) wav.SaveToWav($"{dir}/{(kind == SimWorld.KindPolice ? "police" : kind == SimWorld.KindAmbulance ? "ambulance" : "fire")}.wav");
     }
 
     // Squared so the slider feels even to the ear.
@@ -200,6 +280,34 @@ public partial class AudioDirector : Node
                 return b;
             }
         }
+    }
+
+    // ---- sirens ----------------------------------------------------------------------------------
+
+    private static float[] BuildSiren(byte kind) => kind switch
+    {
+        // quick yelps
+        SimWorld.KindPolice => Wail(1.2, t => 620 + 640 * Math.Pow(0.5 - 0.5 * Math.Cos(Tau * t * 4), 0.8), 0.32),
+        // two notes in turn, sliding a little from one to the other
+        SimWorld.KindAmbulance => Wail(1.4, t => 745 + 185 * Math.Tanh(9 * Math.Sin(Tau * t)), 0.24),
+        // one long, deep wail
+        _ => Wail(5.0, t => 290 + 430 * Math.Pow(0.5 - 0.5 * Math.Cos(Tau * t), 0.7), 0.42),
+    };
+
+    /// <summary>A note that follows a pitch over one loop (t = 0..1) and comes out where it began, so the seam is not heard.</summary>
+    /// <param name="edge">How reedy it is: the strength of its odd partials.</param>
+    private static float[] Wail(double seconds, Func<double, double> pitch, double edge)
+    {
+        var b = Buf(seconds);
+        double turns = 0;
+        for (int i = 0; i < b.Length; i++) turns += pitch((double)i / b.Length) / Rate;
+        double tune = Math.Round(turns) / turns, phase = 0;
+        for (int i = 0; i < b.Length; i++)
+        {
+            b[i] = (float)(Math.Sin(phase) + edge * Math.Sin(3 * phase) + 0.35 * edge * Math.Sin(5 * phase) + 0.2 * edge * Math.Sin(2 * phase));
+            phase += Tau * pitch((double)i / b.Length) * tune / Rate;
+        }
+        return b;
     }
 
     // ---- one-shots ------------------------------------------------------------------------------

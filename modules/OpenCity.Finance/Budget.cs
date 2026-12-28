@@ -24,6 +24,12 @@ public sealed class Budget
     public long LastIncome, LastExpense;
     /// <summary>Amusement park tickets sold over the last full day (part of <see cref="LastIncome"/>).</summary>
     public long LastTickets;
+    /// <summary>What goods leaving town brought in over the last full day (part of <see cref="LastIncome"/>).</summary>
+    public long LastExports;
+    /// <summary>What cars at car parks paid over the last full day (part of <see cref="LastIncome"/>).</summary>
+    public long LastParking;
+    /// <summary>What people from outside who found something to buy brought in over the last full day (part of <see cref="LastIncome"/>).</summary>
+    public long LastOutsideTrade;
     /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
     public long PaidToday;
     /// <summary>
@@ -68,11 +74,10 @@ public sealed class Budget
     public long TaxOf(in TaxBase b)
     {
         var land = TaxRules.LandTax[b.LandTier - 1];
-        var density = b.Low ? TaxRules.LowDensityFactor : 1f;
         if (b.Zone == ZoneType.Residential)
-            return (long)(b.Occupants * TaxRules.PerResident * TaxR * density * land * (1 + TaxRules.EducationHomeTax * b.Education));
+            return (long)(b.Occupants * TaxRules.PerResident * TaxR * land * (1 + TaxRules.EducationHomeTax * b.Education));
         var present = Math.Min(b.Arrivals, b.Occupants);
-        var rate = b.Industry != IndustryKind.None ? Tax(b.Industry) * b.JobFactor : Tax(b.Zone) * density;
+        var rate = b.Industry != IndustryKind.None ? Tax(b.Industry) * b.JobFactor : Tax(b.Zone) * (b.Low ? TaxRules.CornerShopFactor : 1f);
         var campus = b.Campus && TaxRules.OnCampus(b.Industry) ? TaxRules.CampusTax : 1f;
         return (long)(present * TaxRules.PerStaff * rate * land * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade * campus);
     }

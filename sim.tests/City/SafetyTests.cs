@@ -141,28 +141,29 @@ public class SafetyTests
         Assert.True(victim.CrimeHeat > 0);
     }
 
-    /// <summary>Two cities alike to the last building, one of them with thieves about.</summary>
+    /// <summary>Two cities alike to the last building; in one of them crimes went unpunished and nobody came for the sick, at a home as much as at a firm.</summary>
     [Fact]
-    public void Thefts_ComeOffTheTaxOfThatMonthOnly()
+    public void WhatNobodyStopped_AndWhomNobodySaved_CostTheCityOnThatDayOnly()
     {
-        SimWorld robbed = DemoCity.Create(42, warmupDays: 1), plain = DemoCity.Create(42, warmupDays: 1);
-        var firm = robbed.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Industry: not IndustryKind.None, Occupants: > 0 }).MaxBy(b => b!.Occupants)!;
-        foreach (var w in new[] { robbed, plain })
+        SimWorld sad = DemoCity.Create(42, warmupDays: 1), plain = DemoCity.Create(42, warmupDays: 1);
+        Building Of(SimWorld w, bool home) => w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == ZoneType.Residential == home)!;
+        foreach (var w in new[] { sad, plain })
             foreach (var b in w.Buildings)
-                if (b is { Kind: BuildingKind.Zoned }) (b.CivicState.Thefts, b.ArrivalsToday) = (0, b.Occupants);
-        firm.CivicState.Thefts = 5;
-        void Night(SimWorld w)
+                if (b is not null) (b.CivicState.GotAway, b.CivicState.Unsaved) = (0, 0);
+        (Of(sad, true).CivicState.GotAway, Of(sad, false).CivicState.GotAway, Of(sad, true).CivicState.Unsaved) = (3, 2, 4);
+        var again = SimWorld.Restore(SaveGame.Capture(sad));
+        Assert.Equal((3, 2, 4), (Of(again, true).CivicState.GotAway, Of(again, false).CivicState.GotAway, Of(again, true).CivicState.Unsaved));
+        foreach (var w in new[] { sad, plain })
         {
             w.Clock.Tick = (w.Clock.Day + 1L) * SimClock.TicksPerDay - 1;
             w.Step();
         }
-        Night(robbed);
-        Night(plain);
-        var due = plain.Buildings[firm.Id]!.TaxPaid;
-        Assert.True(due > 10);
-        Assert.Equal(due * 0.7, firm.TaxPaid, 1.0);
-        Assert.Equal(due - firm.TaxPaid, robbed.TheftLossYesterday - plain.TheftLossYesterday);
-        Assert.Equal(0, firm.CivicState.Thefts);
+        var factor = plain.UpkeepBySize * FinanceSpecs.Inflation(plain.Clock.Day);
+        Assert.Equal(5 * 40 * factor, sad.CrimeLossYesterday - plain.CrimeLossYesterday, 1.0);
+        Assert.Equal(4 * 40 * factor, sad.UnsavedLossYesterday - plain.UnsavedLossYesterday, 1.0);
+        Assert.Equal(9 * 40 * factor, sad.Budget.LastExpense - plain.Budget.LastExpense, 2.0);
+        Assert.Equal(plain.Budget.LastIncome, sad.Budget.LastIncome);
+        Assert.Equal((0, 0), (Of(sad, true).CivicState.GotAway, Of(sad, true).CivicState.Unsaved));
     }
 
     [Fact]
@@ -180,10 +181,37 @@ public class SafetyTests
         Assert.All(w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential }), b => Assert.InRange(b!.StaffState.SickShare, 0.05f, 0.1f));
 
         var shop = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Commercial })!;
-        shop.CivicState.Thefts = 2;
-        w.TheftLossYesterday = 123;
+        shop.CivicState.GotAway = 2;
+        w.CrimeLossYesterday = 123;
         var again = SimWorld.Restore(SaveGame.Capture(w));
-        Assert.Equal((2, 123L), (again.Buildings[shop.Id]!.CivicState.Thefts, again.TheftLossYesterday));
+        Assert.Equal((2, 123L), (again.Buildings[shop.Id]!.CivicState.GotAway, again.CrimeLossYesterday));
         Assert.Equal(0f, SimWorld.CreateEmpty(1).LeftOut(BuildingKind.Clinic));
+    }
+
+    /// <summary>A resident counts at home and somebody from outside at work, three times over for the services; schooling takes it off the one for good, and nothing takes it off the other.</summary>
+    [Fact]
+    public void WhoHasNoSchooling_RaisesCrimeAndFireRisk_AndKeepsTheServicesBusy()
+    {
+        var w = DemoCity.Create(42);
+        w.Prebuild(40);
+        Assert.True(w.NeedsServices);
+        foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.PoliceStation or BuildingKind.FireStation }).ToArray()) w.Bulldoze(b!.Cell, b.Cell);
+        for (var p = 0; p < w.People.Capacity; p++) if (w.People.Alive[p] && w.People.Home[p] >= 0) w.People.Schooled[p] = Schooling.Elementary;
+        w.RecomputeCivic();
+        Assert.Equal(w.Unschooled, w.UnschooledFromOutside);
+        var firm = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial, Abandoned: false }).MaxBy(b => w.StaffOf(b!).Local)!;
+        var home = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }).MaxBy(b => b!.Occupants)!;
+        Assert.Equal(0, w.UnschooledAt(home));
+        var (load, before, crime, fire) = (w.ServiceLoad, w.UnschooledAt(firm), firm.Crime, firm.FireRisk);
+        for (var i = 0; i < 25; i++) w.NewResident(Residents.Outside, firm.Id);
+        w.RecomputeCivic();
+        Assert.Equal((before + 25, load + 75), (w.UnschooledAt(firm), w.ServiceLoad));
+        Assert.InRange(firm.Crime, Math.Min(1, crime + 0.19f), crime + 0.22f);
+        Assert.InRange(firm.FireRisk, Math.Min(1, fire + 0.09f), fire + 0.11f);
+        // one more without a station, however close the next one is
+        Assert.Equal((w.ServiceLoad + 7_999) / 8_000, w.StationsShort(BuildingKind.PoliceStation));
+        // the same once it is loaded again
+        var again = SimWorld.Restore(SaveGame.Capture(w)).Buildings[firm.Id]!;
+        Assert.Equal((firm.Crime, firm.FireRisk), (again.Crime, again.FireRisk));
     }
 }

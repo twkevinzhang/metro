@@ -74,6 +74,7 @@ public class MetroTests
         w.PaintIndustry(new(57, y - 1), new(61, y - 1), IndustryKind.Manufacturing);
         // the stations are a long walk away, so on a clear road the car is quicker
         w.StreetBy(new(37, y + 6), new(59, y + 6));
+        foreach (var x in new[] { 38, 60 }) w.PlaceRoad(new(x, y), new(x, y + 7), 2);
         w.PlaceStation(new(37, y + 6));
         w.PlaceStation(new(59, y + 6));
         Assert.True(w.ConnectMetro(new(37, y + 6), new(59, y + 6)));
@@ -90,7 +91,8 @@ public class MetroTests
         w = SimWorld.Restore(SaveGame.Capture(w));
         p = w.People;
         Days(1);
-        Assert.True(w.Metro.RidersYesterday >= before + drivers.Count, $"{before} before, {w.Metro.RidersYesterday} after {drivers.Count} bad drives");
+        // some of them may have been riding already
+        Assert.True(w.Metro.RidersYesterday >= Math.Max(before + 1, drivers.Count), $"{before} before, {w.Metro.RidersYesterday} after {drivers.Count} bad drives");
         Assert.Contains(Enumerable.Range(0, p.Capacity), r => p.Alive[r] && p.LastDrive[r] > 0 && p.LastDrive[r] < Specs.CommuteFailMinutes);
     }
 

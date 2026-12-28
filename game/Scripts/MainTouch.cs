@@ -10,8 +10,8 @@ namespace OpenCity.Game;
 /// <summary>Development checks of the touch controls, and pictures of every panel.</summary>
 public partial class Main
 {
-    /// <summary>Every panel over a city that stands still (--panels=DIR), to look at and to compare before and after a change.</summary>
-    private async Task PanelShots(string dir)
+    /// <summary>Every panel over a city that stands still (--touchpanels=DIR), to look at and to compare before and after a change.</summary>
+    private async Task TouchPanelShots(string dir)
     {
         Directory.CreateDirectory(dir);
         await Wait(1.5);
@@ -130,7 +130,7 @@ public partial class Main
         for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private async Task Tap(Vector2 at)
+    private async Task FingerTap(Vector2 at)
     {
         Finger(0, at, true);
         await Frames(2);
@@ -158,6 +158,7 @@ public partial class Main
         // the player's own saves stay out of this
         var folder = Directory.CreateTempSubdirectory("opencity-touch");
         Saves = new SaveSlots(folder.FullName);
+        _autosaves = true;
         _hud.HideStart();
         Enter(SimWorld.CreateNew(3), built: false);
         SetSpeed(GameSpeed.Paused);
@@ -179,13 +180,13 @@ public partial class Main
         }
         async Task Ok()
         {
-            await Tap(_hud.OkPoint);
+            await FingerTap(_hud.OkPoint);
             await Settle();
         }
         async Task TapCell(Int2 c)
         {
             await Aim(c, c);
-            await Tap(OnScreen(c));
+            await FingerTap(OnScreen(c));
         }
         Host.ReadLocked(w =>
         {
@@ -217,9 +218,9 @@ public partial class Main
 
         (roads, money) = (Roads(), Money());
         await Drag(new(30, 84), new(40, 84));
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
         var once = Tools.Draft.End is null && Tools.Tool == Tool.Road4;
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
         await Settle();
         Check("cancel", once && Tools.Tool == Tool.Inspect && Roads() == roads && Money() == money, $"{once} {Tools.Tool}");
 
@@ -233,7 +234,7 @@ public partial class Main
         var left = Tools.Draft.End is not null && Tools.Tool == Tool.Road2;
         await TapCell(new(36, 84));
         Check("release-on-toolbar", left && Tools.Draft.Start == new Int2(36, 84) && Tools.Draft.End == new Int2(36, 84), $"{left} {Tools.Draft.Start} {Tools.Draft.End}");
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
 
         // a second finger takes the drag back and moves the map
         roads = Roads();
@@ -283,7 +284,7 @@ public partial class Main
         Finger(0, _hud.LevelPoint + new Vector2(0, 100), false);
         await Settle();
         Check("tilt", Rig.Pitch > pitch + 0.2f && Math.Abs(Rig.Yaw - 2) < 0.001f, $"{pitch} {Rig.Pitch} {Rig.Yaw}");
-        await Tap(_hud.LevelPoint);
+        await FingerTap(_hud.LevelPoint);
         Check("level", Math.Abs(Mathf.RadToDeg(Rig.Yaw) + 35) < 0.1f && Math.Abs(Mathf.RadToDeg(Rig.Pitch) - 48) < 0.1f, $"{Rig.Yaw} {Rig.Pitch}");
         // with nothing in hand one finger moves the map
         await Aim(new(30, 80), new(40, 80));
@@ -313,12 +314,12 @@ public partial class Main
         Tools.SetTool(Tool.ParkS);
         var plot = new Int2(38, 78);
         await TapCell(plot);
-        var fitted = Tools.Fits;
+        var fitted = Tools.Fitting;
         Host.Enqueue(new PlaceUtility(plot, BuildingKind.SmallPark));
         await Settle();
         money = Money();
         await Ok();
-        Check("stale", fitted && !Tools.Fits && Money() == money && Tools.Draft.End == plot, $"{fitted} {Tools.Fits} {Money() - money} {Tools.Draft.End}");
+        Check("stale", fitted && !Tools.Fitting && Money() == money && Tools.Draft.End == plot, $"{fitted} {Tools.Fitting} {Money() - money} {Tools.Draft.End}");
         plot = new(42, 78);
         await TapCell(plot);
         Host.ReadLocked(w => w.Budget.Money = 0);
@@ -348,7 +349,7 @@ public partial class Main
         Finger(0, pause, false);
         await Wait(0.15);
         check("hold", said == L10n.Tip("pause") && _hud.Explained is null && Host.Speed == GameSpeed.Normal, $"{said} {_hud.Explained} {Host.Speed}");
-        await Tap(pause);
+        await FingerTap(pause);
         var plain = Host.Speed == GameSpeed.Paused;
         var allowed = Settings.TimeJump;
         Settings.SetTimeJump(true);
@@ -360,45 +361,49 @@ public partial class Main
         Finger(0, clock, false);
         await Wait(0.15);
         var stayed = !_hud.JumpOpen;
-        await Tap(clock);
+        await FingerTap(clock);
         check("hold-door", plain && said is not null && stayed && _hud.JumpOpen, $"{plain} {said} {stayed} {_hud.JumpOpen}");
         _hud.ShowJump(false);
         Settings.SetTimeJump(allowed);
 
-        // the card is still open behind the settings
+        // the settings take the place of the card
         var home = new Int2(-1, -1);
         Host.ReadLocked(w => home = w.Buildings.Find(b => b is { Kind: BuildingKind.PoliceStation })!.Cell);
         await tapCell(home);
         await Wait(0.2);
         var before = _hud.CardShown;
-        await Tap(_hud.GearPoint);
+        await FingerTap(_hud.GearPoint);
         var hidden = _hud.SettingsShown && !_hud.CardShown;
-        await Tap(_hud.GearPoint);
-        check("one-panel", before && hidden && _hud.CardShown, $"{before} {hidden} {_hud.CardShown}");
+        await FingerTap(_hud.GearPoint);
+        check("one-panel", before && hidden && !_hud.SettingsOpen, $"{before} {hidden} {_hud.CardShown}");
         LeaveCity();
 
-        await Tap(_hud.ToolPoint(Tool.Road2));
+        await FingerTap(_hud.ToolPoint(Tool.Road2));
         await Wait(0.1);
         var open = _hud.TrayOpen;
-        await Tap(_hud.CardPoint(Tool.Road4));
+        await FingerTap(_hud.CardPoint(Tool.Road4));
         var folded = !_hud.TrayOpen && Tools.Tool == Tool.Road4;
-        await Tap(_hud.ToolPoint(Tool.Road4));
+        await FingerTap(_hud.ToolPoint(Tool.Road4));
         check("tray-folds", open && folded && _hud.TrayOpen, $"{open} {folded} {_hud.TrayOpen} {Tools.Tool}");
         LeaveCity();
 
-        // in the key of a zoning map a tap keeps one row lit, another lets go of it
-        Domains.Set(Domain.Homes, "homes.use");
-        await Wait(0.2);
-        if (_hud.ZoneRow() is { } keyRow)
+        // a chart is the switch for its map when tapped, not when it is scrolled by
+        Domains.Set(Domain.Homes);
+        await Wait(0.3);
+        if (_hud.OtherChart() is { } chart)
         {
             await Frames(3);
-            var key = keyRow.GetGlobalRect().GetCenter();
-            await Tap(key);
-            var lit = Domains.Focus;
-            await Tap(key);
-            check("zone-row", lit >= 0 && Domains.Focus < 0, $"{lit} {Domains.Focus}");
+            var (view, on) = (Domains.ViewIndex, chart.GetGlobalRect().Position + new Vector2(30, 16));
+            Finger(0, on, true);
+            await Pull(0, on, on - new Vector2(0, 60));
+            Finger(0, on - new Vector2(0, 60), false);
+            await Wait(0.2);
+            var same = Domains.ViewIndex == view;
+            await FingerTap(_hud.OtherChart()!.GetGlobalRect().Position + new Vector2(30, 16));
+            await Wait(0.2);
+            check("chart", same && Domains.ViewIndex != view, $"{view} {same} {Domains.ViewIndex}");
         }
-        else check("zone-row", false, "no table");
+        else check("chart", false, "no chart");
         LeaveCity();
 
         for (var i = 0; i < 6; i++) Host.ReadLocked(w => Saves.Add(w, DateTime.Now));
@@ -416,10 +421,10 @@ public partial class Main
         check("scroll-saves", _hud.SavesOpen && _hud.SaveListed.Y < top - 30, $"{_hud.SavesOpen} {top} {_hud.SaveListed.Y}");
         _hud.OpenSaves();
         await Wait(0.2);
-        await Tap(_hud.SaveBinPoint(0));
+        await FingerTap(_hud.SaveBinPoint(0));
         check("bin-asks", _hud.SavesOpen && Saves.List().Count == 6, $"{_hud.SavesOpen} {Saves.List().Count}");
         Host.ReadLocked(w => w.PlaceRoad(new(28, 100), new(40, 100), 2));
-        await Tap(_hud.SaveRowPoint(1));
+        await FingerTap(_hud.SaveRowPoint(1));
         await Wait(0.3);
         var now = -1;
         Host.ReadLocked(w => now = w.Roads.RoadCellCount);
@@ -427,19 +432,22 @@ public partial class Main
 
         // the phone's own back gesture, one step at a time
         void Back() => Notification((int)NotificationWMGoBackRequest);
-        await Tap(_hud.ToolPoint(Tool.Road2));
-        await Tap(_hud.CardPoint(Tool.Road4));
+        await FingerTap(_hud.ToolPoint(Tool.Road2));
+        await FingerTap(_hud.CardPoint(Tool.Road4));
         await tapCell(new(30, 90));
-        await Tap(_hud.GearPoint);
         var steps = new System.Collections.Generic.List<string>();
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 5; i++)
         {
             steps.Add($"{_hud.SettingsOpen},{Tools.Draft.End is not null},{Tools.Tool},{Domains.Current}");
             Back();
             await Frames(3);
         }
-        check("back", steps[0] == "True,True,Road4,Roads" && steps[1] == "False,True,Road4,Roads" && steps[2] == "False,False,Road4,Roads"
-            && steps[3] == "False,False,Inspect,Roads" && steps[4] == "False,False,Inspect,None" && steps[5] == steps[4], string.Join(" | ", steps));
+        check("back", steps[0] == "False,True,Road4,Roads" && steps[1] == "False,False,Road4,Roads"
+            && steps[2] == "False,False,Inspect,Roads" && steps[3] == "False,False,Inspect,None" && steps[4] == steps[3], string.Join(" | ", steps));
+        await FingerTap(_hud.GearPoint);
+        var settings = _hud.SettingsOpen;
+        Back();
+        check("back-settings", settings && !_hud.SettingsOpen, $"{settings} {_hud.SettingsOpen}");
         Ask("ask.metroLine", "", () => { });
         Back();
         check("back-question", !Asking, null);
@@ -448,7 +456,8 @@ public partial class Main
         SetSpeed(GameSpeed.Normal);
         await tapCell(new(30, 90));
         Finger(0, new Vector2(600, 300), true);
-        await Frames(2);
+        Host.Enqueue(new PlaceRoad(new(28, 104), new(40, 104), 2));
+        await Wait(0.3);
         Notification((int)NotificationApplicationPaused);
         var kept = Saves.List().Count(s => s.Auto);
         var stopped = Host.Speed == GameSpeed.Paused;
@@ -491,8 +500,12 @@ public partial class Main
         check("background-jump", Host.SkipProgress is null && Now() < began + 7 * SimClock.TicksPerDay, $"{Host.SkipProgress} {Now() - began}");
         await Wait(1.5);
 
-        // neither a bare new map nor a lost city takes the place of the last autosave
-        Saves.Delete(SaveSlots.AutoId);
+        // neither a bare new map nor a lost city is worth a save
+        void NoAutos()
+        {
+            foreach (var s in Saves.List().Where(s => s.Auto)) Saves.Delete(s.Id);
+        }
+        NoAutos();
         Host.ReadLocked(w => w.Budget.Bankrupt = true);
         Notification((int)NotificationApplicationPaused);
         var lost = Saves.List().Any(s => s.Auto);
@@ -500,7 +513,8 @@ public partial class Main
         await Frames(2);
         Notification((int)NotificationApplicationPaused);
         var bare = Saves.List().Any(s => s.Auto);
-        Host.ReadLocked(w => w.PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4));
+        Host.Enqueue(new PlaceRoad(new(SimWorld.StreetEndX, 80), new(28, 80), 4));
+        await Wait(0.3);
         Notification((int)NotificationApplicationPaused);
         check("autosave-worth", !lost && !bare && Saves.List().Any(s => s.Auto), $"{lost} {bare} {Saves.List().Count(s => s.Auto)}");
 
@@ -520,7 +534,7 @@ public partial class Main
         Finger(3, one + new Vector2(80, 0), false);
         await Wait(0.2);
         check("background-fingers", Rig.Target.DistanceTo(stood) > 5, $"{stood} {Rig.Target}");
-        Saves.Delete(SaveSlots.AutoId);
+        NoAutos();
         Notification((int)NotificationApplicationPaused);
         check("background-start", Saves.List().All(s => !s.Auto), null);
     }
@@ -596,15 +610,17 @@ public partial class Main
         await ok();
 
         // lines: a tap adds a stop, the cross takes the last one off, the tick sends it
+        // the stops may have begun a line by themselves
+        var ran = Ask(w => w.Buses.Lines.Count);
         Tools.SetTool(Tool.BusLine);
         await tapCell(new(31, 80));
         var single = !Tools.Confirmable;
         await tapCell(new(42, 80));
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
         var fewer = Tools.PendingLine.Count;
         await tapCell(new(42, 80));
         await ok();
-        check("tool-BusLine", single && fewer == 1 && Ask(w => w.Buses.Lines.Count) == 1 && Tools.PendingLine.Count == 0, $"{single} {fewer} {Ask(w => w.Buses.Lines.Count)}");
+        check("tool-BusLine", single && fewer == 1 && Ask(w => w.Buses.Lines.Count) == ran + 1 && Tools.PendingLine.Count == 0, $"{single} {fewer} {ran} {Ask(w => w.Buses.Lines.Count)}");
 
         Int2[] stations = Ask(w =>
         {
@@ -626,7 +642,7 @@ public partial class Main
         Tools.SetTool(Tool.MetroLine);
         await tapCell(stations[0]);
         await tapCell(second);
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
         fewer = Tools.PendingMetro.Count;
         await tapCell(second);
         var price = Tools.PreviewCost;
@@ -640,12 +656,12 @@ public partial class Main
         Tools.SetTool(Tool.CopyZones);
         await drag(new(29, 78), new(33, 79));
         var lifted = Tools.HoldingZones && Tools.Draft.End is null && Tools.CanTurn;
-        await Tap(_hud.TurnItPoint);
+        await FingerTap(_hud.TurnItPoint);
         await tapCell(new(32, 83));
         var empty = Ask(w => w.Zones[At(32, 83)]) == ZoneType.None;
         await ok();
         check("copy", lifted && empty && Ask(w => w.Zones[At(32, 83)]) == ZoneType.Residential && Ask(w => w.Zones[At(32, 85)]) == ZoneType.Residential, $"{lifted} {empty} {Ask(w => w.Zones[At(32, 83)])}");
-        await Tap(_hud.BackPoint);
+        await FingerTap(_hud.BackPoint);
         check("copy-dropped", !Tools.HoldingZones && Tools.Tool == Tool.CopyZones, Tools.Tool);
 
         // ramps on the elevated road, interchanges on crossings of their own
@@ -673,8 +689,8 @@ public partial class Main
             Tools.SetTool(tool);
             await tapCell(cross);
             // a trumpet fits one way round only
-            await Tap(_hud.TurnItPoint);
-            if (!Tools.Fits) await Tap(_hud.TurnItPoint);
+            await FingerTap(_hud.TurnItPoint);
+            if (!Tools.Fitting) await FingerTap(_hud.TurnItPoint);
             await Spot(tool, cross, w =>
             {
                 foreach (var it in w.Roads.Interchanges) if (it.Kind == shape) return true;
@@ -701,9 +717,10 @@ public partial class Main
         _hud.PressTool(Tool.Event);
         _hud.PickEvent(EventKind.Sports);
         await Frames(2);
-        var tray = _hud.EventsShown;
+        // the tray makes way for the map only while a place is still to be picked
+        var tray = _hud.EventsShown == (_hud.EventVenue >= 0);
         await tapCell(Ask(w => w.Buildings.Find(b => b is { Kind: BuildingKind.SportsPark })!.Cell));
-        check("tool-Event", !tray && _hud.EventVenue >= 0 && _hud.EventsShown && !_hud.OkShown, $"{tray} {_hud.EventVenue}");
+        check("tool-Event", tray && _hud.EventVenue >= 0 && _hud.EventsShown && !_hud.OkShown, $"{tray} {_hud.EventVenue}");
         GD.Print($"TOUCHTEST tools={count}");
     }
 }

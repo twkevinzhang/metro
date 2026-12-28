@@ -147,11 +147,12 @@ public class WorkTests
         var t = new Town();
         int home = t.AddHome(30), other = t.AddHome(40), firm = t.AddFirm(60);
         int leaves = t.Life.Add(home, firm), stays = t.Life.Add(other, firm), outsider = t.Life.Add(Residents.Outside, firm);
-        t.People.LastDrive[stays] = 30;
+        (t.People.LastDrive[stays], t.People.WorkRide[stays]) = (30, ShopMode.Car);
         t.Life.Evict(home);
         Assert.Equal((false, 0, 2), (t.People.Alive[leaves], t.StaffOf(home).Occupants, t.StaffOf(firm).Occupants));
         t.Life.Evict(firm);
         Assert.Equal((true, false, 0), (t.People.Alive[stays], t.People.Alive[outsider], t.StaffOf(firm).Occupants));
+        Assert.Null(t.People.WorkRide[stays]);
         Assert.Equal((Residents.None, 0f, 1), (t.People.Job[stays], t.People.LastDrive[stays], t.StaffOf(other).Occupants));
     }
 
@@ -181,25 +182,27 @@ public class WorkTests
     [Fact]
     public void TheWorkplaceKnowsHowItsStaffCame_AndKeepsItForADay()
     {
-        var (t, home, firm) = WithStaff(6);
+        var (t, home, firm) = WithStaff(7);
         t.CommuteDay();
         var staff = t.Everybody.ToList();
-        t.Life.GoesByTransit(staff[0], ShopMode.Metro);
-        t.Life.GoesByTransit(staff[1], ShopMode.Metro);
-        t.Life.GoesByTransit(staff[2], ShopMode.Bus);
+        t.Life.GoesWithoutCar(staff[6], ShopMode.Walk);
+        t.Arrive(staff[6], 10);
+        t.Life.GoesWithoutCar(staff[0], ShopMode.Metro);
+        t.Life.GoesWithoutCar(staff[1], ShopMode.Metro);
+        t.Life.GoesWithoutCar(staff[2], ShopMode.Bus);
         // a passenger who gave the ride up drove the rest of the way; one who never got there came by nothing
-        t.Life.GoesByTransit(staff[3], ShopMode.Bus);
+        t.Life.GoesWithoutCar(staff[3], ShopMode.Bus);
         t.Life.ChangedToCar(t.People.Token(staff[3]));
         foreach (var r in staff.Take(5)) t.Arrive(r, 20);
         t.Fail(staff[5]);
-        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameBy);
-        Assert.Equal([0, 0, 0], t.StaffOf(home).CameBy);
+        Assert.Equal([2, 1, 2, 1, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(home).CameBy);
 
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameBy);
-        Assert.Equal([2, 1, 2], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(firm).CameBy);
+        Assert.Equal([2, 1, 2, 1, 0], t.StaffOf(firm).CameByYesterday);
         t.Life.Close(firm);
-        Assert.Equal([0, 0, 0], t.StaffOf(firm).CameByYesterday);
+        Assert.Equal([0, 0, 0, 0, 0], t.StaffOf(firm).CameByYesterday);
     }
 
     [Fact]
@@ -216,8 +219,8 @@ public class WorkTests
         var back = t.Told.OfType<SetsOut>().Last();
         Assert.Equal((home, true), (back.To, back.Commute));
         Assert.Equal(400, back.RememberedDrive, 2); // 40 game minutes, in physics seconds
-        t.Life.GoesByTransit(0, ShopMode.Metro);
-        t.Life.Boarded(0, commute: true);
+        t.Life.GoesWithoutCar(0, ShopMode.Metro);
+        t.Life.SetOff(0, commute: true);
         t.Arrive(0, 10);
         Assert.Equal(38, t.People.LastDrive[0], 3);
         Assert.Equal(ShopMode.Metro, t.People.Ride[0]);
@@ -253,5 +256,48 @@ public class WorkTests
         t.Life.CountByBuilding(ref inside, ref jobless);
         Assert.Equal([2, 1], inside);
         Assert.Equal([1, 0], jobless);
+    }
+
+    [Fact]
+    public void WhoeverCannotGetThere_StaysHome_AndGivesUpInTheEnd()
+    {
+        var (t, home, firm) = WithStaff(1);
+        for (var day = 1; day <= ResidentSpecs.FailsToQuit; day++)
+        {
+            t.CommuteDay();
+            Assert.Equal(firm, t.Life.BoundFor(t.People.Token(0)));
+            t.Life.StaysHome(t.People.Token(0));
+            Assert.Equal((ResidentState.Home, 0), (t.People.State[0], t.Life.Today(firm).Arrived));
+        }
+        Assert.Equal((Residents.None, home), (t.People.Job[0], t.People.Home[0]));
+        // somebody from outside is gone then
+        var r = t.Life.Add(Residents.Outside, firm);
+        t.People.FailDays[r] = ResidentSpecs.FailsToQuit - 1;
+        t.People.State[r] = ResidentState.ToWork;
+        var token = t.People.Token(r);
+        t.Life.StaysHome(token);
+        Assert.False(t.People.TryResolve(token, out _));
+        Assert.Contains(new LeftCity(token), t.Told);
+    }
+
+    [Fact]
+    public void AFirmWithoutPower_KeepsItsStaffAtHome_AndLosesThemInTheEnd()
+    {
+        var (t, home, firm) = WithStaff(1);
+        t.Darken(firm);
+        for (var day = 1; day <= ResidentSpecs.FailsToQuit; day++)
+        {
+            t.AtMidnight(day);
+            t.CommuteDay();
+            Assert.Equal(ResidentState.Home, t.People.State[0]);
+            Assert.Equal((1, 0f), (t.StaffOf(home).IdleToday, t.Life.Today(firm).Attendance));
+            // nobody was stuck in traffic
+            Assert.Equal(0, t.Life.Close(home).CommuteCount);
+            t.Life.Close(firm);
+        }
+        Assert.Equal(Residents.None, t.People.Job[0]);
+        var share = new float[0];
+        t.Life.ShareAtWork(ref share);
+        Assert.Equal((0f, 1f), (share[home], share[firm]));
     }
 }

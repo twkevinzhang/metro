@@ -9,8 +9,10 @@ public sealed class StaffState
     public int ArrivalsToday;
     /// <summary>Staff whose working day began today, whether or not they could set out.</summary>
     public int DueToday;
+    /// <summary>Homes: those whose working day began today at a place that stood still without power or water.</summary>
+    public int IdleToday;
     public float CommuteSumToday;
     public int CommuteCountToday;
     /// <summary>Workplaces: how the staff came in today and yesterday, by <see cref="ShopMode"/>.</summary>
-    public int[] CameBy = new int[3], CameByYesterday = new int[3];
+    public int[] CameBy = new int[ShopModes.ToWork], CameByYesterday = new int[ShopModes.ToWork];
 }

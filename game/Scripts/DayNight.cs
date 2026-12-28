@@ -107,7 +107,10 @@ public partial class DayNight : Node3D
         _sun.LightColor = new Color(1, 0.95f, 0.86f).Lerp(new Color(1f, 0.55f, 0.3f), dusk * 0.85f);
         _sun.Visible = elev > -2;
         _sun.DirectionalShadowMaxDistance = Mathf.Clamp(cameraDistance * 3.2f, 250, 2600);
-        _moon.LightEnergy = Night * 0.1f;
+        // brighter nights are the moon's and the sky's doing: lamps and windows keep their own light and do not burn out.
+        // global illumination does without most of the sky's share, so there the moon does more
+        var lit = Settings.NightLight * Night;
+        _moon.LightEnergy = Night * 0.1f + lit * (Settings.Quality == 3 ? 0.75f : 0.45f);
 
         var dayTop = new Color(0.30f, 0.52f, 0.86f);
         var dayHorizon = new Color(0.66f, 0.76f, 0.86f);
@@ -124,8 +127,9 @@ public partial class DayNight : Node3D
         _sky.SetShaderParameter("night_top", new Vector3(nightTop.R, nightTop.G, nightTop.B));
         _sky.SetShaderParameter("night_horizon", new Vector3(nightHorizon.R, nightHorizon.G, nightHorizon.B));
         // low daytime ambient keeps shadow sides readable: the city should look lit, not flat
-        _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night);
-        _env.AmbientLightSkyContribution = 1f;
+        _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit;
+        _env.AmbientLightSkyContribution = 1 - 0.4f * lit;
+        _env.AmbientLightColor = new Color(0.45f, 0.55f, 0.8f);
         _env.FogLightColor = hor.Darkened(0.25f);
         _env.TonemapExposure = Mathf.Lerp(0.85f, 1.25f, Night) * Mathf.Lerp(1f, 0.86f, pale);
     }

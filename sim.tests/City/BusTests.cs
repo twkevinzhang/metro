@@ -28,6 +28,7 @@ public class BusTests
         {
             Assert.True(w.CreateBusLine(StopCells, loop: false));
             w.SetLineBuses(w.Buses.Lines[0].Id, buses);
+            w.SetLineRushBuses(w.Buses.Lines[0].Id, buses);
         }
         return w;
     }
@@ -67,6 +68,48 @@ public class BusTests
         Assert.True(w.ToggleBusStop(new(34, Y)));
         Assert.Empty(w.Buses.Stops);
         Assert.False(w.CreateBusLine([new(34, Y), new(44, Y)], false));
+    }
+
+    /// <summary>While a line is being drawn it shows the roads its buses will drive, there and back or round, not the crow's way.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALineBeingDrawn_FollowsTheRoads_AsItsBusesWill(bool loop)
+    {
+        var w = SimWorld.CreateNew(5);
+        Array.Clear(w.Water);
+        w.Budget.Money = 1_000_000;
+        // a block to go round, one side of it one-way
+        Assert.True(w.PlaceRoad(new(60, 40), new(70, 40), 2));
+        Assert.True(w.PlaceRoad(new(70, 41), new(70, 50), 2));
+        Assert.True(w.PlaceRoad(new(60, 50), new(69, 50), 2));
+        Assert.True(w.PlaceRoad(new(60, 41), new(60, 49), 2));
+        Assert.True(w.PlaceOneWay(new(60, 48), new(60, 42), false));
+        Int2[] stops = [new(62, 40), new(70, 45), new(60, 46)];
+        foreach (var s in stops) Assert.True(w.ToggleBusStop(s));
+
+        var drawn = w.BusRouteThrough(stops, loop);
+        Assert.Empty(w.Buses.Lines);
+        for (var i = 1; i < drawn.Count; i++)
+            if (drawn[i - 1] >= 0 && drawn[i] >= 0) Assert.Equal(1, Grid.FromIndex(drawn[i - 1]).ManhattanTo(Grid.FromIndex(drawn[i])));
+        Assert.All(drawn, c => Assert.True(c < 0 || w.Roads.IsRoad(c)));
+        Assert.True(w.CreateBusLine(stops, loop));
+        var built = new List<int>();
+        w.BusRoutePath(w.Buses.Lines[0], built);
+        Assert.Equal(built, drawn);
+    }
+
+    [Fact]
+    public void ALineBeingDrawn_StopsWhereNoRoadLeadsOn()
+    {
+        var w = SimWorld.CreateNew(5);
+        Array.Clear(w.Water);
+        w.Budget.Money = 1_000_000;
+        Assert.True(w.PlaceRoad(new(60, 40), new(66, 40), 2));
+        Assert.True(w.PlaceRoad(new(60, 50), new(66, 50), 2));
+        Assert.Equal([Grid.Index(62, 40), -1, Grid.Index(62, 50), -1], w.BusRouteThrough([new(62, 40), new(62, 50)], false));
+        Assert.Equal([Grid.Index(62, 40), -1], w.BusRouteThrough([new(62, 40)], false));
+        Assert.Empty(w.BusRouteThrough([], false));
     }
 
     [Fact]
@@ -126,16 +169,28 @@ public class BusTests
         Assert.Empty(known);
     }
 
+    /// <summary>With nowhere to park at work they ride. Those who wait for too long on the way home drive, as nobody needs a space there.</summary>
     [Fact]
     public void OneBus_IsNotEnough_RidersGiveUpAndDrive()
     {
         var w = Corridor(buses: 1);
+        var p = w.People;
+        var riding = new HashSet<int>();
+        var drove = 0;
         for (var i = 0; i < Day * 3; i++)
         {
             w.Step();
-            if (i % 50 == 0) Assert.True(w.MaxBusLoad <= BusNetwork.Capacity);
+            if (i % 50 != 0) continue;
+            Assert.True(w.MaxBusLoad <= BusNetwork.Capacity);
+            foreach (var b in w.Buildings)
+                if (b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential }) w.FillSpaces(b);
+            for (var r = 0; r < p.Capacity; r++)
+                if (!p.Alive[r] || p.State[r] != ResidentState.ToHome) riding.Remove(r);
+                else if (p.Ride[r] == ShopMode.Bus) riding.Add(r);
+                else if (p.Ride[r] == ShopMode.Car && riding.Remove(r)) drove++;
         }
         Assert.True(w.BusRidersGaveUp > 0, "one bus kept up with the whole town");
+        Assert.True(drove > 0, "nobody who gave up drove");
     }
 
     [Fact]
@@ -157,7 +212,7 @@ public class BusTests
     }
 
     [Fact]
-    public void FewerBuses_RetireAtTheNextStop_WithoutLosingRiders()
+    public void FewerBuses_LeaveOnceTheyAreEmpty_WithoutLosingRiders()
     {
         var w = Corridor(buses: 10);
         var id = w.Buses.Lines[0].Id;

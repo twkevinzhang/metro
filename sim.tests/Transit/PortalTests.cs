@@ -143,7 +143,7 @@ public class PortalTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ALine_BringsFortyMoreAStep_AndRaisesTheShare(bool line)
+    public void ALine_RaisesTheShare_ButBringsNoMoreAStep(bool line)
     {
         var w = Works(line: false);
         w.PlaceRoad(new(150, 30), new(150, 0), 2);
@@ -151,10 +151,7 @@ public class PortalTests
         if (line) Assert.True(w.CreateMetroLine([A, Edge], false));
         Run(w, SimWorld.CityStepTicks);
         Assert.True(w.Jobs > 500, $"jobs={w.Jobs}");
-        // each step the road brings 40; a line as many again, short of what the firms still have room for
-        var hired = w.Buildings.Sum(b => b is { Zone: ZoneType.Industrial } ? b.Occupants : 0);
-        if (line) Assert.InRange(hired, 41, 80);
-        else Assert.Equal(40, hired);
+        Assert.Equal(40, w.Buildings.Sum(b => b is { Zone: ZoneType.Industrial } ? b.Occupants : 0));
         Assert.Equal(Math.Max(200, (int)(w.Jobs * (line ? 0.7f : 0.5f))), w.OutsiderLimit);
     }
 

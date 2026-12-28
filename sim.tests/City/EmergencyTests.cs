@@ -105,6 +105,17 @@ public class EmergencyTests
         Assert.Equal((1, 0, 1), (alone.CallsToday, alone.TreatedToday, alone.MissedToday));
     }
 
+    /// <summary>An ambulance comes to where people work as well.</summary>
+    [Fact]
+    public void CallFromAFirm_IsTreatedLikeAnyOther()
+    {
+        var w = Village(BuildingKind.Clinic);
+        var firm = MallTown.Grow(w, new(90, 81), ZoneType.Commercial, 1);
+        Assert.True(w.StartCall(firm.Cell));
+        for (var i = 0; i < 60 * Minute && w.Calls.Count > 0; i++) w.Step();
+        Assert.Equal((1, 1, 0, 0), (w.CallsToday, w.TreatedToday, w.MissedToday, firm.CivicState.Unsaved));
+    }
+
     [Fact]
     public void ResponseMinutes_AreFiniteNearAStation_InfiniteWithout()
     {

@@ -35,7 +35,7 @@ public partial class Main
             {
                 var some = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned } && b.Zone == z && b.Low == low).Take(60).ToList();
                 for (var k = 0; k < some.Count; k++) some[k]!.Level = (byte)(1 + k % 3);
-                if (low && z == ZoneType.Residential && some.Count > 0) home = some[0]!.Cell;
+                if (z == ZoneType.Residential && some.Count > 0) home = some[0]!.Cell;
             }
         });
         _buildings.Invalidate();
@@ -77,7 +77,9 @@ public partial class Main
         GD.Print($"maps needs={_data.Selected?.Needs}");
         for (var q = 0; q < 4; q++)
         {
+            if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
             Settings.SetQuality(q);
+            await Wait(2);
             Tools.Browse(Domain.Homes);
             await Look($"q{q}-use-near", home, 260, 40);
         }
@@ -239,8 +241,8 @@ public partial class Main
                     GD.Print($"PLAYTEST-SHOP home noShop={!s.ShopNear} red={_hud.ShopBadgeIsRed}");
                     continue;
                 }
-                var sum = ModeRow.Shares(s.ArrivedBy).Sum();
-                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.RecentCustomers[0]} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
+                var sum = SplitRow.Shares(s.ArrivedBy).Sum();
+                Host.ReadLocked(w => GD.Print($"PLAYTEST-SHOP mall customers={s.Customers > 0 && s.Customers == w.BuildingOn(at)!.LastDay.CustomersServed} shares={sum is >= 99 and <= 101} ({s.Customers}/{s.CustomersNeeded} {string.Join('/', s.ArrivedBy)} needs={s.Needs})"));
             }
         }
         ClearSelection();
@@ -277,7 +279,161 @@ public partial class Main
         Settings.SetLanguage(tongue);
     }
 
+    /// <summary>
+    /// Flats beside malls (--malls=DIR) or beside shops (--storefronts=DIR): a row per level with every design,
+    /// then the same in the middle of a grown city.
+    /// </summary>
+    private async Task CommerceShots(string dir, bool low)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        _hud.Visible = false;
+        async Task Look(string name, Vector3 at, float dist, float pitch, float yaw)
+        {
+            (Rig.Target, Rig.Distance, Rig.Pitch, Rig.Yaw) = (at, dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.7);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"commerce {name}");
+        }
+        var field = SimWorld.CreateEmpty(1);
+        for (var y = 76; y <= 86; y += 5) field.PlaceRoad(new(34, y), new(54, y), 2);
+        Host.Replace(field);
+        var row = Add(new Node3D());
+        _scenery.Visible = false;   // wild trees would grow through the models
+        var lowest = low ? 1 : 2;
+        for (var level = lowest; level <= 3; level++)
+        {
+            var column = 0;
+            foreach (var zone in new[] { ZoneType.Residential, ZoneType.Commercial })
+            {
+                for (var n = 0; n < 3; n++)
+                {
+                    // a seed that draws this very design
+                    var pool = zone == ZoneType.Commercial ? low ? ZonedLot.ShopDesigns : ZonedLot.MallDesigns : level == 2 ? 5 : 4;
+                    var pick = zone == ZoneType.Residential && level == 2 ? n + 1 : n;
+                    var seed = 40 + n * 60;
+                    while ((int)(BuildingRenderer.Rand(seed, 17) * pool) != pick) seed++;
+                    var model = _buildings.Portrait(zone, low && zone == ZoneType.Commercial, IndustryKind.None, (byte)level, seed, out var t);
+                    row.AddChild(model);
+                    model.Position = new Vector3((38 + column++ * 1.35f) * 24, 0, (70 + level * 5) * 24);
+                    GD.Print($"commerce triangles {zone} level {level} design {n}: far {t.Far} near {t.Near}");
+                }
+                column++;
+            }
+        }
+        foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
+        {
+            JumpToHour(hour);
+            for (var level = lowest; level <= 3; level++)
+            {
+                await Look($"row-{level}-{tag}", new Vector3(43.2f * 24, level == 3 ? 24 : 6, (70 + level * 5) * 24), level == 3 ? 215 : 165, 24, 8);
+                if (low) await Look($"near-{level}-{tag}", new Vector3(44.75f * 24, 5, (70 + level * 5) * 24), 85, 24, 18);
+            }
+        }
+        row.QueueFree();
+        _scenery.Visible = true;
+        PlayDemo(DemoSize.Transit);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(2);
+        var middle = low ? new Vector3(56 * 24, 0, 81 * 24) : new Vector3(42 * 24, 0, 81 * 24);
+        foreach (var (tag, hour) in new[] { ("day", 10.0), ("night", 20.0) })
+        {
+            JumpToHour(hour);
+            if (low) await Look($"corner-{tag}", new Vector3(57.5f * 24, 4, 81.8f * 24), 150, 24, 65);
+            await Look($"street-{tag}", middle, 190, 30, low ? 70 : 20);
+            await Look($"city-{tag}", middle, 520, 38, low ? 60 : 20);
+        }
+        GetTree().Quit();
+    }
+
+    /// <summary>The demand panel opened and closed from its bars, and the maps of industry, shops, events and money beside it (--wants=DIR).</summary>
+    private async Task WantsShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Transit);
+        await Wait(2);
+        SetSpeed(GameSpeed.Paused);
+        async Task Shoot(string name)
+        {
+            await Wait(0.8);
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+            GD.Print($"wants {name} open={_hud.WantsOpen} map={Domains.Current}");
+        }
+        await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+        await Shoot("1-open");
+        Domains.Set(Domain.Industry);
+        await Shoot("2-industry");
+        await Button(_hud.DoorPoint("open.demand"), MouseButton.Left);
+        await Shoot("3-closed");
+        Tools.Browse(Domain.Shops);
+        await Shoot("4-shops");
+        await Button(_hud.ToolPoint(Tool.Event), MouseButton.Left);
+        await Shoot("5-events");
+        Tools.Browse(Domain.Money);
+        await Shoot("6-money");
+        await Button(_hud.ToolPoint(Tool.Power), MouseButton.Left);
+        await Shoot("7-cards");
+        GetTree().Quit();
+    }
+
     /// <summary>One view of the big sample city through the evening (--evening=DIR): the lights go out by midnight.</summary>
+    /// <summary>Noon and the small hours, as they are and with nights as bright as they go, at every quality.</summary>
+    private async Task BrightShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Transit);
+        await Wait(3);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(1);
+        var (quality, light) = (Settings.Quality, Settings.NightLight);
+        for (var q = 0; q < 4; q++)
+        {
+            if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
+            Settings.SetQuality(q);
+            await Wait(2);
+            foreach (var hour in new[] { 12, 2 })
+            foreach (var bright in new[] { 0, 1 })
+            {
+                Settings.SetNightLight(bright);
+                Rig.Target = new Vector3(44 * Grid.CellMeters, 0, 80 * Grid.CellMeters);
+                Rig.Distance = 420;
+                Rig.Pitch = Mathf.DegToRad(35);
+                Rig.Yaw = Mathf.DegToRad(10);
+                Domains.Light = hour;
+                // global illumination would take minutes to follow the hour: it starts afresh
+                if (q == 3) Settings.SetQuality(2);
+                await Wait(0.5);
+                Settings.SetQuality(q);
+                await Wait(q == 3 ? 6 : 1.5);
+                RenderingServer.ForceDraw();
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"bright-{q}-{hour:00}-{bright}.png"));
+                GD.Print($"bright {q} {hour} {bright}");
+            }
+        }
+        // the plain view's slider and the one in the settings are one setting: moving either moves the other
+        if (_only.Length == 0 || "panel".StartsWith(_only))
+        {
+            Domains.Set(Domain.Roads);
+            Domains.Light = 2;
+            foreach (var (inView, to) in new[] { (true, 1f), (false, 0.3f) })
+            {
+                if (!inView) _hud.ShowSettings(); // which shuts the view's panel
+                _hud.SlideBrightness(inView, to);
+                await Wait(1.5);
+                RenderingServer.ForceDraw();
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"bright-panel-{(inView ? "view" : "settings")}.png"));
+                GD.Print($"bright panel {inView} {to} -> {Settings.NightLight}");
+            }
+        }
+        Settings.SetQuality(quality);
+        Settings.SetNightLight(light);
+        GetTree().Quit();
+    }
+
     private async Task EveningShots(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -638,6 +794,294 @@ public partial class Main
         GetTree().Quit();
     }
 
+    /// <summary>Points at a cell, and clicks there, without moving the real pointer.</summary>
+    private async Task Hold(Int2 cell, bool click)
+    {
+        var at = Rig.Camera.UnprojectPosition(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters));
+        Tools.Held = at;
+        await Wait(0.4);
+        if (!click) return;
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = ToWindow(at), GlobalPosition = ToWindow(at) });
+            await Wait(0.12);
+        }
+        await Wait(0.3);
+    }
+
+    private void Snap(string dir, string name)
+    {
+        RenderingServer.ForceDraw();
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+    }
+
+    /// <summary>Roundabouts of both sizes: on roads of every width by themselves, then built by hand in a city with traffic, by day, by night and on the traffic map.</summary>
+    private async Task RoundaboutShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        async Task Look(string name, Int2 at, float dist, float pitch, float yaw = 20)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f) * Grid.CellMeters, 0, (at.Y + 0.5f) * Grid.CellMeters);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.6);
+            if (name.Length > 0) Snap(dir, name);
+        }
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        var language = Settings.Language;
+        (Int2 At, byte Across, byte Down, bool North, RoundaboutSize Size)[] all =
+        [
+            (new(50, 40), 2, 2, true, RoundaboutSize.Small), (new(62, 40), 2, 2, false, RoundaboutSize.Small),
+            (new(50, 54), 2, 2, true, RoundaboutSize.Large), (new(64, 54), 4, 6, true, RoundaboutSize.Large), (new(78, 54), 6, 4, false, RoundaboutSize.Large),
+        ];
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 1_000_000;
+            foreach (var (at, across, down, north, size) in all)
+            {
+                w.PlaceRoad(new(at.X - 5, at.Y), new(at.X + 5, at.Y), across);
+                if (north) w.PlaceRoad(new(at.X, at.Y - 5), new(at.X, at.Y - 1), down);
+                w.PlaceRoad(new(at.X, at.Y + 1), new(at.X, at.Y + 5), down);
+                if (at.X != 78) GD.Print($"ROUNDABOUT {at} {size} {w.PlaceRoundabout(at, size)}");
+            }
+        });
+        for (var k = 0; k < 4; k++) await Look($"0{k}-plain", all[k].At, all[k].Size == RoundaboutSize.Small ? 90 : 170, 60);
+        await Look("", new(70, 50), 620, 65, 0);
+        foreach (var (tool, tag) in new[] { (Tool.SmallRoundabout, "small"), (Tool.LargeRoundabout, "large") })
+            for (var english = 0; english < 2; english++)
+            {
+                Settings.SetLanguage(english);
+                _hud.PressTool(tool);
+                await Hold(new(78, 54), false);
+                Snap(dir, $"1-{tag}-{english}-site");
+                GD.Print($"ROUNDABOUT {tag} why={Tools.PreviewWhy} cost={Tools.PreviewCost}");
+                await Hold(new(70, 45), false);
+                Snap(dir, $"1-{tag}-{english}-nowhere");
+                GD.Print($"ROUNDABOUT {tag} why={Tools.PreviewWhy}");
+            }
+        _hud.PressTool(Tool.Roundabout);
+        await Hold(new(70, 45), false);
+        Snap(dir, "1-interchanges-1");
+        _hud.PressTool(Tool.LargeRoundabout);
+        Settings.SetLanguage(language);
+        await Hold(new(77, 55), true);
+        Host.ReadLocked(w => GD.Print($"ROUNDABOUT built {w.Roads.RoundaboutAt(new(78, 54))}"));
+        Tools.SetTool(Tool.Bulldoze);
+        await Hold(new(65, 55), false);
+        Snap(dir, "2-bulldoze");
+        Tools.SetTool(Tool.Inspect);
+
+        PlayDemo(DemoSize.Small);
+        await Wait(3);
+        Int2 small = default, large = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 100_000;
+            float Busy(Int2 c) => Enumerable.Range(0, 4).Sum(d => w.Traffic.Congestion(RoadNetwork.LinkId(Grid.Index(c), d)));
+            large = w.RoundaboutSites(RoundaboutSize.Large).OrderByDescending(Busy).FirstOrDefault();
+            w.PlaceRoundabout(large, RoundaboutSize.Large);
+            small = w.RoundaboutSites(RoundaboutSize.Small).OrderByDescending(Busy).FirstOrDefault();
+            w.PlaceRoundabout(small, RoundaboutSize.Small);
+            GD.Print($"ROUNDABOUT city small={small} large={large} all={w.Roads.Roundabouts.Count}");
+        });
+        JumpToHour(8.2);
+        SetSpeed(GameSpeed.Normal);
+        await Wait(12);
+        foreach (var (name, at, dist) in new[] { ("small", small, 90f), ("large", large, 170f) })
+        {
+            await Look($"3-{name}-day", at, dist, 85, 0);
+            await Wait(1.5);
+            Snap(dir, $"3-{name}-day2");
+            await Wait(1.5);
+            Snap(dir, $"3-{name}-day3");
+            SetOverlay(true);
+            await Look($"3-{name}-traffic", at, dist, 85, 0);
+            SetOverlay(false);
+        }
+        JumpToHour(22);
+        foreach (var (name, at, dist) in new[] { ("small", small, 90f), ("large", large, 170f) }) await Look($"4-{name}-night", at, dist, 85, 0);
+        GetTree().Quit();
+    }
+
+    /// <summary>Draws a bus line stop by stop: round a one-way block, back to the first stop, and to one no road leads to.</summary>
+    private async Task BusLineShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        Int2 a = new(62, 40), b = new(70, 45), c = new(60, 46), cut = new(66, 56);
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 500_000;
+            w.PlaceRoad(new(56, 40), new(74, 40), 4);
+            w.PlaceRoad(new(70, 41), new(70, 50), 2);
+            w.PlaceRoad(new(60, 50), new(69, 50), 2);
+            w.PlaceRoad(new(60, 41), new(60, 49), 2);
+            w.PlaceOneWay(new(60, 48), new(60, 42), false);
+            w.PlaceRoad(new(60, 56), new(72, 56), 2);
+            foreach (var s in new[] { a, b, c, cut }) w.ToggleBusStop(s);
+        });
+        Rig.Target = new Vector3(65.5f * 24, 0, 48 * 24);
+        (Rig.Distance, Rig.Pitch, Rig.Yaw) = (560, Mathf.DegToRad(60), 0);
+        _hud.PressTool(Tool.BusLine);
+        async Task Shot(string name, Int2 at, bool click)
+        {
+            await Hold(at, false);
+            Snap(dir, name);
+            GD.Print($"BUSLINE {name} stops={Tools.PendingLine.Count} next={Tools.NextStop}");
+            if (click) await Hold(at, true);
+        }
+        await Shot("1-first", a, true);
+        await Shot("2-second-hovered", b, true);
+        await Shot("3-third-hovered", c, true);
+        await Shot("4-away", new(65, 45), false);
+        await Shot("5-cut-off", cut, false);
+        await Shot("6-round", a, true);
+        await Wait(0.5);
+        await Shot("7-built", new(65, 45), false);
+        Tools.PutAway();
+        var bus = -1;
+        Host.ReadLocked(w =>
+        {
+            Array.Clear(w.Water);
+            w.PlaceUtility(new(64, 41), BuildingKind.BusDepot);
+            if (w.Buses.Lines.Count == 0) w.CreateBusLine([a, b, c], true);
+            bus = w.Buses.Lines[0].Id;
+            foreach (var at in new Int2[] { new(57, 39), new(72, 39) }) w.PlaceStation(at);
+            GD.Print($"BUSLINE metro={w.CreateMetroLine([new(57, 39), new(72, 39)], false)}");
+        });
+        async Task Panels(string name)
+        {
+            var language = Settings.Language;
+            foreach (var said in new[] { language, 1 - language })
+            {
+                Settings.SetLanguage(said);
+                await Wait(0.6);
+                Snap(dir, $"{name}-{said}");
+            }
+            Settings.SetLanguage(language);
+        }
+        _selectedLine = bus;
+        await Panels("8-line");
+        Host.Enqueue(new SetLineRushBuses(bus, 12));
+        await Wait(0.4);
+        await Panels("9-line-rush");
+        Host.Enqueue(new SetLineRushBuses(bus, 1));
+        await Wait(0.4);
+        Host.ReadLocked(w => GD.Print($"BUSLINE never fewer {w.Buses.Lines[0].Buses}/{w.Buses.Lines[0].RushBuses}"));
+        _selectedLine = -1;
+        Host.ReadLocked(w => _selectedMetro = w.Metro.Lines[0].Id);
+        await Panels("10-metro");
+        GetTree().Quit();
+    }
+
+    /// <summary>Holds a coach terminal over good and bad ground, places it by hand, looks at its card, its coaches and its trouble.</summary>
+    private async Task CoachShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(false);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        var y = Grid.Size / 2;
+        Int2 spot = new(130, y + 1), door = default;
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money += 500_000;
+            Array.Clear(w.Water);
+            w.PlaceRoad(new(SimWorld.StreetEndX, y), new(Grid.Size - 1, y), 4);
+        });
+        void Aim(Int2 at, float distance, float pitch = 55, float yaw = 0)
+        {
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (distance, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            Rig.Target = new Vector3((at.X + 0.5f) * 24, 0, (at.Y + 0.5f) * 24);
+        }
+        async Task Shot(string name, Int2 at, bool click, float distance = 420)
+        {
+            Aim(at, distance);
+            await Wait(0.6);
+            await Hold(at, false);
+            Snap(dir, name);
+            GD.Print($"COACH {name} why={Tools.PreviewWhy} cost={Tools.PreviewCost} doors={string.Join(' ', Tools.CoachDoors)}");
+            if (click) await Hold(at, true);
+        }
+        _hud.PressTool(Tool.CoachTerminal);
+        await Wait(0.4);
+        await Shot("1-no-street", new(130, y + 12), false);
+        await Shot("2-in-hand", spot, false, 700);
+        await Shot("3-placed", spot, true);
+        Tools.PutAway();
+        Host.ReadLocked(w =>
+        {
+            var b = w.BuildingOn(spot);
+            if (b is not null) door = Grid.FromIndex(b.AccessCell);
+            GD.Print($"COACH terminal={b?.Kind} door={door} stops={string.Join(' ', w.Buses.Coaches.SelectMany(l => l.Stops).Select(c => Grid.FromIndex(c)))} money={w.Budget.Money}");
+        });
+        _hud.PressTool(Tool.Bulldoze);
+        await Shot("4-stop-stays", door, false);
+        Tools.PutAway();
+        Domains.Set(Domain.None);
+        Tools.Held = new Vector2(5, 300);
+        _selected = spot;
+        Aim(spot, 90, 34, 25);
+        await Wait(1.2);
+        Snap(dir, "5-model");
+        Aim(spot, 420);
+        await Wait(0.8);
+        Snap(dir, "6-card");
+        Host.ReadLocked(w => Host.Enqueue(new SetRushCoaches(w.BuildingOn(spot)!.Id, 9)));
+        await Wait(0.4);
+        Snap(dir, "6-card-rush");
+        Settings.SetLanguage(1 - Settings.Language);
+        await Wait(0.6);
+        Snap(dir, "6-card-rush-other-language");
+        Settings.SetLanguage(1 - Settings.Language);
+        SetSpeed(GameSpeed.Normal);
+        Aim(new(Grid.Size - 3, y), 150, 38);
+        for (var i = 0; i < 240; i++)
+        {
+            await Wait(0.25);
+            var seen = false;
+            Host.ReadLocked(w =>
+            {
+                var views = new List<VehicleView>();
+                w.SnapshotVehicles(views);
+                seen = views.Exists(v => v.Kind == SimWorld.KindBus && v.X > (Grid.Size - 4) * 24 && v.X < Grid.Size * 24);
+            });
+            if (seen) break;
+        }
+        Snap(dir, "7-coach");
+        SetSpeed(GameSpeed.Fastest);
+        Aim(spot, 420);
+        for (var i = 0; i < 240; i++)
+        {
+            await Wait(0.25);
+            var day = false;
+            Host.ReadLocked(w => day = w.CoachesOf(w.BuildingOn(spot)!.Id) is { Balance: not null });
+            if (day) break;
+        }
+        await Wait(0.4);
+        Snap(dir, "8-second-day");
+        Host.ReadLocked(w =>
+        {
+            foreach (var x in new[] { door.X - 4, door.X + 4 }) w.Bulldoze(new(x, y), new(x, y), new Scope(Roads: true));
+        });
+        Aim(spot, 260, 45);
+        await Wait(1.2);
+        Snap(dir, "9-no-way-out");
+        Host.ReadLocked(w => GD.Print($"COACH trouble={w.CoachesOf(w.BuildingOn(spot)!.Id)?.Trouble}"));
+        var language = Settings.Language;
+        Settings.SetLanguage(1 - language);
+        await Wait(0.6);
+        Snap(dir, "10-other-language");
+        Settings.SetLanguage(language);
+        GetTree().Quit();
+    }
+
     /// <summary>Builds an interchange at the entrance of the sample city by hand, looks at it from all sides with traffic on it, and tears it down again.</summary>
     private async Task InterchangeShots(string dir)
     {
@@ -719,6 +1163,85 @@ public partial class Main
     }
 
     /// <summary>Builds an elevated road over the avenue of the sample city by hand, with ramps, looks at it with traffic on both levels, and tears a piece down.</summary>
+    /// <summary>Both kinds of interchange between an elevated road and the highway, as they are pointed at and as they stand (<c>--elevated=folder</c>). The player's own pointer stays where it is.</summary>
+    private async Task ElevatedShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        NewCity(true);
+        await Wait(1);
+        SetSpeed(GameSpeed.Paused);
+        const int x = SimWorld.HighwayX;
+        var (trumpet, clover, turned) = (new Int2(x, 30), new Int2(x, 55), new Int2(x, 105));
+        Host.ReadLocked(w =>
+        {
+            w.Budget.Money = 3_000_000;
+            foreach (var (at, beyond) in new[] { (trumpet, 0), (clover, 1), (turned, x) })
+            {
+                w.PlaceDeck(new(x - beyond, at.Y), new(x + 30, at.Y), 4);
+                w.PlaceRoad(new(x + 30, at.Y), new(x + 45, at.Y), 4);
+                w.PlaceRamp(w.RampFor(new(x + 26, at.Y), Dir4.E, true));
+                w.PlaceRamp(w.RampFor(new(x + 29, at.Y), Dir4.W, false));
+            }
+        });
+        async Task Look(string name, Int2 at, float dist, float pitch, float yaw, float dx = 0, float dz = 0)
+        {
+            Rig.Target = new Vector3((at.X + 0.5f + dx) * 24, 0, (at.Y + 0.5f + dz) * 24);
+            (Rig.Distance, Rig.Pitch, Rig.Yaw) = (dist, Mathf.DegToRad(pitch), Mathf.DegToRad(yaw));
+            await Wait(0.7);
+            if (name != "") Shoot(name);
+        }
+        void Shoot(string name)
+        {
+            RenderingServer.ForceDraw();
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        }
+        async Task Point(Int2 cell, string name)
+        {
+            Tools.Held = Rig.Camera.UnprojectPosition(new Vector3((cell.X + 0.5f) * 24, 0, (cell.Y + 0.5f) * 24));
+            await Wait(0.4);
+            GD.Print($"ELEVATED {name} hover={Tools.Hover} why={Tools.PreviewWhy} cost={Tools.PreviewCost}");
+            Shoot(name);
+        }
+        async Task Preview(Tool tool, Int2 at, string name)
+        {
+            Tools.SetTool(tool);
+            await Look("", at, 620, 50, 20, 4);
+            await Point(new(at.X + 1, at.Y + 1), name);
+        }
+        await Preview(Tool.Trumpet, trumpet, "01-trumpet");
+        await Preview(Tool.Cloverleaf, clover, "02-cloverleaf");
+        await Preview(Tool.Diamond, clover, "03-diamond");
+        await Preview(Tool.Trumpet, clover, "04-trumpet-through");
+        Tools.TurnInterchange();
+        await Preview(Tool.Cloverleaf, turned, "05-cloverleaf-turned");
+        Tools.SetTool(Tool.Inspect);
+        Tools.Held = null;
+        Host.ReadLocked(w =>
+        {
+            w.PlaceInterchange(trumpet, InterchangeKind.Trumpet);
+            w.PlaceInterchange(clover, InterchangeKind.Cloverleaf);
+            w.PlaceInterchange(turned, InterchangeKind.Cloverleaf, true);
+            GD.Print($"ELEVATED built={w.Roads.Interchanges.Count}");
+        });
+        Domains.Set(Domain.None);
+        JumpToHour(10);
+        foreach (var (name, at) in new[] { ("trumpet", trumpet), ("clover", clover), ("turned", turned) })
+        {
+            await Look($"10-{name}-over", at, 620, 55, 0);
+            await Look($"11-{name}-side", at, 330, 22, 65);
+            await Look($"12-{name}-loop", at, 190, 30, -40, -2, -4);
+            await Look($"13-{name}-low", at, 130, 10, 120, 2, 5);
+        }
+        SetOverlay(true);
+        await Look("20-map", clover, 620, 60, 0);
+        SetOverlay(false);
+        JumpToHour(21.5);
+        await Look("21-trumpet-night", trumpet, 420, 40, 40);
+        await Look("22-clover-night", clover, 420, 40, 40);
+        GetTree().Quit();
+    }
+
     private async Task DeckShots(string dir)
     {
         Directory.CreateDirectory(dir);

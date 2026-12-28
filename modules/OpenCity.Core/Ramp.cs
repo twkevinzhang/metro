@@ -7,6 +7,9 @@ namespace OpenCity.Sim;
 /// </summary>
 public readonly record struct Ramp(Int2 Start, Dir4 Way, bool Down, bool Side, byte Lanes = Interchange.RampLanes)
 {
+    /// <summary>How many of the cells of one at the side need the street under them, from its lower end on; the others may hang over open ground.</summary>
+    public const int OnStreet = 2;
+
     /// <summary>Cells it takes up; at the side they are those of the road, from the one it leaves to the one it joins.</summary>
     public const int Length = 4;
 
@@ -18,6 +21,9 @@ public readonly record struct Ramp(Int2 Start, Dir4 Way, bool Down, bool Side, b
     public Int2 End => Cell(Side ? Length - 1 : Length);
     public IEnumerable<Int2> Cells => Enumerable.Range(0, Length).Select(Cell);
     public bool Covers(Int2 c) => Cells.Contains(c);
+
+    /// <summary>The cells of one at the side from its lower end up.</summary>
+    public IEnumerable<Int2> Upwards => Down ? Cells.Reverse() : Cells;
 
     /// <summary>The roads it leads from and to; both have to lie on the map.</summary>
     public int From => Down ? RoadNetwork.Deck(Grid.Index(Start)) : Grid.Index(Start);
@@ -86,7 +92,7 @@ public sealed partial class RoadNetwork
     /// <summary>Whether a deck or a ramp keeps buildings off a cell.</summary>
     public bool IsCovered(int cell) => Lanes[Deck(cell)] > 0;
 
-    /// <summary>Whether a road leads past a ramp at its side, so that nothing beside it can be reached.</summary>
+    /// <summary>Whether a road leads past a ramp at its side, so that nothing beside it can be reached; or that ramp hangs over a cell without any road.</summary>
     public bool IsBeside(int node) => _beside[node] != 0;
     /// <summary>Whether lanes part or meet here for a ramp at the side: nobody crosses, and everybody goes straight on.</summary>
     public bool Parts(int node) => _beside[node] == 2;
@@ -112,21 +118,32 @@ public sealed partial class RoadNetwork
     {
         const int over = 1, under = 2, ground = over | under, deck = 4;
         int from = link >> 2, to = LinkTo(link);
+        if (_slopes[from] is not null || SlopeAt(to) is not null)
+            return SlopeAt(to) is null ? IsDeck(to) ? deck : ground : _slopes[from] is null ? IsDeck(from) ? deck : ground : ground | deck;
         if (!IsDeck(from) && !IsRamp(to)) return _levels[link] switch { > 0 => over, < 0 => under, _ => ground };
         if (IsRamp(from) && IsRamp(to)) return ground | deck;
         return IsRamp(from) && to >= 0 && !IsDeck(to) || !IsDeck(from) ? ground : deck;
     }
 
     /// <summary>Whether a link lies above the ground anywhere.</summary>
-    public bool Rises(int link) => IsDeck(link >> 2) || _levels[link] > 0 || IsRamp(LinkTo(link));
+    public bool Rises(int link) => IsDeck(link >> 2) || _levels[link] > 0 || IsRamp(LinkTo(link)) || SlopeAt(LinkTo(link)) is not null;
 
     /// <summary>Height above the ground of a place on a link.</summary>
     public float Height(int link, float x, float z)
     {
         int from = link >> 2, to = LinkTo(link);
         if (RampOn(link) is { } beside) return beside.Height(x, z);
-        if (IsRamp(from)) return _ramps[_rampAt[from] - 1].Height(x, z);
-        if (IsRamp(to)) return _ramps[_rampAt[to] - 1].Height(x, z);
+        if (_slopes[from] is not null || SlopeAt(to) is not null)
+        {
+            // each half of it lies in the cell of one of its ends
+            var a = Grid.FromIndex(from);
+            float dx = x - (a.X + 0.5f) * Grid.CellMeters, dz = z - (a.Y + 0.5f) * Grid.CellMeters;
+            var at = to >= 0 && Math.Max(Math.Abs(dx), Math.Abs(dz)) > Grid.CellMeters / 2f ? to : from;
+            return _slopes[at] is { } slope ? slope.Height(x, z) : IsDeck(at) ? Interchange.DeckHeight : 0;
+        }
+        // where a ramp at the side has come to its end, a link of the road leads back to it that nobody drives: that one is the road's
+        if (_rampAt[from] != 0) return _ramps[_rampAt[from] - 1].Height(x, z);
+        if (to >= 0 && _rampAt[to] != 0) return _ramps[_rampAt[to] - 1].Height(x, z);
         return IsDeck(from) ? Interchange.DeckHeight : Lifted(link, x, z);
     }
 
@@ -147,6 +164,48 @@ public sealed partial class RoadNetwork
     /// Whether a ramp at the side runs up the middle of the road: there is no deck over it, which begins only where it ends.
     /// </summary>
     public bool InTheMiddle(Ramp r) => r.Side && !IsCovered(Grid.Index(r.Cell(1))) && !IsCovered(Grid.Index(r.Cell(2)));
+
+    /// <summary>
+    /// Whether cars can drive along a ramp in its own direction, and back: neither against a one-way road at either end or beside it.
+    /// Nobody ever drives back along one at the side.
+    /// </summary>
+    /// <param name="ways">Which way each road would be driven, -1 for both; as it is when left out.</param>
+    public (bool On, bool Back) Runs(Ramp r, Func<int, sbyte>? ways = null)
+    {
+        ways ??= node => OneWay[node];
+        sbyte way = (sbyte)r.Way, against = (sbyte)r.Way.Opposite();
+        if (r.Side)
+        {
+            var roads = r.Cells.SelectMany(c => new[] { Grid.Index(c), Deck(Grid.Index(c)) });
+            // where it comes from, and where it leads on to
+            var beyond = new[] { Neighbor(r.From, against), Neighbor(r.To, way) }.Where(node => node >= 0);
+            return (roads.Concat(beyond).All(node => ways(node) != against), false);
+        }
+        var (intoFrom, outOfFrom) = Ends(r.From, way);
+        var (intoTo, outOfTo) = Ends(r.To, against);
+        return (intoFrom && outOfTo && ways(r.From) != against && ways(r.To) != against, intoTo && outOfFrom && ways(r.From) != way && ways(r.To) != way);
+
+        // whether one gets to a road, and away from it, other than by the ramp; a road by itself is as good as both
+        (bool In, bool Out) Ends(int node, int ramp)
+        {
+            bool alone = true, into = false, away = false;
+            for (var d = 0; d < 4; d++)
+            {
+                if (d == ramp || Neighbor(node, d) is not (>= 0 and var next) || Lanes[next] == 0 && ways(next) < 0) continue;
+                var back = (d + 2) & 3;
+                alone = false;
+                into |= ways(node) != d && ways(next) != d;
+                away |= ways(node) != back && ways(next) != back;
+            }
+            return (alone || into, alone || away);
+        }
+    }
+
+    /// <summary>To be told when roads have been turned: lanes begin or end beside a ramp then, and a straight one is driven as the roads it joins are.</summary>
+    internal void RampsFollow()
+    {
+        if (_ramps.Count > 0) Wire();
+    }
 
     /// <summary>Lanes each way that a deck keeps beside a ramp: one of three makes way for it, else all but the innermost.</summary>
     public int KeptBeside(Ramp r) => !InTheMiddle(r) && Narrowest(r, true) > 2 ? 2 : 1;
@@ -183,6 +242,7 @@ public sealed partial class RoadNetwork
         for (var c = 2 * Grid.CellCount; c < NodeCount; c++)
             if (Lanes[c] > 0) Lay(c, 0);
         WallRamps();
+        WallRings();
         for (var i = 0; i < _ramps.Count; i++)
         {
             if (_ramps[i].Side) continue;
@@ -223,7 +283,15 @@ public sealed partial class RoadNetwork
             for (var k = 0; k < Ramp.Length - 1; k++) _sideOn[RampLink(r, k)] = i + 1;
         }
         foreach (var r in _ramps)
-            if (r.Side) Track(r);
+        {
+            if (r.Side)
+            {
+                Track(r);
+                continue;
+            }
+            var way = Runs(r) switch { (true, false) => (sbyte)r.Way, (false, true) => (sbyte)r.Way.Opposite(), _ => (sbyte)-1 };
+            foreach (var c in r.Cells) OneWay[Deck(Grid.Index(c))] = way;
+        }
         Widen();
         Version++;
         _rewiring = false;
@@ -282,7 +350,7 @@ public sealed partial class RoadNetwork
         }
         for (var k = 0; k < Ramp.Length; k++)
             foreach (var node in new[] { at[k], Deck(at[k]) })
-                if (Lanes[node] > 0 && (!IsDeck(node) || !middle || node == r.From || node == r.To)) _beside[node] = Math.Max(_beside[node], (byte)(k is 0 or Ramp.Length - 1 ? 2 : 1));
+                if (!IsDeck(node) || Lanes[node] > 0 && (!middle || node == r.From || node == r.To)) _beside[node] = Math.Max(_beside[node], (byte)(k is 0 or Ramp.Length - 1 ? 2 : 1));
 
         void Beside(int link, (float, float)[] lanes)
         {

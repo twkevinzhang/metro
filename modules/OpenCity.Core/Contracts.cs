@@ -13,7 +13,14 @@ public interface ITravelTimes
 }
 
 /// <summary>What a building is and where it stands. Changed roads give it another access cell and a move another cell, so look it up each time instead of keeping a copy.</summary>
-public readonly record struct Lot(int Id, int Seed, Int2 Cell, int Size, BuildingKind Kind, ZoneType Zone, IndustryKind Industry, bool Low, int AccessCell);
+public readonly record struct Lot(int Id, int Seed, Int2 Cell, int Size, BuildingKind Kind, ZoneType Zone, IndustryKind Industry, bool Low, int AccessCell, Doorway[]? AllDoors = null)
+{
+    /// <summary>All its doors, the main one, at <see cref="AccessCell"/>, first.</summary>
+    public Doorway[] Doors => AllDoors ?? OpenCity.Sim.Doors.Only(Cell, Size, AccessCell);
+
+    /// <summary>The main door.</summary>
+    public Footing Door => Doors is [var main, ..] ? main.Foot : new(-1);
+}
 
 /// <summary>The buildings as they are at this very moment: some of this changes within the loops that ask for it.</summary>
 public interface IBuildings

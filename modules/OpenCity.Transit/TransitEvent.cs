@@ -19,7 +19,7 @@ public sealed record Stranded(int Token, int From, int To, double Start) : Trans
 public sealed record StationLiftChanged : TransitEvent;
 
 /// <summary>Off the bus with the metro still to take.</summary>
-internal sealed record ToMetro(int Token, int Stop, int To, double Start, RidePlan Plan, double Now) : TransitEvent;
+internal sealed record ToMetro(int Token, int Stop, Doorsteps To, double Start, RidePlan Plan, double Now) : TransitEvent;
 
 /// <summary>Out of the last station with a bus still to catch; without one the passenger drives on from <paramref name="DriveFrom"/>.</summary>
-internal sealed record ToBus(int Token, int Station, int DriveFrom, int To, double Start, RidePlan Plan, double Now) : TransitEvent;
+internal sealed record ToBus(int Token, int Station, int DriveFrom, Doorsteps To, double Start, RidePlan Plan, double Now) : TransitEvent;

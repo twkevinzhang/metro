@@ -19,6 +19,8 @@ public sealed class FirmState
     /// <summary>Logistics: restocking lorries sent to malls today, and how much longer than on empty streets the last one took.</summary>
     public int DeliveriesToday;
     public float LastDeliveryRatio = 1f;
+    /// <summary>Logistics: loads that left town today, and over the last full day.</summary>
+    public int ExportsToday, ExportsYesterday;
     /// <summary>Logistics: the malls it delivered to today (not saved).</summary>
     public readonly HashSet<int> ServedMalls = [];
 }

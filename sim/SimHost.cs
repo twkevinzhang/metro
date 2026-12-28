@@ -38,8 +38,12 @@ public sealed class SimHost
     public Exception? LastError { get; private set; }
     public Action<Exception>? OnError { get; set; }
 
+    /// <summary>How many orders have been given since the game began, whichever city they were for.</summary>
+    public long Orders { get; private set; }
+
     public void Enqueue(ISimCommand c)
     {
+        Orders++;
         lock (_commands) _commands.Enqueue(c);
     }
 
@@ -127,7 +131,7 @@ public sealed class SimHost
                 ISimCommand? c;
                 lock (_commands) c = _commands.Count > 0 ? _commands.Dequeue() : null;
                 if (c is null) break;
-                try { c.Apply(World); }
+                try { World.Obey(c); }
                 catch (Exception e) { Report(e); }
             }
 

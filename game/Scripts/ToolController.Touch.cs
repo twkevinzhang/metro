@@ -76,7 +76,7 @@ public partial class ToolController
     /// <summary>There is something to say yes to.</summary>
     public bool Confirmable => !_main.Asking && Draft.Confirm(_lineStops.Count) != Act.None;
     /// <summary>It can be built as it lies there.</summary>
-    public bool Fits => PreviewWhy == Obstacle.None && PreviewAffordable;
+    public bool Fitting => PreviewWhy == Obstacle.None && PreviewAffordable;
     /// <summary>There is something to take back, or to leave.</summary>
     public bool Cancellable => !_main.Asking && (Tool != Tool.Inspect || Choosing || _main.Domains.Current != Domain.None);
 
@@ -88,7 +88,7 @@ public partial class ToolController
         _lastPreviewEnd = null;
         Follow();
         UpdatePreview();
-        var fits = Fits;
+        var fits = Fitting;
         Do(act);
         if (act == Act.Commit && fits) Draft.Clear();
     }

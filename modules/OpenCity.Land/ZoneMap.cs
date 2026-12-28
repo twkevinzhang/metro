@@ -4,7 +4,7 @@ namespace OpenCity.Sim;
 public sealed class ZoneMap
 {
     public ZoneType[] Zones { get; } = new ZoneType[Grid.CellCount];
-    /// <summary>Homes and shops limited to small buildings.</summary>
+    /// <summary>Commercial land for corner shops rather than malls.</summary>
     public bool[] Low { get; } = new bool[Grid.CellCount];
     /// <summary>Kind of industry each industrial cell is prepared for; None elsewhere.</summary>
     public IndustryKind[] Industry { get; } = new IndustryKind[Grid.CellCount];
@@ -15,14 +15,14 @@ public sealed class ZoneMap
     public void Paint(int cell, ZoneType zone, bool low)
     {
         Zones[cell] = zone;
-        Low[cell] = low && zone is not (ZoneType.None or ZoneType.Industrial);
+        Low[cell] = low && zone == ZoneType.Commercial;
         Industry[cell] = zone != ZoneType.Industrial ? IndustryKind.None : Industry[cell] != IndustryKind.None ? Industry[cell] : IndustryKind.Manufacturing;
     }
 
     /// <summary>Prepares a cell for one kind of industry.</summary>
     public void Prepare(int cell, IndustryKind kind) => (Zones[cell], Low[cell], Industry[cell]) = (ZoneType.Industrial, false, kind);
 
-    /// <summary>Takes over a saved map. One from before there were densities is all high, one from before industry had kinds is all factories.</summary>
+    /// <summary>Takes over a saved map. One from before there were corner shops has malls only, one from when homes came in two densities has flats only, one from before industry had kinds is all factories.</summary>
     public void Restore(byte[] zones, byte[]? low, byte[]? industry)
     {
         if (low is not { Length: Grid.CellCount }) low = null;
@@ -30,7 +30,7 @@ public sealed class ZoneMap
         for (var i = 0; i < Grid.CellCount; i++)
         {
             Zones[i] = (ZoneType)zones[i];
-            Low[i] = low is not null && low[i] != 0 && zones[i] != 0;
+            Low[i] = low is not null && low[i] != 0 && Zones[i] == ZoneType.Commercial;
             Industry[i] = Zones[i] != ZoneType.Industrial ? IndustryKind.None
                 : industry is not null && industry[i] is >= (byte)IndustryKind.Manufacturing and <= (byte)IndustryKind.Headquarters ? (IndustryKind)industry[i] : IndustryKind.Manufacturing;
         }

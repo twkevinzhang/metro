@@ -10,6 +10,7 @@ internal sealed class Town : IBuildings
         public int Occupants;
         public bool Abandoned;
         public float LandValue = 0.5f, Pollution;
+        public int Unschooled;
         public bool TrashPile, Watered = true, Sewered = true;
     }
 
@@ -96,14 +97,14 @@ internal sealed class Town : IBuildings
     public void SetDrive(int from, float seconds) => _drives.From[from] = seconds;
 
     public Conditions[] ConditionsNow() =>
-        [.. Houses.Select(h => h is null ? default : new Conditions(h.LandValue, h.TrashPile, h.Watered, h.Sewered, h.Pollution))];
+        [.. Houses.Select(h => h is null ? default : new Conditions(h.LandValue, h.TrashPile, h.Watered, h.Sewered, h.Pollution, h.Unschooled))];
 
     /// <summary>By building number: how schooled the people of a home are, as the residents' side would tell the services.</summary>
     public float[] HomeEducation = new float[64];
 
     public void LookOver()
     {
-        Civic.Survey(People.Heads);
+        Civic.Survey(People);
         Civic.Assess(People, ConditionsNow(), HomeEducation);
     }
 

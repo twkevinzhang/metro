@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>The figures firms go by, kind by kind.</summary>
 public static class FirmSpecs
 {
-    /// <summary>Logistics wants the highway within this many cells.</summary>
-    public const int LogisticsHighwayCells = 30;
     /// <summary>Land value headquarters need.</summary>
     public const float HeadquartersLandValue = 0.6f;
     /// <summary>People schooled enough and free to come that a kind wants to see in the city before it moves in: the staff of its smallest building.</summary>
@@ -19,6 +17,8 @@ public static class FirmSpecs
     public const int LoadsPerLevel = 8;
     /// <summary>Loads a park does not send out of town while there are malls that may order them.</summary>
     public const int LoadsKeptForMalls = 1;
+    /// <summary>What the city earns on each load a park gets out of town.</summary>
+    public const int ExportPay = 50;
     /// <summary>How much a kind's appetite hangs on the commute; the rest hangs on its lorries getting through.</summary>
     public static float CommuteWeight(IndustryKind k) => k switch { IndustryKind.Logistics => 0.1f, IndustryKind.Electronics => 0.7f, IndustryKind.Headquarters => 1f, _ => 0.3f };
     /// <summary>What perfect access adds to a kind's appetite, and what the appetite is without any.</summary>
@@ -45,8 +45,8 @@ public static class FirmSpecs
         _ => level switch { 1 => 10, 2 => 40, _ => 120 },
     };
 
-    /// <summary>Tax each job pays, against a factory job.</summary>
-    public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Logistics => 1.6f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
+    /// <summary>Tax each job pays, against a job in a mall. A full building of any kind pays more than a full and busy mall: firms are harder to keep.</summary>
+    public static float TaxFactor(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1.3f, IndustryKind.Logistics => 2.15f, IndustryKind.Electronics => 2.2f, IndustryKind.Headquarters => 3f, _ => 1f };
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => k switch { IndustryKind.Manufacturing => 1f, IndustryKind.Electronics => 0.5f, _ => 0f };
     /// <summary>Lorry loads a factory packs per city step, for each level. A logistics park makes nothing: it passes on what it is brought.</summary>

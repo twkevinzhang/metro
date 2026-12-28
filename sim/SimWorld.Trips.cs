@@ -7,13 +7,13 @@ public sealed partial class SimWorld
     /// Puts a vehicle on the road, or on its way to a gate. A trip that ends where it starts arrives within this very call,
     /// so whatever is to be found on arrival has to be written down before.
     /// </summary>
-    private void Dispatch(in TripRequest trip) => Traffic.Send(trip, Clock.PhysicsSeconds);
+    private void Dispatch(in TripRequest trip) => Traffic.Send(AtDoors(trip), Clock.PhysicsSeconds);
 
-    /// <summary>Writes down which building stands on a cell, -1 for none, and lets traffic know where it can drive in. The building must be in <see cref="Buildings"/> by then.</summary>
+    /// <summary>Writes down which building stands on a cell, -1 for none, and lets traffic know whom it can drive in to.</summary>
     private void Occupy(int cell, int id)
     {
         BuildingAt[cell] = id;
-        Traffic.SetLot(cell, id < 0 ? LotKind.None : Buildings[id]!.Kind == BuildingKind.BusDepot ? LotKind.BusDepot : LotKind.Building);
+        Traffic.SetLot(cell, id);
     }
 
     private void OnTripEnd(TripResult trip)
@@ -22,7 +22,7 @@ public sealed partial class SimWorld
         switch (who.Purpose)
         {
             case TripPurpose.Person: Life.TripEnded(who.Id, failed, travelPhysics); break;
-            case TripPurpose.Party: OnPartyArrive(who.Id, failed, travelPhysics); break;
+            case TripPurpose.Party: OnPartyArrive(who.Id, failed, travelPhysics, trip.At); break;
             case TripPurpose.Bus: OnBusArrive(who.Id, failed); break;
             case TripPurpose.Visitor: OnVisitorArrive(who.Id, failed); break;
             case TripPurpose.Fire: OnResponderArrive(KindFireEngine, who.Id, failed); break;

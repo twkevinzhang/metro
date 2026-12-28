@@ -17,6 +17,11 @@ public sealed class Tuning
     /// <inheritdoc cref="MoveOut.FirmAttendance"/>
     public float ExitAttendance { get; set; } = MoveOut.FirmAttendance;
 
+    /// <summary>Game minutes somebody would rather lose on the way than pay a dollar; at 0 they look at nothing but the time.</summary>
+    public float MinutesPerDollar { get; set; } = TripPrices.MinutesPerDollar;
+    /// <summary>Dollars of fuel a game minute at the wheel burns.</summary>
+    public float FuelPerMinute { get; set; } = TripPrices.FuelPerMinute;
+
     /// <inheritdoc cref="LorryFleet.Lorries"/>
     public int Lorries(IndustryKind k, int level) => Fleet.Lorries(k, level);
 }

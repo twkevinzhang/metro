@@ -172,7 +172,7 @@ internal static class Scenarios
             if (!Grid.InBounds(c)) return false;
             var inside = dx is >= 0 and <= 3 && dy is >= 0 and <= 3;
             var road = w.Roads.IsRoad(c);
-            if (inside && (road || w.Water[Grid.Index(c)] || w.HighwayDistance(Grid.Index(c)) > IndustrySpecs.LogisticsHighwayCells)) return false;
+            if (inside && (road || w.Water[Grid.Index(c)])) return false;
             if (!inside && road && (dx is >= 0 and <= 3 || dy is >= 0 and <= 3)) touchesRoad = true;
         }
         return touchesRoad;

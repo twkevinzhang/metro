@@ -12,8 +12,8 @@ namespace OpenCity.Game;
 public partial class CivicRenderer : Node3D
 {
     private const int PuffsPerChimney = 7;
-    private readonly Dictionary<(BuildingKind kind, int cell, int access), MeshInstance3D[]> _placed = new();
-    private readonly HashSet<(BuildingKind kind, int cell, int access)> _gone = new();
+    private readonly Dictionary<(BuildingKind kind, int cell, int access, Sides faces), MeshInstance3D[]> _placed = new();
+    private readonly HashSet<(BuildingKind kind, int cell, int access, Sides faces)> _gone = new();
     private readonly List<Transform3D> _puffs = new();
     private MultiMesh _mSmoke = null!;
     private int _version = -1;
@@ -88,10 +88,11 @@ public partial class CivicRenderer : Node3D
             if (b is null || b.Kind == BuildingKind.Zoned) continue;
             var at = Center(b.Cell, b.Size);
             var turn = new Basis(Vector3.Up, b.Kind == BuildingKind.MetroPortal ? FacingOut(b.Cell) : Facing(b.Cell, b.Size, b.AccessCell));
-            var key = (b.Kind, Grid.Index(b.Cell), b.AccessCell);
+            var faces = Faces.Of(w, b);
+            var key = (b.Kind, Grid.Index(b.Cell), b.AccessCell, Faces.CodeOf(faces));
             if (!_gone.Remove(key))
             {
-                var steps = new[] { Models.Build(b.Kind), Models.BuildLean(b.Kind, 0), Models.BuildLean(b.Kind, 1) }
+                var steps = new[] { Models.Build(b.Kind, faces), Models.BuildLean(b.Kind, 0, faces), Models.BuildLean(b.Kind, 1, faces) }
                     .Select(mesh => new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(turn, at) }).ToArray();
                 SetRanges(steps);
                 foreach (var step in steps) AddChild(step);

@@ -31,6 +31,17 @@ public class BusTests
     }
 
     [Fact]
+    public void WhoChangesBuses_PaysTwice()
+    {
+        var t = Street();
+        t.BusLine(false, West, Mid);
+        t.BusLine(false, Mid, East);
+        Assert.Equal(2 * BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+        t.BusLine(false, West, East);
+        Assert.Equal(BusNetwork.Fare, t.Transit.Quote(Grid.Index(West), Grid.Index(East)).BusFares);
+    }
+
+    [Fact]
     public void StopsWithoutALine_TakeNobody()
     {
         var t = Street();
@@ -134,9 +145,9 @@ public class BusTests
         t.Run(5000);
         foreach (var trips in t.Heard.OfType<BusGo>().Select(g => g.Trip).GroupBy(g => g.Owner.Id))
         {
-            Assert.Equal((depot, depot), (trips.First().From, trips.First().DepotCell));
-            if (trips.Count() > 1) Assert.Equal((depot, depot), (trips.Last().To, trips.Last().DepotCell));
-            Assert.All(trips.Skip(1).SkipLast(1), trip => Assert.Equal(-1, trip.DepotCell));
+            Assert.Equal((depot, (int)Dir4.S), (trips.First().From, trips.First().FromSide));
+            if (trips.Count() > 1) Assert.Equal((depot, (int)Dir4.S), (trips.Last().To, trips.Last().ToSide));
+            Assert.All(trips.Skip(1).SkipLast(1), trip => Assert.Equal((-1, -1), (trip.FromSide, trip.ToSide)));
         }
         Assert.Equal(0, t.Buses.ColorOf(0));
     }
@@ -156,6 +167,87 @@ public class BusTests
 
         t.Buses.AddStop(Grid.Index(25, Y + 5), t.Now);
         Assert.Equal(3, line.Stops.Count);
+    }
+
+    private static void Close(Town t, params int[] cells)
+    {
+        Array.Clear(t.Roads.Closed);
+        foreach (var c in cells) t.Roads.Closed[c] = true;
+        t.Buses.RoadsClosed(t.Now);
+    }
+
+    /// <summary>The street with a way round its middle, and stops at both ends and in the middle.</summary>
+    private static (Town, BusLine) RoundTheMiddle()
+    {
+        var t = Street().Street(new(16, Y), new(16, Y + 4)).Street(new(16, Y + 4), new(24, Y + 4)).Street(new(24, Y), new(24, Y + 4));
+        return (t, t.BusLine(false, West, Mid, East));
+    }
+
+    private static readonly int[] Middle = [.. Enumerable.Range(17, 7).Select(x => Grid.Index(x, Y))];
+
+    [Fact]
+    public void ClosedStop_IsPassedBy_AndComesBack()
+    {
+        var (t, line) = RoundTheMiddle();
+        t.Run(5_000);
+        Close(t, Middle);
+        Assert.Equal([Grid.Index(West), Grid.Index(East)], line.Route);
+        Assert.Equal(3, line.Stops.Count);
+        var way = new List<int>();
+        t.Buses.RoutePath(line, way);
+        Assert.Empty(way.Intersect(Middle));
+        Assert.Contains(Grid.Index(20, Y + 4), way);
+        Ride(t, West, East);
+        Assert.True(t.RunUntil(() => t.Underway == 0, 20_000));
+        Assert.Contains(t.Heard, e => e is RideArrived);
+        Assert.False(line.Broken);
+
+        Close(t);
+        Assert.Equal(4, line.Route.Length);
+        t.Heard.Clear();
+        Ride(t, West, Mid);
+        Assert.True(t.RunUntil(() => t.Underway == 0, 20_000));
+        Assert.Contains(t.Heard, e => e is RideArrived);
+    }
+
+    [Fact]
+    public void WhoWaitsAtAStopThatCloses_IsStrandedThere()
+    {
+        var (t, _) = RoundTheMiddle();
+        t.Standstill = true;
+        Ride(t, Mid, East);
+        t.Run(50);
+        Assert.Equal(1, t.Buses.RidersWaiting);
+        Close(t, Middle);
+        Assert.Contains(t.Heard, e => e is Stranded);
+        Assert.Equal(0, t.Buses.RidersWaiting);
+    }
+
+    [Fact]
+    public void ALineWithOneStopOpen_StandsStill_AndRunsAgain()
+    {
+        var t = Street();
+        var line = t.BusLine(false, West, Mid);
+        t.Run(5_000);
+        Close(t, Middle);
+        t.Run(20_000);
+        Assert.Equal((0, true), (t.Buses.BusesOut, line.Broken));
+        Assert.Equal(float.PositiveInfinity, t.Transit.Quote(Grid.Index(West), Grid.Index(Mid)).Bus);
+        Close(t);
+        t.Run(5_000);
+        Assert.Equal((line.Buses, false), (t.Buses.BusesOut, line.Broken));
+    }
+
+    [Fact]
+    public void AStopBuiltWhileOneIsClosed_StillGoesWhereItBelongs()
+    {
+        var (t, line) = RoundTheMiddle();
+        Close(t, Middle);
+        var next = Grid.Index(30, Y);
+        t.Buses.AddStop(next, t.Now);
+        Assert.Equal([Grid.Index(West), Grid.Index(Mid), next, Grid.Index(East)], line.Stops);
+        Close(t);
+        Assert.Equal(6, line.Route.Length);
     }
 
     [Fact]

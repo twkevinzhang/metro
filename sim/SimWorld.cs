@@ -24,10 +24,13 @@ public sealed partial class SimWorld
     public List<SimEvent> Events { get; } = [];
 
     public float DemandR { get; private set; }
+    /// <summary>How much malls are wanted, -1..1.</summary>
     public float DemandC { get; private set; }
+    /// <summary>How much corner shops are wanted: the share of the residents without one nearby, 0..1.</summary>
+    public float DemandCorner { get; private set; }
     /// <summary>The keenest kind of industry's <see cref="IndustryDemand"/>.</summary>
     public float DemandI { get; private set; }
-    public int Population { get; private set; }
+    public int Population { get; internal set; }
     public int Jobs { get; private set; }
     public int Employed { get; private set; }
     public int Unemployed { get; private set; }
@@ -49,7 +52,9 @@ public sealed partial class SimWorld
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
         _landStates = new StateView<LandState>(Buildings, b => b.LandState);
-        Transit = new TransitSystem(Roads, View, OnTransit);
+        _crossings = new Crossings(Roads);
+        _onFootTo = new WalkingDistance(Roads, () => Crossings, new Footpaths(Roads, _crossings, (cell, side) => StreetLife.OutFrom(this, cell, side)), (cell, across) => Traffic!.LetAcross(cell, Clock.PhysicsSeconds, across));
+        Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo, () => Traffic!.Gates);
         _components = new RoadComponents(Roads);
         Traffic = new Traffic(Roads, _components, OnTripEnd);
         _lastDay = Clock.Day;
@@ -57,15 +62,18 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
+        _footCommute = new FootCommute(OnWalked);
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
+        _parks = new CarParks(SpacesOf, Tuning.Carpool);
         _shopTimes = new ShopTimes(Roads);
-        _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
+        _industryLand = new IndustryLand(Industry, BuildingAt);
         _industryDemand = new IndustryDemand(seed);
         var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
-        _restocking = new Restocking(View, mallStates);
+        Outsiders = new(View, mallStates, Clock, (from, to, share) => ResidentLife.BusyMinute(from, to, Clock.Weekday, share), OnOutsider);
+        _restocking = new Restocking(View, mallStates, OnHaulEnded);
         _cornerShops = new CornerShops(View, BuildingAt);
-        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip));
+        _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
     }
 
     public static SimWorld CreateEmpty(int seed) => new(seed);
@@ -97,10 +105,17 @@ public sealed partial class SimWorld
         w.AfterWaterChanged();
         foreach (var cell in d.Highway ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.Highway[cell] = true;
+        var elevated = new List<Interchange>();
         for (var k = 0; k < (d.Interchanges?.Count ?? 0); k++)
         {
             var kind = d.InterchangeKinds is { } kinds && k < kinds.Count ? kinds[k] : [0, 0, 0, 0];
-            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1);
+            var it = new Interchange(Grid.FromIndex(d.Interchanges![k]), (InterchangeKind)kind[0], kind[1] == 1, kind[2], kind[3], kind.Length > 5 && kind[5] == 1, kind.Length > 6 ? (Aloft)kind[6] : Aloft.None);
+            if (it.Aloft != Aloft.None)
+            {
+                // once there are elevated roads
+                elevated.Add(it);
+                continue;
+            }
             // a save from when the cloverleaf was longer or wider has its ramps where they were
             var shape = kind.Length > SaveGame.Shortened ? kind[SaveGame.Shortened] : 0;
             foreach (var c in it.FormerRamps(shape)) w.Roads.Set(Grid.Index(c), 0);
@@ -121,15 +136,22 @@ public sealed partial class SimWorld
             }
             w.Roads.AddInterchange(it);
         }
+        foreach (var r in d.Roundabouts ?? [])
+            if (r is [>= 0 and < Grid.CellCount, 0 or 1, .. { Length: 0 or 4 } under] && new Roundabout(Grid.FromIndex(r[0]), (RoundaboutSize)r[1]) is var round
+                && round.Cells.All(c => Grid.InBounds(c) && w.Roads.RoundaboutAt(c) is null && w.InterchangeAt(c) is null)
+                && (round.Size == RoundaboutSize.Small ? w.Roads.IsIntersection(r[0]) : round.Ring().All(k => w.Roads.OneWay[Grid.Index(k.Cell)] == (sbyte)k.Way)))
+                w.Roads.AddRoundabout(round, under.Length == 4 ? under : new int[4]);
         foreach (var deck in d.Decks ?? [])
         {
             w.Roads.Set(RoadNetwork.Deck(deck[0]), (byte)deck[1]);
             if (deck.Length > 2) w.Roads.SetOneWay(RoadNetwork.Deck(deck[0]), (sbyte)deck[2]);
         }
+        foreach (var it in elevated) w.Roads.AddInterchange(it);
         foreach (var r in d.Ramps ?? [])
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
+        w.RestoreArterials(d.Arterials);
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
         for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
         foreach (var bd in d.Buildings)
@@ -140,23 +162,35 @@ public sealed partial class SimWorld
                 Level = bd.Level, LandValue = bd.LandValue, OwnValue = bd.OwnValue ?? bd.LandValue, BadDays = bd.BadDays, GoodDays = bd.GoodDays, Abandoned = bd.Abandoned, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
                 Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit is var exit && exit == ExitReason.Tax ? ExitReason.None : exit, CommuteYesterday = bd.CommuteYesterday, TaxPaid = bd.TaxPaid,
-                ArrivalsToday = bd.Arrivals, DueToday = bd.Due, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
+                ArrivalsToday = bd.Arrivals, DueToday = bd.Due, IdleToday = bd.Idle ?? 0, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
                 FreightMean = bd.FreightMean, FreightActualToday = bd.FreightActual, FreightTripsToday = bd.FreightTrips,
                 DeliveriesToday = bd.Deliveries, LastDeliveryRatio = bd.DeliveryRatio ?? 1f,
+                ExportsToday = bd.Exports, ExportsYesterday = bd.ExportsYesterday,
                 Packed = bd.Packed ?? -1f, LoadsWaiting = bd.Waiting,
             };
-            if (bd.CameBy is { Length: 3 }) b.CameBy = [.. bd.CameBy];
-            if (bd.CameByYesterday is { Length: 3 }) b.CameByYesterday = [.. bd.CameByYesterday];
-            if (b.Zone is ZoneType.Residential or ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
+            // those who walk or park and ride were not always counted
+            if (bd.CameBy is { Length: >= 3 and <= ShopModes.ToWork }) bd.CameBy.CopyTo(b.CameBy, 0);
+            if (bd.CameByYesterday is { Length: >= 3 and <= ShopModes.ToWork }) bd.CameByYesterday.CopyTo(b.CameByYesterday, 0);
+            if (b.Zone == ZoneType.Commercial) b.Low = bd.Low ?? (b.Level == 1 && w.LowDensity[Grid.Index(b.Cell)]);
+            // homes used to come in a low density too: the largest of those is a small block of flats now, not a tower
+            if (b.Zone == ZoneType.Residential && bd.Low == true) b.Level = Math.Min(b.Level, (byte)2);
             if (b.Zone == ZoneType.Industrial) b.Industry = w.Industry[Grid.Index(b.Cell)] is var k and not IndustryKind.None ? k : IndustryKind.Manufacturing;
             if (b.IsMall)
             {
                 b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
-            b.CivicState.Thefts = bd.Thefts;
+            b.LandState.MendedDays = bd.MendedDays;
+            (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
+            b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
+            b.Happiness.Value = bd.Happiness ?? -1;
+            if (bd.HappyBefore is [var commute, var health, var leisure, var atWork]) b.Happiness.Before = new(commute, health, leisure, atWork);
+            if (bd is { HoursRead: { } read, Hours: { } hours }) b.LastDay.Restore(read, hours);
+            else b.LastDay.Reckon(b, (int)w.Clock.HourOfDay);
+            PastDay.Restore(bd.Past, b.Past);
             w.Buildings[b.Id] = b;
+            if (b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind)) b.AccessCell = bd.Door ?? -1;
             if (b.Kind is BuildingKind.MetroStation or BuildingKind.MetroPortal) w.Transit.Metro.CountBoardings(b.Id, b.BoardingState);
             for (var dy = 0; dy < b.Size; dy++)
             for (var dx = 0; dx < b.Size; dx++)
@@ -165,25 +199,35 @@ public sealed partial class SimWorld
         for (var i = 0; i <= maxId; i++)
             if (w.Buildings[i] is null) w._freeBuildingIds.Push(i);
         w.RestoreIndustry(d.IndustryTraffic);
-        w.TheftLossYesterday = d.TheftLoss;
+        w.CrimeLossYesterday = d.TheftLoss;
+        (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade) = (d.ExportsToday, d.LastExports, d.LastParking, d.LastOutsideTrade);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
-        foreach (var rd in d.Residents) w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
-            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1));
+        var tokens = new List<int>();
+        foreach (var rd in d.Residents) tokens.Add(w.Life.Restore(new(rd.Home, rd.Job, rd.WorkMinute, rd.HomeMinute, rd.Worker, (ResidentState)rd.State, rd.Drive,
+            (Schooling)rd.Schooled, rd.StudyDays, rd.Enrolled, rd.Waiting ?? -1, Commute: rd.Commute, WorkRide: (ShopMode?)rd.By)));
         w.RestoreMetro(d);
         w.AfterRoadsChanged();
         w.RestoreBuses(d);
+        w.RestoreParking(d, tokens);
+        w.RestoreCrosswalks(d);
+        if (d.Mood is { } mood) w.RestoreMood(mood);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
+        w.RestoreHappyDays();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
+        w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);
         // before the outings: a park that holds an event today takes none
         w.RestoreEvents(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
+        w.Trips.Restore(d.Trips);
+        w.Trips.Hour = (byte)w.Clock.HourOfDay;
+        w.Jams.Restore(d.Jams);
         return w;
     }
 
@@ -198,14 +242,17 @@ public sealed partial class SimWorld
     public void Step()
     {
         Clock.Advance();
+        _onFootTo.Step(Clock.PhysicsSeconds);
         Traffic.Step(Clock.PhysicsSeconds, (float)SimClock.PhysicsPerTick);
         StepMetro();
         StepBuses();
+        _footCommute.Step(Clock.PhysicsSeconds);
         Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();
         if (Clock.Tick % CityStepTicks == 0) CityStep();
+        if (Clock.Tick % (60 * SimClock.TicksPerGameMinute) == 0) HourEnds();
         if (Clock.Day != _lastDay)
         {
             _lastDay = Clock.Day;

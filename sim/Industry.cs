@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Figures of industry under one name. Those of the firms are <see cref="FirmSpecs"/>; the rest belong to the land, the grid and the residents.</summary>
 public static class IndustrySpecs
 {
-    /// <summary>Logistics wants the highway within this many cells.</summary>
-    public const int LogisticsHighwayCells = FirmSpecs.LogisticsHighwayCells;
     /// <summary>What empty land is worth with no buildings around.</summary>
     public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with (game minutes).</summary>
@@ -21,7 +19,7 @@ public static class IndustrySpecs
     /// <summary>Jobs in one building.</summary>
     public static int Capacity(IndustryKind k, int level) => FirmSpecs.Capacity(k, level);
 
-    /// <summary>Tax each job pays, against a factory job.</summary>
+    /// <inheritdoc cref="FirmSpecs.TaxFactor"/>
     public static float TaxFactor(IndustryKind k) => FirmSpecs.TaxFactor(k);
     /// <summary>How much of a factory's harm to nearby homes this kind does (0..1).</summary>
     public static float Pollution(IndustryKind k) => FirmSpecs.Pollution(k);

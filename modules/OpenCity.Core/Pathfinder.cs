@@ -9,11 +9,16 @@ public sealed class Pathfinder : ITravelTimes
     /// <summary>Trees kept at once. With more destinations in use than this, every car would rebuild one at each step.</summary>
     public const int CacheCapacity = 4096;
     public const float SignalPenaltySeconds = 4f;
+    /// <summary>The same along a street that has priority there, and across one.</summary>
+    public const float ArterialPenaltySeconds = 2f, AcrossPenaltySeconds = 6f;
+    /// <summary>Wait for a gap before a roundabout.</summary>
+    public const float RoundaboutWaitSeconds = 2f;
     /// <summary>However bad a jam is, a route through it is reckoned at no less than this, in metres per second.</summary>
     private const float SlowestSpeed = 2f;
 
     private readonly RoadNetwork _roads;
     private readonly Func<int, float> _linkSpeed;
+    private readonly bool _passesClosed;
     private readonly Dictionary<int, Tree> _cache = new();
     /// <summary>A cell's node; where it depends on the way one comes from which ways lead on, the first of four, one for each direction of coming.</summary>
     private readonly int[] _cellToNode = new int[RoadNetwork.NodeCount];
@@ -35,8 +40,10 @@ public sealed class Pathfinder : ITravelTimes
         public long LastUse;
     }
 
-    public Pathfinder(RoadNetwork roads, Func<int, float> linkSpeed)
+    /// <param name="passesClosed">Whether it leads over closed roads as if they were open.</param>
+    public Pathfinder(RoadNetwork roads, Func<int, float> linkSpeed, bool passesClosed = false)
     {
+        _passesClosed = passesClosed;
         _roads = roads;
         _linkSpeed = linkSpeed;
     }
@@ -73,6 +80,20 @@ public sealed class Pathfinder : ITravelTimes
         return n < 0 ? float.PositiveInfinity : t.Dist[n];
     }
 
+    /// <summary>The cells on the way from one to another, both included; as far as it goes where there is none.</summary>
+    public void Way(int fromCell, int destCell, List<int> cells)
+    {
+        cells.Clear();
+        cells.Add(fromCell);
+        var (at, link) = (fromCell, -1);
+        for (var guard = 0; at != destCell && guard < RoadNetwork.NodeCount; guard++)
+        {
+            link = link < 0 ? NextLink(at, destCell) : NextAfter(link, destCell);
+            if (link < 0) return;
+            cells.Add(at = _roads.LinkTo(link));
+        }
+    }
+
     private int NodeAfter(int link)
     {
         var cell = _roads.LinkTo(link);
@@ -103,9 +124,19 @@ public sealed class Pathfinder : ITravelTimes
 
     public float LinkCost(int link)
     {
+        if (!_passesClosed && _roads.ShutsOut(link)) return float.PositiveInfinity;
         var s = Math.Max(SlowestSpeed, _linkSpeed(link));
         var cost = RoadNetwork.LinkLength / s;
-        return _roads.HasLights(_roads.LinkTo(link)) ? cost + SignalPenaltySeconds : cost;
+        return _roads.HasLights(_roads.LinkTo(link)) ? cost + LightsCost(link) : _roads.ComesToRoundabout(link) ? cost + RoundaboutWaitSeconds : cost;
+    }
+
+    /// <summary>What the lights at the end of a link cost: less where only this street has priority, more where only the one across has.</summary>
+    private float LightsCost(int link)
+    {
+        var cell = _roads.LinkTo(link);
+        if (cell >= Grid.CellCount || !_roads.ArterialsCount) return SignalPenaltySeconds;
+        int priority = _roads.Arterial[cell], own = 1 << (_roads.Way(link) & 1);
+        return priority is 0 or 3 ? SignalPenaltySeconds : priority == own ? ArterialPenaltySeconds : AcrossPenaltySeconds;
     }
 
     private void EnsureGraph()

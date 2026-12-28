@@ -21,7 +21,7 @@ internal sealed partial class ZonedLot
     private static readonly Color White = Lin(0.93f, 0.92f, 0.88f), Stone = Lin(0.74f, 0.71f, 0.64f), Dark = Lin(0.24f, 0.25f, 0.28f),
         Concrete = Lin(0.66f, 0.65f, 0.62f), Asphalt = Lin(0.27f, 0.27f, 0.29f), Paving = Lin(0.70f, 0.64f, 0.55f),
         Wood = Lin(0.58f, 0.41f, 0.26f), GlassDark = Lin(0.12f, 0.17f, 0.22f), Lawn = Lin(0.5f, 0.64f, 0.36f),
-        HedgeCol = Lin(0.2f, 0.37f, 0.19f), Steel = Lin(0.60f, 0.62f, 0.65f), Pool = Lin(0.20f, 0.66f, 0.84f),
+        HedgeCol = Lin(0.2f, 0.37f, 0.19f), Steel = Lin(0.60f, 0.62f, 0.65f),
         Trunk = Lin(0.42f, 0.32f, 0.24f), Plaza = Lin(0.62f, 0.60f, 0.56f), Yard = Lin(0.42f, 0.41f, 0.40f),
         BrickRed = Lin(0.62f, 0.28f, 0.2f), Yellow = Lin(0.95f, 0.74f, 0.12f);
 
@@ -51,7 +51,8 @@ internal sealed partial class ZonedLot
     private bool Chance(int k, float p) => R(k) < p;
 
     /// <summary>Adds one building with its lot; returns the colour of the lot's ground.</summary>
-    public Color Build(Building b, PartSet far, PartSet near)
+    /// <param name="faces">Its four sides; the front alone when left out.</param>
+    public Color Build(Building b, PartSet far, PartSet near, Face[]? faces = null)
     {
         _far = far;
         _near = near;
@@ -66,24 +67,30 @@ internal sealed partial class ZonedLot
             yaw = Mathf.Atan2(a.X - b.Cell.X, a.Y - b.Cell.Y);   // +Z of the lot looks at its road
         }
         _basis = new Basis(Vector3.Up, yaw);
-        return (b.Zone, (int)b.Level) switch
+        _faces = faces ?? Faces.None;
+        _lorries = b.Zone == ZoneType.Industrial && b.Industry != IndustryKind.Headquarters;
+        KeepClear();
+        var ground = (b.Zone, (int)b.Level) switch
         {
-            (ZoneType.Residential, _) when b.Low => Houses(b.Level),
-            (ZoneType.Residential, 1) => Houses(0),
+            (ZoneType.Residential, 1) => Houses(),
             (ZoneType.Residential, 2) => Flats(),
             (ZoneType.Residential, _) => ResTower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
-            (ZoneType.Commercial, 1) => Shops(0),
-            (ZoneType.Commercial, 2) => Offices(),
-            (ZoneType.Commercial, _) => OfficeTower(),
+            (ZoneType.Commercial, 1) => Shops(1),
+            (ZoneType.Commercial, _) => Mall(b.Level > 2),
             _ => IndustryLot(b.Industry, b.Level),
         };
+        var mall = b.Zone == ZoneType.Commercial;
+        Entrances(mall ? Palette.Pick(MallWalls, H(11)) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
+        return ground;
     }
 
     // ---------- primitives ----------
 
     private void Emit(PartSet set, Part p, float x, float y, float z, float w, float h, float d, Color c, Color custom, float yaw = 0, float pitch = 0)
     {
+        if (set == _near && InTheWay(x, y, z, w, h, d, yaw)) return;
+        if (p == Part.Cyl && !_adding) (x, z) = BesideWays(x, z, w);
         var bs = _basis;
         if (yaw != 0) bs *= new Basis(Vector3.Up, yaw);
         if (pitch != 0) bs *= new Basis(Vector3.Back, pitch);
@@ -99,8 +106,11 @@ internal sealed partial class ZonedLot
     private Color Data(int style, int mat, float acc) => new(style, _s % 1000, (_dark ? 1 : 0) + 2 * mat, acc);
 
     /// <summary>Far box: centre x/z, base y.</summary>
-    private void B(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float acc = 0, float yaw = 0) =>
+    private void B(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float acc = 0, float yaw = 0)
+    {
+        if (!_adding && h > 2.4f && yaw == 0) _walls.Add((x - w / 2, z - d / 2, x + w / 2, z + d / 2, y, y + h, style == StPlain));
         Emit(_far, Part.Box, x, y, z, w, h, d, c, Data(style, mat, acc), yaw);
+    }
 
     /// <summary>Near (detail) box.</summary>
     private void D(float x, float y, float z, float w, float h, float d, Color c, int style = StPlain, int mat = MConcrete, float yaw = 0, float pitch = 0) =>
@@ -147,13 +157,13 @@ internal sealed partial class ZonedLot
 
     private void Fence(float x, float z, float w, float d, Color c) => D(x, 0, z, w, 0.95f, d, c, StPlain, MPaint);
 
-    private void Car(float x, float z, float yaw, int k)
+    private void Car(float x, float z, float yaw, int k, float y = 0)
     {
         if (_dead) return;
         var c = Palette.Pick(CarCols, H(k));
         if (R(k + 1) > 0.5f) yaw += Mathf.Pi;
-        D(x, 0.28f, z, 4.3f, 0.75f, 1.8f, c, StPlain, MPaint, yaw);
-        D(x - 0.3f * Mathf.Cos(yaw), 1.03f, z + 0.3f * Mathf.Sin(yaw), 2.3f, 0.55f, 1.62f, GlassDark, StPlain, MPaint, yaw);
+        D(x, y + 0.28f, z, 4.3f, 0.75f, 1.8f, c, StPlain, MPaint, yaw);
+        D(x - 0.3f * Mathf.Cos(yaw), y + 1.03f, z + 0.3f * Mathf.Sin(yaw), 2.3f, 0.55f, 1.62f, GlassDark, StPlain, MPaint, yaw);
     }
 
     private void Van(float x, float z, float yaw, Color c)
@@ -175,11 +185,11 @@ internal sealed partial class ZonedLot
         D(x, y, z, 6.1f, 2.5f, 2.44f, Palette.Accent(H(k)).Darkened(0.15f), StPlain, MCorr, yaw);
 
     /// <summary>Asphalt slab with painted bays along X (an even number), cars nose-in.</summary>
-    private void Parking(float x, float z, int bays, float d, int k, float fill = 0.55f)
+    private void Parking(float x, float z, int bays, float d, int k, float fill = 0.55f, float y = 0)
     {
-        D(x, 0.03f, z, bays * 2.7f, 0.05f, d, Asphalt, StBays, MFlat);
+        D(x, y + 0.03f, z, bays * 2.7f, 0.05f, d, Asphalt, StBays, MFlat);
         for (var i = 0; i < bays; i++)
-            if (R(k + i * 3) < fill) Car(x + (i - (bays - 1) / 2f) * 2.7f, z, Mathf.Pi / 2, k + i * 3 + 1);
+            if (R(k + i * 3) < fill) Car(x + (i - (bays - 1) / 2f) * 2.7f, z, Mathf.Pi / 2, k + i * 3 + 1, y);
     }
 
     private void Slab(float x, float z, float w, float d, Color c, float y = 0.03f) => D(x, y, z, w, 0.06f, d, c, StPlain, MFlat);

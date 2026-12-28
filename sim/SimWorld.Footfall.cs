@@ -34,7 +34,7 @@ public sealed partial class SimWorld
             var from = _shopTimes.DoorOf(homes[i]);
             _fromEach[i] = new(Drive: Traffic.Paths.TravelSeconds(from, to), Ride: RideBetween(from, to));
         }
-        _shopTimes.Fill(shopBlock, _fromEach.AsSpan(0, homes.Count));
+        _shopTimes.Fill(shopBlock, _fromEach.AsSpan(0, homes.Count), Prices);
     }
 
     /// <summary>The blocks of <see cref="ShopTimes"/> as the malls see them: the times are looked up in the table itself, so they are always those it holds now.</summary>

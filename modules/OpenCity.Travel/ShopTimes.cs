@@ -99,7 +99,7 @@ public sealed class ShopTimes
 
     /// <summary>Works out the times to the shops of one block.</summary>
     /// <param name="fromEach">What the trip there takes from the door of each of the <see cref="RoadBlocks"/>, in their order.</param>
-    public void Fill(int shopBlock, ReadOnlySpan<TripQuote> fromEach)
+    public void Fill(int shopBlock, ReadOnlySpan<TripQuote> fromEach, TripPrices prices = default)
     {
         _staleRow[shopBlock] = false;
         if (_shopMinutes[shopBlock] is not { } row) _shopMinutes[shopBlock] = row = new float[BlockCount * 2];
@@ -109,8 +109,8 @@ public sealed class ShopTimes
         {
             var home = _roadBlocks[i];
             var from = _blockDoor[home];
-            row[home] = InMinutes(TripChooser.Choose(fromEach[i].Ride, from, to, false, fromEach[i].Drive, TripChooser.ShopParkingSeconds));
-            row[home + BlockCount] = InMinutes(TripChooser.Choose(fromEach[i].Ride, from, to, true, fromEach[i].Drive, TripChooser.ShopParkingSeconds));
+            row[home] = InMinutes(TripChooser.Choose(fromEach[i].Ride, from, to, false, fromEach[i].Drive, TripChooser.ShopParkingSeconds, prices: prices));
+            row[home + BlockCount] = InMinutes(TripChooser.Choose(fromEach[i].Ride, from, to, true, fromEach[i].Drive, TripChooser.ShopParkingSeconds, prices: prices));
         }
 
         static float InMinutes(TripChoice t) => t.Seconds * (float)SimClock.CalendarPerPhysics / 60;

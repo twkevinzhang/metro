@@ -52,9 +52,9 @@ public class LandTests
         var station = w.BuildingOn(new Int2(40, Y + 1))!;
         Assert.False(w.CanMove(station.Id, new(50, Y + 2)));
         Assert.True(w.CanMove(station.Id, new(50, Y + 1)));
-        // the highway is no street to open onto
-        Assert.True(w.CanPlace(new(SimWorld.HighwayX - 1, 20), BuildingKind.SmallPark));
-        Assert.False(w.CanPlace(new(SimWorld.HighwayX - 1, 20), BuildingKind.MetroStation));
+        // a cell away from it: the highway is no street to open onto
+        Assert.True(w.CanPlace(new(SimWorld.HighwayX - 2, 20), BuildingKind.SmallPark));
+        Assert.False(w.CanPlace(new(SimWorld.HighwayX - 2, 20), BuildingKind.MetroStation));
     }
 
     [Fact]
@@ -86,7 +86,10 @@ public class LandTests
         w.PlaceUtility(new(62, 81), BuildingKind.PowerPlant);
         Assert.Equal((true, false, false), w.SuppliesAt(new Int2(80, 79)));
         w.PlaceUtility(new(66, 81), BuildingKind.SewagePlant);
-        Assert.Equal((true, false, true), w.SuppliesAt(new Int2(80, 79)));
+        // it stands still until it has water as well
+        Assert.Equal((true, false, false), w.SuppliesAt(new Int2(80, 79)));
+        w.PlaceUtility(new(70, 81), BuildingKind.WaterPump);
+        Assert.Equal((true, true, true), w.SuppliesAt(new Int2(80, 79)));
         Assert.Equal((false, false, false), w.SuppliesAt(new Int2(80, 70)));
     }
 
@@ -111,8 +114,19 @@ public class LandTests
     public void DemoCity_KeepsEverythingItPlaces()
     {
         var w = DemoCity.Create(42, 40);
+        // left out of the town on purpose, as many tests and the bench are measured against it: built here instead, along a street in its east half
+        var (x, y) = (DemoCity.WestX + 31, Grid.Size / 2 - 20 + 6);
+        (BuildingKind Kind, Int2 At)[] leftOut = [(BuildingKind.CoachTerminal, new(x, y)), (BuildingKind.CarPark, new(x + 5, y)), (BuildingKind.ParkingGarage, new(x, y + 5))];
+        var missing = Enum.GetValues<BuildingKind>().Where(k => k is not (BuildingKind.Zoned or BuildingKind.MetroPortal) && !w.Buildings.Any(b => b?.Kind == k));
+        Assert.Equal(leftOut.Select(l => l.Kind), missing);
+
+        w.Budget.Money = 1_000_000;
+        foreach (var (kind, at) in leftOut)
+        {
+            Assert.Equal(Obstacle.None, w.WhyNoLot(at, kind));
+            Assert.True(w.PlaceUtility(at, kind));
+            Assert.Equal(kind, w.BuildingOn(at)?.Kind);
+        }
         Assert.All(w.Buildings.Where(b => b is not null && b.Kind != BuildingKind.Zoned && !Specs.IsPark(b.Kind)), b => Assert.True(b!.AccessCell >= 0));
-        foreach (var kind in Enum.GetValues<BuildingKind>().Where(k => k is not (BuildingKind.Zoned or BuildingKind.MetroPortal)))
-            Assert.Contains(w.Buildings, b => b?.Kind == kind);
     }
 }

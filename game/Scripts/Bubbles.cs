@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Remote, Cheap, Roadless, Unvisited, Unstocked, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Cheap, Roadless, Unvisited, Unstocked, Protest, Coaches, Parking, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -28,7 +28,6 @@ public partial class Bubbles : Node3D
         Problem.IdleLand => ("idleLand", new Color(0.35f, 0.42f, 0.52f)),
         // empty land nobody can move onto, with what is missing
         Problem.Unschooled => ("university", new Color(0.5f, 0.35f, 0.8f)),
-        Problem.Remote => ("truck", new Color(0.85f, 0.45f, 0.1f)),
         Problem.Cheap => ("coin", new Color(0.75f, 0.55f, 0.05f)),
         Problem.Roadless => ("road2", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Unvisited => ("bag", new Color(0.35f, 0.42f, 0.52f)),
@@ -39,15 +38,21 @@ public partial class Bubbles : Node3D
         Problem.Unstocked => ("box", new Color(0.86f, 0.16f, 0.16f)),
         Problem.Theft => ("crime", new Color(0.2f, 0.4f, 0.85f)),
         Problem.Fire => ("fire", new Color(0.95f, 0.25f, 0.05f)),
+        Problem.Protest => ("protest", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Coaches => ("bus", new Color(0.86f, 0.16f, 0.16f)),
+        Problem.Parking => ("parking", new Color(0.86f, 0.16f, 0.16f)),
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
-    /// <summary>Every problem a zoned building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
+    /// <summary>Every problem a building has right now, as a bit set indexed by <see cref="Problem"/>.</summary>
     public static int ProblemsOf(SimWorld w, Building b)
     {
-        if (b.Kind != BuildingKind.Zoned) return 0;
+        if (b.Kind == BuildingKind.CoachTerminal && w.CoachesOf(b.Id) is { Trouble: not CoachTrouble.None }) return 1 << (int)Problem.Coaches;
+        // people or staff who find no space for the car, or a car park no car gets into
+        var parking = w.NeedsParking && !b.Abandoned && (Specs.IsCarPark(b.Kind) ? b.AccessCell < 0 : w.SpacesShort(b.Id) > 0) ? 1 << (int)Problem.Parking : 0;
+        if (b.Kind != BuildingKind.Zoned) return !UtilitySpecs.StopsWithout(b.Kind) ? parking : (b.Powered ? 0 : 1 << (int)Problem.Power) | (b.Watered ? 0 : 1 << (int)Problem.Water) | parking;
         if (b.Abandoned) return 1 << (int)(b.Exit == ExitReason.Customers ? Problem.Quiet : Problem.Abandoned);
-        var m = 0;
+        var m = parking;
         if (!b.Powered) m |= 1 << (int)Problem.Power;
         if (!b.Watered) m |= 1 << (int)Problem.Water;
         if (!b.Sewered) m |= 1 << (int)Problem.Sewage;
@@ -56,11 +61,11 @@ public partial class Bubbles : Node3D
         if (b.IsMall && b.Stock == 0) m |= 1 << (int)Problem.Unstocked;
         if (b.Zone == ZoneType.Residential)
         {
-            if (b.CommuteYesterday > MoveOut.HomeCommuteMinutes) m |= 1 << (int)Problem.Jam;
+            if (b.LastDay.Commute > MoveOut.HomeCommuteMinutes) m |= 1 << (int)Problem.Jam;
         }
-        else if (b.Industry != IndustryKind.None && b.BadDays > 0 && b.Exit != ExitReason.None)
+        else if (b.Industry != IndustryKind.None && b.BadDays > 0 && b.Exit != ExitReason.None && (b.Exit != ExitReason.Utilities || !b.HasUtilities))
             m |= 1 << (int)(b.Exit switch { ExitReason.Attendance => Problem.Unstaffed, ExitReason.Freight => Problem.Stranded, _ => Problem.CutOff });
-        else if (b.Occupants > 0 && b.Attendance < MoveOut.ShopAttendance && w.Clock.Day > 0) m |= 1 << (int)Problem.Empty;
+        else if (b.Occupants > 0 && b.LastDay.Attendance < MoveOut.ShopAttendance) m |= 1 << (int)Problem.Empty;
         return m;
     }
 
@@ -96,7 +101,7 @@ public partial class Bubbles : Node3D
             var (icon, tint) = Look((Problem)i);
             var mat = Shaders.Make(Fx.Bubble);
             mat.SetShaderParameter("tex", Icons.Bubble(icon, tint));
-            mat.RenderPriority = (Problem)i == Problem.Fire ? 21 : 20;
+            mat.RenderPriority = (Problem)i is Problem.Fire or Problem.Protest ? 21 : 20;
             _mm[i] = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -112,6 +117,15 @@ public partial class Bubbles : Node3D
                 CustomAabb = new Aabb(0, -10, 0, Grid.Size * Grid.CellMeters, 400, Grid.Size * Grid.CellMeters),
             });
         }
+    }
+
+    /// <summary>Whether a point of the screen is on the bubble of the protest, and where that stands.</summary>
+    public Vector3? ProtestUnder(Vector2 screen, Camera3D camera)
+    {
+        if (!_shown[(int)Problem.Protest].Visible || _lists[(int)Problem.Protest] is not [var (at, data)] || camera.IsPositionBehind(at)) return null;
+        // the shader draws in pixels of the window, which are not those the interface is laid out in
+        var px = 40 * data.R / camera.GetViewport().GetFinalTransform().Scale.Y;
+        return camera.UnprojectPosition(at).DistanceTo(screen + new Vector2(0, px / 2)) < px * 0.55f ? at : null;
     }
 
     public void Invalidate() => _version = -1;
@@ -134,6 +148,7 @@ public partial class Bubbles : Node3D
         var events = new HashCode();
         foreach (var f in w.Fires) events.Add(f.Cell);
         foreach (var e in w.Crimes) events.Add(e);
+        foreach (var line in w.Buses.Coaches) if (w.CoachesOf(line.Terminal) is { Trouble: not CoachTrouble.None and var trouble }) events.Add((line.Id, trouble));
         var now = events.ToHashCode();
         if (_version == w.CityVersion && grain == _grain && now == _events) return;
         _events = now;
@@ -173,7 +188,7 @@ public partial class Bubbles : Node3D
         {
             // homes that have a shop already are no problem
             if (why == IndustryBlock.ShopNearby) continue;
-            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Highway => Problem.Remote, IndustryBlock.LandValue => Problem.Cheap, IndustryBlock.Customers => Problem.Unvisited, _ => Problem.Roadless }), Ground(c));
+            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.LandValue => Problem.Cheap, IndustryBlock.Customers => Problem.Unvisited, _ => Problem.Roadless }), Ground(c));
         }
         // zoned land that stays empty because power or water does not reach its street, or there is none to spare
         for (var i = 0; i < Grid.CellCount; i++)
@@ -211,6 +226,11 @@ public partial class Bubbles : Node3D
             var at = Vector3.Zero;
             foreach (var c in blaze) at += w.BuildingOn(c) is { } b ? top(b) + new Vector3(0, 1, 0) : Ground(c);
             _lists[(int)Problem.Fire].Add((at / blaze.Count, new Color(1.3f + 0.2f * (blaze.Count - 1), 0, 0, 0)));
+        }
+        if (w.ProtestNow is { Cells: { Length: > 0 } held })
+        {
+            var c = Grid.FromIndex(held[held.Length / 2]);
+            _lists[(int)Problem.Protest].Add((BuildingRenderer.Center(c) + new Vector3(0, 7, 0), new Color(1.5f, 0, 0, 0)));
         }
         for (var p = 0; p < _mm.Length; p++)
         {
