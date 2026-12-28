@@ -2,7 +2,7 @@
 # Build the Godot that scripts/export-web.sh exports with, into WEB_TOOLS/engine. get-web-tools.sh downloads one built by this and runs this only if it cannot.
 # Godot has no web export for C#. godotengine/godot#118976 links the engine into the game's own .NET build instead,
 # so the C# is compiled to WebAssembly ahead of time. It was closed unmerged, hence one fixed commit, used as it is.
-# Needs git, uv, Apple's command line tools and, in WEB_TOOLS, dotnet/, which get-web-tools.sh puts there.
+# Runs on a Mac or Linux. Needs git, uv, a C++ compiler (on a Mac, Apple's command line tools) and, in WEB_TOOLS, dotnet/, which get-web-tools.sh puts there.
 set -euo pipefail
 commit=f680cb44eb18c9b354678a487e43e07efb56d9be
 tools="${WEB_TOOLS:-$HOME/.cache/opencity-web}"
@@ -49,7 +49,9 @@ EM_CONFIG="$work/emscripten.config" EM_CACHE="$work/cache" EMSDK_PYTHON="$work/v
   PATH="$(pack Sdk)/emscripten:$(pack Sdk)/bin:$(pack Node)/bin:$work/venv/bin:$PATH" \
   nice scons platform=web target=template_release library_type=static_library lto=none disable_crash_handler=yes threads=no "${common[@]}" >> "$log" 2>&1
 echo "engine: compiling the editor that exports (about as long, once)"
-PATH="$work/venv/bin:$PATH" nice scons target=editor vulkan=no metal=no accesskit=no angle=no "${common[@]}" >> "$log" 2>&1
+# it never draws anything, so it goes without the parts that need more to build
+if [ "$(uname -s)" = Darwin ]; then without=(metal=no angle=no); else without=(wayland=no); fi
+PATH="$work/venv/bin:$PATH" nice scons target=editor vulkan=no accesskit=no "${without[@]}" "${common[@]}" >> "$log" 2>&1
 
 echo "engine: its C# side"
 export HOME="$work/home" DOTNET_CLI_HOME="$work/home" DOTNET_ROOT="$tools/dotnet" PATH="$tools/dotnet:$PATH" NUGET_PACKAGES="$tools/nuget" DOTNET_CLI_TELEMETRY_OPTOUT=1

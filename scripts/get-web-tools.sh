@@ -17,7 +17,7 @@ trap 'rm -rf "$part"' EXIT
 fetch() { curl -fL --retry 3 --progress-bar -o "$3" "$1" && echo "$2  $3" | shasum -a 256 -c --quiet -; }
 
 if ! command -v hb-subset > /dev/null; then
-  command -v brew > /dev/null || { echo "missing: hb-subset, and Homebrew (https://brew.sh) to install it with" >&2; exit 1; }
+  command -v brew > /dev/null || { echo "missing: hb-subset (Ubuntu: apt install libharfbuzz-bin), or Homebrew (https://brew.sh) to install it with" >&2; exit 1; }
   echo "tools: hb-subset"
   brew install harfbuzz
 fi

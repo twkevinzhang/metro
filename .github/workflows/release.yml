@@ -16,7 +16,7 @@ env:
   # not VERSION: .NET takes that for the version of the projects, and v1.2.3 is not one
   RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.1' }}
 
-# Only the browser version needs a Mac, which GitHub is often short of: its engine is built for one.
+# All on Linux: GitHub is often short of Macs, and gives up on a job that waited a quarter of an hour for one.
 jobs:
   desktop:
     runs-on: ubuntu-latest
@@ -70,10 +70,27 @@ jobs:
           retention-days: 7
 
   web:
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -qy libharfbuzz-bin && pipx install uv
+      # The engine takes the better part of an hour to build. GitHub forgets it after a week unused, and then it is built
+      # again; a tag finds only what a run on main has kept.
+      - uses: actions/cache/restore@v6
+        id: tools
+        with:
+          path: ~/.cache/opencity-web
+          key: web-tools-${{ hashFiles('scripts/get-web-tools.sh', 'scripts/build-web-engine.sh') }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: scripts/get-web-tools.sh && rm -rf ~/.cache/opencity-web/engine-build
+      - if: failure()
+        run: tail -60 ~/.cache/opencity-web/engine-build/build.log
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/opencity-web
+          key: ${{ steps.tools.outputs.cache-primary-key }}
       - run: scripts/export-web.sh
       - run: scripts/split-web.py
       - uses: actions/upload-artifact@v7

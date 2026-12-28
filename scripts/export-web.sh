@@ -73,6 +73,7 @@ dotnet/include_debug_symbols=false
 dotnet/embed_build_outputs=false
 CFG
 
+unset XDG_CONFIG_HOME XDG_DATA_HOME
 # a home of its own, so the player's Godot settings are neither read nor changed
 export HOME="$home" DOTNET_CLI_HOME="$home" DOTNET_ROOT="$tools/dotnet" PATH="$tools/dotnet:$PATH" NUGET_PACKAGES="$tools/nuget" DOTNET_CLI_TELEMETRY_OPTOUT=1
 # Godot asks a login shell for PATH, and on a Mac that puts a .NET in /usr/local/bin before this one
@@ -83,7 +84,7 @@ mkdir -p "$out"
 "$engine/godot" --headless --path game --export-release Web "$out/index.html" > "$home/export.log" 2>&1 || true
 if [ ! -f "$out/index.wasm" ] || [ ! -f "$out/index.pck" ] || grep -q 'Failed to build\|Failed to export' "$home/export.log"; then
   grep -E 'ERROR|error' "$home/export.log" | sort -u | head -20 >&2
-  find "$home/Library/Application Support/Godot/mono" -name msbuild_issues.csv -exec grep -h '^error' {} + 2>/dev/null | cut -c1-300 | sort -u | head -20 >&2
+  find "$home" -name msbuild_issues.csv -exec grep -h '^error' {} + 2>/dev/null | cut -c1-300 | sort -u | head -20 >&2
   exit 1
 fi
 ls -lh "$out"
