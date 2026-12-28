@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 namespace OpenCity.Sim;
 
 /// <summary>The cities on the start screen. All were played from an empty map by the commands and the money a player has; tools/bench plays them again.</summary>
@@ -19,7 +17,7 @@ public static class DemoSave
     {
         var name = size switch { DemoSize.Small => "small.city.gz", DemoSize.Roads => "roads.city.gz", _ => "transit.city.gz" };
         using var packed = typeof(DemoSave).Assembly.GetManifestResourceStream(name) ?? throw new FileNotFoundException(name);
-        using var save = new GZipStream(packed, CompressionMode.Decompress);
+        using var save = Deflate.GZipReader(packed);
         return SaveGame.Load(save);
     }
 }

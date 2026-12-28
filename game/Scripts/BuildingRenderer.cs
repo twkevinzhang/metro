@@ -191,7 +191,7 @@ public partial class BuildingRenderer : Node3D
 
     private static void DetailRange(out float shadowEnd, out float end)
     {
-        end = Settings.Quality switch { 0 => 350, 1 => 500, 2 => 700, _ => 1000 };
+        end = Settings.Quality switch { 0 => 350, 1 => 500, _ => 1000 };
         shadowEnd = end * 0.45f;
     }
 

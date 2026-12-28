@@ -72,12 +72,18 @@ public partial class Main
             _autosave.Saved(w.Clock.Tick, Host.Orders);
         });
         if (city is null) return;
-        var (at, saves) = (DateTime.Now, Saves);
-        _keeping = _keeping.ContinueWith(_ =>
+        var (at, saves) = (Web.Now, Saves);
+        void Write()
         {
             try { saves.AddAuto(city, at, picture); }
             catch (Exception e) { GD.PushError($"autosave failed: {e.Message}"); }
-        }, TaskScheduler.Default);
+        }
+        if (Web.On)
+        {
+            Write();
+            Web.KeepFiles();
+        }
+        else _keeping = _keeping.ContinueWith(_ => Write(), TaskScheduler.Default);
     }
 
     /// <summary>The city from where the player looks at it, drawn aside: the panels stay on the screen. Null when nothing is drawn, as in a minimised window.</summary>

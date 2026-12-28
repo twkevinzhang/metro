@@ -9,7 +9,7 @@ namespace OpenCity.Game;
 public partial class PedestrianRenderer : Node3D
 {
     /// <summary>By picture quality: metres from the middle of the view to the last person drawn, and how many at most.</summary>
-    private static readonly (float Reach, int Most)[] Limits = [(200, 500), (300, 1000), (400, 1500), (500, 2000)];
+    private static readonly (float Reach, int Most)[] Limits = [(200, 500), (300, 1000), (500, 2000)];
 
     /// <summary>Beyond this distance from the camera arms are thinner than a pixel.</summary>
     private const float Near = 110;

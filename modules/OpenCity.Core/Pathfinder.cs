@@ -30,7 +30,7 @@ public sealed class Pathfinder : ITravelTimes
     private int _costsEpoch = int.MinValue;
     private int _graphVersion = -1;
     private long _useCounter;
-    private readonly PriorityQueue<int, float> _open = new();
+    private readonly Frontier _open = new();
 
     private sealed class Tree
     {
@@ -231,19 +231,21 @@ public sealed class Pathfinder : ITravelTimes
         for (var k = 0; k < (_bound[destCell] ? 4 : 1); k++)
         {
             t.Dist[d0 + k] = 0;
-            pq.Enqueue(d0 + k, 0);
+            pq.Add(d0 + k, 0);
         }
-        while (pq.TryDequeue(out var node, out var dist))
+        int[] into = _into, from = _fromNode, links = _links, next = t.Next;
+        float[] costs = _costs, dists = t.Dist;
+        while (pq.TryTake(out var node, out var dist))
         {
-            if (dist > t.Dist[node]) continue;
-            for (var i = _into[node]; i < _into[node + 1]; i++)
+            if (dist > dists[node]) continue;
+            for (int i = into[node], end = into[node + 1]; i < end; i++)
             {
-                var nd = dist + _costs[i];
-                var un = _fromNode[i];
-                if (nd >= t.Dist[un]) continue;
-                t.Dist[un] = nd;
-                t.Next[un] = _links[i];
-                pq.Enqueue(un, nd);
+                var nd = dist + costs[i];
+                var un = from[i];
+                if (nd >= dists[un]) continue;
+                dists[un] = nd;
+                next[un] = links[i];
+                pq.Add(un, nd);
             }
         }
         t.Epoch = Epoch;

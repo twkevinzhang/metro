@@ -16,7 +16,7 @@ public partial class Main
         DisplayServer.WindowSetSize(new Vector2I(1280, 720));
         _hud.HideStart();
         await Wait(0.5);
-        foreach (var size in Enum.GetValues<DemoSize>().Reverse())
+        foreach (var size in Enum.GetValues<DemoSize>().AsEnumerable().Reverse())
         {
             PlayDemo(size);
             await Wait(1.5);

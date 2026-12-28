@@ -234,12 +234,24 @@ public sealed partial class ResidentLife
     /// <summary>The minute by which this share of the people between two minutes has set out, going by <see cref="ResidentSpecs.ShopHours"/>.</summary>
     public static int BusyMinute(int from, int to, int weekday, double share)
     {
-        int Busy(int minute) => ResidentSpecs.ShopHours[weekday][(minute - Shared.ShopFromMinute) / 60];
+        var hours = ResidentSpecs.ShopHours[weekday];
+        int HourOf(int minute) => (minute - Shared.ShopFromMinute) / 60;
+        int EndOf(int minute) => Math.Min(to, Shared.ShopFromMinute + (HourOf(minute) + 1) * 60);
         long all = 0;
-        for (var m = from; m < to; m++) all += Busy(m);
+        for (var m = from; m < to; m = EndOf(m)) all += (long)hours[HourOf(m)] * (EndOf(m) - m);
         var left = share * all;
-        for (var m = from; m < to; m++)
-            if ((left -= Busy(m)) < 0) return m;
+        for (var m = from; m < to; m = EndOf(m))
+        {
+            var busy = hours[HourOf(m)];
+            var hour = (long)busy * (EndOf(m) - m);
+            if (left >= hour)
+            {
+                left -= hour;
+                continue;
+            }
+            while ((left -= busy) >= 0) m++;
+            return m;
+        }
         return to - 1;
     }
 

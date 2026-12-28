@@ -75,7 +75,7 @@ public partial class Main
         Host.ReadLocked(w => _selected = w.Buildings.First(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && w.UpgradeNeeds(b) != UpgradeNeed.None)!.Cell);
         await Look("card-grow", home, 420, 45);
         GD.Print($"maps needs={_data.Selected?.Needs}");
-        for (var q = 0; q < 4; q++)
+        for (var q = 0; q < 3; q++)
         {
             if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
             Settings.SetQuality(q);
@@ -390,7 +390,7 @@ public partial class Main
         SetSpeed(GameSpeed.Paused);
         await Wait(1);
         var (quality, light) = (Settings.Quality, Settings.NightLight);
-        for (var q = 0; q < 4; q++)
+        for (var q = 0; q < 3; q++)
         {
             if (_only.Length > 0 && !$"bright-{q}".StartsWith(_only)) continue;
             Settings.SetQuality(q);
@@ -405,10 +405,10 @@ public partial class Main
                 Rig.Yaw = Mathf.DegToRad(10);
                 Domains.Light = hour;
                 // global illumination would take minutes to follow the hour: it starts afresh
-                if (q == 3) Settings.SetQuality(2);
+                if (q == 2) Settings.SetQuality(1);
                 await Wait(0.5);
                 Settings.SetQuality(q);
-                await Wait(q == 3 ? 6 : 1.5);
+                await Wait(q == 2 ? 6 : 1.5);
                 RenderingServer.ForceDraw();
                 GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"bright-{q}-{hour:00}-{bright}.png"));
                 GD.Print($"bright {q} {hour} {bright}");

@@ -250,6 +250,7 @@ public partial class Hud
                 return;
             }
             _main.Saves.Delete(s.Id);
+            Web.KeepFiles();
             FillSaves();
         };
         Tip(bin, "deleteSave");

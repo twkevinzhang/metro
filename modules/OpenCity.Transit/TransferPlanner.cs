@@ -3,12 +3,7 @@ namespace OpenCity.Sim;
 /// <summary>Plans trips that use both: a bus to the metro, from the metro, or at both ends.</summary>
 internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, BusNetwork buses, Walk walk)
 {
-    /// <summary>One way between a station and the far end of the trip; stops are -1 on foot.</summary>
-    private readonly record struct Access(int Station, float Seconds, int StopA, int StopB);
-
     private readonly List<(int station, List<int> stops)> _interchanges = [];
-    private readonly List<Access> _accessIn = [], _accessOut = [];
-    private readonly List<int> _nearFrom = [], _nearTo = [];
     private (int metro, int bus) _interchangeVersion = (-1, -1);
 
     public bool IsInterchange(Int2 stop)
@@ -20,20 +15,18 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     }
 
     /// <summary>Best door-to-door physics seconds for a trip that uses the metro and a bus at one or both ends, or +inf.</summary>
-    public float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan, bool atRush)
+    public float Seconds(TripEnd from, TripEnd to, out RidePlan plan, bool atRush)
     {
         plan = default;
         if (metro.Lines.Count == 0 || buses.Lines.Count + buses.Coaches.Count == 0) return float.PositiveInfinity;
         RefreshInterchanges();
         if (_interchanges.Count == 0) return float.PositiveInfinity;
-        buses.StopsNear(from, _nearFrom);
-        buses.StopsNear(to, _nearTo);
-        if (_nearFrom.Count == 0 && _nearTo.Count == 0) return float.PositiveInfinity;
-        FindAccess(from, _nearFrom, _accessIn, outbound: false, atRush);
-        FindAccess(to, _nearTo, _accessOut, outbound: true, atRush);
+        if (from.Stops.Count == 0 && to.Stops.Count == 0) return float.PositiveInfinity;
+        var into = from.AccessFor(outbound: false, atRush) ??= FindAccess(from, outbound: false, atRush);
+        var outOf = to.AccessFor(outbound: true, atRush) ??= FindAccess(to, outbound: true, atRush);
         var best = float.PositiveInfinity;
-        foreach (var o in _accessOut)
-        foreach (var i in _accessIn)
+        foreach (var o in outOf)
+        foreach (var i in into)
         {
             if (i.Station == o.Station || (i.StopA < 0 && o.StopA < 0) || i.Seconds + o.Seconds >= best) continue;
             var total = i.Seconds + o.Seconds + metro.Plan(i.Station, o.Station, out _);
@@ -45,26 +38,34 @@ internal sealed class TransferPlanner(StationMap stations, MetroNetwork metro, B
     }
 
     /// <summary>Quickest way on foot and quickest by bus between a door and each station within reach.</summary>
-    private void FindAccess(Doorsteps at, List<int> near, List<Access> into, bool outbound, bool atRush)
+    private List<Access> FindAccess(TripEnd at, bool outbound, bool atRush)
     {
-        into.Clear();
-        foreach (var id in metro.Served)
-            if (stations.OnFoot(at, id)) into.Add(new Access(id, walk.Seconds(at, stations.Stop(id)!.Value), -1, -1));
-        if (near.Count == 0) return;
+        var into = new List<Access>();
+        foreach (var (id, seconds) in at.Stations) into.Add(new Access(id, seconds, -1, -1));
+        if (at.Stops.Count == 0) return into;
         foreach (var (station, stops) in _interchanges)
         {
             if (!stations.IsOpen(station)) continue;
             var there = stations.Stop(station)!.Value;
             var best = new Access(station, float.PositiveInfinity, -1, -1);
             foreach (var hub in stops)
-            foreach (var stop in near)
             {
-                var (a, b) = outbound ? (hub, stop) : (stop, hub);
-                var t = buses.Plan(a, b, out _, atRush) + walk.Seconds(hub, there) + walk.Seconds(at, stop);
-                if (t < best.Seconds) best = new Access(station, t, a, b);
+                var over = walk.Seconds(hub, there);
+                float[]? times = null;
+                var number = buses.NumberOf(hub);
+                foreach (var (stop, its, seconds) in at.Stops)
+                {
+                    float ride;
+                    if (outbound) ride = buses.SamePlace(hub, stop) ? float.PositiveInfinity : BusNetwork.Ride(buses.TimesTo(stop, atRush), number);
+                    else if (times is null && (buses.SamePlace(stop, hub) || (times = buses.TimesTo(hub, atRush)) is null)) continue;
+                    else ride = BusNetwork.Ride(times, its);
+                    var t = ride + over + seconds;
+                    if (t < best.Seconds) best = outbound ? new Access(station, t, hub, stop) : new Access(station, t, stop, hub);
+                }
             }
             if (float.IsFinite(best.Seconds)) into.Add(best);
         }
+        return into;
     }
 
     private void RefreshInterchanges()

@@ -23,7 +23,8 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
 
     private readonly record struct Walk(float Seconds, Crossing[] Over);
 
-    private readonly Dictionary<(Footing, Footing), float> _seconds = [];
+    /// <summary>By <see cref="Key"/>: this is asked for all the time, and a plain number is found faster than two places.</summary>
+    private readonly Dictionary<long, float> _seconds = [];
     private readonly Dictionary<(Footing, Footing), Walk> _walks = [];
     private readonly PriorityQueue<(int Cell, double Across), double> _ahead = new();
     private readonly Queue<(int Cell, int Steps)> _open = new();
@@ -52,23 +53,26 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
     private (Footing From, Footing To, float Seconds) Shortest(Doorsteps from, Doorsteps to, int cells)
     {
         var best = (From: from.Count > 0 ? from[0] : new(-1), To: to.Count > 0 ? to[0] : new(-1), Seconds: float.PositiveInfinity);
+        Refresh();
         for (var i = 0; i < from.Count; i++)
         for (var j = 0; j < to.Count; j++)
         {
             var (a, b) = (from[i], to[j]);
-            if (InBounds(a) && InBounds(b) && Between(a, b) <= cells && OneWay(a, b) is var t && t < best.Seconds) best = (a, b, t);
+            if (InBounds(a) && InBounds(b) && (cells == int.MaxValue || Between(a, b) <= cells) && OneWay(a, b) is var t && t < best.Seconds) best = (a, b, t);
         }
         return best;
     }
 
     private float OneWay(Footing from, Footing to)
     {
-        Refresh();
-        if (_seconds.TryGetValue((from, to), out var known)) return known;
+        var key = Key(from, to);
+        if (_seconds.TryGetValue(key, out var known)) return known;
         // there and back are the same: many go to one place, and from there home again
-        if (!_seconds.TryGetValue((to, from), out var seconds)) seconds = Measure(from, to);
-        return _seconds[(from, to)] = seconds;
+        if (!_seconds.TryGetValue(Key(to, from), out var seconds)) seconds = Measure(from, to);
+        return _seconds[key] = seconds;
     }
+
+    private static long Key(Footing from, Footing to) => (long)(from.Cell * 8 + from.Side + 1) << 32 | (uint)(to.Cell * 8 + to.Side + 1);
 
     public float SetOut(Doorsteps from, Doorsteps to, double now) => SetOut(from, to, now, out _, out _);
 

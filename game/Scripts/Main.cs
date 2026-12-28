@@ -79,6 +79,7 @@ public partial class Main : Node3D
         Saves = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
         Saves.Adopt(ProjectSettings.GlobalizePath("user://city.json"));
         Rig = Add(new CameraRig());
+        if (Web.On) Add(new WebGestures());
         _dayNight = Add(new DayNight());
         _scenery = Add(new Scenery());
         _roads = Add(new RoadRenderer());
@@ -330,9 +331,10 @@ public partial class Main : Node3D
             var png = img.SavePngToBuffer();
             Host.ReadLocked(w =>
             {
-                Saves.Add(w, DateTime.Now, png);
+                Saves.Add(w, Web.Now, png);
                 _autosave.Saved(w.Clock.Tick, Host.Orders);
             });
+            Web.KeepFiles();
             _hud.Saved();
         }
         catch (Exception e)
@@ -521,6 +523,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        if (Web.On) Host.Pump(delta);
         // time is jumping behind the curtain: the city is drawn again once it has arrived
         if (Host.SkipProgress is not null)
         {
@@ -907,7 +910,7 @@ public partial class Main : Node3D
         var quality = Settings.Quality;
         Settings.SetQuality(1);
         _hud.ShowSettings();
-        _hud.PickQuality(3);
+        _hud.PickQuality(2);
         await Shot("8-ask-quality", At(shop.X, shop.Y), 230, 42, 15);
         _hud.Answer(true);
         await Wait(1.5);

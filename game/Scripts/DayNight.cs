@@ -57,16 +57,20 @@ public partial class DayNight : Node3D
         _moon = new DirectionalLight3D { LightColor = new Color(0.55f, 0.65f, 1f), ShadowEnabled = false };
         AddChild(_moon);
         _moon.RotationDegrees = new Vector3(-55, 140, 0);
+        if (Web.On) (_env.AdjustmentEnabled, _env.AdjustmentSaturation) = (true, WebSaturation);
         ApplyQuality();
         Settings.Changed += ApplyQuality;
     }
+
+    /// <summary>A browser's renderer has no light thrown back between buildings, and shows colours stronger.</summary>
+    private const float WebAmbient = 3f, WebSaturation = 0.8f;
 
     public override void _ExitTree() => Settings.Changed -= ApplyQuality;
 
     /// <summary>How much of a phone's resolution the city is drawn at; the interface keeps all of it.</summary>
     private const float PhoneScale = 0.5f;
 
-    /// <summary>Low drops to a lean renderer; ultra adds full global illumination.</summary>
+    /// <summary>Low drops to a lean renderer; high adds full global illumination.</summary>
     private void ApplyQuality()
     {
         var q = Settings.Quality;
@@ -74,7 +78,7 @@ public partial class DayNight : Node3D
         _env.SsilEnabled = q >= 2;
         _env.SsilRadius = 6;
         _env.SsilIntensity = 1.2f;
-        _env.SdfgiEnabled = q >= 3;
+        _env.SdfgiEnabled = q >= 2;
         _env.SdfgiUseOcclusion = true;
         _env.SdfgiCascades = 6;
         _env.SdfgiMinCellSize = 0.8f;
@@ -84,7 +88,7 @@ public partial class DayNight : Node3D
         RenderingServer.DirectionalShadowAtlasSetSize(q switch { 0 => 2048, 1 => 4096, _ => 8192 }, true);
         var vp = GetViewport();
         vp.Scaling3DScale = TouchMode.On ? PhoneScale : q == 0 ? 0.75f : 1f;
-        vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 or 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
+        vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
     }
 
     /// <param name="pale">How far the city is into its domain-map look: near-white surfaces need much less light to keep their shape.</param>
@@ -113,7 +117,7 @@ public partial class DayNight : Node3D
         // brighter nights are the moon's and the sky's doing: lamps and windows keep their own light and do not burn out.
         // global illumination does without most of the sky's share, so there the moon does more
         var lit = Settings.NightLight * Night;
-        _moon.LightEnergy = Night * 0.1f + lit * (Settings.Quality == 3 ? 0.75f : 0.45f);
+        _moon.LightEnergy = Night * 0.1f + lit * (Settings.Quality == 2 ? 0.75f : 0.45f);
 
         var dayTop = new Color(0.30f, 0.52f, 0.86f);
         var dayHorizon = new Color(0.66f, 0.76f, 0.86f);
@@ -130,7 +134,7 @@ public partial class DayNight : Node3D
         _sky.SetShaderParameter("night_top", new Vector3(nightTop.R, nightTop.G, nightTop.B));
         _sky.SetShaderParameter("night_horizon", new Vector3(nightHorizon.R, nightHorizon.G, nightHorizon.B));
         // low daytime ambient keeps shadow sides readable: the city should look lit, not flat
-        _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit;
+        _env.AmbientLightEnergy = (Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit) * (Web.On ? WebAmbient : 1);
         _env.AmbientLightSkyContribution = 1 - 0.4f * lit;
         _env.AmbientLightColor = new Color(0.45f, 0.55f, 0.8f);
         _env.FogLightColor = hor.Darkened(0.25f);
