@@ -99,7 +99,9 @@ public class GesturesTests
     {
         Down(0, 100, 100);
         Down(1, 0, 101);
-        Move(1, 0, 99);
+        Move(1, -20, 101);
+        _seen.Clear();
+        Move(1, -20, 99);
         Assert.InRange(Assert.Single(_seen).Turn, 0.01f, 0.03f);
     }
 
@@ -114,6 +116,66 @@ public class GesturesTests
         Assert.Equal((180f, 100f), (_seen[^1].At.X, _seen[^1].At.Y));
         Assert.Equal(_seen[0].At, _seen[1].From);
         Assert.Equal(1, _seen[0].Zoom * _seen[1].Zoom, 0.001);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void TwoFingersUpOrDownSideBySideTilt(int way)
+    {
+        Down(0, 100, 300);
+        Down(1, 200, 310);
+        for (var n = 1; n <= 10; n++)
+        {
+            Move(0, 100 + n % 2, 300 + way * 6 * n);
+            Move(1, 200, 310 + way * 5 * n);
+        }
+        Assert.All(_seen, g => Assert.Equal(GestureKind.Tilt, g.Kind));
+        Assert.Equal(way * 55, _seen.Sum(g => g.At.Y - g.From.Y), 0.01);
+    }
+
+    [Fact]
+    public void WhatTwoFingersBeganTheyGoOnWith()
+    {
+        Down(0, 100, 300);
+        Down(1, 200, 300);
+        Move(0, 100, 320);
+        Move(1, 200, 320);
+        Move(1, 300, 320);
+        Assert.All(_seen, g => Assert.Equal(GestureKind.Tilt, g.Kind));
+        Up(0, 100, 320);
+        Up(1, 300, 320);
+        _seen.Clear();
+        Down(0, 100, 300);
+        Down(1, 200, 300);
+        Move(1, 230, 300);
+        Move(0, 100, 340);
+        Move(1, 230, 340);
+        Assert.All(_seen, g => Assert.Equal(GestureKind.View, g.Kind));
+    }
+
+    [Fact]
+    public void FingersThatPartUpAndDownZoom()
+    {
+        Down(0, 100, 200);
+        Down(1, 100, 300);
+        Move(0, 100, 150);
+        Move(1, 100, 350);
+        Assert.All(_seen, g => Assert.Equal(GestureKind.View, g.Kind));
+        Assert.Equal(2, _seen.Aggregate(1f, (z, g) => z * g.Zoom), 0.001);
+    }
+
+    [Fact]
+    public void TwoFingersThatHardlyMoveDoNothing()
+    {
+        Down(0, 100, 100);
+        Down(1, 200, 100);
+        Move(0, 103, 104);
+        Move(1, 198, 105);
+        Up(0, 103, 104);
+        Up(1, 198, 105);
+        Assert.Empty(_seen);
+        AssertATapWorks();
     }
 
     [Fact]

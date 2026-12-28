@@ -78,6 +78,10 @@ public partial class TouchInput : Node
                     rig.Hold(At(g.From), at, g.Zoom, g.Turn);
                     tools.LookAway();
                     break;
+                case GestureKind.Tilt:
+                    rig.TiltBy(g.At.Y - g.From.Y);
+                    tools.LookAway();
+                    break;
                 case GestureKind.Tap:
                     tools.Tap(at);
                     break;

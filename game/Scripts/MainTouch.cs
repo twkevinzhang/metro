@@ -292,6 +292,29 @@ public partial class Main
         Finger(0, _hud.LevelPoint + new Vector2(0, 100), false);
         await Settle();
         Check("tilt", Rig.Pitch > pitch + 0.2f && Math.Abs(Rig.Yaw - 2) < 0.001f, $"{pitch} {Rig.Pitch} {Rig.Yaw}");
+        // two fingers side by side do the same, wherever the map stays
+        async Task Tilt(string name)
+        {
+            (Rig.Yaw, Rig.Pitch) = (2, Mathf.DegToRad(30));
+            await Settle();
+            var target = Rig.Target;
+            Finger(0, mid - x, true);
+            Finger(1, mid + x, true);
+            for (var n = 1; n <= 10; n++)
+            {
+                await Pull(0, mid - x + new Vector2(0, 10 * (n - 1)), mid - x + new Vector2(0, 10 * n));
+                await Pull(1, mid + x + new Vector2(0, 10 * (n - 1)), mid + x + new Vector2(0, 10 * n));
+            }
+            Finger(0, mid - x + new Vector2(0, 100), false);
+            Finger(1, mid + x + new Vector2(0, 100), false);
+            await Settle();
+            Check(name, Rig.Pitch > Mathf.DegToRad(30) + 0.2f && Math.Abs(Rig.Yaw - 2) < 0.001f && Rig.Target.DistanceTo(target) < 0.5f && Tools.Draft.End is null, $"{Rig.Pitch} {Rig.Yaw} {target} {Rig.Target}");
+        }
+        await Tilt("tilt-fingers");
+        Tools.SetTool(Tool.Road2);
+        await Tilt("tilt-fingers-tool");
+        LeaveCity();
+        await Frames(3);
         await FingerTap(_hud.LevelPoint);
         Check("level", Math.Abs(Mathf.RadToDeg(Rig.Yaw) + 35) < 0.1f && Math.Abs(Mathf.RadToDeg(Rig.Pitch) - 48) < 0.1f, $"{Rig.Yaw} {Rig.Pitch}");
         // with nothing in hand one finger moves the map
