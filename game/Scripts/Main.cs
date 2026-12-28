@@ -330,9 +330,10 @@ public partial class Main : Node3D
             var png = img.SavePngToBuffer();
             Host.ReadLocked(w =>
             {
-                Saves.Add(w, DateTime.Now, png);
+                Saves.Add(w, Web.Now, png);
                 _autosave.Saved(w.Clock.Tick, Host.Orders);
             });
+            Web.KeepFiles();
             _hud.Saved();
         }
         catch (Exception e)
@@ -521,6 +522,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        if (Web.On) Host.Pump(delta);
         // time is jumping behind the curtain: the city is drawn again once it has arrived
         if (Host.SkipProgress is not null)
         {

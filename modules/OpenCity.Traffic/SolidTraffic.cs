@@ -1436,7 +1436,7 @@ public sealed class SolidTraffic
     private void Awake(Action<Car> act)
     {
         var all = _bodies.All;
-        if (all.Count < RigidBodies<Car>.Parallel)
+        if (all.Count < RigidBodies<Car>.Parallel || OperatingSystem.IsBrowser())
         {
             foreach (var c in all)
                 if (!c.Asleep) act(c);

@@ -72,7 +72,7 @@ public sealed class MetroLine
             Z[i] = (b.Cell.Y + b.Size / 2f) * Grid.CellMeters;
         }
         var hops = MetroTrack.Lay(Stations.Select(id => buildings.Lot(id)).Select(b => (b.Cell, b.Kind == BuildingKind.MetroPortal)).ToArray(), Loop);
-        Track = Loop ? hops : [.. hops, .. hops.Reverse().Select(h => h.Back())];
+        Track = Loop ? hops : [.. hops, .. hops.AsEnumerable().Reverse().Select(h => h.Back())];
         CycleSeconds = 0;
         Arrives = new double[n];
         for (var i = 0; i < n; i++)

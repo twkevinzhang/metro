@@ -16,6 +16,8 @@ public sealed class SimHost
     private const double SkipSliceMs = 12;
     /// <summary>The same at the two fast speeds, where the city is on show meanwhile. What does not fit is dropped: the clock runs slower, and never ahead of the city.</summary>
     private const double FastSliceMs = 8;
+    /// <summary>The same at normal speed in a browser, where the city is worked out between two pictures and not beside them.</summary>
+    private const double BrowserSliceMs = 20;
 
     /// <summary>
     /// Ticks a real second at each speed: at normal speed a game minute. The two fast ones estimate every journey instead of driving it
@@ -164,8 +166,9 @@ public sealed class SimHost
             var done = 0;
             try
             {
-                var sw = estimates ? Stopwatch.StartNew() : null;
-                while (done < n && !World.Budget.Bankrupt && !(sw?.Elapsed.TotalMilliseconds > FastSliceMs))
+                var slice = OperatingSystem.IsBrowser() ? BrowserSliceMs : estimates ? FastSliceMs : double.PositiveInfinity;
+                var sw = Stopwatch.StartNew();
+                while (done < n && !World.Budget.Bankrupt && sw.Elapsed.TotalMilliseconds <= slice)
                 {
                     World.Step();
                     done++;
@@ -189,6 +192,8 @@ public sealed class SimHost
     {
         if (_running) return;
         _running = true;
+        // a browser has no thread to spare: there the game calls Pump every frame
+        if (OperatingSystem.IsBrowser()) return;
         _thread = new Thread(Loop) { IsBackground = true, Name = "opencity-sim" };
         _thread.Start();
     }

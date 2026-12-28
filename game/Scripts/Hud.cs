@@ -136,7 +136,7 @@ public partial class Hud : CanvasLayer
     private static Theme MakeTheme()
     {
         var cjk = new SystemFont { FontNames = ["PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "Heiti TC"] };
-        var font = new FontVariation { BaseFont = ThemeDB.FallbackFont, Fallbacks = [cjk] };
+        var font = new FontVariation { BaseFont = ThemeDB.FallbackFont, Fallbacks = [Web.Cjk() ?? cjk] };
         var theme = new Theme { DefaultFont = font };
         var tip = Panel(0.96f);
         tip.ContentMarginLeft = tip.ContentMarginRight = 10;
@@ -1125,6 +1125,7 @@ public partial class Hud : CanvasLayer
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
             b.Pressed += () => PickQuality(level);
             _qualityButtons[i] = b;
+            b.Visible = i <= Settings.QualityMost;
             q.AddChild(TouchMode.Fit(b));
         }
     }

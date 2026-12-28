@@ -57,9 +57,13 @@ public partial class DayNight : Node3D
         _moon = new DirectionalLight3D { LightColor = new Color(0.55f, 0.65f, 1f), ShadowEnabled = false };
         AddChild(_moon);
         _moon.RotationDegrees = new Vector3(-55, 140, 0);
+        if (Web.On) (_env.AdjustmentEnabled, _env.AdjustmentSaturation) = (true, WebSaturation);
         ApplyQuality();
         Settings.Changed += ApplyQuality;
     }
+
+    /// <summary>A browser's renderer has no light thrown back between buildings, and shows colours stronger.</summary>
+    private const float WebAmbient = 3f, WebSaturation = 0.8f;
 
     public override void _ExitTree() => Settings.Changed -= ApplyQuality;
 
@@ -127,7 +131,7 @@ public partial class DayNight : Node3D
         _sky.SetShaderParameter("night_top", new Vector3(nightTop.R, nightTop.G, nightTop.B));
         _sky.SetShaderParameter("night_horizon", new Vector3(nightHorizon.R, nightHorizon.G, nightHorizon.B));
         // low daytime ambient keeps shadow sides readable: the city should look lit, not flat
-        _env.AmbientLightEnergy = Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit;
+        _env.AmbientLightEnergy = (Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit) * (Web.On ? WebAmbient : 1);
         _env.AmbientLightSkyContribution = 1 - 0.4f * lit;
         _env.AmbientLightColor = new Color(0.45f, 0.55f, 0.8f);
         _env.FogLightColor = hor.Darkened(0.25f);
