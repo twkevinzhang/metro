@@ -1110,13 +1110,13 @@ public partial class Hud : CanvasLayer
         }
 
         var group = new ButtonGroup();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 3; i++)
         {
             var b = new Button { ToggleMode = true, ButtonGroup = group, CustomMinimumSize = new Vector2(52, 32), FocusMode = Control.FocusModeEnum.None, Flat = true };
             var bars = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
             bars.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             bars.AddThemeConstantOverride("separation", 3);
-            for (var k = 0; k <= 3; k++)
+            for (var k = 0; k < 3; k++)
                 bars.AddChild(new ColorRect { CustomMinimumSize = new Vector2(6, 6 + k * 4), SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, Color = k <= i ? Colors.White : new Color(1, 1, 1, 0.18f), MouseFilter = Control.MouseFilterEnum.Ignore });
             b.AddChild(bars);
             var level = i;
@@ -1125,12 +1125,11 @@ public partial class Hud : CanvasLayer
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
             b.Pressed += () => PickQuality(level);
             _qualityButtons[i] = b;
-            b.Visible = i <= Settings.QualityMost;
             q.AddChild(TouchMode.Fit(b));
         }
     }
 
-    private readonly Button[] _qualityButtons = new Button[4];
+    private readonly Button[] _qualityButtons = new Button[3];
 
     /// <summary>
     /// Heavy graphics are asked about twice: before switching, and again once the player has seen how the game runs with them.

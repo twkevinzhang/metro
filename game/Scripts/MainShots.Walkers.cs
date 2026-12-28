@@ -68,7 +68,7 @@ public partial class Main
         }
         await Look("near", busy, 26, 25, 20);
         await Look("midway", midway, 45, 45, 35);
-        for (var q = 0; q < 4; q++)
+        for (var q = 0; q < 3; q++)
         {
             Settings.SetQuality(q);
             await Look($"quality-{q}", busy, 70, 35, 35);
