@@ -82,7 +82,7 @@ public static class AdviserLines
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Outsiders or AdviceFact.Unschooled => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
-            AdviceFact.Happiness => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
+            AdviceFact.Happiness or AdviceFact.CutProtest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
             _ => string.Format(L10n.T(Named()), share),
         };

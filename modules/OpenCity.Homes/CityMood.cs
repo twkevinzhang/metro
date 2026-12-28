@@ -17,8 +17,9 @@ public enum ProtestTurn : byte
 /// <summary>A <see cref="CityMood"/> as it is kept.</summary>
 /// <param name="Turns">A protest begins or ends the coming morning.</param>
 /// <param name="Usual">How the average home lived before the protest.</param>
+/// <param name="Cut">As <see cref="CityMood.Cut"/>.</param>
 public readonly record struct SavedMood(float? Now, float? Before, (float Commute, float Health, float Leisure, float Work) Parts,
-    int[]? Cells, int Since, bool Turns, Wellbeing Usual);
+    int[]? Cells, int Since, bool Turns, Wellbeing Usual, float Cut = 0);
 
 /// <summary>How happy the city is, and whether its people take to the streets. It says what they do; closing the road is up to others.</summary>
 public sealed class CityMood
@@ -32,6 +33,10 @@ public sealed class CityMood
     public float? Before { get; private set; }
     /// <summary>What each part of happiness came to on average, 0..1.</summary>
     public (float Commute, float Health, float Leisure, float Work) Parts { get; private set; }
+    /// <summary>The share of the residents, or of the staff if that is larger, without power or water at the last midnight. To be set before the homes are counted.</summary>
+    public float Cut { get; set; }
+    /// <summary>Whether that alone keeps people on the streets.</summary>
+    public bool TooManyCut => Cut >= Happiness.TooManyCut;
     /// <summary>The protest under way, or null. The same object for as long as nothing about it changes.</summary>
     public Protest? Protest { get; private set; }
 
@@ -51,7 +56,8 @@ public sealed class CityMood
             return;
         }
         home.Day = day;
-        var felt = Protest is null ? day : Happiness.Better(home.Before ??= _usual, day);
+        // what an outage does to them is not the closed road's doing
+        var felt = Protest is null || TooManyCut ? day : Happiness.Better(home.Before ??= _usual, day);
         home.Value = Happiness.Of(felt);
         _sum = (_sum.People + people, _sum.Happy + people * home.Value, _sum.Commute + people * Happiness.CommuteMark(felt.Commute),
             _sum.Health + people * felt.Health, _sum.Leisure + people * felt.Leisure, _sum.Work + people * Happiness.WorkMark(felt.AtWork));
@@ -71,7 +77,7 @@ public sealed class CityMood
     /// <param name="homes">All of them in the order of their numbers, derelict ones too.</param>
     public void Decide(int population, IEnumerable<(HappinessState Home, int People)> homes)
     {
-        _turns = Protest is null ? Now < Happiness.StartsBelow && population >= Happiness.LeastPeople : Now is null or >= Happiness.EndsAt;
+        _turns = Protest is null ? (Now < Happiness.StartsBelow || TooManyCut) && population >= Happiness.LeastPeople : Now is null || Now >= Happiness.EndsAt && !TooManyCut;
         if (Protest is not null) return;
         if (_turns) RememberUsual(homes);
         else ForgetUsual(homes);
@@ -110,11 +116,11 @@ public sealed class CityMood
     }
 
     /// <summary>Null when there is nothing to keep.</summary>
-    public SavedMood? Capture() => Now is null && Protest is null ? null : new(Now, Before, Parts, Protest?.Cells, Protest?.SinceDay ?? 0, _turns, _usual);
+    public SavedMood? Capture() => Now is null && Protest is null ? null : new(Now, Before, Parts, Protest?.Cells, Protest?.SinceDay ?? 0, _turns, _usual, Cut);
 
     public void Restore(in SavedMood saved)
     {
-        (Now, Before, Parts, _turns, _usual) = (saved.Now, saved.Before, saved.Parts, saved.Turns, saved.Usual);
+        (Now, Before, Parts, _turns, _usual, Cut) = (saved.Now, saved.Before, saved.Parts, saved.Turns, saved.Usual, saved.Cut);
         Protest = saved.Cells is null ? null : new(saved.Cells, saved.Since);
     }
 

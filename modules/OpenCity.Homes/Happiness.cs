@@ -26,6 +26,8 @@ public static class Happiness
     public const float WorstJobless = 0.5f;
     /// <summary>The city's average below which a protest begins, and at which it ends.</summary>
     public const float StartsBelow = 0.6f, EndsAt = 0.7f;
+    /// <summary>With this share of the residents or of the staff without power or water, people protest however happy the city is on average.</summary>
+    public const float TooManyCut = 1 / 3f;
     /// <summary>A village does not take to the streets.</summary>
     public const int LeastPeople = 2_000;
 

@@ -38,6 +38,24 @@ public class HappinessTests
         Assert.Equal(homes.Sum(h => h.Occupants * h.Happiness.Value) / people, w.CityHappiness!.Value, 3);
     }
 
+    /// <summary>The lights go out late in a good day: the city on average is still content, and there is a protest in the morning all the same.</summary>
+    [Fact]
+    public void WithTooManyCutOff_PeopleProtest_HoweverHappyTheCityIs()
+    {
+        var w = MallTown.Create(homes: 64, factories: 40);
+        Assert.True(w.PlaceRoad(new(60, MallTown.Y - 4), new(60, MallTown.Y - 1), 2));
+        ToMidnight(w);
+        w.RunTo(w.Clock.Day + 1, 7);
+        Assert.Null(w.ProtestNow);
+        w.RunTo(w.Clock.Day, 22);
+        foreach (var b in w.Buildings.Where(b => b is { Kind: BuildingKind.PowerPlant }).ToList()) w.Demolish(b!.Id);
+        w.RunTo(w.Clock.Day + 1, 0);
+        Assert.True(w.TooManyCut && w.CityHappiness >= Happiness.StartsBelow, $"happiness {w.CityHappiness}");
+        w.RunTo(w.Clock.Day, 7);
+        Assert.NotNull(w.ProtestNow);
+        Assert.Equal(AdviceFact.CutProtest, w.AdviceFrom(Adviser.Homes).Fact);
+    }
+
     /// <summary>Everything works; then both plants go, and later come back.</summary>
     [Fact]
     public void ABlackout_StopsServicesAndFirms_AndBringsPeopleOntoTheStreets_UntilItIsOver()

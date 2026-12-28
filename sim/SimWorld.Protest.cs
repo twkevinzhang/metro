@@ -12,6 +12,22 @@ public sealed partial class SimWorld
     /// <inheritdoc cref="CityMood.Parts"/>
     public (float Commute, float Health, float Leisure, float Work) HappinessParts => _mood.Parts;
 
+    /// <inheritdoc cref="CityMood.TooManyCut"/>
+    public bool TooManyCut => _mood.TooManyCut;
+
+    private float ShareCut()
+    {
+        int residents = 0, staff = 0, dark = 0, idle = 0;
+        foreach (var b in Buildings)
+        {
+            if (b is not { Kind: BuildingKind.Zoned, Abandoned: false }) continue;
+            var cut = b.HasUtilities ? 0 : b.Occupants;
+            if (b.Zone == ZoneType.Residential) (residents, dark) = (residents + b.Occupants, dark + cut);
+            else (staff, idle) = (staff + b.Occupants, idle + cut);
+        }
+        return Math.Max(dark / (float)Math.Max(1, residents), idle / (float)Math.Max(1, staff));
+    }
+
     /// <summary>Every home in the order of their numbers, derelict ones too.</summary>
     private IEnumerable<(HappinessState Home, int People)> HomesByNumber =>
         Buildings.Where(b => b is { Zone: ZoneType.Residential }).Select(b => (b!.Happiness, b.Occupants));
@@ -87,7 +103,7 @@ public sealed partial class SimWorld
         Now = m.Now, Before = m.Before,
         Parts = [m.Parts.Commute, m.Parts.Health, m.Parts.Leisure, m.Parts.Work],
         Cells = m.Cells, Since = m.Since, Turns = m.Turns,
-        Usual = [m.Usual.Commute, m.Usual.Health, m.Usual.Leisure, m.Usual.AtWork], Loss = ProtestLossYesterday,
+        Usual = [m.Usual.Commute, m.Usual.Health, m.Usual.Leisure, m.Usual.AtWork], Loss = ProtestLossYesterday, Cut = m.Cut,
     };
 
     /// <summary>Only once the roads and the bus lines are there.</summary>
@@ -98,7 +114,7 @@ public sealed partial class SimWorld
         _mood.Restore(new(d.Now, d.Before,
             d.Parts is [var commute, var health, var leisure, var work] ? (commute, health, leisure, work) : default,
             d.Cells is null ? null : [.. d.Cells.Where(c => c is >= 0 and < Grid.CellCount && Roads.Lanes[c] > 0)], d.Since, d.Turns,
-            d.Usual is [var usual, var healthy, var rested, .. var atWork] ? new(usual, healthy, rested, atWork is [var share] ? share : 1) : default));
+            d.Usual is [var usual, var healthy, var rested, .. var atWork] ? new(usual, healthy, rested, atWork is [var share] ? share : 1) : default, d.Cut));
         if (ProtestNow is not { } now) return;
         Traffic.SetClosed(now.Cells);
         Transit.Buses.RoadsClosed(Clock.PhysicsSeconds);

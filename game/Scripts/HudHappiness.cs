@@ -76,7 +76,7 @@ public partial class Hud
         _figure.AddThemeColorOverride("font_color", known ? MoodTone(mood.Now!.Value) : Colors.White);
         _moodScale.Set(known ? now : -1, lost, mood.Protest);
         _moodNote.Visible = !known || mood.Protest;
-        _moodNote.Text = known ? string.Format(L10n.T("mood.crowd"), $"{Happiness.EndsAt * 100:0}%") : L10n.T(mood.Population > 0 ? "mood.tomorrow" : "mood.nobody");
+        _moodNote.Text = known ? mood.Cut ? L10n.T("mood.crowd.cut") : string.Format(L10n.T("mood.crowd"), $"{Happiness.EndsAt * 100:0}%") : L10n.T(mood.Population > 0 ? "mood.tomorrow" : "mood.nobody");
         _moodNote.AddThemeColorOverride("font_color", known ? Palette.Bad.Lightened(0.25f) : Colors.White);
         var worst = Array.IndexOf(lost, lost.Max());
         for (var i = 0; i < MoodRows.Length; i++)

@@ -6,7 +6,7 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
+public enum AdviceFact : byte { None, Happiness, Protest, CutProtest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
@@ -27,7 +27,7 @@ public sealed partial class SimWorld
         {
             case Adviser.Homes:
                 if (CityHappiness is not { } happy) return default;
-                if (ProtestNow is not null) return new(AdviceGrade.Awful, AdviceFact.Protest, happy);
+                if (ProtestNow is not null) return new(AdviceGrade.Awful, TooManyCut ? AdviceFact.CutProtest : AdviceFact.Protest, happy);
                 return new(happy < Happiness.StartsBelow ? AdviceGrade.Awful : happy < Happiness.EndsAt ? AdviceGrade.Trouble : AdviceGrade.Fine, AdviceFact.Happiness, happy);
             case Adviser.Shops:
                 return Share(AdviceFact.Leaving, b => b.Zone == ZoneType.Commercial, b => b.Abandoned || b.BadDays > 0, 0.1f, 0.3f);

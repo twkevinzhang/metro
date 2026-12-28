@@ -118,6 +118,9 @@ public static class SaveGame
         public bool Turns { get; set; }
         /// <summary>Commute, health and leisure of the average home before the protest.</summary>
         public float[] Usual { get; set; } = [];
+        /// <summary>The share of the residents or the staff without power or water at the last midnight.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public float Cut { get; set; }
         public long Loss { get; set; }
     }
 

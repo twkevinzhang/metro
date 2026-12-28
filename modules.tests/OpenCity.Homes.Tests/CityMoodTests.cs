@@ -44,6 +44,27 @@ public class CityMoodTests
     [InlineData(0.7f, ProtestTurn.Ends)]
     public void Ends_OnlyOnceItIsWellAboveTheMark(float happiness, ProtestTurn turn) => Assert.Equal(turn, After(Protesting(), happiness));
 
+    [Theory]
+    [InlineData(0.34f, 2_000, ProtestTurn.Gathers)]
+    [InlineData(0.34f, 1_999, ProtestTurn.Stays)]
+    [InlineData(0.33f, 5_000, ProtestTurn.Stays)]
+    public void Begins_InAHappyTown_WhenAThirdHasNoPowerOrWater(float cut, int population, ProtestTurn turn) =>
+        Assert.Equal(turn, After(new() { Cut = cut }, 0.9f, population));
+
+    [Fact]
+    public void DoesNotEnd_BeforePowerAndWaterAreBack()
+    {
+        var mood = new CityMood { Cut = 0.5f };
+        Assert.Equal(ProtestTurn.Gathers, After(mood, 0.9f));
+        mood.Hold(Cells(10, 19), 7, []);
+        Assert.Equal(ProtestTurn.Stays, After(mood, 0.9f));
+        var again = new CityMood();
+        again.Restore(mood.Capture()!.Value);
+        Assert.True(again.TooManyCut);
+        mood.Cut = 0.2f;
+        Assert.Equal(ProtestTurn.Ends, After(mood, 0.9f));
+    }
+
     [Fact]
     public void AMorning_TurnsOnce()
     {

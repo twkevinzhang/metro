@@ -42,6 +42,7 @@ public sealed partial class SimWorld
         IndustryDaily();
         CountIdleLand();
         Life.CountOutings(ref _wentOut);
+        _mood.Cut = ShareCut();
         Life.ShareAtWork(ref _atWork);
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;

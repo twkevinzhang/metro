@@ -125,7 +125,8 @@ public sealed record CityFolk(List<Slice> Now, List<Slice> Lives, int Population
 /// <param name="Parts">How well each part did on average, in the order of <see cref="Happiness"/>'s weights.</param>
 /// <param name="Stand">For each part the residents it leaves content, so-so and unhappy.</param>
 /// <param name="Idle">Whether firms stand still without power or water.</param>
-public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bool Protest, int Population, bool Idle)
+/// <param name="Cut">Whether so many are without that it alone keeps people on the streets.</param>
+public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bool Protest, int Population, bool Idle, bool Cut)
 {
     /// <summary>From here on a part has nothing to complain about, and below the other it is what people complain about.</summary>
     internal const float Content = 0.8f, Sour = 0.4f;
@@ -158,7 +159,7 @@ public sealed record CityMood(float? Now, float[] Parts, List<Slice>[] Stand, bo
             new("mood.bad", "frown", Domains.Bad, count[part, 2]),
         }.FindAll(s => s.Amount > 0);
         return new(w.CityHappiness, [commute, health, leisure, work], [Of(0), Of(1), Of(2), Of(3)], protest, w.Population,
-            Array.Exists([.. w.Buildings], b => b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false, Occupants: > 0, HasUtilities: false }));
+            Array.Exists([.. w.Buildings], b => b is { Kind: BuildingKind.Zoned, Zone: not ZoneType.Residential, Abandoned: false, Occupants: > 0, HasUtilities: false }), w.TooManyCut);
     }
 }
 
