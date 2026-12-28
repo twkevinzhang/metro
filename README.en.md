@@ -56,7 +56,11 @@ They play quite differently. A road city is good for factories and can easily br
 
 ## Getting started
 
-There is no download yet, so you need to build it yourself. Install the .NET SDK and Godot 4.8 .NET with its export templates. The scripts look for them in `~/.dotnet` and `~/Applications/Godot_mono.app`; you can change that in `scripts/env.sh`. Then, on macOS:
+In the browser: <https://city.twkevinzhang.com>
+
+Downloads for macOS (Apple silicon), Windows 10 and Android are under [Releases](https://github.com/twkevinzhang/opencity/releases). macOS blocks the app the first time; go to System Settings → Privacy & Security and click Open Anyway.
+
+To build it yourself, install the .NET SDK and Godot 4.8 .NET with its export templates. The scripts look for them in `~/.dotnet` and `~/Applications/Godot_mono.app`; you can change that in `scripts/env.sh`. Then, on macOS:
 
 ```bash
 scripts/export.sh
@@ -93,6 +97,8 @@ scripts/export-web.sh                             # browser version into build/w
 python3 scripts/serve-web.py                      # play it at http://localhost:8792
 scripts/export-android.sh                         # Android version, build/opencity-dev.apk
 ```
+
+Push a tag like `v1.2.3` and GitHub builds all four versions, publishes a release and updates the browser version (`.github/workflows/release.yml`).
 
 - `modules/`: the rules, one project per field, each depending only on `OpenCity.Core`
 - `sim/`: puts the modules together into a city; also player commands and saves

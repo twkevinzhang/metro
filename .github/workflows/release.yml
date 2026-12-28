@@ -1,0 +1,116 @@
+name: release
+
+# A version tag (v1.2.3) builds the four versions, then publishes them: a GitHub release, and the browser version on
+# https://city.twkevinzhang.com. Started by hand it only builds.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+  DOTNET_INSTALL_DIR: /Users/runner/.dotnet
+
+jobs:
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - run: scripts/get-godot.sh
+      - run: scripts/set-version.py "$VERSION"
+      - run: scripts/export.sh
+      - run: codesign --verify --deep --strict build/opencity.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop
+          path: build/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  android:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - run: scripts/get-godot.sh
+      - run: scripts/set-version.py "$VERSION"
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0' 'platform-tools' > /dev/null
+      - name: export
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: opencity
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          base64 --decode <<< "$KEYSTORE" > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          scripts/export-android.sh release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: build/opencity-android.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  web:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/export-web.sh
+      - run: scripts/split-web.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: build/web
+          if-no-files-found: error
+          retention-days: 7
+
+  # nothing is published unless all four were built
+  site:
+    if: github.ref_type == 'tag'
+    needs: [desktop, android, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: web
+      - run: npx --yes wrangler@4.103.0 pages deploy web --project-name opencity --branch main
+        env:
+          CLOUDFLARE_ACCOUNT_ID: d1e2ea5c7f831b71991d0d7bda0b7c09
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [desktop, android, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop
+          path: files
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: files
+      - run: gh release create "$VERSION" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "opencity $VERSION" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

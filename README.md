@@ -56,7 +56,11 @@ opencity 是一款城市建造遊戲，可以在 macOS 和 Windows 10 上玩。�
 
 ## 開始玩
 
-目前沒有下載檔，要自己建置。先準備 .NET SDK 與 Godot 4.8 .NET 版（含匯出範本），預設位置是 `~/.dotnet` 與 `~/Applications/Godot_mono.app`，可在 `scripts/env.sh` 修改。然後在 macOS 上執行：
+網頁版：<https://city.twkevinzhang.com>
+
+macOS（Apple 晶片）、Windows 10 與 Android 版在 [Releases](https://github.com/twkevinzhang/opencity/releases) 下載。macOS 第一次開啟會被擋下，到「系統設定 → 隱私權與安全性」按「強制打開」。
+
+要自己建置的話，先準備 .NET SDK 與 Godot 4.8 .NET 版（含匯出範本），預設位置是 `~/.dotnet` 與 `~/Applications/Godot_mono.app`，可在 `scripts/env.sh` 修改。然後在 macOS 上執行：
 
 ```bash
 scripts/export.sh
@@ -93,6 +97,8 @@ scripts/export-web.sh                             # 匯出網頁版到 build/web
 python3 scripts/serve-web.py                      # 在 http://localhost:8792 開網頁版
 scripts/export-android.sh                         # 匯出 Android 版 build/opencity-dev.apk
 ```
+
+推上 `v1.2.3` 這樣的 tag，GitHub 就會建置四個平台、發佈 Release 並更新網頁版（`.github/workflows/release.yml`）。
 
 - `modules/`：各領域的規則，每個模組只依賴 `OpenCity.Core`
 - `sim/`：把模組串成一座城市，並處理玩家指令與存檔
