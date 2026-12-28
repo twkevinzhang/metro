@@ -84,8 +84,6 @@ jobs:
           key: web-tools-${{ hashFiles('scripts/get-web-tools.sh', 'scripts/build-web-engine.sh') }}
       - if: steps.tools.outputs.cache-hit != 'true'
         run: scripts/get-web-tools.sh && rm -rf ~/.cache/opencity-web/engine-build
-      - if: failure()
-        run: tail -60 ~/.cache/opencity-web/engine-build/build.log
       - if: steps.tools.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:

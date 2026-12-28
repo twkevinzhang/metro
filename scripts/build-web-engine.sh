@@ -15,7 +15,7 @@ for need in git uv clang; do command -v "$need" > /dev/null || { echo "missing: 
 pack() { ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.3.1.56."$1".*/"${sdk##*/}"/tools; }
 mkdir -p "$work"
 log="$work/build.log"
-trap 'rc=$?; [ $rc = 0 ] || { grep -E "error|Error" "$log" | head -20; echo "engine build failed, see $log"; } >&2' EXIT
+trap 'rc=$?; [ $rc = 0 ] || { grep -E "error:|Error [0-9]|undefined reference" "$log" | sed "s/.*undefined reference/undefined reference/" | cut -c1-300 | sort -u | head -40; echo "engine build failed, see $log"; } >&2' EXIT
 : > "$log"
 
 src="$work/godot"
@@ -50,7 +50,7 @@ EM_CONFIG="$work/emscripten.config" EM_CACHE="$work/cache" EMSDK_PYTHON="$work/v
   nice scons platform=web target=template_release library_type=static_library lto=none disable_crash_handler=yes threads=no "${common[@]}" >> "$log" 2>&1
 echo "engine: compiling the editor that exports (about as long, once)"
 # it never draws anything, so it goes without the parts that need more to build
-if [ "$(uname -s)" = Darwin ]; then without=(metal=no angle=no); else without=(wayland=no); fi
+if [ "$(uname -s)" = Darwin ]; then without=(metal=no angle=no); else without=(wayland=no module_raycast_enabled=no); fi
 PATH="$work/venv/bin:$PATH" nice scons target=editor vulkan=no accesskit=no "${without[@]}" "${common[@]}" >> "$log" 2>&1
 
 echo "engine: its C# side"
