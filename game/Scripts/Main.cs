@@ -79,6 +79,7 @@ public partial class Main : Node3D
         Saves = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
         Saves.Adopt(ProjectSettings.GlobalizePath("user://city.json"));
         Rig = Add(new CameraRig());
+        if (Web.On) Add(new WebGestures());
         _dayNight = Add(new DayNight());
         _scenery = Add(new Scenery());
         _roads = Add(new RoadRenderer());
