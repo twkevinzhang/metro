@@ -63,6 +63,9 @@ public partial class DayNight : Node3D
 
     public override void _ExitTree() => Settings.Changed -= ApplyQuality;
 
+    /// <summary>How much of a phone's resolution the city is drawn at; the interface keeps all of it.</summary>
+    private const float PhoneScale = 0.5f;
+
     /// <summary>Low drops to a lean renderer; ultra adds full global illumination.</summary>
     private void ApplyQuality()
     {
@@ -80,7 +83,7 @@ public partial class DayNight : Node3D
         _sun.ShadowBlur = q >= 2 ? 1.5f : 1f;
         RenderingServer.DirectionalShadowAtlasSetSize(q switch { 0 => 2048, 1 => 4096, _ => 8192 }, true);
         var vp = GetViewport();
-        vp.Scaling3DScale = q == 0 ? 0.75f : 1f;
+        vp.Scaling3DScale = TouchMode.On ? PhoneScale : q == 0 ? 0.75f : 1f;
         vp.Msaa3D = q switch { 0 => Viewport.Msaa.Disabled, 1 or 2 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
     }
 

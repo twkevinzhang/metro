@@ -11,8 +11,9 @@ public static class Settings
     public const int QualityDefault = 2;
 
     public static float PanSensitivity { get; private set; } = PanDefault;
-    /// <summary>0 low, 1 medium, 2 high, 3 ultra.</summary>
-    public static int Quality { get; private set; } = QualityDefault;
+    /// <summary>0 low, 1 medium, 2 high, 3 ultra. A phone has only low.</summary>
+    public static int Quality => TouchMode.On ? 0 : _quality;
+    private static int _quality = QualityDefault;
 
     public const float VolumeDefault = 0.7f;
     /// <summary>Master sound volume, 0 (off) to 1.</summary>
@@ -65,7 +66,7 @@ public static class Settings
         Muted = muted.VariantType == Variant.Type.Bool && muted.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
-        Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
+        _quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 3) : QualityDefault;
     }
 
     public static void SetPan(float v)
@@ -76,7 +77,7 @@ public static class Settings
 
     public static void SetQuality(int q)
     {
-        Quality = Mathf.Clamp(q, 0, 3);
+        _quality = Mathf.Clamp(q, 0, 3);
         Save();
     }
 
@@ -132,7 +133,7 @@ public static class Settings
     {
         var cfg = new ConfigFile();
         cfg.SetValue("input", "pan", PanSensitivity);
-        cfg.SetValue("video", "quality", Quality);
+        cfg.SetValue("video", "quality", _quality);
         cfg.SetValue("video", "fps", ShowFps);
         cfg.SetValue("video", "night_light", NightLight);
         cfg.SetValue("audio", "volume", Volume);

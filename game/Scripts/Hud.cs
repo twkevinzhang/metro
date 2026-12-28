@@ -1113,11 +1113,6 @@ public partial class Hud : CanvasLayer
             _fps.Visible = on && !Choosing;
         };
 
-        var q = new HBoxContainer();
-        q.AddThemeConstantOverride("separation", 10);
-        col.AddChild(q);
-        Tip(NewIcon(q, "quality", 22), "quality");
-
         var lang = new HBoxContainer();
         lang.AddThemeConstantOverride("separation", 10);
         col.AddChild(lang);
@@ -1131,6 +1126,13 @@ public partial class Hud : CanvasLayer
             lang.AddChild(TouchMode.Fit(b));
         }
 
+        // a phone has one quality, so there is nothing to choose
+        if (TouchMode.On) return;
+        var q = new HBoxContainer();
+        q.AddThemeConstantOverride("separation", 10);
+        col.AddChild(q);
+        col.MoveChild(q, lang.GetIndex());
+        Tip(NewIcon(q, "quality", 22), "quality");
         var group = new ButtonGroup();
         for (var i = 0; i < 4; i++)
         {
@@ -1147,7 +1149,7 @@ public partial class Hud : CanvasLayer
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
             b.Pressed += () => PickQuality(level);
             _qualityButtons[i] = b;
-            q.AddChild(TouchMode.Fit(b));
+            q.AddChild(b);
         }
     }
 
