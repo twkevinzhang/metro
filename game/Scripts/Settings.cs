@@ -9,8 +9,6 @@ public static class Settings
     private const string FilePath = "user://settings.cfg";
     public const float PanMin = 0.1f, PanMax = 2f, PanDefault = 0.5f;
     public const int QualityDefault = 1;
-    /// <summary>The highest is global illumination, which a browser's renderer does not have.</summary>
-    public static int QualityMost => Web.On ? 1 : 2;
 
     public static float PanSensitivity { get; private set; } = PanDefault;
     /// <summary>0 low, 1 medium, 2 high.</summary>
@@ -67,7 +65,7 @@ public static class Settings
         Muted = muted.VariantType == Variant.Type.Bool && muted.AsBool();
         Volume = vol.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)vol.AsDouble(), 0, 1) : VolumeDefault;
         PanSensitivity = pan.VariantType is Variant.Type.Float or Variant.Type.Int ? Mathf.Clamp((float)pan.AsDouble(), PanMin, PanMax) : PanDefault;
-        Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, QualityMost) : QualityDefault;
+        Quality = q.VariantType is Variant.Type.Int or Variant.Type.Float ? Mathf.Clamp((int)q.AsDouble(), 0, 2) : QualityDefault;
     }
 
     public static void SetPan(float v)
@@ -78,7 +76,7 @@ public static class Settings
 
     public static void SetQuality(int q)
     {
-        Quality = Mathf.Clamp(q, 0, QualityMost);
+        Quality = Mathf.Clamp(q, 0, 2);
         Save();
     }
 

@@ -1125,7 +1125,6 @@ public partial class Hud : CanvasLayer
             b.Modulate = new Color(1, 1, 1, b.ButtonPressed ? 1 : 0.35f);
             b.Pressed += () => PickQuality(level);
             _qualityButtons[i] = b;
-            b.Visible = i <= Settings.QualityMost;
             q.AddChild(TouchMode.Fit(b));
         }
     }
