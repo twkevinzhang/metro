@@ -31,7 +31,6 @@ public sealed partial class MetroService
     private readonly Dictionary<int, MetroTrain> _trains = [];
     private readonly PriorityQueue<int, double> _trainEvents = new();
     private readonly PriorityQueue<MetroRider, double> _walkToStation = new();
-    private readonly List<int> _nearFrom = [], _nearTo = [];
     private int _nextTrainId, _nextLineId;
 
     internal MetroService(RoadNetwork roads, IBuildings buildings, StationMap stations, Walk onFoot, Action<TransitEvent> report) =>
@@ -491,23 +490,15 @@ public sealed partial class MetroService
     // ---- riders ----
 
     /// <summary>Best door-to-door physics seconds by metro, or +inf; also the stations to walk to and from.</summary>
-    internal float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan)
+    internal float Seconds(TripEnd from, TripEnd to, out RidePlan plan)
     {
         plan = RidePlan.ByMetro(-1, -1);
-        if (Network.Lines.Count == 0) return float.PositiveInfinity;
-        _nearFrom.Clear();
-        _nearTo.Clear();
-        foreach (var id in Network.Served)
-        {
-            if (_stations.OnFoot(from, id)) _nearFrom.Add(id);
-            if (_stations.OnFoot(to, id)) _nearTo.Add(id);
-        }
         var best = float.PositiveInfinity;
-        foreach (var b in _nearTo)
-        foreach (var a in _nearFrom)
+        foreach (var (b, last) in to.Stations)
+        foreach (var (a, first) in from.Stations)
         {
             if (a == b) continue;
-            var total = Network.Plan(a, b, out _) + _onFoot.Seconds(from, _stations.Stop(a)!.Value) + _onFoot.Seconds(to, _stations.Stop(b)!.Value);
+            var total = Network.Plan(a, b, out _) + first + last;
             if (total < best)
             {
                 best = total;

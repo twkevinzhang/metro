@@ -56,7 +56,7 @@ public sealed partial class BusService
     private readonly PriorityQueue<BusRider, double> _walkToStop = new();
     private readonly PriorityQueue<WalkHome, double> _walkFromStop = new();
     private readonly PriorityQueue<int, double> _busReady = new();
-    private readonly List<int> _nearFrom = [], _nearTo = [], _leg = [];
+    private readonly List<int> _nearFrom = [], _leg = [];
     private int _nextBusId, _nextLineId;
 
     internal BusService(RoadNetwork roads, IBuildings buildings, Walk onFoot, Action<TransitEvent> report, Func<IReadOnlyList<int>>? gates)
@@ -705,22 +705,23 @@ public sealed partial class BusService
     }
 
     /// <summary>Best door-to-door physics seconds by bus, or +inf; also the stops to walk to and from.</summary>
-    internal float Seconds(Doorsteps from, Doorsteps to, out RidePlan plan, bool atRush)
+    internal float Seconds(TripEnd from, TripEnd to, out RidePlan plan, bool atRush)
     {
         plan = RidePlan.ByBus(-1, -1);
-        if (Network.Lines.Count + Network.Coaches.Count == 0) return float.PositiveInfinity;
-        Network.StopsNear(from, _nearFrom);
-        Network.StopsNear(to, _nearTo);
         var best = float.PositiveInfinity;
-        foreach (var b in _nearTo)
-        foreach (var a in _nearFrom)
+        foreach (var (b, _, last) in to.Stops)
         {
-            if (Network.SamePlace(a, b)) continue;
-            var total = Network.Plan(a, b, out _, atRush) + _onFoot.Seconds(from, a) + _onFoot.Seconds(to, b);
-            if (total < best)
+            float[]? times = null;
+            foreach (var (a, number, first) in from.Stops)
             {
-                best = total;
-                plan = RidePlan.ByBus(a, b);
+                // the ways are found when first asked for, by the traffic there is then: not before somebody has a use for them
+                if (times is null && (Network.SamePlace(a, b) || (times = Network.TimesTo(b, atRush)) is null)) continue;
+                var total = BusNetwork.Ride(times, number) + first + last;
+                if (total < best)
+                {
+                    best = total;
+                    plan = RidePlan.ByBus(a, b);
+                }
             }
         }
         return best;

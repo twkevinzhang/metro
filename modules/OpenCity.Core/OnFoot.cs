@@ -15,6 +15,8 @@ public readonly struct Doorsteps
     public Doorsteps(int cell, int side = -1) => _one = new(cell, side);
     private Doorsteps(Doorway[] doors) => _doors = doors;
 
+    /// <summary>The doors, where it is a building.</summary>
+    public Doorway[]? Building => _doors;
     public int Count => _doors?.Length ?? 1;
     public Footing this[int i] => _doors is null ? _one : _doors[i].Foot;
 

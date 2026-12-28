@@ -52,9 +52,10 @@ public sealed partial class TransitSystem
     /// <param name="atRush">By the buses of the rush hours, for those who ask about their way to work; otherwise by those that run now.</param>
     public TransitQuote Quote(Doorsteps from, Doorsteps to, bool atRush = false)
     {
-        var metro = Metro.Seconds(from, to, out var byMetro);
-        var bus = Buses.Seconds(from, to, out var byBus, atRush);
-        var both = _transfers.Seconds(from, to, out var byBoth, atRush);
+        TripEnd start = EndOf(from, _from), end = EndOf(to, _to);
+        var metro = Metro.Seconds(start, end, out var byMetro);
+        var bus = Buses.Seconds(start, end, out var byBus, atRush);
+        var both = _transfers.Seconds(start, end, out var byBoth, atRush);
         return new(metro, byMetro, bus, byBus, both, byBoth)
         {
             BusFares = float.IsFinite(bus) ? BusFares(byBus, atRush) : 0,

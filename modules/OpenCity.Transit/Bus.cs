@@ -175,6 +175,9 @@ public sealed class BusNetwork
     /// <summary>Whether any line has more buses in the rush hours. While none has, there is but one kind of way.</summary>
     private bool _extra;
     private int _indexVersion = -1;
+    /// <summary>The stops in walking reach of a building, by its doors, which are replaced and never changed.</summary>
+    private readonly Dictionary<Doorway[], int[]> _near = [];
+    private const int MostNear = 8192;
 
     private sealed class Tree
     {
@@ -238,8 +241,18 @@ public sealed class BusNetwork
             into.AddRange(_outside);
             return;
         }
+        Number();
+        if (from.Building is { } doors && _near.TryGetValue(doors, out var known))
+        {
+            into.AddRange(known);
+            return;
+        }
         foreach (var stop in Stops.Keys)
             if (!IsOutside(stop) && Near(Grid.FromIndex(stop))) into.Add(stop);
+        if (from.Building is not { } its) return;
+        // doors that are gone are never asked about again
+        if (_near.Count >= MostNear) _near.Clear();
+        _near[its] = [.. into];
 
         bool Near(Int2 stop)
         {
@@ -286,6 +299,19 @@ public sealed class BusNetwork
         return t.Dist[s];
     }
 
+    /// <summary>What <see cref="Plan"/> says from every stop to this one, for <see cref="Ride"/>; null when it is no stop.</summary>
+    internal float[]? TimesTo(int destStop, bool atRush) => TreeFor(destStop, atRush || Rush)?.Dist;
+
+    /// <summary>The number a stop goes by in <see cref="TimesTo"/>, as long as neither lines nor stops change; -1 for none.</summary>
+    internal int NumberOf(int stop)
+    {
+        Number();
+        return _stopIndex.TryGetValue(stop, out var i) ? i : -1;
+    }
+
+    /// <summary>It takes no time to the stops of the same place, where nobody rides.</summary>
+    internal static float Ride(float[]? times, int number) => times is null || number < 0 || times[number] == 0 ? float.PositiveInfinity : times[number];
+
     /// <summary>How many buses <see cref="Plan"/> has somebody get on between two stops: each takes a fare.</summary>
     internal int Boardings(int fromStop, int destStop, bool atRush = false)
     {
@@ -324,6 +350,7 @@ public sealed class BusNetwork
         for (var i = 0; i < _stopCells.Length; i++) _stopIndex[_stopCells[i]] = i;
         _trees.Clear();
         _rushTrees.Clear();
+        _near.Clear();
         _extra = All.Any(l => l.RushBuses != l.Buses);
     }
 

@@ -36,7 +36,7 @@ public sealed partial class SimWorld
         CountHireable();
         Grow();
         MoveIn();
-        MatchJobs();
+        Transit.AtOnce(MatchJobs);
         // malls first: a park with goods in its yard serves them before a factory does, and what goes out of town takes the lorries that are left
         RestockMalls();
         SendFactoryFreight();
@@ -48,7 +48,7 @@ public sealed partial class SimWorld
     private void OnMinute(int minute)
     {
         ProtestMinute(minute);
-        Life.CommuteMinute(minute);
+        Transit.AtOnce(() => Life.CommuteMinute(minute));
         if (minute % GarbageSpecs.DispatchMinutes == 0) DispatchGarbageTrucks();
         if (minute % 60 == 0 && minute != 0) Budget.PayHour();
         SafetyMinute(minute);
@@ -58,7 +58,7 @@ public sealed partial class SimWorld
         Traffic.PassThrough(minute, Clock.PhysicsSeconds);
         BusMinute(minute);
         MetroMinute();
-        Life.ShoppingMinute(minute);
+        Transit.AtOnce(() => Life.ShoppingMinute(minute));
         OutsidersMinute(minute);
         Life.OutingMinute(minute);
         Crowd.Minute(minute);
