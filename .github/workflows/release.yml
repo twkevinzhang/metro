@@ -13,7 +13,8 @@ permissions:
 concurrency: ${{ github.ref_type == 'tag' && 'release' || github.run_id }}
 
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.1' }}
+  # not VERSION: .NET takes that for the version of the projects, and v1.2.3 is not one
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.1' }}
 
 # Only the browser version needs a Mac, which GitHub is often short of: its engine is built for one.
 jobs:
@@ -28,7 +29,7 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: /home/runner/.dotnet
       - run: scripts/get-godot.sh
-      - run: scripts/set-version.py "$VERSION"
+      - run: scripts/set-version.py "$RELEASE_TAG"
       - run: scripts/export.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -49,7 +50,7 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: /home/runner/.dotnet
       - run: scripts/get-godot.sh
-      - run: scripts/set-version.py "$VERSION"
+      - run: scripts/set-version.py "$RELEASE_TAG"
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0' 'platform-tools' > /dev/null
       - name: export
         env:
@@ -114,6 +115,6 @@ jobs:
         with:
           name: android
           path: files
-      - run: gh release create "$VERSION" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "opencity $VERSION" --generate-notes
+      - run: gh release create "$RELEASE_TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "opencity $RELEASE_TAG" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
