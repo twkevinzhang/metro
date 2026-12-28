@@ -39,6 +39,14 @@ public partial class Main
             await Shot("10-tray-" + name);
         }
         LeaveCity();
+        await FingerTap(_hud.BuildPoint);
+        await Shot("02-tools");
+        LeaveCity();
+        Tools.SetTool(Tool.Road4);
+        await Shot("03-in-hand");
+        Tools.SetTool(Tool.Station);
+        await Shot("04-station-in-hand");
+        LeaveCity();
         Tools.Browse(Domain.Events);
         _hud.PressTool(Tool.Event);
         await Shot("11-events");
@@ -226,7 +234,7 @@ public partial class Main
 
         Tools.SetTool(Tool.Road2);
         await Aim(new(30, 84), new(40, 84));
-        Vector2 from = OnScreen(new(32, 84)), bar = _hud.ToolPoint(Tool.Power);
+        Vector2 from = OnScreen(new(32, 84)), bar = _hud.ChipPoint;
         Finger(0, from, true);
         await Pull(0, from, bar);
         Finger(0, bar, false);
@@ -378,14 +386,41 @@ public partial class Main
         check("one-panel", before && hidden && !_hud.SettingsOpen, $"{before} {hidden} {_hud.CardShown}");
         LeaveCity();
 
+        await FingerTap(_hud.BuildPoint);
+        await Frames(2);
+        var tools = _hud.ToolsShown;
+        await FingerTap(_hud.BackPoint);
+        await Frames(2);
+        check("tools-close", tools && !_hud.ToolsShown, $"{tools} {_hud.ToolsShown}");
+        await FingerTap(_hud.BuildPoint);
+        await Frames(2);
         await FingerTap(_hud.ToolPoint(Tool.Road2));
         await Wait(0.1);
         var open = _hud.TrayOpen;
         await FingerTap(_hud.CardPoint(Tool.Road4));
-        var folded = !_hud.TrayOpen && Tools.Tool == Tool.Road4;
-        await FingerTap(_hud.ToolPoint(Tool.Road4));
+        var folded = !_hud.TrayOpen && !_hud.ToolsShown && Tools.Tool == Tool.Road4;
+        await Frames(2);
+        await FingerTap(_hud.ChipPoint);
         check("tray-folds", open && folded && _hud.TrayOpen, $"{open} {folded} {_hud.TrayOpen} {Tools.Tool}");
+        // the figures of the map take the place of its tools, and make way for them again
+        await Frames(2);
+        await FingerTap(_hud.LookPoint);
+        await Frames(2);
+        var read = _hud.MapShown && !_hud.ToolsShown;
+        await FingerTap(_hud.BuildPoint);
+        await Frames(2);
+        check("figures", read && !_hud.MapShown && _hud.ToolsShown && _hud.TrayOpen, $"{read} {_hud.MapShown} {_hud.ToolsShown} {_hud.TrayOpen}");
         LeaveCity();
+        // the same button goes faster and round again
+        SetSpeed(GameSpeed.Normal);
+        var speeds = "";
+        for (var i = 0; i < 3; i++)
+        {
+            await Frames(2);
+            await FingerTap(_hud.SpeedPoint(Host.Speed));
+            speeds += (int)Host.Speed;
+        }
+        check("speeds", speeds == "231", speeds);
 
         // a chart is the switch for its map when tapped, not when it is scrolled by
         Domains.Set(Domain.Homes);
@@ -432,7 +467,10 @@ public partial class Main
 
         // the phone's own back gesture, one step at a time
         void Back() => Notification((int)NotificationWMGoBackRequest);
+        await FingerTap(_hud.BuildPoint);
+        await Frames(2);
         await FingerTap(_hud.ToolPoint(Tool.Road2));
+        await Frames(2);
         await FingerTap(_hud.CardPoint(Tool.Road4));
         await tapCell(new(30, 90));
         var steps = new System.Collections.Generic.List<string>();

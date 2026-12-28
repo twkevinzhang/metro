@@ -285,14 +285,15 @@ public partial class Hud : CanvasLayer
         var purse = Door(row, "open.money", () => Toggle(Domain.Money));
         Both(NewIcon(purse, "coin", 24, new Color(1f, 0.82f, 0.3f)), _money = NewLabel(purse, 24), "money");
         Both(_deltaArrow = NewIcon(purse, "arrowUp", 14, Palette.Good), _delta = NewLabel(purse, 15), "delta");
-        row.AddChild(new VSeparator());
+        row.AddChild(Divider());
         var town = Door(row, "open.people", () => Toggle(Domain.People));
         Both(NewIcon(town, "people", 22), _pop = NewLabel(town, 20), "pop");
         BuildMoodDoor(row);
         Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
-        row.AddChild(new VSeparator());
+        if (TouchMode.On) ThinStrip(town);
+        row.AddChild(Divider());
         var wants = Door(row, "open.demand", () => OpenOrShut(_wants));
-        _demand = new DemandBars { CustomMinimumSize = new Vector2(98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        _demand = new DemandBars { CustomMinimumSize = new Vector2(TouchMode.On ? 70 : 98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         wants.AddChild(_demand);
 
         var t = _time = NewPanel(root);
@@ -301,17 +302,21 @@ public partial class Hud : CanvasLayer
         t.AddChild(trow);
         var watch = Door(trow, "open.jump", () => OpenOrShut(_jump), () => Settings.TimeJump);
         _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
-        _clock = NewLabel(watch, 18);
+        if (TouchMode.On) ClockInTwoLines(watch);
+        else
+        {
+            _clock = NewLabel(watch, 18);
+            _clock.CustomMinimumSize = new Vector2(180, 0);
+        }
         Both(_dayIcon, _clock, "clock");
-        _clock.CustomMinimumSize = new Vector2(180, 0);
         var names = new[] { "pause", "play1", "play2", "play3" };
         var group = new ButtonGroup();
         for (var i = 0; i < 4; i++)
         {
             var speed = (GameSpeed)i;
-            _speed[i] = NewButton(trow, names[i], px: 16, toggle: true);
+            _speed[i] = NewButton(trow, names[i], px: TouchMode.On ? 22 : 16, toggle: true);
             _speed[i].ButtonGroup = group;
-            _speed[i].Pressed += () => _main.SetSpeed(speed);
+            _speed[i].Pressed += () => _main.SetSpeed(TouchMode.On ? NextSpeed(speed) : speed);
             Tip(_speed[i], names[i]);
         }
         _speed[1].ButtonPressed = true;
@@ -377,7 +382,7 @@ public partial class Hud : CanvasLayer
         if (!TouchMode.On) _undo.MouseEntered += () => _main.Tools.ShowsUndo = true;
         _undo.MouseExited += () => _main.Tools.ShowsUndo = false;
         Tip(_undo, "undo");
-        var mute = NewButton(row, Settings.Muted ? "muted" : "sound");
+        var mute = _mute = NewButton(row, Settings.Muted ? "muted" : "sound");
         mute.Pressed += () =>
         {
             Settings.SetMuted(!Settings.Muted);
@@ -398,11 +403,15 @@ public partial class Hud : CanvasLayer
     private void BuildToolbar(Control root)
     {
         var p = _toolbar = NewPanel(root);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
+        Container row = TouchMode.On ? Columns(ToolsAcross, 6) : new HBoxContainer();
+        if (!TouchMode.On) row.AddThemeConstantOverride("separation", 6);
         p.AddChild(row);
         Fold(p);
         var group = new ButtonGroup();
+        void Gap()
+        {
+            if (!TouchMode.On) row.AddChild(new VSeparator());
+        }
         void Add(Tool t, string icon, Color? tint = null)
         {
             var b = NewButton(row, icon, tint, 28, toggle: true);
@@ -414,17 +423,18 @@ public partial class Hud : CanvasLayer
             };
             _toolButtons[(t, false)] = b;
             Tip(b, t.ToString());
+            _faces[(t, false)] = (Icons.Texture(icon, 72, tint), t.ToString());
         }
         // one toolbar button that opens a tray of things to choose from: a picture of each, its name and price
-        HBoxContainer Tray(string icon, Color tint, string key, params Pick[] items)
+        Container Tray(string icon, Color tint, string key, params Pick[] items)
         {
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
             Tip(g, key);
             var fly = NewPanel(root, 0.92f);
             fly.Visible = false;
-            var frow = new HBoxContainer();
-            frow.AddThemeConstantOverride("separation", 8);
+            Container frow = TouchMode.On ? Columns(items.Length > 3 ? 2 : 1, 6) : new HBoxContainer();
+            if (!TouchMode.On) frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
             var cards = new ButtonGroup();
             foreach (var item in items)
@@ -439,6 +449,7 @@ public partial class Hud : CanvasLayer
                 };
                 _toolButtons[(item.Tool, item.Variant)] = g;
                 _cards[(item.Tool, item.Variant)] = card;
+                _faces[(item.Tool, item.Variant)] = (Icons.Texture(item.Icon ?? icon, 72, tint), item.Key);
             }
             g.Pressed += () =>
             {
@@ -467,7 +478,9 @@ public partial class Hud : CanvasLayer
         Pick Round(Tool t) => new(t, t.ToString(), t.ToString().ToLowerInvariant(), Specs.RoundaboutCost(ToolController.Circle(t)!.Value));
 
         Add(Tool.Inspect, "inspect");
-        row.AddChild(new VSeparator());
+        // the cross puts a tool down there
+        _toolButtons[(Tool.Inspect, false)].Visible = !TouchMode.On;
+        Gap();
         Pick Lay(Tool t, int lanes, bool raised) =>
             new(t, (raised ? "Deck." : "") + t, t.ToString().ToLowerInvariant(), Specs.RoadCostPer2Lanes * (lanes / 2) * (raised ? SimWorld.DeckCostFactor : 1), PerCell: true, Raised: raised);
         Pick[] Lanes(bool raised) => [Lay(Tool.Road2, 2, raised), Lay(Tool.Road4, 4, raised), Lay(Tool.Road6, 6, raised), Lay(Tool.OneWay, SimWorld.OneWayLanes, raised)];
@@ -491,35 +504,35 @@ public partial class Hud : CanvasLayer
         }
         Usable();
         _main.Tools.ToolChanged += _ => Usable();
-        row.AddChild(new VSeparator());
+        Gap();
         Tray("zoneR", Palette.ZoneR, "ZoneR", new Pick(Tool.ZoneR, "ZoneR.high", "density"));
         Tray("zoneC", Palette.ZoneC, "ZoneC", new(Tool.ZoneC, "ZoneC.high", "density", Low: false), new(Tool.ZoneC, "ZoneC.low", "zoneC", Low: true));
         Pick I(Tool t) => new(t, t.ToString(), Cost: IndustrySpecs.PrepCost(ToolController.Kind(t)), PerCell: true);
         Tray("zoneI", Palette.ZoneI, "Industry", I(Tool.IndM), I(Tool.IndL), I(Tool.IndE), I(Tool.IndH));
-        row.AddChild(new VSeparator());
+        Gap();
         Tray("power", Palette.Power, "Power", P(Tool.Power));
         Tray("water", Palette.Water, "Water", P(Tool.Water));
         Tray("sewage", Palette.Sewage, "Sewage", P(Tool.Sewage));
         Tray("garbage", Palette.Garbage, "Dump", P(Tool.Dump));
-        row.AddChild(new VSeparator());
+        Gap();
         Tray("university", learn, "Education", P(Tool.School1), P(Tool.School2), P(Tool.University));
         Tray("parkL", leaf, "Parks", P(Tool.ParkS), P(Tool.ParkL), P(Tool.Playground), P(Tool.Sports), P(Tool.Amusement));
         Tray("parking", Palette.Parking, "Parking", P(Tool.CarPark), P(Tool.ParkingGarage));
-        row.AddChild(new VSeparator());
+        Gap();
         Tray("police", new Color(0.55f, 0.72f, 1f), "Police", P(Tool.Police));
         Tray("fire", new Color(1f, 0.55f, 0.3f), "Fire", P(Tool.Fire));
         Tray("clinic", new Color(0.4f, 0.85f, 0.75f), "Health", P(Tool.Clinic));
         foreach (var (tool, key) in new[] { (Tool.Police, "Police"), (Tool.Fire, "Fire"), (Tool.Clinic, "Health"), (Tool.School1, "Education") })
             _calls.Add(new Call(ToolController.Placed(tool)!.Value, key, _toolButtons[(tool, false)], NewDot(_toolButtons[(tool, false)])));
-        row.AddChild(new VSeparator());
+        Gap();
         var metro = Tray("metro", rail, "Metro", P(Tool.Station), new(Tool.MetroLine, "MetroLine", "metroLine", MetroNetwork.LineCostPerCell, PerCell: true));
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         (_lineChoice ?? metro).AddChild(_metroLink = new LinkRow(_main.Tools, bus: false, id => _main.DeleteLine(id, metro: true)));
         (_lineChoice ?? bus).AddChild(_busLink = new LinkRow(_main.Tools, bus: true, id => _main.DeleteLine(id)));
         Localized(LinkTips);
-        row.AddChild(new VSeparator());
+        Gap();
         Events(row, root, group);
-        row.AddChild(new VSeparator());
+        Gap();
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
         _toolButtons[(Tool.Inspect, false)].ButtonPressed = true;
@@ -567,6 +580,7 @@ public partial class Hud : CanvasLayer
         fly.AddChild(_events);
         Fold(fly);
         _toolButtons[(Tool.Event, false)] = open;
+        _faces[(Tool.Event, false)] = (Icons.Texture("event", 72, EventPanel.Tint), "Events");
         open.Pressed += () =>
         {
             if (fly.Visible)
@@ -749,7 +763,7 @@ public partial class Hud : CanvasLayer
             : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
         var small = pick.Icon is not null;
 
-        var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = small ? new Vector2(124, 128) : new Vector2(164, 186) };
+        var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = CardSize(small) };
         TouchMode.Fit(b);
         var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.05f), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
         var hover = (StyleBoxFlat)normal.Duplicate();
@@ -772,7 +786,7 @@ public partial class Hud : CanvasLayer
         col.AddChild(new TextureRect
         {
             Texture = picture,
-            CustomMinimumSize = small ? new Vector2(56, 56) : new Vector2(148, 108),
+            CustomMinimumSize = PictureSize(small),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -790,11 +804,15 @@ public partial class Hud : CanvasLayer
         Localized(() =>
         {
             name.Text = L10n.T(key);
-            b.CustomMinimumSize = b.CustomMinimumSize with { X = Mathf.Max(small ? 124 : 164, name.GetCombinedMinimumSize().X + 20) };
+            b.CustomMinimumSize = b.CustomMinimumSize with { X = Mathf.Max(CardSize(small).X, name.GetCombinedMinimumSize().X + 20) };
             price.Text = cost < 0 ? " " : pick.PerCell ? Fmt(cost) + L10n.T("perCell") : Fmt(cost);
             b.TooltipText = L10n.Tip(key) + (ToolController.Placed(tool) is { } kind && !Specs.IsPark(kind) ? "\n" + L10n.T("needs.street") : "");
         });
-        void Run() => run.Text = Upkeep() is > 0 and var upkeep ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
+        void Run()
+        {
+            run.Text = Upkeep() is > 0 and var upkeep ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
+            run.Visible = !TouchMode.On || run.Text != " ";
+        }
         Localized(Run);
         _runs.Add(Run);
         return b;
@@ -842,12 +860,12 @@ public partial class Hud : CanvasLayer
     public void OnToolChanged(Tool t)
     {
         if (t != Tool.Event) _events.Drop();
+        if (TouchMode.On) FollowTool(t);
         if (t != Tool.Inspect || _main.Tools.Choosing) ShutPanels();
         if (!_toolButtons.TryGetValue((t == Tool.Move ? Tool.Inspect : t, _main.Tools.Variant), out var b)) return;
         if (t == Tool.Inspect && _main.Tools.Choosing && _tray is not null) b = _tray;
         _tray = b;
         b.ButtonPressed = true;
-        _reveal = b;
         foreach (var other in _cards.Values) other.ButtonPressed = false;
         if (_cards.TryGetValue((t, _main.Tools.Variant), out var card)) card.ButtonPressed = true;
         foreach (var (button, panel) in _flyouts)
@@ -865,7 +883,10 @@ public partial class Hud : CanvasLayer
         _main.Domains.Changed += FillDomain;
         _main.Domains.Changed += () =>
         {
-            if (_main.Domains.Current != Domain.None) ShutPanels();
+            if (_main.Domains.Current == Domain.None) return;
+            ShutPanels();
+            // a map opened by its figure has no tools to choose from
+            if (!_main.Tools.Choosing) _toolsOpen = false;
         };
         Localized(FillDomain);
     }
@@ -1009,6 +1030,7 @@ public partial class Hud : CanvasLayer
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 12);
         _settings.AddChild(col);
+        if (TouchMode.On) SettingsButtons(col);
 
         var pan = new HBoxContainer();
         pan.AddThemeConstantOverride("separation", 10);
@@ -1439,7 +1461,8 @@ public partial class Hud : CanvasLayer
         RefreshCalls(d);
         var h = (int)d.Hour;
         var m = (int)((d.Hour - h) * 60);
-        _clock.Text = $"{L10n.Date(d.Day)} {L10n.Weekday(d.Day)}  {h:00}:{m:00}";
+        if (TouchMode.On) (_clock.Text, _date.Text) = ($"{h:00}:{m:00}", $"{L10n.Date(d.Day)} {L10n.Weekday(d.Day)}");
+        else _clock.Text = $"{L10n.Date(d.Day)} {L10n.Weekday(d.Day)}  {h:00}:{m:00}";
         var night = d.Hour < 6 || d.Hour >= 18;
         _dayIcon.Texture = Icons.Texture(night ? "moon" : "sun", 40, night ? new Color(0.75f, 0.82f, 1f) : new Color(1f, 0.85f, 0.4f));
         RefreshDomain();
@@ -1603,27 +1626,23 @@ public partial class Hud : CanvasLayer
 
     private void Layout()
     {
+        if (TouchMode.On)
+        {
+            LayoutTouch();
+            return;
+        }
         var vp = GetViewport().GetVisibleRect().Size;
         var free = TouchMode.Safe(GetWindow(), vp);
         float l = free.Position.X, t = free.Position.Y, r = free.End.X, b = free.End.Y;
         var center = free.GetCenter();
-        FitFold(_toolbar, free.Size);
-        Reveal();
         foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _toolbar }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(l, t);
         _time.Position = new Vector2(l, t + _stats.Size.Y + 8);
         _topRight.Position = new Vector2(r - _topRight.Size.X, t);
         _eventsSoon.Position = new Vector2(r - _eventsSoon.Size.X, t + _topRight.Size.Y + 8);
         _toolbar.Position = new Vector2(center.X - _toolbar.Size.X / 2, b - _toolbar.Size.Y);
-        // on a phone, panels that do not fit between the figures at the top and the toolbar scroll inside
         var under = _time.Position.Y + _time.Size.Y + 8;
         var beside = Mathf.Max(_doors["open.demand"].GlobalPosition.X, _time.Position.X + _time.Size.X + 8);
-        var room = new Vector2(free.Size.X, _toolbar.Position.Y - 8 - under);
-        foreach (var p in new[] { _card, _line }) FitFold(p, room);
-        FitFold(_settings, new Vector2(free.Size.X, _toolbar.Position.Y - 8 - (t + _topRight.Size.Y + 8)));
-        FitFold(_jump, new Vector2(r - (_time.Position.X + _time.Size.X + 8), room.Y));
-        FitFold(_wants, new Vector2(r - beside, _toolbar.Position.Y - 8 - (t + _stats.Size.Y + 8)));
-        foreach (var p in new[] { _ask, _pay }) FitFold(p, free.Size);
         foreach (var p in new[] { _jump, _wants, _settings, _line, _bankrupt, _card, _domain, _ask, _pay, _warn }) p.Size = Vector2.Zero;
         _settings.Position = new Vector2(r - _settings.Size.X, t + _topRight.Size.Y + 8);
         _jump.Position = new Vector2(_time.Position.X + _time.Size.X + 8, _time.Position.Y);
@@ -1636,22 +1655,16 @@ public partial class Hud : CanvasLayer
         foreach (var (_, panel) in _flyouts)
         {
             if (!panel.Visible) continue;
-            // whoever speaks stands beside it
-            var taken = _adviser.Visible && panel == _adviserTray ? _adviser.GetCombinedMinimumSize().X + 8 : 0;
-            FitFold(panel, new Vector2(free.Size.X - taken, _toolbar.Position.Y - 8 - t));
             panel.Size = Vector2.Zero;
             panel.Position = new Vector2(l, _toolbar.Position.Y - panel.Size.Y - 8);
             above = panel.Position.Y - 8;
         }
         PlaceAdviser(l, r);
         if (_adviser.Visible) above = Mathf.Min(above, _adviser.Position.Y - 8);
-        // on a phone the tray takes the place of the panel, which has the whole height to itself again afterwards
-        if (TouchMode.On) above = vp.Y;
         if (_domain.Visible)
         {
             var high = Mathf.Min(Bottom(_domain), above) - _domain.Position.Y;
             MapChart.Fit([.. _charts.Values], WholeHeight(_domain), high);
-            FitFold(_domain, new Vector2(free.Size.X, high));
             _domain.Size = Vector2.Zero;
         }
         if (_card.Visible && _selected is { } sel)
@@ -1673,10 +1686,13 @@ public partial class Hud : CanvasLayer
         _ask.Position = center - _ask.Size / 2;
         _pay.Position = center - _pay.Size / 2;
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, t);
-        if (TouchMode.On) LayoutTouch(free, _toolbar.Position.Y - 8);
     }
 
-    public void SetSpeedButton(GameSpeed s) => _speed[(int)s].ButtonPressed = true;
+    public void SetSpeedButton(GameSpeed s)
+    {
+        _speed[(int)s].ButtonPressed = true;
+        if (TouchMode.On) ShowSpeed(s);
+    }
 }
 
 /// <summary>The line from a status card to its building.</summary>

@@ -129,6 +129,7 @@ public partial class Hud
     private void AtStart(bool on)
     {
         _start.Visible = on;
+        _toolsOpen = false;
         _undo.Visible = _saveButton.Visible = _loadButton.Visible = !on;
         _fps.Visible = Settings.ShowFps && !on;
         Cover();

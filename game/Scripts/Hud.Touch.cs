@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
@@ -76,22 +77,83 @@ public partial class Hud
         return new Vector2(wide, Mathf.Clamp(high, 0, free.Y - others));
     }
 
-    /// <summary>The toolbar button to scroll to, once everything stands where the last scroll put it.</summary>
-    private Control? _reveal;
-
-    private void Reveal()
-    {
-        if (_reveal is null || !_folds.TryGetValue(_toolbar, out var fold)) return;
-        fold.Scroll.EnsureControlVisible(_reveal);
-        _reveal = null;
-    }
-
     // ---------- buttons for what the mouse and its other buttons do ----------
-    private Button _ok = null!, _back = null!, _turnIt = null!, _level = null!;
+    private const int ToolsAcross = 3;
+    /// <summary>How far the ground of the strip at the top is drawn inside what a finger can press of it.</summary>
+    private const float StripInset = 6;
+
+    private Button _ok = null!, _back = null!, _turnIt = null!, _level = null!, _build = null!, _look = null!, _mute = null!;
+    private Label _date = null!;
+    /// <summary>The tools are on screen though no kind of them is chosen yet.</summary>
+    private bool _toolsOpen;
+    /// <summary>The figures of the map are read while its tools wait.</summary>
+    private bool _looking;
+    /// <summary>The tool in hand: its picture, its name and what it is about to cost. A press leads back to the choices beside it.</summary>
+    private Button _chip = null!;
+    private TextureRect _chipFace = null!;
+    private Label _chipCost = null!, _chipName = null!;
+    private readonly Dictionary<(Tool, bool Variant), (Texture2D Face, string Key)> _faces = [];
     private Control _root = null!;
     /// <summary>Which line a new station or stop goes on. With a mouse that is in the tray, which is folded away here once its tool is in hand.</summary>
     private HBoxContainer? _lineChoice;
     private PanelContainer _lineChoices = null!;
+
+    private static GridContainer Columns(int across, int apart)
+    {
+        var g = new GridContainer { Columns = across };
+        g.AddThemeConstantOverride("h_separation", apart);
+        g.AddThemeConstantOverride("v_separation", apart);
+        return g;
+    }
+
+    private static Vector2 CardSize(bool small) => TouchMode.On ? small ? new Vector2(114, 88) : new Vector2(114, 122) : small ? new Vector2(124, 128) : new Vector2(164, 186);
+
+    private static Vector2 PictureSize(bool small) => TouchMode.On ? small ? new Vector2(38, 38) : new Vector2(100, 50) : small ? new Vector2(56, 56) : new Vector2(148, 108);
+
+    private static VSeparator Divider() => TouchMode.On ? new VSeparator { CustomMinimumSize = new Vector2(0, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter } : new VSeparator();
+
+    /// <summary>The figures in one low strip that is still as high as a finger to press. The jobs are told by the panel of the residents.</summary>
+    private void ThinStrip(Control town)
+    {
+        var face = Panel();
+        (face.ContentMarginLeft, face.ContentMarginRight, face.ContentMarginTop, face.ContentMarginBottom) = (10, 10, 0, 0);
+        face.ExpandMarginTop = face.ExpandMarginBottom = -StripInset;
+        _stats.AddThemeStyleboxOverride("panel", face);
+        _jobs.Visible = false;
+        ((Control)town.GetChild(_jobs.GetIndex() - 1)).Visible = false;
+    }
+
+    private void ClockInTwoLines(Control watch)
+    {
+        var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(96, 0) };
+        lines.AddThemeConstantOverride("separation", -2);
+        watch.AddChild(lines);
+        _clock = NewLabel(lines, 21);
+        _date = NewLabel(lines, 13, new Color(0.8f, 0.85f, 0.92f));
+        _date.MouseFilter = Control.MouseFilterEnum.Pass;
+    }
+
+    /// <summary>The button of the running speed goes one faster when the city runs at it already, and from the fastest back to the first.</summary>
+    private GameSpeed NextSpeed(GameSpeed pressed) => pressed == GameSpeed.Paused || _main.Host.Speed != pressed ? pressed : pressed == GameSpeed.Fastest ? GameSpeed.Normal : pressed + 1;
+
+    private void ShowSpeed(GameSpeed s)
+    {
+        if (s == GameSpeed.Paused) return;
+        for (var i = 1; i < _speed.Length; i++) _speed[i].Visible = i == (int)s;
+    }
+
+    /// <summary>What a mouse finds in the corner, above the settings.</summary>
+    private void SettingsButtons(Container col)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        col.AddChild(row);
+        foreach (var b in new[] { _mute, _saveButton, _loadButton })
+        {
+            b.Reparent(row, false);
+            b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        }
+    }
 
     private void BuildTouch(Control root)
     {
@@ -108,15 +170,23 @@ public partial class Hud
             b.AddThemeStyleboxOverride("hover", Panel());
             return b;
         }
-        const float side = 72;
-        _turnIt = Round("turn", null, side, 30);
-        _back = Round("cross", null, side, 30);
-        _ok = Round("check", Palette.Good, side, 34);
-        _level = Round("level", null, TouchMode.Finger, 26);
+        const float side = 84, small = 72;
+        _build = Round("plus", null, side, 34);
+        _turnIt = Round("turn", null, small, 30);
+        _back = Round("cross", null, small, 30);
+        _look = Round("chart", null, small, 28);
+        _ok = Round("check", Palette.Good, side, 40);
+        _level = Round("level", null, small, 28);
+        var yes = Panel();
+        yes.BgColor = new Color(0.12f, 0.32f, 0.21f, 0.92f);
+        foreach (var state in new[] { "normal", "hover" }) _ok.AddThemeStyleboxOverride(state, yes);
         Tip(_turnIt, "Turn");
+        _build.Pressed += OpenTools;
+        _look.Pressed += () => _looking = true;
         _turnIt.Pressed += () => _main.Tools.Turn();
-        _back.Pressed += () => _main.Tools.CancelDraft();
+        _back.Pressed += StepOut;
         _ok.Pressed += () => _main.Tools.ConfirmDraft();
+        BuildChip();
         _why = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, ThemeTypeVariation = "TooltipPanel", ZIndex = 100 };
         root.AddChild(_why);
         _whyText = new Label { ThemeTypeVariation = "TooltipLabel", MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -134,6 +204,58 @@ public partial class Hud
         {
             if (pulled <= TouchMode.Slop) _main.Rig.Level();
         };
+    }
+
+    private void BuildChip()
+    {
+        _chip = new Button { FocusMode = Control.FocusModeEnum.None, MouseFilter = Control.MouseFilterEnum.Pass };
+        foreach (var state in new[] { "normal", "hover", "pressed" }) _chip.AddThemeStyleboxOverride(state, Panel());
+        _chip.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        _city.AddChild(_chip);
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 9);
+        row.AddThemeConstantOverride("separation", 10);
+        _chip.AddChild(row);
+        var tile = new PanelContainer { CustomMinimumSize = new Vector2(54, 54), MouseFilter = Control.MouseFilterEnum.Ignore };
+        tile.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.45f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 9, ContentMarginBottom = 9 });
+        row.AddChild(tile);
+        tile.AddChild(_chipFace = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore });
+        var words = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        words.AddThemeConstantOverride("separation", 0);
+        row.AddChild(words);
+        _chipCost = NewLabel(words, 21);
+        _chipName = NewLabel(words, 15, new Color(0.8f, 0.85f, 0.92f));
+        _chip.Pressed += () =>
+        {
+            var tools = _main.Tools;
+            // the kinds of tool that are a choice of one have no tray to go back to
+            if (_cards.ContainsKey((tools.Tool, tools.Variant)) || tools.Tool == Tool.Event) _toolButtons[(tools.Tool, tools.Variant)].EmitSignal(BaseButton.SignalName.Pressed);
+            else OpenTools();
+        };
+    }
+
+    private void OpenTools()
+    {
+        var tools = _main.Tools;
+        _looking = false;
+        _main.ClearSelection();
+        ShutPanels();
+        // the choices that were open are still there; any other map makes way
+        if (!tools.Choosing || tools.Tool != Tool.Inspect) tools.SetTool(Tool.Inspect);
+        _toolsOpen = true;
+    }
+
+    /// <summary>The cross: what is laid out, then the tool, then the choices.</summary>
+    private void StepOut()
+    {
+        _toolsOpen = false;
+        if (_main.Tools.Cancellable) _main.Tools.CancelDraft();
+    }
+
+    private void FollowTool(Tool t)
+    {
+        _looking = false;
+        if (t != Tool.Inspect) _toolsOpen = false;
     }
 
     /// <summary>Does something when a control that is no button is clicked, or tapped: then only when the finger is lifted where it came down.</summary>
@@ -219,65 +341,154 @@ public partial class Hud
     }
 
     /// <summary>From the one that must be dealt with first to the one that can wait: only the first of them is on screen.</summary>
-    private IEnumerable<Control> ByUrgency()
-    {
-        foreach (var p in new Control[] { _ask, _pay, _bankrupt, _settings, _jump, _wants }) yield return p;
-        yield return _eventTray;
-        yield return _card;
-        yield return _line;
-        foreach (var (_, panel) in _flyouts) yield return panel;
-        yield return _domain;
-    }
+    private IEnumerable<Control> ByUrgency() => [_ask, _pay, _bankrupt, _settings, _jump, _wants, _card, _line];
 
     /// <summary>The panel that is on screen.</summary>
     private Control? _front;
 
-    private void LayoutTouch(Rect2 free, float bottom)
+    private static void Away(Control c) => c.Position = new Vector2(-10_000, 0);
+
+    /// <summary>What is read is at the left, what is pressed under the right thumb, and the city between them.</summary>
+    private void LayoutTouch()
     {
+        const float gap = 8;
+        var view = GetViewport().GetVisibleRect().Size;
+        var free = TouchMode.Safe(GetWindow(), view);
+        float l = free.Position.X, t = free.Position.Y, r = free.End.X, b = free.End.Y;
+        var center = free.GetCenter();
+        var tools = _main.Tools;
+        foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _warn }) p.Size = Vector2.Zero;
+        _stats.Position = new Vector2(l, t - StripInset);
+        _time.Position = new Vector2(l, b - _time.Size.Y);
+        _topRight.Position = new Vector2(r - _topRight.Size.X, t);
+        float under = _stats.Position.Y + _stats.Size.Y - StripInset + gap, over = _time.Position.Y - gap, corner = t + _topRight.Size.Y + gap;
+        _eventsSoon.Position = new Vector2(r - _eventsSoon.Size.X, corner);
+        _warn.Position = new Vector2(center.X - _warn.Size.X / 2, under);
+        var left = new Vector2(free.Size.X, over - under);
+
+        foreach (var p in new[] { _card, _line, _wants, _jump }) FitFold(p, left);
+        FitFold(_settings, new Vector2(free.Size.X, b - corner));
+        foreach (var p in new[] { _ask, _pay }) FitFold(p, free.Size);
+        foreach (var p in new[] { _card, _line, _wants, _jump, _settings, _bankrupt, _ask, _pay }) p.Size = Vector2.Zero;
+        foreach (var p in new[] { _card, _line, _wants }) p.Position = new Vector2(l, under);
+        _jump.Position = new Vector2(l, over - _jump.Size.Y);
+        _settings.Position = new Vector2(r - _settings.Size.X, corner);
+        foreach (var p in new[] { _bankrupt, _ask, _pay }) p.Position = center - p.Size / 2;
         _front = null;
         foreach (var p in ByUrgency())
         {
-            if (!p.Visible || p == _front) continue;
-            // the others are open still, only out of sight, and come back when it is closed
-            if (_front is null && !(p == _eventTray && _events.Searching)) _front = p;
-            else p.Position = new Vector2(-10_000, 0);
+            if (!p.Visible) continue;
+            // the others are open still, only out of sight, and come back when it is closed; a building's card also waits for the tool in hand
+            if (_front is null && !(p == _card && tools.Tool != Tool.Inspect)) _front = p;
+            else Away(p);
         }
-        if (_front != _card) _leader.Visible = false;
-        if (_front != _adviserTray) _adviser.Position = new Vector2(-10_000, 0);
-        FitWall(free);
 
-        var tools = _main.Tools;
-        var clear = _front is null || _front == _domain || _front == _card || _front == _line || _front == _eventTray;
-        _ok.Visible = clear && tools.Confirmable;
-        _back.Visible = clear && tools.Cancellable;
-        _turnIt.Visible = clear && tools.CanTurn;
+        // the tools, the choices beside them, and under those the way out
+        PanelContainer? tray = null;
+        foreach (var (_, panel) in _flyouts)
+            if (panel.Visible && _front is null && !_looking && !(panel == _eventTray && _events.Searching)) tray = panel;
+            else Away(panel);
+        var held = tools.Tool != Tool.Inspect;
+        var choosing = _front is null && !_looking && (tray is not null || !held && (_toolsOpen || tools.Choosing));
+        var grid = choosing && tray != _eventTray;
+        FitFold(_toolbar, free.Size);
+        _toolbar.Size = Vector2.Zero;
+        _toolbar.Position = new Vector2(r - _toolbar.Size.X, b - _toolbar.Size.Y);
+        var edge = grid ? _toolbar.Position.X - gap : r;
+        if (!grid) Away(_toolbar);
+        _topRight.Visible = !_saves.Visible && !choosing;
+        if (choosing) Away(_eventsSoon);
+
+        foreach (var button in new[] { _ok, _back, _turnIt, _look, _build, _level }) button.Size = button.CustomMinimumSize;
+        var inHand = held && _front is null && tray is null;
+        _back.Visible = choosing || inHand;
+        _look.Visible = choosing && tools.Choosing && _domain.Visible && tray != _eventTray;
+        _ok.Visible = inHand && tools.Confirmable;
         _ok.Modulate = new Color(1, 1, 1, tools.Fitting ? 1 : 0.45f);
-        var y = bottom;
-        foreach (var b in new[] { _ok, _back, _turnIt })
+        _turnIt.Visible = inHand && tools.CanTurn;
+        _build.Visible = _level.Visible = !held && !choosing && (_front is null || _front == _card || _front == _line || _front == _wants || _front == _jump);
+        _ok.Position = new Vector2(r - _ok.Size.X, b - _ok.Size.Y);
+        // the cross stays where it is, whether or not there is something to say yes to
+        _back.Position = new Vector2((choosing ? edge : _ok.Position.X - gap) - _back.Size.X, b - _back.Size.Y);
+        _look.Position = _back.Position - new Vector2(_look.Size.X + gap, 0);
+        _turnIt.Position = new Vector2(r - _turnIt.Size.X, _ok.Position.Y - gap - _turnIt.Size.Y);
+        _build.Position = new Vector2(r - _build.Size.X, b - _build.Size.Y);
+        _level.Position = new Vector2(r - _level.Size.X, _build.Position.Y - gap - _level.Size.Y);
+        PlaceChip(inHand, gap);
+
+        if (tray is not null)
         {
-            b.Size = b.CustomMinimumSize;
-            y -= b.Size.Y;
-            b.Position = new Vector2(free.End.X - b.Size.X, y);
-            if (_front is not null && _front.GetGlobalRect().Intersects(b.GetGlobalRect())) b.Visible = false;
-            y -= 8;
+            var foot = _back.Position.Y - gap;
+            FitFold(tray, new Vector2(edge - l, foot - t));
+            tray.Size = Vector2.Zero;
+            // one that would reach over the figures at the top stays below them
+            if (edge - tray.Size.X < _stats.Position.X + _stats.Size.X + gap)
+            {
+                FitFold(tray, new Vector2(edge - l, foot - under));
+                tray.Size = Vector2.Zero;
+            }
+            tray.Position = new Vector2(edge - tray.Size.X, foot - tray.Size.Y);
         }
-        PlaceLineChoice(free, bottom);
-        _level.Size = _level.CustomMinimumSize;
-        // under the buttons in the corner, with what is booked beside it
-        _level.Position = new Vector2(free.End.X - _level.Size.X, free.Position.Y + _topRight.Size.Y + 8);
-        _level.Visible = _front is null || !_front.GetGlobalRect().Intersects(_level.GetGlobalRect());
-        _eventsSoon.Position -= new Vector2(_level.Size.X + 8, 0);
+        _adviser.Size = Vector2.Zero;
+        if (_adviser.Visible && tray == _adviserTray && tray is not null)
+        {
+            // choices as wide as those of the events leave room only above them
+            var foot = l + _adviser.Size.X + gap > tray.Position.X ? Mathf.Min(over, tray.Position.Y - gap) : over;
+            _adviser.Position = new Vector2(l, foot - _adviser.Size.Y);
+            if (_adviser.Position.Y < under) Away(_adviser);
+        }
+        else Away(_adviser);
+
+        if (_domain.Visible && _front is null && !choosing && !held)
+        {
+            MapChart.Fit([.. _charts.Values], WholeHeight(_domain), left.Y);
+            FitFold(_domain, left);
+            _domain.Size = Vector2.Zero;
+            _domain.Position = new Vector2(l, under);
+        }
+        else Away(_domain);
+        PlaceLineChoice(free, inHand, under, gap);
+        PointFromCard(view);
+        FitWall(free);
     }
 
-    /// <summary>Beside the panel of the map, up to the buttons at the right.</summary>
-    private void PlaceLineChoice(Rect2 free, float bottom)
+    /// <summary>A line from the card to its building, unless that is behind the card.</summary>
+    private void PointFromCard(Vector2 view)
     {
-        _lineChoices.Visible = (_front is null || _front == _domain) && (_metroLink.Visible || _busLink.Visible);
+        _leader.Visible = _front == _card && _selected is not null;
+        if (!_leader.Visible) return;
+        var world = _main.TopOf(_selected!);
+        var cam = _main.Rig.Camera;
+        var at = cam.IsPositionBehind(world) ? view / 2 : cam.UnprojectPosition(world);
+        var side = _card.Position.X + _card.Size.X;
+        _leader.Visible = at.X > side + 12;
+        _leader.Set(at, new Vector2(side, Mathf.Clamp(at.Y, _card.Position.Y + 14, Mathf.Max(_card.Position.Y + 14, _card.Position.Y + _card.Size.Y - 14))));
+    }
+
+    private void PlaceChip(bool inHand, float gap)
+    {
+        var tools = _main.Tools;
+        _chip.Visible = inHand && _faces.ContainsKey((tools.Tool, tools.Variant));
+        if (!_chip.Visible) return;
+        var (face, key) = _faces[(tools.Tool, tools.Variant)];
+        _chipFace.Texture = face;
+        _chipName.Text = L10n.T(key);
+        _chipCost.Visible = tools.PreviewCost > 0;
+        _chipCost.Text = "$" + Fmt(tools.PreviewCost);
+        _chipCost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? new Color(1f, 0.86f, 0.5f) : Palette.Bad);
+        _chip.Size = new Vector2(_chip.GetChild<Control>(0).GetCombinedMinimumSize().X + 26, _back.Size.Y);
+        _chip.Position = new Vector2(_back.Position.X - gap - _chip.Size.X, _back.Position.Y);
+    }
+
+    /// <summary>Above the station or the stop in hand, up to the figures at the top.</summary>
+    private void PlaceLineChoice(Rect2 free, bool inHand, float under, float gap)
+    {
+        _lineChoices.Visible = inHand && (_metroLink.Visible || _busLink.Visible);
         if (!_lineChoices.Visible) return;
-        var from = _front is null ? free.Position.X : _front.Position.X + _front.Size.X + 8;
-        FitFold(_lineChoices, new Vector2(free.End.X - _ok.CustomMinimumSize.X - 8 - from, bottom - (_time.Position.Y + _time.Size.Y + 8)));
+        var foot = _back.Position.Y - gap;
+        FitFold(_lineChoices, new Vector2(free.Size.X, foot - under));
         _lineChoices.Size = Vector2.Zero;
-        _lineChoices.Position = new Vector2(from, bottom - _lineChoices.Size.Y);
+        _lineChoices.Position = new Vector2(_ok.Position.X - gap - _lineChoices.Size.X, foot - _lineChoices.Size.Y);
     }
 
     /// <summary>One step back, as the phone's own back gesture asks for: from what lies on top to the plain city. False when there is nothing left to leave.</summary>
@@ -292,31 +503,38 @@ public partial class Hud
         else if (_saves.Visible) LeaveSaves();
         else if (_start.Visible) return false;
         else if (_card.Visible || _line.Visible) _main.ClearSelection();
-        else if (_main.Tools.Cancellable) _main.Tools.CancelDraft();
+        else if (_toolsOpen || _main.Tools.Cancellable) StepOut();
         else return false;
         return true;
     }
 
-    /// <summary>The price and the reason stay above what is laid out on the map.</summary>
+    /// <summary>What there is to say about what is laid out stays above it; the price alone is told beside the tool.</summary>
     private void RefreshTouch()
     {
-        if (!_cost.Visible || _main.Tools.Hover is not { } h) return;
+        var tools = _main.Tools;
+        if (tools.PreviewWhy == Sim.Obstacle.None && tools.PreviewCost > 0 && _cost.Text == "-" + Fmt(tools.PreviewCost)) _cost.Visible = false;
+        if (!_cost.Visible || tools.Hover is not { } h) return;
         _cost.ResetSize();
         var cam = _main.Rig.Camera;
         var world = new Vector3((h.X + 0.5f) * Sim.Grid.CellMeters, 0, (h.Y + 0.5f) * Sim.Grid.CellMeters);
         var free = TouchMode.Safe(GetWindow(), GetViewport().GetVisibleRect().Size);
         var at = cam.IsPositionBehind(world) ? free.GetCenter() : cam.UnprojectPosition(world);
-        var low = new Vector2(free.Position.X, _time.Position.Y + _time.Size.Y + 8);
-        var high = new Vector2(free.End.X, _toolbar.Position.Y - 8) - _cost.Size;
+        var low = new Vector2(free.Position.X, _stats.Position.Y + _stats.Size.Y + 8);
+        var high = new Vector2(free.End.X, _ok.Position.Y - 8) - _cost.Size;
         _cost.Position = (at - new Vector2(_cost.Size.X / 2, _cost.Size.Y + 40)).Clamp(low, high.Max(low));
     }
 
     internal Vector2 OkPoint => _ok.GetGlobalRect().GetCenter();
+    internal Vector2 BuildPoint => _build.GetGlobalRect().GetCenter();
+    internal Vector2 ChipPoint => _chip.GetGlobalRect().GetCenter();
+    internal Vector2 LookPoint => _look.GetGlobalRect().GetCenter();
+    internal bool ToolsShown => _toolbar.Position.X > 0 && _toolbar.IsVisibleInTree();
+    internal bool MapShown => _domain.Visible && _domain.Position.X > 0;
     internal Vector2 BackPoint => _back.GetGlobalRect().GetCenter();
     internal Vector2 TurnItPoint => _turnIt.GetGlobalRect().GetCenter();
     internal Vector2 LevelPoint => _level.GetGlobalRect().GetCenter();
     internal void PickEvent(Sim.EventKind kind) => _events.Take(kind);
-    internal bool EventsShown => _front == _eventTray;
+    internal bool EventsShown => _eventTray.IsVisibleInTree() && _eventTray.Position.X > 0;
     internal int EventVenue => _events.Venue;
     internal Vector2 SpeedPoint(Sim.GameSpeed s) => _speed[(int)s].GetGlobalRect().GetCenter();
     internal Vector2 SaveListed => ((Control)_saveCards.GetChild(0)).GlobalPosition;

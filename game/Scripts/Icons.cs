@@ -87,6 +87,7 @@ public static class Icons
         ["sewage"] = $"<path fill='#fff' d='M12 2C9.5 6 7 8.5 7 12a5 5 0 0010 0c0-3.5-2.5-6-5-10z'/><path {S} d='M2 20c2-1.5 3-1.5 5 0s3 1.5 5 0 3-1.5 5 0 3 1.5 5 0'/>",
         ["garbage"] = $"<path {S} d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/>",
         ["underground"] = $"<path {S} d='M2 8l10-5 10 5-10 5z'/><path {S} stroke-dasharray='2 2' d='M2 13l10 5 10-5'/><path {S} d='M12 13v8M9 18l3 3 3-3'/>",
+        ["chart"] = $"<path {S} d='M4 4v16h16M9 16v-4M13.500 16V7M18 16v-6'/>",
         ["check"] = $"<path {S} stroke-width='3' d='M4.500 12.500l5 5L19.500 7'/>",
         ["level"] = $"<circle {S} cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3' fill='#fff'/>",
         ["cross"] = $"<circle cx='12' cy='12' r='10' fill='#e0483e'/><path {S} stroke-width='3' d='M8 8l8 8M16 8l-8 8'/>",
