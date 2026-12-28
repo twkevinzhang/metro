@@ -1,0 +1,6 @@
+<Project>
+  <!-- Godot turns the optimizer on in the game's own project only, and not at all in the debug export the phone gets. -->
+  <PropertyGroup Condition=" '$(Configuration)' == 'ExportRelease' or '$(Configuration)' == 'ExportDebug' ">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>
