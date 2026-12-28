@@ -13,7 +13,7 @@ public enum WantTip : byte
     /// <summary>Homes: nobody comes without work. Shops: nobody lives here yet.</summary>
     MoreJobs, MoreHomes,
     Commute, Freight, Staff,
-    Schools, Highway, LandValue,
+    Schools, LandValue,
 }
 
 /// <param name="About">What it is about.</param>
@@ -61,7 +61,6 @@ public sealed partial class SimWorld
         {
             IndustryBlock.Education => WantCause.Education,
             _ when !_anyLand[(int)k] => WantCause.NoLand,
-            IndustryBlock.Highway => WantCause.Highway,
             IndustryBlock.LandValue => WantCause.LandValue,
             _ => null,
         };
@@ -90,7 +89,7 @@ public sealed partial class SimWorld
                 {
                     if (IndustryDemand(Wants.KindOf(w)) < WorthZoning) break;
                     if (KeptOffBy(w) is null or WantCause.NoLand) return ZoneFor(w);
-                    if (blocked.Tip == WantTip.None) blocked = new(KeptOffBy(w) switch { WantCause.Education => WantTip.Schools, WantCause.Highway => WantTip.Highway, _ => WantTip.LandValue }, w);
+                    if (blocked.Tip == WantTip.None) blocked = new(KeptOffBy(w) switch { WantCause.Education => WantTip.Schools, _ => WantTip.LandValue }, w);
                 }
                 return blocked.Tip != WantTip.None ? blocked : new(WantTip.Enough, Want.Manufacturing);
             default:

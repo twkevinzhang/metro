@@ -102,11 +102,11 @@ public class IndustryTests
     }
 
     [Fact]
-    public void Logistics_BlockedFarFromHighway()
+    public void Logistics_ComesHoweverFarTheHighwayIs()
     {
         var w = SimWorld.CreateNew(3);
-        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells, IndustryKind.Logistics));
-        Assert.Equal(IndustryBlock.Highway, Block(w, SimWorld.HighwayX + IndustrySpecs.LogisticsHighwayCells + 1, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 5, IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, Block(w, SimWorld.HighwayX + 60, IndustryKind.Logistics));
     }
 
     [Fact]
@@ -345,7 +345,7 @@ public class IndustryTests
         Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Logistics)); // no land yet, so nothing is wrong with it
         Assert.Equal(IndustryBlock.Education, w.KindBlock(IndustryKind.Electronics));
         w.PaintIndustry(new(80, 80), new(80, 80), IndustryKind.Logistics);
-        Assert.Equal(IndustryBlock.Highway, w.KindBlock(IndustryKind.Logistics));
+        Assert.Equal(IndustryBlock.None, w.KindBlock(IndustryKind.Logistics)); // no highway anywhere on this map
     }
 
     [Fact]

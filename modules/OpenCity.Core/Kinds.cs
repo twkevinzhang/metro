@@ -15,7 +15,7 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 public enum Schooling : byte { None = 0, Elementary = 1, HighSchool = 2, University = 3 }
 
 /// <summary>Why no firm will move onto a prepared cell.</summary>
-public enum IndustryBlock : byte { None, NotIndustry, Highway, Education, LandValue, Road, Customers, ShopNearby }
+public enum IndustryBlock : byte { None, NotIndustry, Education, LandValue, Road, Customers, ShopNearby }
 
 /// <summary>Why whoever is in a building would rather move, see <see cref="MoveOut"/>. Customers: what closed a mall.</summary>
 public enum ExitReason : byte

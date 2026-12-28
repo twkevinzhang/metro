@@ -53,9 +53,6 @@ public sealed partial class SimWorld
 
     private StateView<FirmState> FirmStates => new(Buildings, b => b.FirmState);
 
-    /// <inheritdoc cref="IndustryLand.HighwayDistance"/>
-    public int HighwayDistance(int cell) => _industryLand.HighwayDistance(cell);
-
     /// <summary>By kind: see <see cref="Hireable"/>. Counted at each city step, and brought down by every firm that moves in meanwhile.</summary>
     private readonly int[] _hireable = new int[FirmSpecs.Kinds];
 

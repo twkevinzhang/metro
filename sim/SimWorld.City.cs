@@ -7,7 +7,6 @@ public sealed partial class SimWorld
     {
         var opened = LeaveLostRoads();
         ForgetCrosswalks();
-        _industryLand.RoadsChanged();
         _components.Recompute();
         Traffic.OnRoadsChanged();
         foreach (var b in Buildings)

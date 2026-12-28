@@ -2,7 +2,6 @@ namespace OpenCity.Sim.Tests;
 
 public class IndustryLandTests
 {
-    private readonly RoadNetwork _roads = new();
     private readonly IndustryKind[] _kinds = new IndustryKind[Grid.CellCount];
     private readonly int[] _buildingAt = new int[Grid.CellCount];
     private readonly IndustryLand _land;
@@ -10,7 +9,7 @@ public class IndustryLandTests
     public IndustryLandTests()
     {
         Array.Fill(_buildingAt, -1);
-        _land = new IndustryLand(_roads, _kinds, _buildingAt);
+        _land = new IndustryLand(_kinds, _buildingAt);
     }
 
     private void Prepare(IndustryKind kind, int x0, int y0, int x1, int y1)
@@ -28,39 +27,17 @@ public class IndustryLandTests
     }
 
     [Fact]
-    public void HighwayDistance_IsCountedInCells_AndOnlyLookedUpAgainWhenRoadsChange()
-    {
-        Assert.Equal(int.MaxValue, _land.HighwayDistance(Grid.Index(40, 70)));
-        _roads.Highway[Grid.Index(10, 70)] = true;
-        Assert.Equal(int.MaxValue, _land.HighwayDistance(Grid.Index(40, 70)));
-        _land.RoadsChanged();
-        Assert.Equal((0, 30, 33), (_land.HighwayDistance(Grid.Index(10, 70)), _land.HighwayDistance(Grid.Index(40, 70)), _land.HighwayDistance(Grid.Index(40, 73))));
-    }
-
-    [Fact]
-    public void Logistics_StaysWithin30CellsOfTheHighway()
-    {
-        _roads.Highway[Grid.Index(10, 70)] = true;
-        Prepare(IndustryKind.Logistics, 40, 70, 41, 70);
-        Assert.Equal(IndustryBlock.None, _land.BlockAt(Grid.Index(40, 70), 0, 0));
-        Assert.Equal(IndustryBlock.Highway, _land.BlockAt(Grid.Index(41, 70), 0, 0));
-        Assert.Equal(IndustryBlock.NotIndustry, _land.BlockAt(Grid.Index(42, 70), 0, 0));
-    }
-
-    [Fact]
     public void KindBlock_NamesWhatKeepsAWholeKindAway()
     {
         Assert.Equal(IndustryBlock.None, _land.KindBlock(IndustryKind.Manufacturing, 0, Blocks()));
         Assert.Equal(IndustryBlock.None, _land.KindBlock(IndustryKind.Logistics, 0, Blocks())); // no land yet, so nothing is wrong with it
         Assert.Equal(IndustryBlock.Education, _land.KindBlock(IndustryKind.Electronics, 0, Blocks()));
-        Prepare(IndustryKind.Logistics, 80, 80, 81, 80);
-        Assert.Equal(IndustryBlock.Highway, _land.KindBlock(IndustryKind.Logistics, 0, Blocks()));
-        // one good cell is enough, unless something stands on it
-        _roads.Highway[Grid.Index(50, 80)] = true;
-        _land.RoadsChanged();
-        Assert.Equal(IndustryBlock.None, _land.KindBlock(IndustryKind.Logistics, 0, Blocks()));
-        _buildingAt[Grid.Index(80, 80)] = 0;
-        Assert.Equal(IndustryBlock.Highway, _land.KindBlock(IndustryKind.Logistics, 0, Blocks()));
+        // land set aside for them does not help: nobody is schooled for it
+        Prepare(IndustryKind.Electronics, 80, 80, 81, 80);
+        Assert.Equal(IndustryBlock.Education, _land.KindBlock(IndustryKind.Electronics, 0, Blocks()));
+        // the land is worth nothing yet
+        Prepare(IndustryKind.Headquarters, 90, 80, 91, 80);
+        Assert.Equal(IndustryBlock.LandValue, _land.KindBlock(IndustryKind.Headquarters, 30, Blocks(30)));
     }
 
     [Fact]

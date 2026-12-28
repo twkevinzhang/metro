@@ -65,7 +65,7 @@ public sealed partial class SimWorld
         _footCommute = new FootCommute((token, seconds) => PersonTripEnded(token, false, seconds));
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _shopTimes = new ShopTimes(Roads);
-        _industryLand = new IndustryLand(Roads, Industry, BuildingAt);
+        _industryLand = new IndustryLand(Industry, BuildingAt);
         _industryDemand = new IndustryDemand(seed);
         var mallStates = new StateView<MallState>(Buildings, b => b.MallState);
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);

@@ -11,7 +11,7 @@ public enum WantCause : byte
     OpenJobs, Outsiders, OutsideJobs, Jobless, People,
     ShopNear, Shoppers, Malls,
     Market, Commute, Freight, Vacancies,
-    NoLand, Education, Highway, LandValue,
+    NoLand, Education, LandValue,
 }
 
 /// <summary>How a cause bears on the demand: as it stands it holds it up or down, or it is what moved it since yesterday.</summary>

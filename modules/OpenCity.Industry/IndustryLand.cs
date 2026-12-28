@@ -3,39 +3,14 @@ namespace OpenCity.Sim;
 /// <summary>The land set aside for industry: what keeps firms off it, and how long it has stood empty.</summary>
 /// <param name="kinds">By cell: the kind it is set aside for.</param>
 /// <param name="buildingAt">By cell: the number of the building on it, or -1.</param>
-public sealed class IndustryLand(RoadNetwork roads, IndustryKind[] kinds, int[] buildingAt)
+public sealed class IndustryLand(IndustryKind[] kinds, int[] buildingAt)
 {
-    private int[]? _highwayDistance;
     /// <summary>Days each prepared cell has stood empty (not saved: a loaded city starts counting again).</summary>
     private readonly byte[] _idleDays = new byte[Grid.CellCount];
 
-    /// <summary>Forgets how far the highway is; it is measured again when somebody asks.</summary>
-    public void RoadsChanged() => _highwayDistance = null;
-
-    /// <summary>Cells to the nearest highway cell, or <see cref="int.MaxValue"/> on a map without one.</summary>
-    public int HighwayDistance(int cell)
-    {
-        if (_highwayDistance is null)
-        {
-            _highwayDistance = new int[Grid.CellCount];
-            Array.Fill(_highwayDistance, int.MaxValue);
-            var queue = new Queue<int>();
-            for (var i = 0; i < Grid.CellCount; i++)
-                if (roads.Highway[i]) { _highwayDistance[i] = 0; queue.Enqueue(i); }
-            while (queue.TryDequeue(out var u))
-                for (var d = 0; d < 4; d++)
-                    if (Grid.Neighbor(u, d) is >= 0 and var n && _highwayDistance[n] == int.MaxValue)
-                    {
-                        _highwayDistance[n] = _highwayDistance[u] + 1;
-                        queue.Enqueue(n);
-                    }
-        }
-        return _highwayDistance[cell];
-    }
-
     /// <summary>What keeps firms of the cell's kind from moving in; see <see cref="FirmRules.BlockOf"/>.</summary>
     public IndustryBlock BlockAt(int cell, int hireable, float landValue) =>
-        FirmRules.BlockOf(kinds[cell], kinds[cell] == IndustryKind.Logistics ? HighwayDistance(cell) : 0, hireable, landValue);
+        FirmRules.BlockOf(kinds[cell], hireable, landValue);
 
     /// <summary>What keeps a whole kind away: too few people schooled for it, or else a fault shared by every empty cell set aside for it.</summary>
     /// <param name="blocks">By cell: what keeps firms off it.</param>
