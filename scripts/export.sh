@@ -10,10 +10,17 @@ fi
 rm -rf build
 mkdir -p build/macos build/windows
 "$GODOT" --headless --path game --import >/dev/null 2>&1 || true
-"$GODOT" --headless --path game --export-release "macOS" ../build/macos/opencity.app
+if [ "$(uname -s)" = Darwin ]; then
+  "$GODOT" --headless --path game --export-release "macOS" ../build/macos/opencity.app
+else
+  # elsewhere Godot only writes a Mac app as a zip
+  "$GODOT" --headless --path game --export-release "macOS" ../build/opencity-macos.zip
+fi
 "$GODOT" --headless --path game --export-release "Windows" ../build/windows/opencity.exe
 (cd build/windows && zip -qr ../opencity-windows.zip .)
-(cd build/macos && ditto -c -k --keepParent opencity.app ../opencity-macos.zip)
-# the app people double-click lives at build/opencity.app
-ditto -x -k build/opencity-macos.zip build/
+if [ "$(uname -s)" = Darwin ]; then
+  (cd build/macos && ditto -c -k --keepParent opencity.app ../opencity-macos.zip)
+  # the app people double-click lives at build/opencity.app
+  ditto -x -k build/opencity-macos.zip build/
+fi
 ls -lh build/*.zip

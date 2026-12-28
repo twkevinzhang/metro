@@ -14,21 +14,22 @@ concurrency: release
 
 env:
   VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
-  DOTNET_INSTALL_DIR: /Users/runner/.dotnet
 
+# Only the browser version needs a Mac, which GitHub is often short of: its engine is built for one.
 jobs:
   desktop:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.405
+        env:
+          DOTNET_INSTALL_DIR: /home/runner/.dotnet
       - run: scripts/get-godot.sh
       - run: scripts/set-version.py "$VERSION"
       - run: scripts/export.sh
-      - run: codesign --verify --deep --strict build/opencity.app
       - uses: actions/upload-artifact@v7
         with:
           name: desktop
@@ -38,13 +39,15 @@ jobs:
           retention-days: 7
 
   android:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.405
+        env:
+          DOTNET_INSTALL_DIR: /home/runner/.dotnet
       - run: scripts/get-godot.sh
       - run: scripts/set-version.py "$VERSION"
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0' 'platform-tools' > /dev/null
@@ -56,7 +59,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           base64 --decode <<< "$KEYSTORE" > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
-          scripts/export-android.sh release
+          JAVA_HOME="$JAVA_HOME_17_X64" scripts/export-android.sh release
       - uses: actions/upload-artifact@v7
         with:
           name: android

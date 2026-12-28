@@ -75,6 +75,8 @@ CFG
 
 # a home of its own, so the player's Godot settings are neither read nor changed
 export HOME="$home" DOTNET_CLI_HOME="$home" DOTNET_ROOT="$tools/dotnet" PATH="$tools/dotnet:$PATH" NUGET_PACKAGES="$tools/nuget" DOTNET_CLI_TELEMETRY_OPTOUT=1
+# Godot asks a login shell for PATH, and on a Mac that puts a .NET in /usr/local/bin before this one
+for profile in .zprofile .bash_profile; do echo "export PATH='$tools/dotnet':\"\$PATH\"" > "$home/$profile"; done
 rm -rf "$out"
 mkdir -p "$out"
 "$engine/godot" --headless --path game --import > "$home/import.log" 2>&1 || true

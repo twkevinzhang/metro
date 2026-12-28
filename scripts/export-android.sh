@@ -8,6 +8,11 @@ cd "$(dirname "$0")/.."
 . scripts/env.sh
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 jdk="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
+if [ "$(uname -s)" = Darwin ]; then
+  data="Library/Application Support/Godot" settings="$data"
+else
+  data=.local/share/godot settings=.config/godot
+fi
 key="$HOME/.android/debug.keystore"
 tools="$sdk/build-tools/36.1.0"
 # the only key an installed dev app accepts updates from
@@ -27,10 +32,9 @@ done
 
 # a home of its own, so the player's Godot settings are neither read nor changed
 home="$PWD/build/godot-home"
-godot="$home/Library/Application Support/Godot"
-mkdir -p "$godot"
-ln -sfn "$HOME/Library/Application Support/Godot/export_templates" "$godot/export_templates"
-cat > "$godot/editor_settings-4.8.tres" <<EOF
+mkdir -p "$home/$data" "$home/$settings"
+ln -sfn "$HOME/$data/export_templates" "$home/$data/export_templates"
+cat > "$home/$settings/editor_settings-4.8.tres" <<EOF
 [gd_resource type="EditorSettings" format=3]
 
 [resource]
@@ -38,6 +42,7 @@ export/android/debug_keystore = "$HOME/.android/debug.keystore"
 export/android/java_sdk_path = "$jdk"
 export/android/android_sdk_path = "$sdk"
 EOF
+unset XDG_DATA_HOME XDG_CONFIG_HOME
 export NUGET_PACKAGES="${NUGET_PACKAGES:-$HOME/.nuget/packages}" JAVA_HOME="$jdk"
 
 rm -f "$apk"
