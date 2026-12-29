@@ -60,7 +60,7 @@ In the browser: <https://city.twkevinzhang.com>
 
 Downloads for macOS (Apple silicon), Windows 10 and Android are under [Releases](https://github.com/twkevinzhang/opencity/releases). macOS blocks the app the first time; go to System Settings → Privacy & Security and click Open Anyway.
 
-To build it yourself, install the .NET SDK and Godot 4.8 .NET with its export templates. The scripts look for them in `~/.dotnet` and `~/Applications/Godot_mono.app`; you can change that in `scripts/env.sh`. Then, on macOS:
+To build it yourself, install the .NET SDK and Godot 4.8 .NET with its export templates. The scripts look for the SDK in asdf (`asdf install dotnet 10.0.405`), then in `~/.dotnet`, and for Godot in `~/Applications/Godot_mono.app`; you can change that in `scripts/env.sh`. Then, on macOS:
 
 ```bash
 scripts/export.sh

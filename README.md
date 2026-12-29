@@ -60,7 +60,7 @@ opencity 是一款城市建造遊戲，可以在 macOS 和 Windows 10 上玩。�
 
 macOS（Apple 晶片）、Windows 10 與 Android 版在 [Releases](https://github.com/twkevinzhang/opencity/releases) 下載。macOS 第一次開啟會被擋下，到「系統設定 → 隱私權與安全性」按「強制打開」。
 
-要自己建置的話，先準備 .NET SDK 與 Godot 4.8 .NET 版（含匯出範本），預設位置是 `~/.dotnet` 與 `~/Applications/Godot_mono.app`，可在 `scripts/env.sh` 修改。然後在 macOS 上執行：
+要自己建置的話，先準備 .NET SDK 與 Godot 4.8 .NET 版（含匯出範本），.NET SDK 用 asdf 安裝（`asdf install dotnet 10.0.405`）或放在 `~/.dotnet`，Godot 放在 `~/Applications/Godot_mono.app`，可在 `scripts/env.sh` 修改。然後在 macOS 上執行：
 
 ```bash
 scripts/export.sh
