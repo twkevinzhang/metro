@@ -43,7 +43,7 @@ internal static partial class Bots
 
     private static IEnumerable<Style> Judged => Styles.Where(s => !s.Transit && !s.Highways);
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, string Colours, string Log);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Pace Pace, string Colours, string Log);
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -76,6 +76,7 @@ internal static partial class Bots
         TellRides(styles, outcomes);
         TellHaul(styles, outcomes);
         TellSpots(styles, outcomes);
+        TellPace(styles, outcomes);
         if (days == JudgedDays && without == Means.None) TellEven(outcomes);
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:F0} s");
@@ -129,7 +130,7 @@ internal static partial class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, colours, bot.Log.ToString());
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, Pace.Of(bot.Purses), colours, bot.Log.ToString());
     }
 
     private sealed partial class Bot
@@ -167,6 +168,8 @@ internal static partial class Bots
         public int HappyLately => _happyByDay.Count == 0 ? 0 : (int)Math.Round(_happyByDay.TakeLast(7).Average() * 100);
         /// <summary>Days on which people stood on a road.</summary>
         public int Protests;
+        /// <summary>The treasury day by day.</summary>
+        public readonly List<Purse> Purses = [];
         public readonly StringBuilder Log = new();
 
         public Bot(SimWorld w, Style style)
@@ -481,6 +484,7 @@ internal static partial class Bots
                     CountRides();
                     CountHaul();
                     CountSpots();
+                    Purses.Add(new(W.Budget.Money, W.Budget.LastIncome, W.Budget.LastExpense));
                     Log.AppendLine($"day {W.Clock.Day}: {W.Population} people, {W.Jobs} jobs, {W.ExternalWorkers} from outside, {W.Unemployed} without work, {Came}% at work in {Commute} min, ${W.Budget.Money}, net {W.Budget.LastIncome - W.Budget.LastExpense}, wants R{W.DemandR:F2} C{W.DemandC:F2} I{W.DemandI:F2}, without police {W.LeftOut(BuildingKind.PoliceStation):P0} fire {W.LeftOut(BuildingKind.FireStation):P0} doctor {W.LeftOut(BuildingKind.Clinic):P0} school {W.LeftOut(BuildingKind.ElementarySchool):P0}, derelict {W.Buildings.Count(b => b is { Abandoned: true })}, happy {W.CityHappiness:P0}{(W.ProtestNow is null ? "" : ", protest")}{RidesToday}{HaulToday}{SpotsToday}{TroubleToday}");
                 }
                 if (!W.Budget.Bankrupt) continue;
