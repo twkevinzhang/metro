@@ -94,8 +94,9 @@ internal static partial class Bots
         /// <param name="Down">Buildings that have to go for it.</param>
         private sealed record CarParkSite(Int2 At, int Spaces, int Down, HashSet<int> Serves);
 
+        /// <param name="spare">Buildings that are not to make room for it, and <paramref name="kept"/>, a cell that is wanted for something else.</param>
         /// <summary>The lot that serves most of what is needed: open land if there is any, else, where that is allowed, where fewer people lose their place than gain one.</summary>
-        private CarParkSite? Site(Dictionary<int, int> needs, bool mayClear)
+        private CarParkSite? Site(Dictionary<int, int> needs, bool mayClear, IReadOnlyCollection<int>? spare = null, Int2? kept = null)
         {
             if (needs.Values.Sum() < WorthACarPark) return null;
             const int Walk = WalkingDistance.MaxCells;
@@ -111,6 +112,7 @@ internal static partial class Bots
                 var most = doors.Where(d => d.Door.ManhattanTo(door) <= Walk).Sum(d => d.Short);
                 if (most < WorthACarPark) continue;
                 var there = new[] { c, new(c.X + 1, c.Y), new(c.X, c.Y + 1), new(c.X + 1, c.Y + 1) }.Select(x => W.BuildingAt[Grid.Index(x)]).Where(id => id >= 0).Distinct().ToList();
+                if (spare is not null && there.Any(spare.Contains) || kept is { } k && k.X >= c.X && k.X <= c.X + 1 && k.Y >= c.Y && k.Y <= c.Y + 1) continue;
                 (there.Count == 0 ? open : built).Add((c, road, most, there.Sum(id => W.Buildings[id]!.Occupants), there.Count));
             }
             return Best(open) ?? (mayClear ? Best(built) : null);

@@ -5,7 +5,7 @@ internal static partial class Bots
 {
     /// <summary>What a player has besides wider streets: lights that favour the main street, coach terminals, an elevated road off the highway, car parks, and streets for people on foot.</summary>
     [Flags]
-    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, All = Priority | Coaches | Deck | Parking | Walkways | Pause | MoreDecks }
+    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, StreetParks = 128, All = Priority | Coaches | Deck | Parking | Walkways | StreetParks | Pause | MoreDecks }
 
     /// <summary>What the highway does for a city in one day, or the average of several.</summary>
     /// <param name="Exports">Lorries of the logistics parks that left the map.</param>

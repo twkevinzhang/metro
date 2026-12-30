@@ -5,10 +5,10 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,pause,moredecks] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
-///   --without  what nobody gets to build, to see which of it makes the difference; walkways are Eve's and Frank's, and all else but parking is Frank's alone
+///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, and all else but parking is Frank's alone
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
 ///   --bustle   people a day who have to come near a building before it grows to the third level; 0: nobody
@@ -38,7 +38,7 @@ internal static partial class Bots
         new("Bob", true, true, false, false, false, 1, Means: Means.Parking),
         new("Carol", true, false, false, true, false, 0),
         new("Dave", true, false, true, false, false, 0, Blocks: 6),
-        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways),
+        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks),
         new("Frank", true, true, true, false, true, 3, Highways: true, Means: Means.All),
     ];
 
