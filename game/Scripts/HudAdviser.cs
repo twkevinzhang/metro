@@ -35,7 +35,7 @@ public partial class Hud
         var place = new Control { CustomMinimumSize = FaceSize, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkEnd };
         _adviser.AddChild(place);
         place.AddChild(_adviserFace = new TextureRect { Size = FaceSize, PivotOffset = new Vector2(FaceSize.X / 2, FaceSize.Y), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore });
-        var bubble = NewPanel(_adviser, 0.92f);
+        var bubble = NewPanel(_adviser, 0.85f);
         bubble.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
         var col = new VBoxContainer { CustomMinimumSize = new Vector2(290, 0) };
         col.AddThemeConstantOverride("separation", 4);

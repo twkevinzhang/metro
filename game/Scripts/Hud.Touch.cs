@@ -80,7 +80,7 @@ public partial class Hud
     // ---------- buttons for what the mouse and its other buttons do ----------
     private const int ToolsAcross = 3;
     /// <summary>How far the ground of the strip at the top is drawn inside what a finger can press of it.</summary>
-    private const float StripInset = 6;
+    private const float StripInset = 12, TimeInset = 8, CornerInset = 10;
 
     private Button _ok = null!, _back = null!, _turnIt = null!, _level = null!, _build = null!, _look = null!, _mute = null!;
     private Label _date = null!;
@@ -91,7 +91,7 @@ public partial class Hud
     /// <summary>The tool in hand: its picture, its name and what it is about to cost. A press leads back to the choices beside it.</summary>
     private Button _chip = null!;
     private TextureRect _chipFace = null!;
-    private Label _chipCost = null!, _chipName = null!;
+    private Label _chipCost = null!, _chipName = null!, _chipRun = null!;
     private readonly Dictionary<(Tool, bool Variant), (Texture2D Face, string Key)> _faces = [];
     private Control _root = null!;
     /// <summary>Which line a new station or stop goes on. With a mouse that is in the tray, which is folded away here once its tool is in hand.</summary>
@@ -106,31 +106,89 @@ public partial class Hud
         return g;
     }
 
-    private static Vector2 CardSize(bool small) => TouchMode.On ? small ? new Vector2(114, 88) : new Vector2(114, 122) : small ? new Vector2(124, 128) : new Vector2(164, 186);
+    private static Vector2 CardSize(bool small) => TouchMode.On ? small ? new Vector2(104, 94) : new Vector2(112, 108) : small ? new Vector2(124, 128) : new Vector2(164, 186);
 
-    private static Vector2 PictureSize(bool small) => TouchMode.On ? small ? new Vector2(38, 38) : new Vector2(100, 50) : small ? new Vector2(56, 56) : new Vector2(148, 108);
+    private static Vector2 PictureSize(bool small) => TouchMode.On ? small ? new Vector2(32, 32) : new Vector2(96, 48) : small ? new Vector2(56, 56) : new Vector2(148, 108);
 
-    private static VSeparator Divider() => TouchMode.On ? new VSeparator { CustomMinimumSize = new Vector2(0, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter } : new VSeparator();
+    /// <summary>What parts two things in a strip: only room.</summary>
+    private static Control Divider() => new() { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+
+    /// <summary>The ground of a strip for a mouse.</summary>
+    private static StyleBoxFlat Strip()
+    {
+        var face = Panel();
+        (face.ContentMarginLeft, face.ContentMarginRight, face.ContentMarginTop, face.ContentMarginBottom) = (8, 8, 4, 4);
+        return Rounded(face, 10);
+    }
 
     /// <summary>The figures in one low strip that is still as high as a finger to press. The jobs are told by the panel of the residents.</summary>
     private void ThinStrip(Control town)
     {
-        var face = Panel();
-        (face.ContentMarginLeft, face.ContentMarginRight, face.ContentMarginTop, face.ContentMarginBottom) = (10, 10, 0, 0);
-        face.ExpandMarginTop = face.ExpandMarginBottom = -StripInset;
-        _stats.AddThemeStyleboxOverride("panel", face);
+        _stats.AddThemeStyleboxOverride("panel", Low(StripInset, 6));
         _jobs.Visible = false;
         ((Control)town.GetChild(_jobs.GetIndex() - 1)).Visible = false;
     }
 
-    private void ClockInTwoLines(Control watch)
+    /// <summary>The ground of a strip, drawn lower than what a finger can press of it.</summary>
+    private static StyleBoxFlat Low(float inset, float beside)
     {
-        var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(96, 0) };
-        lines.AddThemeConstantOverride("separation", -2);
-        watch.AddChild(lines);
-        _clock = NewLabel(lines, 21);
-        _date = NewLabel(lines, 13, new Color(0.8f, 0.85f, 0.92f));
+        var face = Panel();
+        (face.ContentMarginLeft, face.ContentMarginRight, face.ContentMarginTop, face.ContentMarginBottom) = (beside, beside, 0, 0);
+        face.ExpandMarginTop = face.ExpandMarginBottom = -inset;
+        return Rounded(face, 10);
+    }
+
+    /// <summary>A round ground this much smaller all round than what a finger can press.</summary>
+    private static StyleBoxFlat Disc(float inset, int radius)
+    {
+        var face = Panel();
+        face.SetContentMarginAll(0);
+        face.SetExpandMarginAll(-inset);
+        return Rounded(face, radius);
+    }
+
+    /// <summary>The ground of buttons that keep their own distance.</summary>
+    private static StyleBoxFlat Tight()
+    {
+        var face = Panel();
+        face.SetContentMarginAll(4);
+        return Rounded(face, 14);
+    }
+
+    private static StyleBoxFlat Rounded(StyleBoxFlat face, int radius)
+    {
+        face.SetCornerRadiusAll(radius);
+        return face;
+    }
+
+    /// <summary>Only the picture is seen of a button until it is chosen or the mouse is on it; on a phone its ground is smaller than a finger.</summary>
+    private static void Lighten(Button b, int px)
+    {
+        if (!TouchMode.On)
+        {
+            ((StyleBoxFlat)b.GetThemeStylebox("normal")).BgColor = new Color(1, 1, 1, 0);
+            return;
+        }
+        b.AddThemeConstantOverride("icon_max_width", px);
+        foreach (var state in new[] { "normal", "hover" }) b.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+        Shrink(b, 8, 8);
+    }
+
+    private static void Shrink(Button b, float beside, float above, int radius = 9)
+    {
+        var face = Rounded(new StyleBoxFlat { BgColor = Chosen }, radius);
+        face.ExpandMarginLeft = face.ExpandMarginRight = -beside;
+        face.ExpandMarginTop = face.ExpandMarginBottom = -above;
+        foreach (var state in new[] { "pressed", "hover_pressed" }) b.AddThemeStyleboxOverride(state, face);
+    }
+
+    private void ClockInOneLine(Control watch)
+    {
+        _clock = NewLabel(watch, 17);
+        _date = NewLabel(watch, 13, new Color(0.8f, 0.85f, 0.92f));
         _date.MouseFilter = Control.MouseFilterEnum.Pass;
+        // also between the two
+        Tip(watch, "clock");
     }
 
     /// <summary>The button of the running speed goes one faster when the city runs at it already, and from the fastest back to the first.</summary>
@@ -158,26 +216,27 @@ public partial class Hud
     private void BuildTouch(Control root)
     {
         _root = root;
-        _lineChoices = NewPanel(_city, 0.92f);
+        _lineChoices = NewPanel(_city, 0.85f);
         _lineChoice = new HBoxContainer();
         _lineChoices.AddChild(_lineChoice);
         Fold(_lineChoices);
-        Button Round(string icon, Color? tint, float size, int px)
+        // all are as large as a finger; the lesser ones are drawn smaller
+        Button Round(string icon, Color? tint, int px, float inset = 0)
         {
             var b = NewButton(_city, icon, tint, px);
-            b.CustomMinimumSize = new Vector2(size, size);
-            b.AddThemeStyleboxOverride("normal", Panel());
-            b.AddThemeStyleboxOverride("hover", Panel());
+            b.CustomMinimumSize = new Vector2(TouchMode.Finger, TouchMode.Finger);
+            var radius = (int)(TouchMode.Finger / 2 - inset);
+            foreach (var state in new[] { "normal", "hover" }) b.AddThemeStyleboxOverride(state, Disc(inset, radius));
+            Shrink(b, inset, inset, radius);
             return b;
         }
-        const float side = 84, small = 72;
-        _build = Round("plus", null, side, 34);
-        _turnIt = Round("turn", null, small, 30);
-        _back = Round("cross", null, small, 30);
-        _look = Round("chart", null, small, 28);
-        _ok = Round("check", Palette.Good, side, 40);
-        _level = Round("level", null, small, 28);
-        var yes = Panel();
+        _build = Round("plus", null, 30);
+        _turnIt = Round("turn", null, 24, 6);
+        _back = Round("cross", null, 28);
+        _look = Round("chart", null, 21, CornerInset);
+        _ok = Round("check", Palette.Good, 34);
+        _level = Round("level", null, 22, CornerInset);
+        var yes = Disc(0, 30);
         yes.BgColor = new Color(0.12f, 0.32f, 0.21f, 0.92f);
         foreach (var state in new[] { "normal", "hover" }) _ok.AddThemeStyleboxOverride(state, yes);
         Tip(_turnIt, "Turn");
@@ -209,22 +268,26 @@ public partial class Hud
     private void BuildChip()
     {
         _chip = new Button { FocusMode = Control.FocusModeEnum.None, MouseFilter = Control.MouseFilterEnum.Pass };
-        foreach (var state in new[] { "normal", "hover", "pressed" }) _chip.AddThemeStyleboxOverride(state, Panel());
+        foreach (var state in new[] { "normal", "hover", "pressed" }) _chip.AddThemeStyleboxOverride(state, Rounded(Panel(), 14));
         _chip.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         _city.AddChild(_chip);
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 9);
+        row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, margin: 8);
         row.AddThemeConstantOverride("separation", 10);
         _chip.AddChild(row);
-        var tile = new PanelContainer { CustomMinimumSize = new Vector2(54, 54), MouseFilter = Control.MouseFilterEnum.Ignore };
-        tile.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.45f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 9, ContentMarginBottom = 9 });
+        var tile = new PanelContainer { CustomMinimumSize = new Vector2(44, 44), MouseFilter = Control.MouseFilterEnum.Ignore };
+        tile.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.3f, 0.6f, 1f, 0.45f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 7, ContentMarginRight = 7, ContentMarginTop = 7, ContentMarginBottom = 7 });
         row.AddChild(tile);
         tile.AddChild(_chipFace = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore });
         var words = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         words.AddThemeConstantOverride("separation", 0);
         row.AddChild(words);
-        _chipCost = NewLabel(words, 21);
-        _chipName = NewLabel(words, 15, new Color(0.8f, 0.85f, 0.92f));
+        _chipName = NewLabel(words, 15);
+        var sums = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        sums.AddThemeConstantOverride("separation", 8);
+        words.AddChild(sums);
+        _chipCost = NewLabel(sums, 17);
+        _chipRun = NewLabel(sums, 13, new Color(0.8f, 0.85f, 0.92f));
         _chip.Pressed += () =>
         {
             var tools = _main.Tools;
@@ -359,9 +422,9 @@ public partial class Hud
         var tools = _main.Tools;
         foreach (var p in new[] { _stats, _time, _topRight, _eventsSoon, _warn }) p.Size = Vector2.Zero;
         _stats.Position = new Vector2(l, t - StripInset);
-        _time.Position = new Vector2(l, b - _time.Size.Y);
-        _topRight.Position = new Vector2(r - _topRight.Size.X, t);
-        float under = _stats.Position.Y + _stats.Size.Y - StripInset + gap, over = _time.Position.Y - gap, corner = t + _topRight.Size.Y + gap;
+        _time.Position = new Vector2(l, b - _time.Size.Y + TimeInset);
+        _topRight.Position = new Vector2(r - _topRight.Size.X + CornerInset, t - CornerInset);
+        float under = _stats.Position.Y + _stats.Size.Y - StripInset + gap, over = _time.Position.Y + TimeInset - gap, corner = _topRight.Position.Y + _topRight.Size.Y - CornerInset + gap;
         _eventsSoon.Position = new Vector2(r - _eventsSoon.Size.X, corner);
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, under);
         var left = new Vector2(free.Size.X, over - under);
@@ -383,7 +446,7 @@ public partial class Hud
             else Away(p);
         }
 
-        // the tools, the choices beside them, and under those the way out
+        // the tools, the choices beside them, and in the corner the way out
         PanelContainer? tray = null;
         foreach (var (_, panel) in _flyouts)
             if (panel.Visible && _front is null && !_looking && !(panel == _eventTray && _events.Searching)) tray = panel;
@@ -393,9 +456,11 @@ public partial class Hud
         var grid = choosing && tray != _eventTray;
         FitFold(_toolbar, free.Size);
         _toolbar.Size = Vector2.Zero;
-        _toolbar.Position = new Vector2(r - _toolbar.Size.X, b - _toolbar.Size.Y);
+        // the way out takes the corner of the button that led in, and the tools stand beside it
+        var beside = r - TouchMode.Finger - gap;
+        if (grid) _toolbar.Position = new Vector2(beside - _toolbar.Size.X, b - _toolbar.Size.Y);
+        else Away(_toolbar);
         var edge = grid ? _toolbar.Position.X - gap : r;
-        if (!grid) Away(_toolbar);
         _topRight.Visible = !_saves.Visible && !choosing;
         if (choosing) Away(_eventsSoon);
 
@@ -406,11 +471,13 @@ public partial class Hud
         _ok.Visible = inHand && tools.Confirmable;
         _ok.Modulate = new Color(1, 1, 1, tools.Fitting ? 1 : 0.45f);
         _turnIt.Visible = inHand && tools.CanTurn;
-        _build.Visible = _level.Visible = !held && !choosing && (_front is null || _front == _card || _front == _line || _front == _wants || _front == _jump);
+        _build.Visible = !held && !choosing && (_front is null || _front == _card || _front == _line || _front == _wants || _front == _jump);
+        // there is nothing to put straight in the view a city starts with; a pull that passes through it goes on
+        _level.Visible = _build.Visible && (!_main.Rig.IsLevel || _level.ButtonPressed);
         _ok.Position = new Vector2(r - _ok.Size.X, b - _ok.Size.Y);
         // the cross stays where it is, whether or not there is something to say yes to
-        _back.Position = new Vector2((choosing ? edge : _ok.Position.X - gap) - _back.Size.X, b - _back.Size.Y);
-        _look.Position = _back.Position - new Vector2(_look.Size.X + gap, 0);
+        _back.Position = new Vector2((choosing ? r : _ok.Position.X - gap) - _back.Size.X, b - _back.Size.Y);
+        _look.Position = new Vector2(r - _look.Size.X, _back.Position.Y - gap - _look.Size.Y);
         _turnIt.Position = new Vector2(r - _turnIt.Size.X, _ok.Position.Y - gap - _turnIt.Size.Y);
         _build.Position = new Vector2(r - _build.Size.X, b - _build.Size.Y);
         _level.Position = new Vector2(r - _level.Size.X, _build.Position.Y - gap - _level.Size.Y);
@@ -418,9 +485,16 @@ public partial class Hud
 
         if (tray is not null)
         {
-            var foot = _back.Position.Y - gap;
+            var foot = grid ? b : _back.Position.Y - gap;
             FitFold(tray, new Vector2(edge - l, foot - t));
             tray.Size = Vector2.Zero;
+            // nor does it reach over the clock
+            if (grid && edge - tray.Size.X < _time.Position.X + _time.Size.X + gap)
+            {
+                foot = over;
+                FitFold(tray, new Vector2(edge - l, foot - t));
+                tray.Size = Vector2.Zero;
+            }
             // one that would reach over the figures at the top stays below them
             if (edge - tray.Size.X < _stats.Position.X + _stats.Size.X + gap)
             {
@@ -475,6 +549,8 @@ public partial class Hud
         _chipName.Text = L10n.T(key);
         _chipCost.Visible = tools.PreviewCost > 0;
         _chipCost.Text = "$" + Fmt(tools.PreviewCost);
+        _chipRun.Text = _runTexts.TryGetValue((tools.Tool, tools.Variant), out var run) ? run.Text.Trim() : "";
+        _chipRun.Visible = _chipRun.Text != "";
         _chipCost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? new Color(1f, 0.86f, 0.5f) : Palette.Bad);
         _chip.Size = new Vector2(_chip.GetChild<Control>(0).GetCombinedMinimumSize().X + 26, _back.Size.Y);
         _chip.Position = new Vector2(_back.Position.X - gap - _chip.Size.X, _back.Position.Y);
@@ -530,6 +606,7 @@ public partial class Hud
     internal Vector2 LookPoint => _look.GetGlobalRect().GetCenter();
     internal bool ToolsShown => _toolbar.Position.X > 0 && _toolbar.IsVisibleInTree();
     internal bool MapShown => _domain.Visible && _domain.Position.X > 0;
+    internal bool DoorLit(string name) => _lights[name].Lit;
     internal Vector2 BackPoint => _back.GetGlobalRect().GetCenter();
     internal Vector2 TurnItPoint => _turnIt.GetGlobalRect().GetCenter();
     internal Vector2 LevelPoint => _level.GetGlobalRect().GetCenter();

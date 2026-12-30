@@ -82,7 +82,7 @@ public partial class StatusCard : PanelContainer
         MouseFilter = MouseFilterEnum.Ignore;
         CustomMinimumSize = new Vector2(Wide, 0);
         // the band runs from edge to edge, so the sides are left to what is inside
-        var panel = Hud.Panel(0.92f);
+        var panel = Hud.Panel(0.85f);
         (panel.ContentMarginLeft, panel.ContentMarginRight, panel.ContentMarginTop, panel.ContentMarginBottom) = (0, 0, 8, 12);
         AddThemeStyleboxOverride("panel", panel);
         var col = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };

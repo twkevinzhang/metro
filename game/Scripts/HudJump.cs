@@ -18,7 +18,7 @@ public partial class Hud
 
     private void BuildJump(Control root)
     {
-        _jump = NewPanel(root, 0.92f);
+        _jump = NewPanel(root, 0.85f);
         _jump.Visible = false;
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 4);

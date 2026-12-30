@@ -31,9 +31,9 @@ public partial class Hud
 
     private void BuildMoodDoor(Control row)
     {
-        var door = Door(row, "open.happiness", () => Toggle(Domain.Mood));
-        _moodFace = NewIcon(door, "smile", 22);
-        _moodNow = NewLabel(door, 17);
+        var door = Door(row, "open.happiness", () => Toggle(Domain.Mood), () => Shows(Domain.Mood));
+        _moodFace = NewIcon(door, "smile", TouchMode.On ? 18 : 20);
+        _moodNow = NewLabel(door, TouchMode.On ? 16 : 17);
         _moodArrow = NewIcon(door, "arrowUp", 12, Palette.Good);
         foreach (var c in new Control[] { _moodFace, _moodNow, _moodArrow })
         {

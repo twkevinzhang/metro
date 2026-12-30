@@ -129,6 +129,8 @@ public partial class CameraRig : Node3D
     /// <summary>There at once, without gliding.</summary>
     internal void Snap() => (_target, _yaw, _pitch, _distance) = (Target, Yaw, Pitch, Distance);
 
+    public bool IsLevel => Mathf.Abs(Pitch - HomePitch) < 0.01f && Mathf.Abs(Mathf.AngleDifference(Yaw, HomeYaw)) < 0.01f;
+
     /// <summary>Back to the tilt and direction a city is first seen from, by the shorter way round.</summary>
     public void Level()
     {

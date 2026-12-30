@@ -35,12 +35,19 @@ public partial class Main
                  })
         {
             LeaveCity();
-            _hud.PressTool(tool, variant);
+            await Wait(0.2);
+            if (!_hud.ToolsShown) await FingerTap(_hud.BuildPoint);
+            await Wait(0.2);
+            await FingerTap(_hud.ToolPoint(tool, variant));
             await Shot("10-tray-" + name);
         }
         LeaveCity();
-        await FingerTap(_hud.BuildPoint);
+        await Wait(0.2);
+        if (!_hud.ToolsShown) await FingerTap(_hud.BuildPoint);
         await Shot("02-tools");
+        LeaveCity();
+        await FingerTap(_hud.DoorPoint("open.money"));
+        await Shot("05-money");
         LeaveCity();
         Tools.SetTool(Tool.Road4);
         await Shot("03-in-hand");
@@ -468,12 +475,23 @@ public partial class Main
         check("one-panel", before && hidden && !_hud.SettingsOpen, $"{before} {hidden} {_hud.CardShown}");
         LeaveCity();
 
-        await FingerTap(_hud.BuildPoint);
+        // the way out is where the way in was
+        var corner = _hud.BuildPoint;
+        await FingerTap(corner);
         await Frames(2);
         var tools = _hud.ToolsShown;
-        await FingerTap(_hud.BackPoint);
+        await FingerTap(corner);
         await Frames(2);
         check("tools-close", tools && !_hud.ToolsShown, $"{tools} {_hud.ToolsShown}");
+        foreach (var door in new[] { "open.money", "open.people", "open.happiness", "open.demand" })
+        {
+            await FingerTap(_hud.DoorPoint(door));
+            await Frames(2);
+            var lit = _hud.DoorLit(door);
+            await FingerTap(_hud.DoorPoint(door));
+            await Frames(2);
+            check("lit-" + door, lit && !_hud.DoorLit(door), $"{lit} {_hud.DoorLit(door)}");
+        }
         await FingerTap(_hud.BuildPoint);
         await Frames(2);
         await FingerTap(_hud.ToolPoint(Tool.Road2));

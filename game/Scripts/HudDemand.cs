@@ -11,7 +11,7 @@ public partial class Hud
 
     private void BuildWants(Control root)
     {
-        _wants = NewPanel(root, 0.92f);
+        _wants = NewPanel(root, 0.85f);
         _wants.Visible = false;
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 4);

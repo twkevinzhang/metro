@@ -151,7 +151,7 @@ public partial class Hud : CanvasLayer
     }
 
     // ---------- helpers ----------
-    private readonly StyleBoxFlat _whyBack = Panel(0.9f);
+    private readonly StyleBoxFlat _whyBack = Panel(0.83f);
 
     /// <summary>What makes way for the thing in hand: three names at most, and how many buildings are left over.</summary>
     private static string Replaces(IReadOnlyList<(string Name, int Count)> gone)
@@ -162,15 +162,14 @@ public partial class Hud : CanvasLayer
         return gone.Count > most ? $"{text} +{gone.Skip(most).Sum(g => g.Count)}" : text;
     }
 
-    internal static StyleBoxFlat Panel(float alpha = 0.82f) => new()
+    internal static StyleBoxFlat Panel(float alpha = 0.75f) => new()
     {
         BgColor = new Color(0.07f, 0.09f, 0.12f, alpha),
         CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12,
         ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 8, ContentMarginBottom = 8,
-        ShadowColor = new Color(0, 0, 0, 0.25f), ShadowSize = 8,
     };
 
-    private static PanelContainer NewPanel(Control parent, float alpha = 0.82f)
+    private static PanelContainer NewPanel(Control parent, float alpha = 0.75f)
     {
         var p = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         p.AddThemeStyleboxOverride("panel", Panel(alpha));
@@ -213,7 +212,7 @@ public partial class Hud : CanvasLayer
             IconAlignment = HorizontalAlignment.Center,
         };
         Dress(b);
-        if (TouchMode.On) b.AddThemeConstantOverride("icon_max_width", px + 8);
+        Lighten(b, px);
         parent.AddChild(TouchMode.Fit(b));
         return b;
     }
@@ -228,13 +227,16 @@ public partial class Hud : CanvasLayer
         return b;
     }
 
+    /// <summary>What is switched on, or open.</summary>
+    private static readonly Color Chosen = new(0.3f, 0.6f, 1f, 0.45f);
+
     private static void Dress(Button b)
     {
         var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.04f), CornerRadiusTopLeft = 9, CornerRadiusTopRight = 9, CornerRadiusBottomLeft = 9, CornerRadiusBottomRight = 9, ContentMarginLeft = 9, ContentMarginRight = 9, ContentMarginTop = 8, ContentMarginBottom = 8 };
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(1, 1, 1, 0.14f);
         var pressed = (StyleBoxFlat)normal.Duplicate();
-        pressed.BgColor = new Color(0.3f, 0.6f, 1f, 0.45f);
+        pressed.BgColor = Chosen;
         b.AddThemeStyleboxOverride("normal", normal);
         b.AddThemeStyleboxOverride("hover", hover);
         b.AddThemeStyleboxOverride("pressed", pressed);
@@ -275,6 +277,7 @@ public partial class Hud : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
         p.AddChild(row);
+        p.AddThemeStyleboxOverride("panel", Strip());
         void Both(Control icon, Control label, string key)
         {
             // the click belongs to the door behind them
@@ -282,27 +285,30 @@ public partial class Hud : CanvasLayer
             Tip(icon, key);
             Tip(label, key);
         }
-        var purse = Door(row, "open.money", () => Toggle(Domain.Money));
-        Both(NewIcon(purse, "coin", 24, new Color(1f, 0.82f, 0.3f)), _money = NewLabel(purse, 24), "money");
+        var purse = Door(row, "open.money", () => Toggle(Domain.Money), () => Shows(Domain.Money));
+        Both(NewIcon(purse, "coin", TouchMode.On ? 18 : 20, new Color(1f, 0.82f, 0.3f)), _money = NewLabel(purse, TouchMode.On ? 18 : 21), "money");
         Both(_deltaArrow = NewIcon(purse, "arrowUp", 14, Palette.Good), _delta = NewLabel(purse, 15), "delta");
+        // how much is told by the panel of the money
+        _delta.Visible = !TouchMode.On;
         row.AddChild(Divider());
-        var town = Door(row, "open.people", () => Toggle(Domain.People));
-        Both(NewIcon(town, "people", 22), _pop = NewLabel(town, 20), "pop");
+        var town = Door(row, "open.people", () => Toggle(Domain.People), () => Shows(Domain.People));
+        Both(NewIcon(town, "people", TouchMode.On ? 17 : 19), _pop = NewLabel(town, TouchMode.On ? 16 : 18), "pop");
         BuildMoodDoor(row);
-        Both(NewIcon(town, "job", 20), _jobs = NewLabel(town, 17, new Color(0.8f, 0.85f, 0.9f)), "jobs");
+        Both(NewIcon(town, "job", 18), _jobs = NewLabel(town, 16, new Color(0.8f, 0.85f, 0.9f)), "jobs");
         if (TouchMode.On) ThinStrip(town);
         row.AddChild(Divider());
-        var wants = Door(row, "open.demand", () => OpenOrShut(_wants));
-        _demand = new DemandBars { CustomMinimumSize = new Vector2(TouchMode.On ? 70 : 98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        var wants = Door(row, "open.demand", () => OpenOrShut(_wants), () => OnScreen(_wants));
+        _demand = new DemandBars { CustomMinimumSize = TouchMode.On ? new Vector2(56, 24) : new Vector2(98, 30), MouseFilter = Control.MouseFilterEnum.Pass, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         wants.AddChild(_demand);
 
         var t = _time = NewPanel(root);
         var trow = new HBoxContainer();
-        trow.AddThemeConstantOverride("separation", 6);
+        trow.AddThemeConstantOverride("separation", TouchMode.On ? 0 : 6);
         t.AddChild(trow);
-        var watch = Door(trow, "open.jump", () => OpenOrShut(_jump), () => Settings.TimeJump);
-        _dayIcon = NewIcon(watch, "sun", 20, new Color(1f, 0.85f, 0.4f));
-        if (TouchMode.On) ClockInTwoLines(watch);
+        t.AddThemeStyleboxOverride("panel", TouchMode.On ? Low(TimeInset, 8) : Strip());
+        var watch = Door(trow, "open.jump", () => OpenOrShut(_jump), () => OnScreen(_jump), () => Settings.TimeJump);
+        _dayIcon = NewIcon(watch, "sun", TouchMode.On ? 17 : 20, new Color(1f, 0.85f, 0.4f));
+        if (TouchMode.On) ClockInOneLine(watch);
         else
         {
             _clock = NewLabel(watch, 18);
@@ -314,7 +320,8 @@ public partial class Hud : CanvasLayer
         for (var i = 0; i < 4; i++)
         {
             var speed = (GameSpeed)i;
-            _speed[i] = NewButton(trow, names[i], px: TouchMode.On ? 22 : 16, toggle: true);
+            _speed[i] = NewButton(trow, names[i], px: 16, toggle: true);
+            if (TouchMode.On) Shrink(_speed[i], 10, TimeInset + 4);
             _speed[i].ButtonGroup = group;
             _speed[i].Pressed += () => _main.SetSpeed(TouchMode.On ? NextSpeed(speed) : speed);
             Tip(_speed[i], names[i]);
@@ -323,26 +330,48 @@ public partial class Hud : CanvasLayer
     }
 
     private readonly Dictionary<string, Control> _doors = new();
+    private readonly Dictionary<string, DoorLight> _lights = new();
 
-    /// <summary>Figures that open something when clicked, lit under the mouse while they do.</summary>
-    private HBoxContainer Door(Control parent, string name, Action open, Func<bool>? works = null)
+    /// <summary>The ground of a door: blue while what it opens is on screen, pale under the mouse.</summary>
+    private sealed class DoorLight(StyleBoxFlat face, Func<bool> open)
     {
-        static StyleBoxFlat Face(float alpha) => new()
+        public bool Under;
+        public bool Lit { get; private set; }
+
+        public void Refresh()
         {
-            BgColor = new Color(1, 1, 1, alpha),
+            Lit = open();
+            var color = Lit ? Chosen : new Color(1, 1, 1, Under ? 0.14f : 0);
+            if (face.BgColor != color) face.BgColor = color;
+        }
+    }
+
+    /// <summary>A panel that is open and not put out of sight by another.</summary>
+    private static bool OnScreen(Control panel) => panel.IsVisibleInTree() && panel.Position.X >= 0;
+
+    private bool Shows(Domain d) => _main.Domains.Current == d && OnScreen(_domain);
+
+    /// <summary>Figures that open something when clicked, lit while it is open.</summary>
+    private HBoxContainer Door(Control parent, string name, Action open, Func<bool> isOpen, Func<bool>? works = null)
+    {
+        var face = new StyleBoxFlat
+        {
+            BgColor = new Color(1, 1, 1, 0),
             CornerRadiusTopLeft = 7, CornerRadiusTopRight = 7, CornerRadiusBottomLeft = 7, CornerRadiusBottomRight = 7,
             ContentMarginLeft = 5, ContentMarginRight = 5,
         };
-        StyleBoxFlat rest = Face(0), lit = Face(0.14f);
+        // the strip is drawn lower than what a finger can press of it
+        if (TouchMode.On) face.ExpandMarginTop = face.ExpandMarginBottom = -(_stats.IsAncestorOf(parent) ? StripInset : TimeInset) - 3;
+        var light = _lights[name] = new DoorLight(face, isOpen);
         var door = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
-        door.AddThemeStyleboxOverride("panel", rest);
+        door.AddThemeStyleboxOverride("panel", face);
         bool Works() => works?.Invoke() ?? true;
         if (!TouchMode.On) door.MouseEntered += () =>
         {
             door.MouseDefaultCursorShape = Works() ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow;
-            if (Works()) door.AddThemeStyleboxOverride("panel", lit);
+            light.Under = Works();
         };
-        door.MouseExited += () => door.AddThemeStyleboxOverride("panel", rest);
+        door.MouseExited += () => light.Under = false;
         OnTap(door, () =>
         {
             if (Works()) open();
@@ -369,8 +398,9 @@ public partial class Hud : CanvasLayer
     {
         var p = _topRight = NewPanel(root);
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
+        row.AddThemeConstantOverride("separation", TouchMode.On ? 0 : 8);
         p.AddChild(row);
+        p.AddThemeStyleboxOverride("panel", TouchMode.On ? Disc(CornerInset, 20) : Strip());
         _fps = NewLabel(row, 17, new Color(0.8f, 0.85f, 0.9f));
         _fps.CustomMinimumSize = new Vector2(64, 0);
         _fps.HorizontalAlignment = HorizontalAlignment.Center;
@@ -394,6 +424,7 @@ public partial class Hud : CanvasLayer
         save.Pressed += () => _main.SaveCity();
         var load = _loadButton = NewButton(row, "load");
         load.Pressed += OpenSaves;
+        if (TouchMode.On) foreach (var b in new[] { _undo, gear }) Shrink(b, CornerInset, CornerInset, 20);
         Tip(mute, "mute");
         Tip(gear, "gear");
         Tip(save, "save");
@@ -403,14 +434,15 @@ public partial class Hud : CanvasLayer
     private void BuildToolbar(Control root)
     {
         var p = _toolbar = NewPanel(root);
-        Container row = TouchMode.On ? Columns(ToolsAcross, 6) : new HBoxContainer();
-        if (!TouchMode.On) row.AddThemeConstantOverride("separation", 6);
+        Container row = TouchMode.On ? Columns(ToolsAcross, 0) : new HBoxContainer();
+        if (!TouchMode.On) row.AddThemeConstantOverride("separation", 2);
         p.AddChild(row);
+        p.AddThemeStyleboxOverride("panel", Tight());
         Fold(p);
         var group = new ButtonGroup();
         void Gap()
         {
-            if (!TouchMode.On) row.AddChild(new VSeparator());
+            if (!TouchMode.On) row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
         }
         void Add(Tool t, string icon, Color? tint = null)
         {
@@ -431,11 +463,12 @@ public partial class Hud : CanvasLayer
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
             Tip(g, key);
-            var fly = NewPanel(root, 0.92f);
+            var fly = NewPanel(root);
             fly.Visible = false;
-            Container frow = TouchMode.On ? Columns(items.Length > 3 ? 2 : 1, 6) : new HBoxContainer();
+            Container frow = TouchMode.On ? Columns(items.Length > 3 ? 2 : 1, 0) : new HBoxContainer();
             if (!TouchMode.On) frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
+            fly.AddThemeStyleboxOverride("panel", Tight());
             var cards = new ButtonGroup();
             foreach (var item in items)
             {
@@ -561,7 +594,7 @@ public partial class Hud : CanvasLayer
         var open = NewButton(row, "event", EventPanel.Tint, 28, toggle: true);
         open.ButtonGroup = group;
         Tip(open, "Events");
-        var fly = NewPanel(root, 0.92f);
+        var fly = NewPanel(root);
         fly.Visible = false;
         _events = new EventPanel(
             picked: () => _main.Tools.SetTool(Tool.Event),
@@ -595,7 +628,7 @@ public partial class Hud : CanvasLayer
         _trayDomains[fly] = Domain.Events;
 
         // while an event is on, a chip over its venue counts who has got in
-        _eventChip = NewPanel(root, 0.9f);
+        _eventChip = NewPanel(root, 0.83f);
         _eventChip.Visible = false;
         _eventChip.MouseFilter = Control.MouseFilterEnum.Ignore;
         var chip = new HBoxContainer();
@@ -724,7 +757,7 @@ public partial class Hud : CanvasLayer
         });
         on.AddChild(dot);
         dot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-        (dot.OffsetLeft, dot.OffsetRight, dot.OffsetTop, dot.OffsetBottom) = (-15, -1, 1, 15);
+        (dot.OffsetLeft, dot.OffsetRight, dot.OffsetTop, dot.OffsetBottom) = TouchMode.On ? (-22, -8, 8, 22) : (-15, -1, 1, 15);
         return dot;
     }
 
@@ -765,9 +798,9 @@ public partial class Hud : CanvasLayer
 
         var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = CardSize(small) };
         TouchMode.Fit(b);
-        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.05f), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
+        var normal = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0), CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10 };
         var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(1, 1, 1, 0.13f);
+        hover.BgColor = new Color(1, 1, 1, TouchMode.On ? 0 : 0.13f);
         var pressed = (StyleBoxFlat)normal.Duplicate();
         pressed.BgColor = new Color(0.3f, 0.6f, 1f, 0.28f);
         pressed.BorderColor = new Color(0.45f, 0.72f, 1f);
@@ -801,6 +834,9 @@ public partial class Hud : CanvasLayer
         money.Modulate = new Color(1, 1, 1, cost >= 0 ? 1 : 0);
         var run = NewLabel(col, 12, new Color(0.72f, 0.76f, 0.82f));
         run.HorizontalAlignment = HorizontalAlignment.Center;
+        // on a phone it is told beside the tool in hand
+        run.Visible = !TouchMode.On;
+        _runTexts[(tool, pick.Variant)] = run;
         Localized(() =>
         {
             name.Text = L10n.T(key);
@@ -811,7 +847,6 @@ public partial class Hud : CanvasLayer
         void Run()
         {
             run.Text = Upkeep() is > 0 and var upkeep ? $"−{Fmt(upkeep)}{(pick.PerCell ? L10n.T("perCell") : "")}{L10n.T("perDay")}" : " ";
-            run.Visible = !TouchMode.On || run.Text != " ";
         }
         Localized(Run);
         _runs.Add(Run);
@@ -820,6 +855,7 @@ public partial class Hud : CanvasLayer
 
     /// <summary>What the cards in the trays say it costs to run a thing, which goes up with the city.</summary>
     private readonly List<Action> _runs = [];
+    private readonly Dictionary<(Tool, bool Variant), Label> _runTexts = [];
     private double _upkeepFactor = 1;
 
     private void ShowUpkeep(HudData d)
@@ -875,7 +911,7 @@ public partial class Hud : CanvasLayer
     /// <summary>The panel of the domain map in hand: what it is, its figures, the ways of looking at it, what the colours mean.</summary>
     private void BuildDomain(Control root)
     {
-        _domain = NewPanel(root, 0.9f);
+        _domain = NewPanel(root, 0.83f);
         _domain.Visible = false;
         _domainBody = new VBoxContainer { CustomMinimumSize = new Vector2(232, 0) };
         _domainBody.AddThemeConstantOverride("separation", 8);
@@ -1025,7 +1061,7 @@ public partial class Hud : CanvasLayer
 
     private void BuildSettings(Control root)
     {
-        _settings = NewPanel(root, 0.9f);
+        _settings = NewPanel(root, 0.83f);
         _settings.Visible = false;
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 12);
@@ -1270,7 +1306,7 @@ public partial class Hud : CanvasLayer
 
     private void BuildLine(Control root)
     {
-        _line = NewPanel(root, 0.9f);
+        _line = NewPanel(root, 0.83f);
         _line.Visible = false;
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 6);
@@ -1449,6 +1485,7 @@ public partial class Hud : CanvasLayer
         RefreshAdviser(d);
         if (_fps.Visible) _fps.Text = $"{Engine.GetFramesPerSecond():0} fps";
         Layout();
+        foreach (var light in _lights.Values) light.Refresh();
         _money.Text = Fmt(d.Money);
         ShowUpkeep(d);
         var net = d.Income - d.Expense;
@@ -1477,6 +1514,7 @@ public partial class Hud : CanvasLayer
         }
 
         _undo.Disabled = !(d.CanUndo && !d.Bankrupt || _main.Tools.MidStep);
+        if (TouchMode.On) _undo.Visible = !_undo.Disabled && !_start.Visible;
         if (_pay.Visible) RefreshPay();
         RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
 
