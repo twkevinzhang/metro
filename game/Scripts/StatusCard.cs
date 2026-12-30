@@ -267,7 +267,6 @@ public partial class StatusCard : PanelContainer
                 : s.Kind == BuildingKind.GarbageDump && !s.HasFullDay ? null : Say("enough", Calm, name);
         }
         if (s.Abandoned) return Say("abandoned", Plain);
-        if (s.Vacant && s.Block != IndustryBlock.None) return Say("blocked", Plain, L10n.T("block." + s.Block));
         // whether it is supplied shows at once, whatever last night made of it
         if (!s.Powered) return Say("power", Urgent);
         if (!s.Watered) return Say("water", Urgent);
@@ -284,7 +283,6 @@ public partial class StatusCard : PanelContainer
             return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{advice}", Urgent);
         }
         if (!s.Sewered) return Say("sewage", Urgent);
-        if (s.Vacant) return null;
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
         if (home && s.Commute > MoveOut.HomeCommuteMinutes) return Say("commute", Urgent);
@@ -346,9 +344,8 @@ public partial class StatusCard : PanelContainer
     {
         var zoned = s.Kind == BuildingKind.Zoned;
         var firm = s.Industry != IndustryKind.None;
-        // land set aside for nothing could still become homes
-        var home = zoned && (s.Zone == ZoneType.Residential || s.Vacant && s.Zone == ZoneType.None);
-        var alive = zoned && !s.Vacant && !s.Abandoned;
+        var home = zoned && s.Zone == ZoneType.Residential;
+        var alive = zoned && !s.Abandoned;
         Head(s, zoned, firm, home);
 
         var advice = Advice(s);
@@ -452,15 +449,12 @@ public partial class StatusCard : PanelContainer
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
             _ => s.Zone switch { ZoneType.Residential => ("zoneR", Palette.ZoneR), ZoneType.Commercial => ("zoneC", Palette.ZoneC), _ => ("zoneI", Palette.Industry(s.Industry)) },
         };
-        if (s.Vacant && s.Zone == ZoneType.None) (icon, tint) = ("land", new Color(0.7f, 0.76f, 0.66f));
         if (s.Abandoned) (icon, tint) = ("abandoned", new Color(0.62f, 0.62f, 0.65f));
         _icon.Texture = Icons.Texture(icon, 60, tint);
         _name.Text = L10n.T(!zoned ? s.Kind.ToString()
             : firm ? IndustryPanel.KeyOf(s.Industry)
-            : s.Zone == ZoneType.None ? "card.land"
             : (home ? "ZoneR" : "ZoneC") + (s.Low ? ".low" : ".high"));
-        if (s.Vacant && s.Zone != ZoneType.None) _name.Text += L10n.T("card.vacant");
-        _skyline.Visible = zoned && !s.Vacant;
+        _skyline.Visible = zoned;
         _skyline.Set(s.Level);
         _skyline.TooltipText = string.Format(L10n.T("card.level"), s.Level);
         _wealth.Visible = zoned;
@@ -638,7 +632,7 @@ public partial class StatusCard : PanelContainer
         _chips[(int)Need.Power].Set(s.Powered ? Chip.State.Ok : Chip.State.Bad);
         _chips[(int)Need.Water].Set(s.Watered ? Chip.State.Ok : Chip.State.Bad);
         _chips[(int)Need.Sewage].Set(s.Sewered ? Chip.State.Ok : Chip.State.Bad);
-        _chips[(int)Need.Trash].Set(!s.Vacant, s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
+        _chips[(int)Need.Trash].Set(s.TrashPile ? Chip.State.Bad : Chip.State.Ok);
         // a missing service is a fault only once the city is big enough to need it
         Chip.State Service(float cover) => cover > 0.5f ? Chip.State.Ok : cover > 0 ? Chip.State.Part : s.NeedsServices ? Chip.State.Bad : Chip.State.Off;
         var why = s.NeedsServices && s.Unschooled > 0 ? string.Format(L10n.T("need.unschooled"), s.Unschooled.ToString("#,0")) : "";
@@ -650,7 +644,7 @@ public partial class StatusCard : PanelContainer
         _chips[(int)Need.School2].Set(home, s.HighSchool > 0.5f ? Chip.State.Ok : s.HighSchool > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.University].Set(home, s.University > 0.5f ? Chip.State.Ok : s.University > 0 ? Chip.State.Part : Chip.State.Off);
         _chips[(int)Need.Park].Set(s.Zone != ZoneType.Industrial, s.Park > 0 ? Chip.State.Ok : Chip.State.Off);
-        _chips[(int)Need.Shop].Set(home, s.ShopNear ? Chip.State.Ok : s.Vacant ? Chip.State.Off : Chip.State.Bad);
+        _chips[(int)Need.Shop].Set(home, s.ShopNear ? Chip.State.Ok : Chip.State.Bad);
     }
 
     /// <summary>Three bars, each taller than the last; as many are lit as the building has levels.</summary>

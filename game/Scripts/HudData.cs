@@ -80,9 +80,6 @@ public sealed class HudData
         public float LandValue;
         /// <summary>Share of its staff who came over the last 24 hours, below 0 when nobody was due.</summary>
         public float Attendance = -1;
-        /// <summary>Nothing stands here; <see cref="Block"/> is what keeps everybody away, if anything does.</summary>
-        public bool Vacant;
-        public IndustryBlock Block;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
         /// <summary>Derelict: good days in a row so far, on which what drove everybody out was mended.</summary>
         public int MendedDays;
@@ -274,14 +271,14 @@ public sealed class HudData
         Array.Clear(EventVenue);
         Array.Clear(EventVenueCutOff);
         EventPlaces.Clear();
-        foreach (var b in w.Buildings)
+        foreach (var other in w.Buildings)
         {
-            if (b is null) continue;
+            if (other is null) continue;
             for (var k = 0; k < EventSpecs.Kinds; k++)
-                if (b.Kind == EventSpecs.Venue((EventKind)k))
+                if (other.Kind == EventSpecs.Venue((EventKind)k))
                 {
-                    (b.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
-                    if (b.AccessCell >= 0) EventPlaces.Add(((EventKind)k, b.Id, b.Cell, b.Size));
+                    (other.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
+                    if (other.AccessCell >= 0) EventPlaces.Add(((EventKind)k, other.Id, other.Cell, other.Size));
                 }
         }
         EventPlaces.Sort((a, b) => (a.Cell.X, a.Cell.Y).CompareTo((b.Cell.X, b.Cell.Y)));
@@ -323,19 +320,7 @@ public sealed class HudData
             foreach (var station in rail.Stations) Line.Stops.Add(w.Metro.Waiting(station, rail.Id));
         }
         Selected = null;
-        if (selected is { } plot && w.BuildingOn(plot) is null && !w.Roads.IsRoad(plot))
-        {
-            var i = Grid.Index(plot);
-            var (power, water, sewage) = w.SuppliesAt(plot);
-            Selected = new BuildingInfo
-            {
-                Vacant = true, Block = w.LandBlockAt(i), Id = -1, Zone = w.Zones[i], Kind = BuildingKind.Zoned, Industry = w.Industry[i], Low = w.LowDensity[i], Cell = plot, Size = 1,
-                LandValue = w.LandValueAt(i), Powered = power, Watered = water, Sewered = sewage, Park = w.ParkBonusAt(plot), ShopNear = w.ShopNear(plot),
-                Elementary = w.ElementaryNear(plot) ? 1 : 0, HighSchool = w.HighSchoolNear(plot) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,
-                Police = w.PoliceAt(plot), Fire = w.FireAt(plot), Clinic = w.ClinicAt(plot), NeedsServices = w.NeedsServices,
-            };
-        }
-        else if (selected is { } c && w.BuildingOn(c) is { } b)
+        if (selected is { } c && w.BuildingOn(c) is { } b)
         {
             CountResidentsFor(w, b);
             Selected = new BuildingInfo

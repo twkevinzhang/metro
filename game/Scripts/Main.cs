@@ -457,7 +457,6 @@ public partial class Main : Node3D
         var land = false;
         var line = -1;
         var previousLine = _selectedLine;
-        var before = _selected;
         // a metro line: click its band or one of its stations (again for the next line through the same spot)
         var rail = _metro.LineAt(new Vector3((cell.X + 0.5f) * Grid.CellMeters, 0, (cell.Y + 0.5f) * Grid.CellMeters), _selectedMetro);
         Host.ReadLocked(w =>
@@ -487,8 +486,8 @@ public partial class Main : Node3D
         _selectedLine = line;
         if (line >= 0) return;
         _selectedMetro = rail;
-        // empty land has a card as well; the same plot again puts it away
-        if (building || land && rail < 0 && before != cell) _selected = cell;
+        // only what stands there has a card; a click on empty land just puts away what was open
+        if (building) _selected = cell;
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -597,6 +596,8 @@ public partial class Main : Node3D
             Domains.Pointer = Tools.Hover;
             Domains.Sync(w, _views, _buildings.TopOf);
             _data.Capture(w, _selected, _selectedLine, _selectedMetro);
+            // what was looked at is gone: whatever is built there next does not open by itself
+            if (_data.Selected is null) _selected = null;
             tSync = sw.Elapsed.TotalMilliseconds;
             hour = w.Clock.HourOfDay;
             tick = w.Clock.Tick;

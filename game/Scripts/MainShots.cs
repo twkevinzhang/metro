@@ -669,7 +669,7 @@ public partial class Main
         GetTree().Quit();
     }
 
-    /// <summary>The land value map with every kind of neighbour, cards of empty land, and metro lines bending, drawn on and closed.</summary>
+    /// <summary>The land value map with every kind of neighbour, and metro lines bending, drawn on and closed.</summary>
     private async Task LandAndMetro(Func<string, Int2, float, float, Task> look)
     {
         Int2[] stops = [new(40, 96), new(52, 96), new(52, 108), new(64, 112), new(64, 100)];
@@ -697,14 +697,6 @@ public partial class Main
         Domains.Set(Domain.Homes, "homes.value");
         await look("value-west", new(38, 40), 560, 50);
         await look("value-east", new(84, 40), 560, 50);
-        _selected = new(24, 38);
-        await look("card-empty-middle", new(24, 40), 260, 45);
-        _selected = new(30, 43);
-        await look("card-empty-land", new(30, 40), 260, 45);
-        Settings.SetLanguage(1);
-        await look("card-empty-en", new(30, 40), 260, 45);
-        Settings.SetLanguage(0);
-        _selected = null;
         Domains.Set(Domain.None);
         await look("tunnels-plain", new(50, 102), 560, 50);
         Domains.Set(Domain.Metro);
