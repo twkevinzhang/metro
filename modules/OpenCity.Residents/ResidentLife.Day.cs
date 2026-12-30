@@ -22,6 +22,11 @@ public sealed partial class ResidentLife
         foreach (var r in _departHome[minute])
         {
             if (!people.Alive[r] || people.HomeMinute[r] != minute || people.State[r] != ResidentState.Work) continue;
+            if (_afterWork.Remove(people.Token(r), out var mall) && people.Job[r] >= 0 && people.WorkRide[r] != ShopMode.ParkRide)
+            {
+                report(new WantsToShopAfterWork(r, people.Job[r], mall));
+                if (people.State[r] != ResidentState.Work) continue;
+            }
             SetOut(r, ResidentState.ToHome, people.Job[r], people.Home[r], CarOf(r));
         }
     }
@@ -135,16 +140,18 @@ public sealed partial class ResidentLife
                 CountCommute(r, minutes, failed || minutes > Shared.CommuteFailMinutes);
                 break;
             case ResidentState.ToHome:
-                people.State[r] = ResidentState.Home;
-                if (people.Home[r] == Residents.Outside && people.Job[r] == Residents.None) Remove(r);
-                else people.LooksAround[r] = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == clock.Day % ResidentSpecs.DaysBetweenLooks;
+                BackFromWork(r);
                 break;
             case ResidentState.ToShop when failed:
                 people.State[r] = ResidentState.Home;
                 report(new MissedMall(r, people.ShopAt[r], people.Ride[r]));
+                if (people.Home[r] == Residents.Outside) BackFromWork(r);
                 break;
             case ResidentState.ToShop:
                 report(new ReachedMall(r, people.ShopAt[r], people.Ride[r]));
+                break;
+            case ResidentState.FromShop when people.Home[r] == Residents.Outside:
+                BackFromWork(r);
                 break;
             case ResidentState.FromShop:
                 people.State[r] = ResidentState.Home;
@@ -159,6 +166,14 @@ public sealed partial class ResidentLife
                 people.State[r] = ResidentState.Home;
                 break;
         }
+    }
+
+    /// <summary>Somebody is home after work, those from outside maybe by way of a mall.</summary>
+    private void BackFromWork(int r)
+    {
+        people.State[r] = ResidentState.Home;
+        if (people.Home[r] == Residents.Outside && people.Job[r] == Residents.None) Remove(r);
+        else people.LooksAround[r] = people.LastCommute[r] > ResidentSpecs.LongCommute || r % ResidentSpecs.DaysBetweenLooks == clock.Day % ResidentSpecs.DaysBetweenLooks;
     }
 
     /// <summary>A trip in counts at the workplace and at home. After too many bad ones in a row the job is given up.</summary>
@@ -187,36 +202,57 @@ public sealed partial class ResidentLife
 
     /// <summary>Who did not get to the shops yesterday before they closed, and the mall they were going to.</summary>
     private readonly Dictionary<int, int> _late = [];
+    /// <summary>Who lives outside and means to go shopping after work today, by token, and at which mall.</summary>
+    private readonly Dictionary<int, int> _afterWork = [];
 
     /// <summary>
     /// At midnight: decides who goes shopping today, to which mall and when. Nobody goes more than once a day; day by day everybody takes turns with the malls in reach, the near ones coming up more often.
+    /// Whoever works here and lives outside takes turns in the same way, going by the way from work, and shops before going home.
     /// After loading a save, only from the current minute on.
     /// </summary>
-    /// <param name="nearness">For a home and whether its people have no car: how near each of the malls is, 1 = next door, 0 = out of reach.</param>
+    /// <param name="nearness">For a home or a workplace and whether its people have no car: how near each of the malls is, 1 = next door, 0 = out of reach.</param>
     public void PlanShopping(IReadOnlyList<int> malls, Func<int, bool, float[]> nearness, int fromMinute = 0)
     {
         var day = clock.Day;
         _shopsToday.Clear();
+        _afterWork.Clear();
         for (var r = 0; r < people.Capacity; r++)
         {
-            if (!people.Alive[r] || people.Home[r] < 0) continue;
+            if (!people.Alive[r]) continue;
+            if (people.Home[r] == Residents.Outside)
+            {
+                // whoever left the car at a car park on the way in goes straight back to it
+                if (people.Job[r] >= 0 && people.HomeMinute[r] >= fromMinute && people.WorkRide[r] != ShopMode.ParkRide
+                    && MallOfTheDay(r, people.Job[r], carFree: people.WorkRide[r] is not (null or ShopMode.Car)) is >= 0 and var onTheWay) _afterWork[people.Token(r)] = onTheWay;
+                continue;
+            }
+            if (people.Home[r] < 0) continue;
             if (_late.TryGetValue(r, out var missed))
             {
                 Plan(r, missed, day, fromMinute);
                 continue;
             }
-            var near = nearness(people.Home[r], Residents.CarFree(r));
-            double all = 0;
-            foreach (var n in near) all += n;
-            var often = Math.Min(1, all * (people.Job[r] != Residents.None ? Shared.WorkerShopRate : Shared.HomebodyShopRate));
-            if (often <= 0 || !Turns.Falls(Turns.Of(r), often, day)) continue;
-            var turn = Turns.Other(TurnOf(r, day)) * all;
-            var i = 0;
-            while (i < near.Length - 1 && (turn -= near[i]) >= 0) i++;
-            while (near[i] <= 0) i--; // rounding took it past the last one in reach
-            Plan(r, malls[i], day, fromMinute);
+            if (MallOfTheDay(r, people.Home[r], Residents.CarFree(r)) is >= 0 and var mall) Plan(r, mall, day, fromMinute);
         }
         _late.Clear();
+
+        // the mall whose turn it is, or -1 when it is not their day
+        int MallOfTheDay(int r, int from, bool carFree)
+        {
+            var near = nearness(from, carFree);
+            double all = 0;
+            for (var m = 0; m < near.Length; m++) all += Near(m);
+            var often = Math.Min(1, all * (people.Job[r] != Residents.None ? Shared.WorkerShopRate : Shared.HomebodyShopRate));
+            if (often <= 0 || !Turns.Falls(Turns.Of(r), often, day)) return -1;
+            var turn = Turns.Other(TurnOf(r, day)) * all;
+            var i = 0;
+            while (i < near.Length - 1 && (turn -= Near(i)) >= 0) i++;
+            while (Near(i) <= 0) i--; // rounding took it past the last one in reach
+            return malls[i];
+
+            // nobody goes shopping where they work
+            float Near(int m) => malls[m] == from ? 0 : near[m];
+        }
     }
 
     public static long TurnOf(int r, int day) => r + day * 7919L;
@@ -261,7 +297,7 @@ public sealed partial class ResidentLife
         var shop = _shop[minute];
         foreach (var (r, mall) in shop)
         {
-            if (!people.Alive[r] || people.Home[r] < 0) continue;
+            if (!people.Alive[r] || people.Home[r] < 0 && mall != Residents.None) continue;
             if (mall == Residents.None)
             {
                 if (people.State[r] == ResidentState.Shop) LeaveMall(r);
@@ -275,12 +311,20 @@ public sealed partial class ResidentLife
         shop.Clear();
     }
 
-    /// <summary>Answers <see cref="WantsToShop"/>: off to this mall, or not at all today when it is -1.</summary>
+    /// <summary>Answers <see cref="WantsToShop"/> and <see cref="WantsToShopAfterWork"/>: off to this mall, or not at all today when it is -1.</summary>
     public void GoShopping(int resident, int mall)
     {
         if (mall < 0) return;
         people.ShopAt[resident] = mall;
-        SetOut(resident, ResidentState.ToShop, people.Home[resident], mall, VehicleKinds.Car);
+        SetOut(resident, ResidentState.ToShop, people.Home[resident] == Residents.Outside ? people.Job[resident] : people.Home[resident], mall, CarOf(resident));
+    }
+
+    /// <summary>Somebody on the way to a mall has their car, but there is no space for it there any more: they drive home.</summary>
+    public void TurnsBackFromMall(int token)
+    {
+        if (!people.TryResolve(token, out var r) || people.State[r] != ResidentState.ToShop) return;
+        people.State[r] = ResidentState.FromShop;
+        report(new MissedMall(r, people.ShopAt[r], people.Ride[r]));
     }
 
     /// <summary>Answers <see cref="ReachedMall"/>: there is something to buy.</summary>
@@ -292,7 +336,7 @@ public sealed partial class ResidentLife
     }
 
     /// <summary>Home again; the answer to <see cref="ReachedMall"/> when there is nothing to buy.</summary>
-    public void LeaveMall(int resident) => SetOut(resident, ResidentState.FromShop, people.ShopAt[resident], people.Home[resident], VehicleKinds.Car);
+    public void LeaveMall(int resident) => SetOut(resident, ResidentState.FromShop, people.ShopAt[resident], people.Home[resident], CarOf(resident));
 
     /// <summary>A demolished mall: its number may go to another building, which is no business of the people still on their way.</summary>
     public void ForgetMall(int id)

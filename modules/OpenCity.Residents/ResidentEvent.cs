@@ -17,11 +17,17 @@ public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kin
 /// <summary>Somebody at home would like to go to this mall now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
 public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree) : ResidentEvent;
 
+/// <summary>
+/// Somebody who lives outside has finished work and would like to go by this mall on the way home. The answer is <see cref="ResidentLife.GoShopping"/>,
+/// given at once; whoever is not sent to any goes straight home.
+/// </summary>
+public sealed record WantsToShopAfterWork(int Resident, int Firm, int Mall) : ResidentEvent;
+
 /// <summary>A customer is at the door. The answer is <see cref="ResidentLife.StayAtMall"/> or <see cref="ResidentLife.LeaveMall"/>, given at once.</summary>
 /// <param name="Mall">-1 when it was demolished while they were on their way.</param>
 public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
-/// <summary>A customer never got to the mall and is back home.</summary>
+/// <summary>A customer never got to the mall and is back home, or on the way there.</summary>
 public sealed record MissedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this park now. The answer is <see cref="ResidentLife.GoToPark"/>, given at once.</summary>

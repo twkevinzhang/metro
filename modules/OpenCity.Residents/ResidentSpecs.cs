@@ -43,7 +43,7 @@ public static class ResidentSpecs
     public const int HiresPerStep = 40;
     /// <summary>People from outside go by what the way to a firm was like at most so many game minutes ago; no more than so many are looked up per city step, as each takes a search of the whole road network.</summary>
     public const int OutsideWayMinutes = 60, OutsideWaysPerStep = 30;
-    /// <summary>One in this many open places of a firm is filled from outside at a time; the rest wait for residents.</summary>
+    /// <summary>One in this many open places of a firm is filled from outside at a time, and one at least, or a small firm would never be full; the rest wait for residents.</summary>
     public const int PlacesPerHire = 4;
     /// <summary>People from outside the city's firms can always win over, and the share of all jobs they can hold: as it is, and with a metro line to the outside or an elevated road that leads from the highway into town.</summary>
     public const int OutsidersAlways = 200;

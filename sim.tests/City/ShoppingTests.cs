@@ -73,7 +73,9 @@ public class ShoppingTests
         w.Step();
         var m = w.At(46);
         Assert.InRange(m.ArrivedByYesterday.Sum(), 20, 25);
-        Assert.InRange(m.MallState.OutsideByYesterday.Sum(), 1, 5);
+        // as many shoppers, and as many again of the staff on their way out of town
+        Assert.InRange(m.MallState.AfterWorkYesterday, 0, 5);
+        Assert.InRange(m.MallState.OutsideByYesterday.Sum() - m.MallState.AfterWorkYesterday, 1, 5);
     }
 
     [Fact]
@@ -176,7 +178,8 @@ public class ShoppingTests
     [Fact]
     public void QuietMall_ShrinksStepByStep_ThenCloses()
     {
-        var w = MallTown.Create(homes: 0, factories: 2, malls: [(46, 3)]);
+        // staff of a factory would come by after work
+        var w = MallTown.Create(homes: 0, factories: 0, malls: [(46, 3)]);
         var mall = w.At(46);
         var seen = new List<int> { 3 };
         while (!mall.Abandoned && w.Clock.Day < 80)
@@ -243,6 +246,9 @@ public class ShoppingTests
         for (var day = 2; day < 8; day++)
         {
             var before = malls.Select(m => m.Level).ToList();
+            // the staff of one would keep the next one going
+            w.RunTo(day - 1, 6);
+            foreach (var m in malls) m.MallState.AfterWorkBound = 1000;
             w.RunTo(day, 0);
             var shrunk = malls.Where((m, i) => m.Level < before[i]).Count();
             most = Math.Max(most, shrunk);

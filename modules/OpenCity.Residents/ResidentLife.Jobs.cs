@@ -310,7 +310,7 @@ public sealed partial class ResidentLife
                 open.Add((way.Cost, id));
         open.Sort();
         foreach (var (_, id) in open)
-            for (var room = (buildings.Capacity(id) - staff[id]!.Occupants) / ResidentSpecs.PlacesPerHire; room > 0; room--)
+            for (var room = (buildings.Capacity(id) - staff[id]!.Occupants + ResidentSpecs.PlacesPerHire - 1) / ResidentSpecs.PlacesPerHire; room > 0; room--)
             {
                 // the last space may just have gone
                 if (commutes.ComesFromOutside(id) is not { } way) break;

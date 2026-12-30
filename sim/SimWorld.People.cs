@@ -13,9 +13,11 @@ public sealed partial class SimWorld
         {
             case SetsOut trip: StartTrip(trip); break;
             case WantsToShop who: SendShopping(who); break;
+            case WantsToShopAfterWork who: SendAfterWork(who); break;
             case ReachedMall visit: ArriveAtMall(visit); break;
             case MissedMall missed:
-                _malls.Miss(missed.Mall);
+                if (People.Home[missed.Resident] == Residents.Outside) _malls.MissAfterWork(missed.Mall);
+                else _malls.Miss(missed.Mall);
                 NoteVisit(missed.Resident, missed.Mall, missed.By, VisitEnd.Missed);
                 break;
             case WentToWork trip: Trips.WentToWork(trip); break;

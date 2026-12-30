@@ -254,4 +254,38 @@ public class MallsTests
         Assert.Empty(s.RecentOutsideLoads);
         Assert.Equal(4, s.ArrivedBy.Length);
     }
+
+    // ---- staff from outside, after work ----
+
+    [Fact]
+    public void AfterWork_EachMallHasAPlaceForSoMany_AndNoResidentLosesOne()
+    {
+        var t = new ShopTown();
+        int first = t.AddMall(50, 1), next = t.AddMall(60, 1);
+        t[first].CustomersBound = 25;
+        var sent = Enumerable.Range(0, 12).Select(_ => t.Malls.AdmitAfterWork(first, _ => true)).ToList();
+        Assert.Equal((5, 5, 2), (sent.Count(m => m == first), sent.Count(m => m == next), sent.Count(m => m == -1)));
+        Assert.Equal((25, 0), (t[first].CustomersBound, t[next].CustomersBound));
+        t.Malls.MissAfterWork(first);
+        Assert.Equal(first, t.Malls.AdmitAfterWork(first, _ => true));
+        Assert.Equal(-1, new ShopTown().Malls.AdmitAfterWork(0, _ => true));
+    }
+
+    [Fact]
+    public void AfterWork_TheyCountAmongThoseFromOutside_AndASaveKeepsThem()
+    {
+        var t = new ShopTown();
+        var mall = t.AddMall(50, 1);
+        var s = t[mall];
+        (s.Stock, s.OpenAllDay) = (1, true);
+        Assert.Equal((mall, mall), (t.Malls.AdmitAfterWork(mall, _ => true), t.Malls.AdmitAfterWork(mall, _ => true)));
+        Assert.Equal((MallVisit.Served, MallVisit.Empty), (t.Malls.ArriveAfterWork(mall, ShopMode.Walk), t.Malls.ArriveAfterWork(mall, ShopMode.Walk)));
+        Assert.Equal((1, 1, 1, 0, 1), (s.AfterWork, s.AfterWorkBound, s.OutsideBy.Sum(), s.CustomersToday, s.EmptyToday));
+        var copy = new MallState();
+        copy.Restore(s.Capture(), 1);
+        Assert.Equal((1, 1), (copy.AfterWork, copy.AfterWorkBound));
+        t.Malls.CloseDay(mall);
+        Assert.Equal((0, 1, 0, 1), (s.AfterWork, s.AfterWorkYesterday, s.AfterWorkBound, s.RecentCustomers[0]));
+        Assert.Equal(MallVisit.Gone, t.Malls.ArriveAfterWork(-1, ShopMode.Car));
+    }
 }

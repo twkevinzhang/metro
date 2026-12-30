@@ -283,6 +283,8 @@ public static class SaveGame
         public int[]? Outside { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float? OutsideMinutes { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? AfterWork { get; set; }
     }
 
     public sealed class ResidentData
@@ -421,7 +423,7 @@ public static class SaveGame
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
-                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays, Outside = m.Outside, OutsideMinutes = m.OutsideMinutes } : null,
+                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays, Outside = m.Outside, OutsideMinutes = m.OutsideMinutes, AfterWork = m.AfterWork } : null,
             });
         }
         foreach (var r in w.Life.Capture())

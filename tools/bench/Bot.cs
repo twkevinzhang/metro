@@ -457,8 +457,10 @@ internal static partial class Bots
             if (_style.WorksOnly) wants = [wants[2]];
             // goods that nobody takes are lost
             else if (_style.Highways && NeedsPark()) return Zone(ZoneType.Industrial, IndustryKind.Logistics);
-            // homes first while many of those who work here have to come from outside; who relies on them waits until no more would come
-            else if (_style.Balanced && (_style.Highways ? NoMoreFromOutside : W.ExternalWorkers > W.Jobs * OutsidersTolerated)) wants = [wants[0], wants[1]];
+            // who lives off people from outside builds no homes while more of them would come: whoever moves in takes the job of one of them
+            else if (_style.Highways && !NoMoreFromOutside) wants = [wants[1], wants[2]];
+            // homes first while many of those who work here have to come from outside
+            else if (_style.Highways || _style.Balanced && W.ExternalWorkers > W.Jobs * OutsidersTolerated) wants = [wants[0], wants[1]];
             foreach (var (zone, want) in wants.OrderByDescending(x => x.Want))
             {
                 if (want < Wanted || Waiting(zone) >= LotsWaiting) continue;
