@@ -1,7 +1,7 @@
 name: release
 
-# A version tag (v1.2.3) builds the four versions, then publishes them: a GitHub release, and the browser version on
-# https://city.twkevinzhang.com. Started by hand it only builds.
+# A version tag (v1.2.3) builds the four versions, then publishes them: a GitHub release, the browser version on
+# https://city.twkevinzhang.com, and all four on https://twkevinzhang.itch.io/opencity. Started by hand it only builds.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -90,6 +90,13 @@ jobs:
           path: ~/.cache/opencity-web
           key: ${{ steps.tools.outputs.cache-primary-key }}
       - run: scripts/export-web.sh
+      # itch.io wants it in one piece
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-whole
+          path: build/web
+          if-no-files-found: error
+          retention-days: 7
       - run: scripts/split-web.py
       - uses: actions/upload-artifact@v7
         with:
@@ -133,3 +140,26 @@ jobs:
       - run: gh release create "$RELEASE_TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "opencity $RELEASE_TAG" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  itch:
+    if: github.ref_type == 'tag'
+    needs: [desktop, android, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop
+          path: files
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: files
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-whole
+          path: web
+      - run: scripts/push-itch.sh "${RELEASE_TAG#v}" files web
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}

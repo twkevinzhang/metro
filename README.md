@@ -98,7 +98,7 @@ python3 scripts/serve-web.py                      # 在 http://localhost:8792 �
 scripts/export-android.sh                         # 匯出 Android 版 build/opencity-dev.apk
 ```
 
-推上 `v1.2.3` 這樣的 tag，GitHub 就會建置四個平台、發佈 Release 並更新網頁版（`.github/workflows/release.yml`）。
+推上 `v1.2.3` 這樣的 tag，GitHub 就會建置四個平台、發佈 Release，並更新網頁版與 itch.io（`.github/workflows/release.yml`）。
 
 - `modules/`：各領域的規則，每個模組只依賴 `OpenCity.Core`
 - `sim/`：把模組串成一座城市，並處理玩家指令與存檔

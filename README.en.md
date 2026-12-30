@@ -98,7 +98,7 @@ python3 scripts/serve-web.py                      # play it at http://localhost:
 scripts/export-android.sh                         # Android version, build/opencity-dev.apk
 ```
 
-Push a tag like `v1.2.3` and GitHub builds all four versions, publishes a release and updates the browser version (`.github/workflows/release.yml`).
+Push a tag like `v1.2.3` and GitHub builds all four versions, publishes a release, and updates the browser version and itch.io (`.github/workflows/release.yml`).
 
 - `modules/`: the rules, one project per field, each depending only on `OpenCity.Core`
 - `sim/`: puts the modules together into a city; also player commands and saves
