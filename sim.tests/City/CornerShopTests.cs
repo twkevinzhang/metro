@@ -7,13 +7,7 @@ public class CornerShopTests
 
     private static List<Building> Homes(SimWorld w) => w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).ToList()!;
 
-    /// <summary>Four homes whose own merits are worth 0.95, and after a city step what their land is worth.</summary>
-    private static SimWorld Street()
-    {
-        var w = MallTown.Create(homes: 8, factories: 8);
-        foreach (var h in Homes(w)) h.OwnValue = 0.95f;
-        return w;
-    }
+    private static SimWorld Street() => MallTown.Create(homes: 8, factories: 8);
 
     /// <summary>A corner shop with staff, beside the homes.</summary>
     private static Building OpenShop(SimWorld w, int x = 32)
@@ -25,15 +19,11 @@ public class CornerShopTests
     }
 
     [Fact]
-    public void NoShop_CapsTheLand()
+    public void AnOpenShop_ServesTheHomesAround()
     {
         var w = Street();
-        w.PaintZone(new(28, Y - 2), new(28, Y - 2), ZoneType.Residential);
-        w.RecomputeCivic();
-        Assert.All(Homes(w), h => Assert.Equal(0.70f, h.LandValue));
-        Assert.Equal(0.70f, w.LandValueAt(Grid.Index(28, Y - 2))); // a free plot among them, zoned for homes
+        Assert.All(Homes(w), h => Assert.False(w.ShopNear(h.Cell)));
         OpenShop(w);
-        Assert.All(Homes(w), h => Assert.True(h.LandValue >= 0.95f, $"{h.LandValue}"));
         Assert.All(Homes(w), h => Assert.True(w.ShopNear(h.Cell)));
     }
 
@@ -53,24 +43,12 @@ public class CornerShopTests
     }
 
     [Fact]
-    public void ShopsAndFactories_HaveNoCeiling()
-    {
-        var w = MallTown.Create(homes: 0, factories: 4, malls: [(46, 2)]);
-        var mall = w.At(46);
-        var factory = w.At(62);
-        mall.OwnValue = factory.OwnValue = 0.95f;
-        w.RecomputeCivic();
-        Assert.True(mall.LandValue >= 0.9f && factory.LandValue >= 0.9f, $"{mall.LandValue} {factory.LandValue}");
-    }
-
-    [Fact]
     public void MallIsNoCornerShop()
     {
         var w = Street();
         MallTown.Grow(w, new(32, Y - 1), ZoneType.Commercial, 2);
         w.Prebuild(5);
         Assert.All(Homes(w), h => Assert.False(w.ShopNear(h.Cell)));
-        Assert.All(Homes(w), h => Assert.Equal(0.70f, h.LandValue));
     }
 
     [Fact]
@@ -91,25 +69,24 @@ public class CornerShopTests
         Assert.InRange(shops.Count, 1, 4); // of twenty plots: each new one must reach a home that had none, and the homes stand in four rows
         Assert.All(shops, s => Assert.Equal(0, s!.Occupants));
         Assert.All(Homes(w), h => Assert.True(w.ShopPlanned(h.Cell) && !w.ShopNear(h.Cell)));
-        Assert.All(Homes(w), h => Assert.True(h.LandValue <= 0.70f));
         Assert.Contains(w.BlockedLand(), b => b.Why == IndustryBlock.ShopNearby);
     }
 
     [Fact]
-    public void ShopLosesPower_CapReturns_LevelStays()
+    public void ShopLosesPower_ItServesNobody_AndLevelsStay()
     {
         var w = Street();
         OpenShop(w);
         var home = Homes(w)[0];
         home.Level = 3;
-        Assert.True(home.LandValue > 0.9f);
+        Assert.True(w.ShopNear(home.Cell));
         var plants = w.Buildings.Where(b => b is { Kind: BuildingKind.PowerPlant }).Select(b => b!.Cell).ToList();
         foreach (var c in plants) w.Bulldoze(c, c);
         w.Run(SimWorld.CityStepTicks);
-        Assert.Equal((0.70f, 3), (home.LandValue, home.Level));
+        Assert.Equal((false, 3), (w.ShopNear(home.Cell), home.Level));
         foreach (var c in plants) Assert.True(w.PlaceUtility(c, BuildingKind.PowerPlant));
         w.Run(SimWorld.CityStepTicks);
-        Assert.True(home.LandValue > 0.9f);
+        Assert.True(w.ShopNear(home.Cell));
         Assert.Equal(3, home.Level);
     }
 
@@ -121,11 +98,12 @@ public class CornerShopTests
     public void Upgrade_NeedsResidents(int level, int residents, UpgradeNeed expected)
     {
         var w = Street();
+        w.Tuning.BustleNeeded = 0;
         var shop = OpenShop(w);
         w.LowDensity[Grid.Index(shop.Cell)] = true; // free to grow
         foreach (var h in Homes(w)) h.Occupants = 0;
         Homes(w)[0].Occupants = residents;
-        (shop.Level, shop.LandValue) = ((byte)level, 1);
+        shop.Level = (byte)level;
         shop.Occupants = shop.Capacity;
         Assert.Equal(residents, w.ResidentsServed(shop));
         Assert.Equal(expected, w.UpgradeNeeds(shop));
@@ -135,15 +113,15 @@ public class CornerShopTests
     public void UpgradeNeeds_PointsAtTheShop()
     {
         var w = Street();
+        w.Tuning.BustleNeeded = 0;
         w.RecomputeCivic();
         var home = Homes(w)[0];
         w.LowDensity[Grid.Index(home.Cell)] = false;
         home.Occupants = home.Capacity;
         Assert.Equal(UpgradeNeed.Shop, w.UpgradeNeeds(home) & ~UpgradeNeed.Demand);
-        // its own merits fall short too: a shop would not help yet
-        home.OwnValue = 0.2f;
-        w.RecomputeCivic();
-        Assert.Equal(UpgradeNeed.LandValue, w.UpgradeNeeds(home) & ~UpgradeNeed.Demand);
+        home.Level = 1; // the second level does without
+        home.Occupants = home.Capacity;
+        Assert.Equal(UpgradeNeed.None, w.UpgradeNeeds(home) & ~UpgradeNeed.Demand);
     }
 
     [Fact]

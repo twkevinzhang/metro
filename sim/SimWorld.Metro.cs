@@ -134,8 +134,6 @@ public sealed partial class SimWorld
 
     // ---- the city's clock ----
 
-    private void RecomputeStationBonus() => Transit.Metro.RecomputeLift();
-
     private void StepMetro() => Transit.Metro.Step(Clock.PhysicsSeconds);
 
     private void MetroMinute() => Transit.Metro.Minute(Clock.PhysicsSeconds);

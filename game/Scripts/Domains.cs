@@ -41,7 +41,7 @@ public partial class Domains : Node3D
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute"), new("people.work")],
         [Domain.Mood] = [new("mood.normal", Clay: false), new("mood.all"), new("mood.commute"), new("mood.health"), new("mood.leisure"), new("mood.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true), new("roads.commute")],
-        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
+        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.bustle", Crisp: true), new("homes.fill"), new("homes.commute")],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute"), new("shops.freight", Live: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.level", Crisp: true), new("industry.open"), new("industry.commute"), new("industry.freight")],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach")],
@@ -49,11 +49,11 @@ public partial class Domains : Node3D
         [Domain.Sewage] = [new("sewage.normal", Clay: false), new("sewage.reach", Pipes: 2)],
         [Domain.Garbage] = [new("garbage.normal", Clay: false), new("garbage.piles", Highlight: SimWorld.KindGarbage, Live: true)],
         [Domain.Education] = [new("edu.normal", Clay: false), new("edu.level"), new("edu.school1", Lifts: true), new("edu.school2", Lifts: true), new("edu.campus", Lifts: true)],
-        [Domain.Parks] = [new("parks.normal", Clay: false), new("parks.reach", Lifts: true), new("parks.value"), new("parks.visitors", Lifts: true), new("parks.traffic", Highlight: KindVisitor, Live: true)],
+        [Domain.Parks] = [new("parks.normal", Clay: false), new("parks.reach", Lifts: true), new("parks.visitors", Lifts: true), new("parks.traffic", Highlight: KindVisitor, Live: true)],
         [Domain.Police] = [new("police.normal", Clay: false), new("police.crime"), new("police.reach", Lifts: true), new("police.patrol", Lifts: true, Highlight: KindPolice, Live: true), new("police.live", Highlight: KindPolice, Live: true)],
         [Domain.Fire] = [new("fire.normal", Clay: false), new("fire.live", Highlight: KindFireEngine, Live: true), new("fire.risk"), new("fire.minutes"), new("fire.reach", Lifts: true)],
         [Domain.Health] = [new("health.normal", Clay: false), new("health.live", Highlight: KindAmbulance, Live: true), new("health.level"), new("health.minutes"), new("health.reach", Lifts: true)],
-        [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Lifts: true), new("metro.value", Lifts: true), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
+        [Domain.Metro] = [new("metro.normal", Clay: false), new("metro.lines", Lifts: true), new("metro.waiting", Live: true), new("metro.boarded", Live: true)],
         [Domain.Parking] = [new("parking.normal", Clay: false), new("parking.reach", Live: true)],
         [Domain.Events] = [new("events.normal", Clay: false), new("events.venues", Highlight: KindVisitor, Live: true)],
         // in the order of TripView
@@ -184,7 +184,7 @@ public partial class Domains : Node3D
     /// <summary>Bumped whenever they are.</summary>
     public int StatsVersion { get; private set; }
 
-    /// <summary>Placed buildings on the land value map: brighter than any grade a home can have.</summary>
+    /// <summary>What the thing in hand does to the land it reaches: good, or harm.</summary>
     public static readonly Color Lifts = new(0.05f, 0.85f, 0.2f), Spoils = new(1f, 0.05f, 0.05f);
     /// <summary>How far something that does its surroundings good reaches, on every map that shows that.</summary>
     public static readonly Color Boon = new(0.16f, 0.70f, 0.32f);
@@ -222,6 +222,9 @@ public partial class Domains : Node3D
         missing <= 0 ? Palette.Parking : new Color(1f, 0.82f, 0.4f).Lerp(new Color(0.72f, 0.33f, 0.02f), Mathf.Sqrt(Mathf.Min(1, missing / (float)ManyShort)));
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
+
+    /// <summary>A place by the people who come to work or shop around it: green where that is enough for the third level.</summary>
+    public static Color BustleTone(int people, int needed) => people >= needed ? Good : Mid;
 
     /// <summary>How a mall does with this share of the customers it needs: red below half, green from enough.</summary>
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
@@ -558,17 +561,6 @@ public partial class Domains : Node3D
                 case "roads.commute":
                     if (home && b!.LastDay.Commute > 0) Put(i, CommuteTone(b.LastDay.Commute), 1);
                     break;
-                case "homes.value" or "parks.value":
-                    if (zoned && (home || key == "parks.value")) Put(i, Grade((b!.LandValue - 0.2f) / 0.7f), 1);
-                    else if (b is not null)
-                    {
-                        // what lifts the land around it, and what spoils it
-                        var does = b.Kind == BuildingKind.MetroStation ? w.StationBonusAt(b.Cell) : Specs.LandEffect(b.Kind).Value;
-                        if (does != 0) Put(i, does > 0 ? Lifts : Spoils, 1);
-                    }
-                    // how far that reaches over streets and empty land
-                    else if (w.LandLiftAt(cell) is not 0 and var lift) Put(i, lift > 0 ? Lifts : Spoils, 0.12f + 0.5f * Mathf.Min(1, Mathf.Abs(lift) / 0.4f));
-                    break;
                 case "mood.all":
                     if (home && b!.Happiness.Value >= 0) Put(i, Grade(b.Happiness.Value), 1);
                     break;
@@ -585,6 +577,14 @@ public partial class Domains : Node3D
                     var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
                     // each map paints its own kind of land and leaves the rest as white as everything else
                     if (Focus >= 0 ? row == Focus : Array.IndexOf(UseRows(key), row) >= 0) Put(i, Palette.Use(row), 1);
+                    break;
+                }
+                // land nobody has built on too, to see beforehand where towers would stand
+                case "homes.bustle" when w.Roads.Lanes[i] == 0 && !w.Water[i] && (b is null || b.Kind == BuildingKind.Zoned):
+                {
+                    // a home stands out however quiet it is, open land only where somebody comes by
+                    var (people, needed) = (w.BustleAt(cell), w.Tuning.BustleNeeded);
+                    if (home || people > 0) Put(i, BustleTone(people, needed), people >= needed ? 1 : (home ? 0.5f : 0.15f) + 0.4f * people / needed);
                     break;
                 }
                 case "homes.level" or "shops.level" or "industry.level":
@@ -715,13 +715,6 @@ public partial class Domains : Node3D
                 case "metro.waiting" or "metro.boarded":
                     if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) Put(i, strong, 1);
                     break;
-                case "metro.value":
-                {
-                    var lift = w.StationBonusAt(cell);
-                    if (b is { Kind: BuildingKind.MetroStation or BuildingKind.MetroPortal }) Put(i, strong, 1);
-                    else if (lift > 0) Put(i, tint, zoned ? 1 : 0.35f);
-                    break;
-                }
                 case "parking.reach":
                 {
                     if (b is null || b.Abandoned) break;

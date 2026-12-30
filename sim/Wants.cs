@@ -3,7 +3,7 @@ namespace OpenCity.Sim;
 /// <summary>Everything the city can want more of, each with a demand of its own.</summary>
 public enum Want : byte { Homes, Shops, Malls, Manufacturing, Logistics, Electronics, Headquarters }
 
-/// <summary>What a demand comes from. The last four keep firms away that would like to come.</summary>
+/// <summary>What a demand comes from. The last three keep firms away that would like to come.</summary>
 public enum WantCause : byte
 {
     /// <summary>Nobody lives here yet.</summary>
@@ -13,7 +13,7 @@ public enum WantCause : byte
     Market, Commute, Freight, Vacancies,
     /// <summary>What looks like slow lorries is goods that nobody takes.</summary>
     Unshipped,
-    NoLand, Education, LandValue,
+    NoLand, Education,
 }
 
 /// <summary>How a cause bears on the demand: as it stands it holds it up or down, or it is what moved it since yesterday.</summary>

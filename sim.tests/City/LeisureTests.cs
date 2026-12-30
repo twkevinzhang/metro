@@ -5,7 +5,7 @@ namespace OpenCity.Sim.Tests.City;
 public class LeisureTests
 {
     [Fact]
-    public void NewParkKinds_TakeTheirLots_AndLiftLandValue()
+    public void NewParkKinds_TakeTheirLots_AndDoGoodAround()
     {
         var w = SimWorld.CreateEmpty(1);
         w.Budget.Money = 1_000_000;

@@ -48,8 +48,6 @@ public class TerrainTests
         Assert.Equal(SimWorld.RoadCost(2), w.QuoteRoad(dry, dry, 2));
         Assert.True(w.PlaceRoad(dry, wet, 2));
         Assert.True(w.Roads.IsRoad(wet));
-        Assert.True(w.HasWaterView(new Int2(wet.X - SimWorld.WaterViewRadius, Y)));
-        Assert.False(w.HasWaterView(new Int2(wet.X - SimWorld.WaterViewRadius - 1, Y)));
     }
 
     [Fact]

@@ -4,18 +4,17 @@ namespace OpenCity.Sim;
 /// <param name="buildingAt">By cell: the number of the building on it, or -1.</param>
 public sealed class CornerShops(IBuildings buildings, IReadOnlyList<int> buildingAt)
 {
-    private readonly bool[] _near = new bool[Grid.CellCount], _planned = new bool[Grid.CellCount], _nearBefore = new bool[Grid.CellCount];
+    private readonly bool[] _near = new bool[Grid.CellCount], _planned = new bool[Grid.CellCount];
 
     /// <summary>By cell: a corner shop in business is near.</summary>
     public bool[] Near => _near;
     /// <summary>By cell: a corner shop stands near, in business or not yet.</summary>
     public bool[] Planned => _planned;
 
-    /// <summary>Finds out afresh which cells have a corner shop nearby; true when that changed for any shop in business.</summary>
+    /// <summary>Finds out afresh which cells have a corner shop nearby.</summary>
     /// <param name="shops">All corner shops; derelict ones do not count.</param>
-    public bool Cover(IReadOnlyList<int> shops)
+    public void Cover(IReadOnlyList<int> shops)
     {
-        _near.CopyTo(_nearBefore, 0);
         Array.Clear(_near);
         Array.Clear(_planned);
         foreach (var id in shops)
@@ -25,7 +24,6 @@ public sealed class CornerShops(IBuildings buildings, IReadOnlyList<int> buildin
             Plan(lot);
             if (ShopRules.IsOpen(buildings, id)) Reach.Mark(lot.Cell, lot.Size, ShopSpecs.CornerShopRadius, _near);
         }
-        return !_near.AsSpan().SequenceEqual(_nearBefore);
     }
 
     /// <summary>A corner shop went up: the next one has to look for other homes, even before this one opens.</summary>

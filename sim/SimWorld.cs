@@ -51,7 +51,6 @@ public sealed partial class SimWorld
         Rng = new Random(seed);
         Array.Fill(BuildingAt, -1);
         View = new BuildingView(Buildings);
-        _landStates = new StateView<LandState>(Buildings, b => b.LandState);
         _crossings = new Crossings(Roads);
         _onFootTo = new WalkingDistance(Roads, () => Crossings, new Footpaths(Roads, _crossings, (cell, side) => StreetLife.OutFrom(this, cell, side)), (cell, across) => Traffic!.LetAcross(cell, Clock.PhysicsSeconds, across));
         Transit = new TransitSystem(Roads, View, OnTransit, _onFootTo, () => Traffic!.Gates);
@@ -159,7 +158,7 @@ public sealed partial class SimWorld
             var b = new Building
             {
                 Id = bd.Id, Cell = new Int2(bd.X, bd.Y), Size = bd.Size, Kind = (BuildingKind)bd.Kind, Zone = (ZoneType)bd.Zone,
-                Level = bd.Level, LandValue = bd.LandValue, OwnValue = bd.OwnValue ?? bd.LandValue, BadDays = bd.BadDays, GoodDays = bd.GoodDays, Abandoned = bd.Abandoned, Seed = bd.Seed,
+                Level = bd.Level, BadDays = bd.BadDays, GoodDays = bd.GoodDays, Abandoned = bd.Abandoned, Seed = bd.Seed,
                 Garbage = bd.Garbage, LastCollectedDay = bd.LastCollectedDay ?? w.Clock.Day, TrashPile = bd.TrashPile,
                 Attendance = bd.Attendance, FreightRatio = bd.FreightRatio, Exit = (ExitReason)bd.Exit is var exit && exit == ExitReason.Tax ? ExitReason.None : exit, CommuteYesterday = bd.CommuteYesterday, TaxPaid = bd.TaxPaid,
                 ArrivalsToday = bd.Arrivals, DueToday = bd.Due, IdleToday = bd.Idle ?? 0, CommuteSumToday = bd.CommuteSum, CommuteCountToday = bd.CommuteCount,
@@ -218,6 +217,7 @@ public sealed partial class SimWorld
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
         w.RestoreHappyDays();
+        w.CountBustle();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);

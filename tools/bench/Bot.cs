@@ -5,12 +5,13 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--dollar=1] [--fuel=0.2] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
 ///   --without  what nobody gets to build, to see which of it makes the difference; all but parking is Frank's alone
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
+///   --bustle   people a day who have to come near a building before it grows to the third level; 0: nobody
 ///   --log      what each player did, day by day
 /// </summary>
 internal static partial class Bots
@@ -43,7 +44,7 @@ internal static partial class Bots
 
     private static IEnumerable<Style> Judged => Styles.Where(s => !s.Transit && !s.Highways);
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Pace Pace, string Colours, string Log);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Pace Pace, string Colours, string Log, int Homes, int Towers);
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -55,13 +56,14 @@ internal static partial class Bots
         var without = (Option("without") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Means.None, (all, name) => all | Enum.Parse<Means>(name, true));
         styles = [.. styles.Select(s => s with { Means = s.Means & ~without })];
         float dollar = float.Parse(Option("dollar") ?? TripPrices.MinutesPerDollar.ToString(Inv), Inv), fuel = float.Parse(Option("fuel") ?? TripPrices.FuelPerMinute.ToString(Inv), Inv);
+        var bustle = int.Parse(Option("bustle") ?? LandSpecs.BustleNeeded.ToString(Inv));
         var clock = Stopwatch.StartNew();
         var plays = styles.SelectMany(s => Enumerable.Range(0, games).Select(g => (Style: s, Seed: first + g, Real: g == 0 ? real : 0))).ToArray();
         var outcomes = new Outcome[plays.Length];
         // a city is nobody's business but its own: which of them is played on which core changes nothing
         Parallel.For(0, plays.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 2) }, i =>
         {
-            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, dollar, fuel);
+            outcomes[i] = Play(plays[i].Style, plays[i].Seed, days, plays[i].Real, dollar, fuel, bustle);
             Console.Error.WriteLine($"[{clock.Elapsed.TotalSeconds:F0} s] {plays[i].Style.Name} {plays[i].Seed}: {outcomes[i].Population} people");
         });
         if (args.Contains("--log")) foreach (var o in outcomes) Console.WriteLine($"==== {o.Style} {o.Seed}\n{o.Log}");
@@ -72,6 +74,11 @@ internal static partial class Bots
             var o = outcomes.Where(x => x.Style == s.Name).ToList();
             Console.WriteLine($"{s.Name,-10} {Both(x => x.Came),12} {Both(x => x.Commute, high: true),12} {Both(x => x.Population),16} {Both(x => x.Jobs),16} {Both(x => x.Outsiders, high: true),14} {Both(x => x.Money),22} {Both(x => x.Net),18} {Both(x => x.Derelict, high: true),10} {Both(x => x.Blocks),10} {Both(x => x.Happy),12} {Both(x => x.Protests, high: true),14} {o.Count(x => x.Bankrupt > 0)}/{o.Count}{(o.Any(x => x.Bankrupt > 0) ? $" on day {string.Join(',', o.Where(x => x.Bankrupt > 0).Select(x => x.Bankrupt).Order())}" : "")}");
             string Both(Func<Outcome, long> of, bool high = false) => $"{Median(o.Select(of))} ({(high ? o.Max(of) : o.Min(of))})";
+        }
+        foreach (var s in styles)
+        {
+            var o = outcomes.Where(x => x.Style == s.Name).ToList();
+            Console.WriteLine($"{s.Name,-10} homes {Median(o.Select(x => (long)x.Homes))}, of the third level {Median(o.Select(x => (long)x.Towers))}");
         }
         TellRides(styles, outcomes);
         TellHaul(styles, outcomes);
@@ -115,10 +122,10 @@ internal static partial class Bots
 
     private static long Median(IEnumerable<long> of) { var s = of.Order().ToArray(); return s[s.Length / 2]; }
 
-    private static Outcome Play(Style style, int seed, int days, int real, float dollar, float fuel)
+    private static Outcome Play(Style style, int seed, int days, int real, float dollar, float fuel, int bustle)
     {
         var city = SimWorld.CreateNew(seed);
-        (city.Tuning.MinutesPerDollar, city.Tuning.FuelPerMinute) = (dollar, fuel);
+        (city.Tuning.MinutesPerDollar, city.Tuning.FuelPerMinute, city.Tuning.BustleNeeded) = (dollar, fuel, bustle);
         var bot = new Bot(city, style);
         int bankrupt = 0, peak = 0;
         bot.Until(days - real, estimate: true, ref bankrupt, ref peak);
@@ -130,7 +137,8 @@ internal static partial class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, Pace.Of(bot.Purses), colours, bot.Log.ToString());
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }), w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false, Level: LandSpecs.MaxLevel }));
     }
 
     private sealed partial class Bot

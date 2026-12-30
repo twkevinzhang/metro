@@ -22,7 +22,7 @@ public class IndustryLandTests
     private IndustryBlock[] Blocks(int hireable = 0)
     {
         var blocks = new IndustryBlock[Grid.CellCount];
-        for (var i = 0; i < blocks.Length; i++) blocks[i] = _land.BlockAt(i, hireable, 0);
+        for (var i = 0; i < blocks.Length; i++) blocks[i] = _land.BlockAt(i, hireable);
         return blocks;
     }
 
@@ -35,9 +35,9 @@ public class IndustryLandTests
         // land set aside for them does not help: nobody is schooled for it
         Prepare(IndustryKind.Electronics, 80, 80, 81, 80);
         Assert.Equal(IndustryBlock.Education, _land.KindBlock(IndustryKind.Electronics, 0, Blocks()));
-        // the land is worth nothing yet
+        // with enough of them, any land will do
         Prepare(IndustryKind.Headquarters, 90, 80, 91, 80);
-        Assert.Equal(IndustryBlock.LandValue, _land.KindBlock(IndustryKind.Headquarters, 30, Blocks(30)));
+        Assert.Equal(IndustryBlock.None, _land.KindBlock(IndustryKind.Headquarters, 30, Blocks(30)));
     }
 
     [Fact]

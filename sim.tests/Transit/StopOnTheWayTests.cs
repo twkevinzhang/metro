@@ -36,7 +36,6 @@ public class StopOnTheWayTests
         Assert.Equal(Ids(w, B, C), other.Stations);
         Assert.Equal(5, there.Trains);
         Assert.Equal(there.Trains + back.Trains + other.Trains, w.TrainsOut);
-        Assert.True(w.StationBonusAt(Between) > 0);
     }
 
     [Fact]

@@ -33,8 +33,6 @@ public sealed class Building
 
     public LandState LandState { get; } = new();
     public byte Level { get => LandState.Level; set => LandState.Level = value; }
-    public float LandValue { get => LandState.LandValue; set => LandState.LandValue = value; }
-    public float OwnValue { get => LandState.OwnValue; set => LandState.OwnValue = value; }
     public int BadDays { get => LandState.BadDays; set => LandState.BadDays = value; }
     public int GoodDays { get => LandState.GoodDays; set => LandState.GoodDays = value; }
     public bool Abandoned { get => LandState.Abandoned; set => LandState.Abandoned = value; }
@@ -197,30 +195,17 @@ public static class Specs
     public static int ParkCapacity(BuildingKind k) => CivicSpecs.ParkCapacity(k);
 
     public static bool IsPark(BuildingKind k) => CivicSpecs.IsPark(k);
-    /// <summary>How many cells around its lot a park lifts land value and draws visitors from (0 = not a park).</summary>
+    /// <summary>How many cells around its lot a park does people good and draws visitors from (0 = not a park).</summary>
     public static int ParkRadius(BuildingKind k) => CivicSpecs.ParkRadius(k);
-    /// <summary>What a placed building does to the land value next to it, and how many cells around its lot feel it, fading with distance. Nothing for the rest.</summary>
-    public static (float Value, int Radius) LandEffect(BuildingKind k) => CivicSpecs.LandEffect(k);
-    /// <summary>However many services and parks stand around a place, they lift it by this much at most: the best land still needs a short commute.</summary>
-    public const float LandLiftMax = CivicSpecs.LandLiftMax;
-
-    public static readonly float[] LandTax = TaxRules.LandTax;
-    /// <summary>The class of a land value, 1 to 3: the number of $ on the card.</summary>
-    public static int LandTier(float value) => LandValue.Tier(value);
-
     public const int PoliceCost = 6_000, PoliceUpkeep = 275, PoliceServes = CivicSpecs.PoliceServes;
     public const int FireStationCost = 6_000, FireStationUpkeep = 250, FireStationServes = CivicSpecs.FireStationServes;
     public const int ClinicCost = 7_500, ClinicUpkeep = 325, ClinicServes = CivicSpecs.ClinicServes;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = CivicSpecs.ServiceRadius;
-    /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1.</summary>
-    public const float FireLandValue = CivicSpecs.FireLandValue;
     /// <summary>A fire no engine reaches in this many game minutes takes the building.</summary>
     public const int FireBurnMinutes = CivicSpecs.FireBurnMinutes;
     /// <summary>An ambulance stays this many game minutes with a patient; a call nobody reaches in <see cref="CallWaitMinutes"/> is missed.</summary>
     public const int TreatMinutes = CivicSpecs.TreatMinutes, CallWaitMinutes = CivicSpecs.CallWaitMinutes;
-    /// <summary>Land value lost at a building with <see cref="Building.Crime"/> 1.</summary>
-    public const float CrimeLandValue = CivicSpecs.CrimeLandValue;
     /// <summary>Patrol cars each open police station keeps on the road.</summary>
     public const int PatrolCars = CivicSpecs.PatrolCars;
     /// <summary>A crime nobody stops is over after this many game minutes; a patrol within <see cref="CivicSpecs.PatrolSight"/> cells ends it.</summary>

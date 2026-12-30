@@ -15,6 +15,7 @@ public sealed partial class SimWorld
     {
         if ((int)Math.Round(Clock.HourOfDay) % 24 is not (> 0 and var hour)) return;
         foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+        CountBustle();
         Jams.Read(Roads, Traffic, hour - 1);
         Trips.Hour = (byte)hour;
     }
@@ -22,6 +23,7 @@ public sealed partial class SimWorld
     private void ReadLastHour()
     {
         foreach (var b in Buildings) b?.LastDay.Read(b, 23, dayEnds: true);
+        CountBustle();
         Jams.Read(Roads, Traffic, 23);
     }
 
@@ -74,13 +76,7 @@ public sealed partial class SimWorld
             var day = new WorkDay(b.DueToday, b.ArrivalsToday, b.CommuteSumToday, b.CommuteCountToday);
             if (b.Zone == ZoneType.Residential)
             {
-                var home = HomeValue.CloseDay(day, ServicePenalty(b), ServiceGap(b), b.Education);
-                if (home.Earned is { } earned)
-                {
-                    LandValue.CloseDay(b.LandState, earned);
-                    Revalue(b);
-                }
-                b.CommuteYesterday = home.Commute;
+                b.CommuteYesterday = day.Commute;
                 if (outingsKnown) CivicServices.CloseOutings(b.CivicState, _civic.Coverage.ParkNear(b.Cell), _wentOut[b.Id] + Crowd.WentOutFrom(b.Id), b.Occupants, NeedsServices);
                 CloseHappiness(b);
                 outPeople += (long)MathF.Round(b.OutShareYesterday * b.Occupants);
@@ -90,12 +86,10 @@ public sealed partial class SimWorld
             else
             {
                 // people hired after the morning were never due, so they are not absent
-                b.CommuteYesterday = b.CommuteCountToday > 0 ? b.CommuteSumToday / b.CommuteCountToday : 0;
+                b.CommuteYesterday = day.Commute;
                 outsiders += b.MallState.OutsideBy.Sum();
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
-                LandValue.CloseDay(b.LandState, LandValue.EarnedAtWork(b.Attendance, ServicePenalty(b), ServiceGap(b)));
-                Revalue(b);
                 var usual = TaxOf(b);
                 var due = b.Zone == ZoneType.Commercial ? (long)(usual * boost) : usual;
                 if (!held) trade += due - usual;

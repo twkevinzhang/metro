@@ -156,7 +156,6 @@ public class MetroPlanTests
         Assert.Same(line, Assert.Single(t.Metro.Network.Lines));
         Assert.Equal([a, b, c, e], line.Stations);
         Assert.Equal((color, 5, 5), (line.Color, line.Trains, t.Metro.TrainsOut));
-        Assert.True(t.Metro.StationLift[Grid.Index(E)] > 0);
     }
 
     [Fact]
@@ -223,7 +222,6 @@ public class MetroPlanTests
         Assert.Equal([c, b, a], back.Stations);
         Assert.Equal([c, e], other.Stations);
         Assert.Equal(5 + back.Trains + other.Trains, t.Metro.TrainsOut);
-        Assert.True(t.Metro.StationLift[Grid.Index(B)] > 0);
 
         var beside = t.Station(B + new Int2(0, 4));
         Assert.DoesNotContain(t.Metro.Network.Lines, l => l.Stations.Contains(beside));
@@ -251,23 +249,6 @@ public class MetroPlanTests
         Assert.Equal([a, moved, c], line.Stations);
     }
 
-    [Fact]
-    public void Lift_CoversWalkingDistance_AndIsToldBeforeAnyoneIsPutOut()
-    {
-        var t = new Town();
-        var (a, b) = t.Stations(new(40, 50), new(60, 50));
-        Assert.Equal(0f, t.Metro.StationLift[Grid.Index(41, 50)]);
-        var line = t.Line(false, a, b);
-        Assert.Equal(MetroNetwork.StationLandBonus, t.Metro.StationLift[Grid.Index(40 + MetroNetwork.WalkRadiusCells, 50)]);
-        Assert.Equal(0f, t.Metro.StationLift[Grid.Index(41 + MetroNetwork.WalkRadiusCells, 50)]);
-        t.Rider(a, b);
-        t.Run(1);
-        t.Heard.Clear();
-        t.Metro.DeleteLine(line.Id, t.Now);
-        Assert.Collection(t.Heard, e => Assert.IsType<StationLiftChanged>(e), e => Assert.IsType<Stranded>(e));
-        Assert.Equal(0f, t.Metro.StationLift[Grid.Index(41, 50)]);
-    }
-
     // ---- saves ----
 
     [Fact]
@@ -286,7 +267,6 @@ public class MetroPlanTests
         again.Metro.Restore(saved, pairs: false, again.Now);
         Assert.Equal(saved.Select(l => (string.Join(' ', l.Stops), l.Loop, l.Vehicles, l.Color)), again.Metro.Capture().Select(l => (string.Join(' ', l.Stops), l.Loop, l.Vehicles, l.Color)));
         Assert.Equal(6, again.Metro.TrainsOut);
-        Assert.Equal(t.Metro.StationLift, again.Metro.StationLift);
     }
 
     [Fact]

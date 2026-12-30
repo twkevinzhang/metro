@@ -77,7 +77,6 @@ public sealed class HudData
         public ZoneType Zone;
         public BuildingKind Kind;
         public int Level, Occupants, Capacity;
-        public float LandValue;
         /// <summary>Share of its staff who came over the last 24 hours, below 0 when nobody was due.</summary>
         public float Attendance = -1;
         public bool Powered, Watered, Sewered, TrashPile, Abandoned;
@@ -86,6 +85,8 @@ public sealed class HudData
         public IndustryKind Industry;
         /// <summary>What it still lacks for its next level.</summary>
         public UpgradeNeed Needs;
+        /// <summary>People who came to work or shop around it over the last 24 hours, and how many the third level takes.</summary>
+        public int Bustle, BustleNeeded;
         /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
         public int GoodDaysToGo = -1;
         public ExitReason Exit;
@@ -326,8 +327,8 @@ public sealed class HudData
             Selected = new BuildingInfo
             {
                 HasYesterday = b.HasYesterday(w.Clock.Day), HasFullDay = b.HasFullDay(w.Clock.Day),
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
-                LandValue = b.LandValue, Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), Bustle = w.BustleAt(b.Cell), BustleNeeded = w.Tuning.BustleNeeded, GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
+                Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
                 Views = SimWorld.ViewsOf(b), Past = b.Abandoned ? [.. b.Past] : [],
                 Cell = b.Cell, Size = b.Size, Commute = b.LastDay.Commute, Park = w.ParkBonusAt(b.Cell),
                 Elementary = w.ElementaryNear(b.Cell) ? 1 : 0, HighSchool = w.HighSchoolNear(b.Cell) ? 1 : 0, University = w.SchoolSeats(Schooling.University) > 0 ? 1 : 0,

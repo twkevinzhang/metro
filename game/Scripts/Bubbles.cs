@@ -12,7 +12,7 @@ namespace OpenCity.Game;
 /// </summary>
 public partial class Bubbles : Node3D
 {
-    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Cheap, Roadless, Unvisited, Unstocked, Protest, Coaches, Parking, Count }
+    public enum Problem { Abandoned, Power, Water, Sewage, Trash, Unstaffed, Stranded, Jam, Empty, Quiet, Theft, Fire, IdleLand, CutOff, Unschooled, Roadless, Unvisited, Unstocked, Protest, Coaches, Parking, Count }
 
     public static (string icon, Color tint) Look(Problem p) => p switch
     {
@@ -28,7 +28,6 @@ public partial class Bubbles : Node3D
         Problem.IdleLand => ("idleLand", new Color(0.35f, 0.42f, 0.52f)),
         // empty land nobody can move onto, with what is missing
         Problem.Unschooled => ("university", new Color(0.5f, 0.35f, 0.8f)),
-        Problem.Cheap => ("coin", new Color(0.75f, 0.55f, 0.05f)),
         Problem.Roadless => ("road2", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Unvisited => ("bag", new Color(0.35f, 0.42f, 0.52f)),
         Problem.Jam => ("jam", new Color(0.9f, 0.3f, 0.25f)),
@@ -188,7 +187,7 @@ public partial class Bubbles : Node3D
         {
             // homes that have a shop already are no problem
             if (why == IndustryBlock.ShopNearby) continue;
-            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.LandValue => Problem.Cheap, IndustryBlock.Customers => Problem.Unvisited, _ => Problem.Roadless }), Ground(c));
+            Note(c, 1 << (int)(why switch { IndustryBlock.Education => Problem.Unschooled, IndustryBlock.Customers => Problem.Unvisited, _ => Problem.Roadless }), Ground(c));
         }
         // zoned land that stays empty because power or water does not reach its street, or there is none to spare
         for (var i = 0; i < Grid.CellCount; i++)

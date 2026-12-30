@@ -11,7 +11,6 @@ public sealed partial class SimWorld
     private const byte HighwayLanes = 6, FirstStreetLanes = 4;
     public const int BridgeCostFactor = 5;
     public const int BridgeUpkeepFactor = 3;
-    public const int WaterViewRadius = 3;
 
     public bool[] Water { get; } = new bool[Grid.CellCount];
     /// <summary>Zoned cells limited to small buildings (level 1).</summary>
@@ -24,11 +23,7 @@ public sealed partial class SimWorld
     /// <summary>Vehicles that only pass through on the highway, counted as they enter today.</summary>
     public int ThroughToday => Traffic.ThroughToday;
 
-    private readonly bool[] _waterView = new bool[Grid.CellCount];
-
     public bool IsWater(Int2 c) => Grid.InBounds(c) && Water[Grid.Index(c)];
-    /// <summary>Within sight of the river: homes and shops there are worth more.</summary>
-    public bool HasWaterView(Int2 c) => Grid.InBounds(c) && _waterView[Grid.Index(c)];
 
     /// <summary>A river meandering north to south across the east half of the map, 3–5 cells wide.</summary>
     private void GenerateRiver(int seed)
@@ -48,20 +43,7 @@ public sealed partial class SimWorld
 
     private void AfterWaterChanged()
     {
-        Array.Clear(_waterView);
-        HasWater = false;
-        for (var i = 0; i < Grid.CellCount; i++)
-        {
-            if (!Water[i]) continue;
-            HasWater = true;
-            var c = Grid.FromIndex(i);
-            for (var dy = -WaterViewRadius; dy <= WaterViewRadius; dy++)
-            for (var dx = -WaterViewRadius; dx <= WaterViewRadius; dx++)
-            {
-                var n = new Int2(c.X + dx, c.Y + dy);
-                if (Grid.InBounds(n)) _waterView[Grid.Index(n)] = true;
-            }
-        }
+        HasWater = Array.IndexOf(Water, true) >= 0;
     }
 
     /// <summary>The highway runs the full height of the map; both ends lead outside. A city street meets it half way.</summary>

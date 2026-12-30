@@ -153,6 +153,7 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
             land++;
             if (w.BuildingAt[i] >= 0) built++;
         }
+        var busy = homes.Count(b => w.BustleAt(b.Cell) >= w.Tuning.BustleNeeded);
         foreach (var b in homes) (rooms, people) = (rooms + b.Capacity, people + b.Occupants);
         return
         [
@@ -161,7 +162,10 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
                 Bars = [Bar(Cells, new("land.built", "zoneR", Palette.Use(0).Lightened(0.2f), built), new("land.empty", "idleLand", Palette.Use(0).Lerp(Colors.White, 0.6f), land - built))],
             },
             new("homes.level", "levelUp") { Bars = [Levels(homes)] },
-            LandValue("homes.value", homes),
+            new("homes.bustle", "walk", Share(busy, homes.Count), "bustle.share")
+            {
+                Bars = [Bar(Buildings, new("bustle.enough", "levelUp", Domains.Good, busy), new("bustle.few", "walk", Domains.Mid, homes.Count - busy))],
+            },
             new("homes.fill", "people", Share(people, rooms), "fill.share")
             {
                 Bars = [Graded("fill", Buildings, homes.Select(b => (b.Capacity > 0 ? b.Occupants / (float)b.Capacity : 0, 1)))],
@@ -169,11 +173,6 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
             Commute("homes.commute", homes),
         ];
     }
-
-    private static ViewFigures LandValue(string view, List<Building> of) => new(view, "coin", of.Count > 0 ? Pct(of.Average(b => b.LandValue)) : "–", "land.average")
-    {
-        Bars = [Graded("value", Buildings, of.Select(b => ((b.LandValue - 0.2f) / 0.7f, 1)))],
-    };
 
     private static ViewFigures[] Shops(SimWorld w)
     {
@@ -315,7 +314,6 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
         return
         [
             new("parks.reach", "parkL", share, "park.near") { Bars = [bar], Chips = [("people", "stat.outShare", w.Population > 0 ? Pct(w.OutShare) : "–")] },
-            LandValue("parks.value", [.. Standing(w)]),
             new("parks.visitors", "people", $"{Count(inside)} / {Count(room)}", "park.inside") { Pillars = Highest(pillars), Limit = 1, Chips = [("clock", "stat.visitors", Count(yesterday))] },
             new("parks.traffic", "car", Count(w.VisitorCarsOut), "stat.visitorCars"),
         ];
@@ -350,8 +348,6 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
         var (queues, limit) = Queues([.. stations.Select(b => w.Metro.Waiting(b.Id))], MetroNetwork.TrainCapacity, color);
         var boarded = stations.Select(b => Math.Max(b.BoardedToday, b.BoardedYesterday)).ToList();
         var most = Math.Max(1, boarded.Count > 0 ? boarded.Max() : 0);
-        var (raised, plain) = (0, 0);
-        foreach (var b in Standing(w)) _ = w.StationBonusAt(b.Cell) > 0 ? raised++ : plain++;
         return
         [
             new("metro.lines", "metroLine", share, "walk.near")
@@ -359,7 +355,6 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
                 Bars = [reach, Bar("unit.trips", [.. w.Metro.Lines.Select(l => new Slice("line.title.metro", "metro", Palette.MetroLine(l.Color), l.RidersToday))])],
                 Chips = [("people", "stat.riders", Count(w.Metro.RidersToday)), ("metroLine", "stat.lines", w.Metro.Lines.Count.ToString()), ("metro", "stat.trains", w.Metro.TotalTrains.ToString())],
             },
-            new("metro.value", "coin", Share(raised, raised + plain), "station.near") { Bars = [Bar(Buildings, new("station.near", "arrowUp", Domains.Boon.Lightened(0.15f), raised), new("station.far", "minus", Neutral, plain))] },
             new("metro.waiting", "clock", Count(w.Metro.WaitingTotal), "stat.waiting") { Pillars = queues, Limit = limit },
             new("metro.boarded", "people", Count(boarded.Sum()), "view.metro.boarded")
             {

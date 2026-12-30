@@ -7,7 +7,6 @@ public sealed class Coverage
     private readonly IReadOnlyList<CivicState?> _states;
     private readonly float[] _parkBonus = new float[Grid.CellCount], _parkSecond = new float[Grid.CellCount];
     private readonly bool[] _parkNear = new bool[Grid.CellCount];
-    private readonly float[] _placeLift = new float[Grid.CellCount];
     private readonly bool[] _elementaryNear = new bool[Grid.CellCount];
     private readonly bool[] _highNear = new bool[Grid.CellCount];
     private readonly bool[] _campusNear = new bool[Grid.CellCount];
@@ -41,10 +40,8 @@ public sealed class Coverage
 
     /// <summary>All parks, as of the last <see cref="Survey"/>.</summary>
     public IReadOnlyList<int> Parks => _parks;
-    /// <summary>By cell: what the parks around add to the land. Only the best two of them count.</summary>
+    /// <summary>By cell: what the parks around do for the health of those who live there. Only the best two of them count.</summary>
     public ReadOnlySpan<float> ParkBonus => _parkBonus;
-    /// <summary>By cell: what parks, services and nuisances around do to the land.</summary>
-    public ReadOnlySpan<float> PlaceLift => _placeLift;
 
     /// <summary>Whether a cell lies within reach of any park: people who live there walk to it.</summary>
     public bool ParkNear(Int2 c) => Grid.InBounds(c) && _parkNear[Grid.Index(c)];
@@ -61,7 +58,7 @@ public sealed class Coverage
     }
 
     /// <summary>
-    /// Parks lift land value around them, fading with distance. Elementary and high schools serve homes within
+    /// Parks do people good around them, fading with distance. Elementary and high schools serve homes within
     /// their radius, the university serves the whole city; the seats of a stage are counted for the city as a
     /// whole. A school or station without a road, power and water does not open, nor does a park without the last two.
     /// </summary>
@@ -115,24 +112,11 @@ public sealed class Coverage
             }
         }
         for (var i = 0; i < _parkBonus.Length; i++) _parkBonus[i] += _parkSecond[i];
-        SurveyLand();
         var pop = Math.Max(1, load);
         (ElementarySeats, HighSchoolSeats, UniversitySeats) = (seatsE, seatsH, seatsU);
         Police = new(_policeNear, Math.Min(1f, police / (float)pop));
         Fire = new(_fireNear, Math.Min(1f, fire / (float)pop));
         Clinic = new(_clinicNear, Math.Min(1f, clinic / (float)pop));
-    }
-
-    /// <summary>Every park, service and nuisance around a place counts, so they add up. A service without a road, power and water does not open, nor does a car park no car gets into.</summary>
-    private void SurveyLand()
-    {
-        Array.Clear(_placeLift);
-        foreach (var b in _map.Lots())
-        {
-            if (CivicSpecs.IsPark(b.Kind) || (b.Kind is BuildingKind.CarPark or BuildingKind.ParkingGarage ? b.AccessCell < 0 : CivicSpecs.IsCivic(b.Kind) && !_map.Open(b))) continue;
-            if (CivicSpecs.LandEffect(b.Kind) is (var value, > 0 and var radius)) Reach.Spread(b.Cell, b.Size, radius, value, _placeLift);
-        }
-        for (var i = 0; i < _placeLift.Length; i++) _placeLift[i] = Math.Clamp(_placeLift[i] + _parkBonus[i], -CivicSpecs.LandSpoilMax, CivicSpecs.LandLiftMax);
     }
 
     /// <summary>Takes down how schooled the people of every home are.</summary>

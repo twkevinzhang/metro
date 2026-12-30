@@ -81,8 +81,7 @@ public partial class ToolController : Node3D
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         // what counts is who walks there and who lacks spaces, and that has its own colours
         BuildingKind.CarPark or BuildingKind.ParkingGarage => 0,
-        // the others do nothing to the places around but make them better or worse to live in
-        _ => Specs.LandEffect(k).Radius,
+        _ => CivicSpecs.IsDirty(k) ? CivicSpecs.DirtRadius : 0,
     };
 
     public Int2? Hover { get; private set; }
@@ -1040,7 +1039,7 @@ public partial class ToolController : Node3D
                 _model.Transform = new Transform3D(new Basis(Vector3.Up, CivicRenderer.Facing(h, size, access)), centre);
                 _model.Visible = true;
                 if (Reach(kind) is var reach and > 0)
-                    ShowReach(centre, (reach + size / 2f) * Grid.CellMeters, Specs.LandEffect(kind).Value > 0);
+                    ShowReach(centre, (reach + size / 2f) * Grid.CellMeters, !CivicSpecs.IsDirty(kind));
                 break;
             }
             case Tool.MetroLine:

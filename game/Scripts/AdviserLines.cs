@@ -121,6 +121,11 @@ public static class AdviserLines
             ("沒有工作，搬來只能看風景。先給他們一份差事吧。", "Without work, all they could do here is enjoy the view. Find them jobs first."),
             ("再蓋公寓也沒人來，大家要的是工作。", "More apartments will not bring anybody. What they want is work."),
         ],
+        ["homes.bustle"] =
+        [
+            ("公寓想長高，可是樓下整天沒什麼人。附近來點公司或商場吧。", "The apartments would grow taller, but hardly anybody comes by. Bring some firms or malls close to them."),
+            ("沒人會在冷清的地方蓋大樓。先把人帶過來。", "Nobody builds a tower where it is quiet. Bring people there first."),
+        ],
         ["homes.awful"] =
         [
             ("還好您不是真正的市長，否則我不敢想像您轄下的城市會有多糟。", "Thank goodness you are not a real mayor. I dread to think what your city would look like."),
@@ -210,10 +215,6 @@ public static class AdviserLines
         ["industry.highway"] =
         [
             ("倉儲老闆問高速公路在哪，我指了很久。", "The warehouse owner asked where the highway was. I pointed for a long time."),
-        ],
-        ["industry.landvalue"] =
-        [
-            ("總部的老闆看了看四周，說他忘了關瓦斯。", "The head office people looked around and said they had left the stove on."),
         ],
         ["industry.awful"] =
         [

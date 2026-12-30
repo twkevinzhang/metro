@@ -15,7 +15,9 @@ public enum WantTip : byte
     Commute, Freight, Staff,
     /// <summary>Its goods have nowhere to go: build logistics.</summary>
     Unshipped,
-    Schools, LandValue,
+    Schools,
+    /// <summary>Homes would grow taller if only more people came by.</summary>
+    Bustle,
 }
 
 /// <param name="About">What it is about.</param>
@@ -78,7 +80,6 @@ public sealed partial class SimWorld
         {
             IndustryBlock.Education => WantCause.Education,
             _ when !_anyLand[(int)k] => WantCause.NoLand,
-            IndustryBlock.LandValue => WantCause.LandValue,
             _ => null,
         };
     }
@@ -89,7 +90,7 @@ public sealed partial class SimWorld
         switch (who)
         {
             case Adviser.Homes:
-                return DemandR >= WorthZoning ? ZoneFor(Want.Homes) : new(DemandR <= 0 ? WantTip.MoreJobs : WantTip.Enough, Want.Homes);
+                return DemandR >= WorthZoning ? ZoneFor(Want.Homes) is { Tip: WantTip.EmptyLand } land ? land : ManyHomesTooQuiet ? new(WantTip.Bustle, Want.Homes) : new(WantTip.Zone, Want.Homes) : new(DemandR <= 0 ? WantTip.MoreJobs : WantTip.Enough, Want.Homes);
             case Adviser.Shops:
                 if (Population == 0) return new(WantTip.MoreHomes, Want.Shops);
                 var keener = DemandC > DemandCorner ? Want.Malls : Want.Shops;
@@ -106,7 +107,7 @@ public sealed partial class SimWorld
                 {
                     if (IndustryDemand(Wants.KindOf(w)) < WorthZoning) break;
                     if (KeptOffBy(w) is null or WantCause.NoLand) return ZoneFor(w);
-                    if (blocked.Tip == WantTip.None) blocked = new(KeptOffBy(w) switch { WantCause.Education => WantTip.Schools, _ => WantTip.LandValue }, w);
+                    if (blocked.Tip == WantTip.None) blocked = new(WantTip.Schools, w);
                 }
                 return blocked.Tip != WantTip.None ? blocked : new(WantTip.Enough, Want.Manufacturing);
             default:

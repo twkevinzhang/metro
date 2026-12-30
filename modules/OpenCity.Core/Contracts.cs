@@ -41,4 +41,6 @@ public readonly record struct WorkDay(int Due, int Arrived, float CommuteSum, in
 {
     /// <summary>Share of those due who came; 1 when nobody was.</summary>
     public float Attendance => Due > 0 ? Math.Min(1f, Arrived / (float)Due) : 1f;
+    /// <summary>Average commute in game minutes, 0 when there was none.</summary>
+    public float Commute => CommuteCount > 0 ? CommuteSum / CommuteCount : 0;
 }

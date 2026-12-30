@@ -161,8 +161,6 @@ public static class SaveGame
         public byte Kind { get; set; }
         public byte Zone { get; set; }
         public byte Level { get; set; }
-        public float LandValue { get; set; }
-        public float? OwnValue { get; set; }
         public int BadDays { get; set; }
         /// <summary>See <see cref="LandState.GoodDays"/>; older saves start counting afresh.</summary>
         public int GoodDays { get; set; }
@@ -394,7 +392,7 @@ public static class SaveGame
             {
                 HoursRead = hoursRead, Hours = hours, Past = PastDay.Capture(b.Past),
                 Id = b.Id, X = b.Cell.X, Y = b.Cell.Y, Size = b.Size, Kind = (byte)b.Kind, Zone = (byte)b.Zone, Level = b.Level,
-                LandValue = b.LandValue, OwnValue = b.OwnValue, BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
+                BadDays = b.BadDays, GoodDays = b.GoodDays, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays, Seed = b.Seed,
                 Garbage = b.Garbage, LastCollectedDay = b.LastCollectedDay, TrashPile = b.TrashPile,
                 Attendance = b.Attendance, FreightRatio = b.FreightRatio, Exit = (byte)b.Exit, CommuteYesterday = b.CommuteYesterday, TaxPaid = b.TaxPaid,
                 Arrivals = b.ArrivalsToday, Due = Math.Max(0, b.DueToday - travelling.GetValueOrDefault(b.Id)), Idle = b.IdleToday > 0 ? b.IdleToday : null, CommuteSum = b.CommuteSumToday, CommuteCount = b.CommuteCountToday,

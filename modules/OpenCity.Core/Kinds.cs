@@ -16,7 +16,7 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 public enum Schooling : byte { None = 0, Elementary = 1, HighSchool = 2, University = 3 }
 
 /// <summary>Why no firm will move onto a prepared cell.</summary>
-public enum IndustryBlock : byte { None, NotIndustry, Education, LandValue, Road, Customers, ShopNearby }
+public enum IndustryBlock : byte { None, NotIndustry, Education, Road, Customers, ShopNearby }
 
 /// <summary>Why whoever is in a building would rather move, see <see cref="MoveOut"/>. Customers: what closed a mall.</summary>
 public enum ExitReason : byte
@@ -45,9 +45,11 @@ public static class ShopModes
 
 /// <summary>What a building still lacks to grow a level.</summary>
 [Flags]
-public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128,
-    /// <summary>Homes: the land would be good enough if there were a corner shop nearby.</summary>
+public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, Power = 8, Water = 16, Sewage = 32, Trash = 64, Customers = 128,
+    /// <summary>Homes: for the third level, a corner shop nearby.</summary>
     Shop = 256,
     /// <summary>Corner shops: too few people live around.</summary>
     Homes = 512,
+    /// <summary>For the third level: too few people come to work and to shop around.</summary>
+    Bustle = 1024,
 }

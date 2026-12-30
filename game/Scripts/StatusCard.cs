@@ -18,9 +18,9 @@ public partial class StatusCard : PanelContainer
     private static readonly Color Urgent = Palette.Bad.Lightened(0.25f), Soon = new(1f, 0.86f, 0.4f), Calm = Palette.Good.Lightened(0.15f), Plain = new(0.78f, 0.82f, 0.88f);
 
     private TextureRect _icon = null!;
-    private Label _name = null!, _rich = null!, _poor = null!, _say = null!, _todo = null!;
+    private Label _name = null!, _say = null!, _todo = null!;
     private Skyline _skyline = null!;
-    private Control _wealth = null!, _band = null!, _services = null!;
+    private Control _band = null!, _services = null!;
     private readonly StyleBoxFlat _bandBox = new() { ContentMarginLeft = Side, ContentMarginRight = Side, ContentMarginTop = 7, ContentMarginBottom = 8 };
 
     // derelict
@@ -39,7 +39,7 @@ public partial class StatusCard : PanelContainer
     private SplitRow _staffWays = null!, _staffFrom = null!;
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
-    private FactRow _grow = null!, _tax = null!;
+    private FactRow _bustle = null!, _grow = null!, _tax = null!;
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
@@ -50,7 +50,7 @@ public partial class StatusCard : PanelContainer
     private readonly System.Collections.Generic.List<(Control Rule, VBoxContainer Rows)> _groups = [];
 
     private static readonly UpgradeNeed[] Missing =
-        [UpgradeNeed.Full, UpgradeNeed.Demand, UpgradeNeed.Customers, UpgradeNeed.Homes, UpgradeNeed.Shop, UpgradeNeed.LandValue, UpgradeNeed.Power, UpgradeNeed.Water, UpgradeNeed.Sewage, UpgradeNeed.Trash];
+        [UpgradeNeed.Full, UpgradeNeed.Demand, UpgradeNeed.Customers, UpgradeNeed.Homes, UpgradeNeed.Shop, UpgradeNeed.Bustle, UpgradeNeed.Power, UpgradeNeed.Water, UpgradeNeed.Sewage, UpgradeNeed.Trash];
 
     private Button _close = null!, _map = null!, _move = null!, _own = null!;
     private Control _deeds = null!;
@@ -108,11 +108,6 @@ public partial class StatusCard : PanelContainer
         _name = Hud.NewLabel(head, 18);
         head.AddChild(_skyline = new Skyline { CustomMinimumSize = new Vector2(26, 18), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Pass });
         head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
-        var wealth = new HBoxContainer { MouseFilter = MouseFilterEnum.Pass };
-        wealth.AddThemeConstantOverride("separation", 0);
-        head.AddChild(_wealth = wealth);
-        _rich = Hud.NewLabel(wealth, 18, Gold);
-        _poor = Hud.NewLabel(wealth, 18, new Color(1, 1, 1, 0.16f));
         _close = Hud.NewButton(head, "cross", null, 14);
         _close.Pressed += () => Close?.Invoke();
 
@@ -211,6 +206,8 @@ public partial class StatusCard : PanelContainer
         _graduates = new FactRow(civic, "row.graduates", meter: false);
         _upkeep = new FactRow(civic, "row.upkeep", meter: false);
 
+        _bustle = new FactRow(Group(), "row.bustle");
+
         var last = Group();
         var chips = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
         chips.AddThemeConstantOverride("h_separation", 6);
@@ -307,7 +304,7 @@ public partial class StatusCard : PanelContainer
             };
         if (s.DaysToShrink > 0) return Say(s.Level > 1 ? "quiet" : "quiet.last", Urgent, s.DaysToShrink.ToString());
         if (s.Mall && s.CustomerRate >= CommerceSpecs.FullRate) return Say("crowded", Calm);
-        if (home && !s.ShopNear && (s.Needs & ~UpgradeNeed.Shop) == 0) return Say("shop", Soon);
+        if (s.Needs == UpgradeNeed.Shop) return Say("shop", Soon);
         // people take a while to move in
         if (s.HasFullDay && s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return s.GoodDaysToGo < 0 ? Say("fine", Calm) : s.GoodDaysToGo == 0 ? Say("grow.soon", Calm) : Say("grow.days", Calm, s.GoodDaysToGo.ToString());
@@ -378,6 +375,9 @@ public partial class StatusCard : PanelContainer
         {
             _services.Visible = true;
             Services(s, home);
+            // only the third level asks for it
+            if (alive && s is { Level: 2, BustleNeeded: > 0 })
+                _bustle.Show(s.Bustle.ToString("#,0"), s.Bustle / (float)s.BustleNeeded, Domains.BustleTone(s.Bustle, s.BustleNeeded), of: $" / {s.BustleNeeded:#,0}");
             if (alive && s.Needs != UpgradeNeed.None && advice?.text != L10nGrow(s)) _grow.Show(StillMissing(s.Needs));
             if (s.Campus) _campus.Show($"+{(TaxRules.CampusTax - 1) * 100:0}%", Gold);
             // while people hold the road nothing is paid
@@ -457,14 +457,6 @@ public partial class StatusCard : PanelContainer
         _skyline.Visible = zoned;
         _skyline.Set(s.Level);
         _skyline.TooltipText = string.Format(L10n.T("card.level"), s.Level);
-        _wealth.Visible = zoned;
-        if (zoned)
-        {
-            var tier = Specs.LandTier(s.LandValue);
-            _rich.Text = new string('$', tier);
-            _poor.Text = new string('$', 3 - tier);
-            _wealth.TooltipText = string.Format(L10n.T("card.value"), Mathf.RoundToInt(Specs.LandTax[tier - 1] * 100));
-        }
 
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
         _map.Visible = domain != Domain.None;

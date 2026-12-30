@@ -30,13 +30,13 @@ public class DensityTests
 
     private static IEnumerable<Building> Of(SimWorld w, ZoneType z) => w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false } && b.Zone == z)!;
 
-    /// <summary>Runs on land of the highest value, so only the other conditions decide; factories stay small unless asked, or they take every worker.</summary>
+    /// <summary>Runs on; factories stay small unless asked, or they take every worker.</summary>
     private static void Thrive(SimWorld w, int steps, bool factories = false)
     {
         for (var i = 0; i < steps; i++)
         {
             if (i % SimWorld.CityStepTicks == 0)
-                foreach (var b in w.Buildings) if (b is not null) b.LandValue = b.Industry == IndustryKind.None || factories ? 1 : 0.3f;
+                foreach (var b in w.Buildings) if (!factories && b is { Zone: ZoneType.Industrial }) b.GoodDays = -1;
             w.Step();
         }
     }
@@ -45,6 +45,7 @@ public class DensityTests
     public void Homes_GrowIntoFlats_AndTheirCornerShopWithThem()
     {
         var w = Town(low: true);
+        w.Tuning.BustleNeeded = 0; // too short a street for anything tall
         Thrive(w, 72000 * 8);
         Assert.True(Of(w, ZoneType.Residential).Max(b => b.Level) >= 2);
         // flats house the 300 people a corner shop needs to grow, on a street as short as this
@@ -103,13 +104,12 @@ public class DensityTests
         Thrive(w, 72000);
         var b = Of(w, ZoneType.Residential).First();
         b.Level = 1;
-        b.OwnValue = 0.1f; // a shop nearby would not make up for it
-        (b.LandValue, b.Sewered, b.TrashPile, b.Powered, b.Watered) = (0.3f, true, false, true, true);
+        (b.Sewered, b.TrashPile, b.Powered, b.Watered) = (true, false, true, true);
         var occupants = b.Occupants;
         b.Occupants = b.Capacity;
         Assert.True(w.Demand(ZoneType.Residential) >= 0.25f);
-        Assert.Equal(UpgradeNeed.LandValue, w.UpgradeNeeds(b));
-        (b.LandValue, b.Sewered) = (1, false);
+        Assert.Equal(UpgradeNeed.None, w.UpgradeNeeds(b));
+        b.Sewered = false;
         Assert.Equal(UpgradeNeed.Sewage, w.UpgradeNeeds(b));
         (b.Sewered, b.Occupants) = (true, 0);
         Assert.Equal(UpgradeNeed.Full, w.UpgradeNeeds(b));

@@ -10,7 +10,7 @@ public static class GrowthClock
     /// <param name="commute">How good the commute of its people is, 0..1.</param>
     /// <param name="rng">Rolled only for a building with enough good days behind it.</param>
     public static bool Grows(LandState building, float commute, Random rng) =>
-        building.GoodDays >= LandSpecs.GoodDaysToGrow(building.Level) && rng.NextDouble() < UpgradeRules.Chance(building, commute);
+        building.GoodDays >= LandSpecs.GoodDaysToGrow(building.Level) && rng.NextDouble() < UpgradeRules.Chance(commute);
 
     /// <summary>Good days still to come before it may grow, tonight included; 0 once any night may be the one.</summary>
     public static int DaysToGo(LandState building) => building.GoodDays < 0 ? LandSpecs.GoodDaysToGrow(building.Level) + 1 : Math.Max(0, LandSpecs.GoodDaysToGrow(building.Level) - building.GoodDays);

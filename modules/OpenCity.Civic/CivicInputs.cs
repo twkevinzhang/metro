@@ -11,7 +11,7 @@ public readonly record struct Headcount(int Population, int Heads, int Employed,
 }
 
 /// <summary>What others make of life in a building, and the services go by. <paramref name="Pollution"/> is that of the firm in it, 0..1; <paramref name="Unschooled"/>, how many people without schooling are there: residents at home, those from off the map where they work or came to shop.</summary>
-public readonly record struct Conditions(float LandValue, bool TrashPile, bool Watered, bool Sewered, float Pollution, int Unschooled = 0);
+public readonly record struct Conditions(bool TrashPile, bool Watered, bool Sewered, float Pollution, int Unschooled = 0);
 
 /// <summary>Where a service gets to, and how far its staff stretches over the whole population, 0..1.</summary>
 public readonly record struct ServiceReach(bool[] Near, float Cover)

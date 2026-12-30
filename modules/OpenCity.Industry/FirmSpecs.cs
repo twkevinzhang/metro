@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>The figures firms go by, kind by kind.</summary>
 public static class FirmSpecs
 {
-    /// <summary>Land value headquarters need.</summary>
-    public const float HeadquartersLandValue = 0.6f;
     /// <summary>People schooled enough and free to come that a kind wants to see in the city before it moves in: the staff of its smallest building.</summary>
     public static int TalentNeeded(IndustryKind k) => Shared.SchoolingNeeded(k) == Schooling.None ? 0 : Capacity(k, 1);
     /// <summary>Prepared land counts as idle once this many connected cells have been empty for more than this many days.</summary>

@@ -63,7 +63,4 @@ public sealed class CivicServices
 
     /// <summary>Share of a home's workers that is off sick on a day.</summary>
     public static float SickLeave(CivicState state) => Math.Clamp((1 - state.Health) * CivicSpecs.SickPerHealth, 0, CivicSpecs.SickMax);
-
-    /// <summary>Land value a building of a town loses to crime and fire risk.</summary>
-    public static float LandGap(CivicState state) => state.Crime * CivicSpecs.CrimeLandValue + state.FireRisk * CivicSpecs.FireLandValue;
 }

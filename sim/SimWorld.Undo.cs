@@ -218,7 +218,7 @@ public sealed partial class SimWorld
             if (BuildingAt[Grid.Index(c)] is >= 0 and var id) Demolish(id);
         var b = NewBuilding(was.Cell, was.Kind, was.Zone, was.Size);
         (b.Seed, b.Industry, b.Low) = (was.Seed, was.Industry, was.Low);
-        (b.Level, b.LandValue, b.OwnValue) = (was.Level, was.LandValue, was.OwnValue);
+        b.Level = was.Level;
         (b.Garbage, b.TrashPile) = (was.Garbage, was.TrashPile);
         if (was.Abandoned)
         {

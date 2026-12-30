@@ -52,7 +52,7 @@ If you would rather not start from an empty field, take over one of these:
 - **Large demo city: roads**: elevated roads, arterial greens, coaches and feeder buses, and no metro.
 - **Large demo city: metro**: the metro carries people, with buses and coaches feeding it.
 
-They play quite differently. A road city is good for factories and can easily bring in staff from outside, but elevated roads and car parks take a lot of money and land. A metro city uses little road space and has higher land values around its stations, once you have got through paying for it.
+They play quite differently. A road city is good for factories and can easily bring in staff from outside, but elevated roads and car parks take a lot of money and land. A metro city uses little road space, and the people it brings let taller buildings grow around its stations, once you have got through paying for it.
 
 ## Getting started
 
