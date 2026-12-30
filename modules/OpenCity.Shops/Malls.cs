@@ -96,6 +96,45 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         return MallVisit.Served;
     }
 
+    // ---- people who work here and live outside, on their way home ----
+
+    /// <summary>Keeps a place for one of them: at this mall, or the next one that has any and that they could get to. Returns which, or -1. They take no resident's place: each mall has as many for them as it needs customers.</summary>
+    public int AdmitAfterWork(int mall, Func<int, bool> comes)
+    {
+        var first = Math.Max(0, _standing.IndexOf(mall));
+        for (var i = 0; i < _standing.Count; i++)
+        {
+            var m = _standing[(first + i) % _standing.Count];
+            if (!IsOpenMall(m) || states[m]!.AfterWorkBound >= ShopSpecs.CustomersNeeded(buildings.Level(m)) || !comes(m)) continue;
+            states[m]!.AfterWorkBound++;
+            return m;
+        }
+        return -1;
+    }
+
+    /// <inheritdoc cref="Miss"/>
+    public void MissAfterWork(int mall)
+    {
+        if (mall >= 0 && states[mall] is { AfterWorkBound: > 0 } state) state.AfterWorkBound--;
+    }
+
+    /// <summary>One of them is at the door; they count among the people from outside.</summary>
+    /// <inheritdoc cref="Arrive"/>
+    public MallVisit ArriveAfterWork(int mall, ShopMode by)
+    {
+        if (mall < 0 || states[mall] is not { } state || buildings.Abandoned(mall)) return MallVisit.Gone;
+        if (state.Stock <= 0)
+        {
+            state.EmptyToday++;
+            MissAfterWork(mall);
+            return MallVisit.Empty;
+        }
+        state.Stock--;
+        state.OutsideBy[(int)by]++;
+        state.AfterWork++;
+        return MallVisit.Served;
+    }
+
     // ---- midnight ----
 
     /// <summary>Customers over the last full days against what a mall of this level needs, 1 = just enough; one without a full day yet counts as even.</summary>
@@ -113,6 +152,7 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         Array.Clear(s.ArrivedBy);
         (s.OutsideBy, s.OutsideByYesterday) = (s.OutsideByYesterday, s.OutsideBy);
         Array.Clear(s.OutsideBy);
+        (s.AfterWorkYesterday, s.AfterWork, s.AfterWorkBound) = (s.AfterWork, 0, 0);
         (s.EmptyYesterday, s.EmptyToday) = (s.EmptyToday, 0);
         s.RecentOutsideLoads = [s.OutsideLoadsToday, .. s.RecentOutsideLoads.Take(MallState.RecentDays - 1)];
         s.RecentParkLoads = [s.ParkLoadsToday, .. s.RecentParkLoads.Take(MallState.RecentDays - 1)];

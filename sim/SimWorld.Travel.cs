@@ -62,11 +62,11 @@ public sealed partial class SimWorld
         var o = new Outlook(-1, -1, start, end, default, float.PositiveInfinity, default);
         if (o.NoWayOut) return o;
         Space? space = null, parked = null;
-        bool needsSpace = NeedsParking && HasSpaces(destination), leaves = NeedsParking && live && !needsSpace && HasSpaces(place);
-        if (needsSpace) space = live ? FindSpace(destination, from, kind, place == Residents.Outside, commute) : ExpectSpace(destination, token, from, drove, by);
-        else if (leaves) parked = CarOf(token, place);
+        bool needsSpace = NeedsParking && HasSpaces(destination), leaves = NeedsParking && live && !(needsSpace && commute) && HasSpaces(place);
+        if (leaves) parked = CarOf(token, place);
+        if (needsSpace) space = live ? FindSpace(destination, parked is { } mine ? CarDoors(mine.Place) : from, kind, place == Residents.Outside, commute) : ExpectSpace(destination, token, from, drove, by);
         // by car they go from or to where the car is parked, and walk between that and the door
-        var onFoot = space?.Walk ?? parked?.Walk ?? 0;
+        var onFoot = (space?.Walk ?? 0) + (parked?.Walk ?? 0);
         var way = by.Quickest(parked is { } car ? CarDoors(car.Place) : from, space is { } free ? CarDoors(free.Place) : to);
         o = o with { From = way.From.Cell, To = way.To.Cell, Space = space, Parked = parked };
         var drive = o.Road ? way.Seconds + (place == Residents.Outside ? GateWait(o.From) : 0) : float.PositiveInfinity;
@@ -124,6 +124,8 @@ public sealed partial class SimWorld
             if (known) Life.GoesByCar(r, o.Road);
             else ChangedToCar(token);
             if (!o.Road) PersonTripEnded(token, true, 0);
+            // from work to a mall
+            else if (o is { Space: not null, Parked: { } own }) WalkToTheCar(token, own, place, destination, kind);
             else if (o.Space is { } space) DriveAndPark(token, space, o.From, destination, kind, place == Residents.Outside, commute, lost: 0, home: place);
             else if (o.Parked is { } car) WalkToTheCar(token, car, place, destination, kind);
             else _carpool.Join(o.From, o.To, new(token, Lost: 0), kind, comesIn: place == Residents.Outside, fromLot: place, toLot: destination);

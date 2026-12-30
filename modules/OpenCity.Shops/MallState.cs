@@ -8,8 +8,9 @@ namespace OpenCity.Sim;
 /// <param name="Today">Customers by <see cref="ShopMode"/>, today so far; <paramref name="Yesterday"/> likewise.</param>
 /// <param name="Outside">People from outside the map: how many are to come today, then those who came by <see cref="ShopMode"/>, today so far and yesterday. Null when there are none.</param>
 /// <param name="OutsideMinutes">How long their way took at noon, null when there was none.</param>
+/// <param name="AfterWork">How many of <paramref name="Outside"/> came from their work in the city, today so far and yesterday. Null when nobody did.</param>
 public sealed record SavedMall(int? Stock, int[]? Empty, int[]? Loads, int[] Recent, int[] Today, int[] Yesterday, bool OpenAllDay, int Grace, int WeakDays,
-    int[]? Outside = null, float? OutsideMinutes = null);
+    int[]? Outside = null, float? OutsideMinutes = null, int[]? AfterWork = null);
 
 /// <summary>The customers and shelves of a mall.</summary>
 public sealed class MallState
@@ -40,6 +41,8 @@ public sealed class MallState
     public int OutsidePlanned;
     /// <summary>Those of them who came and found something to buy, like <see cref="ArrivedBy"/>.</summary>
     public int[] OutsideBy = new int[4], OutsideByYesterday = new int[4];
+    /// <summary>Those among them who work in the city and came by on their way home: who bought something today and yesterday, and who set out for it today.</summary>
+    public int AfterWork, AfterWorkYesterday, AfterWorkBound;
     /// <summary>Game minutes the way from outside took when it was last looked at; endless when there was none.</summary>
     public float OutsideMinutes = float.PositiveInfinity;
     /// <summary>Customers on each of the last full days it was open, newest first, three at most.</summary>
@@ -55,7 +58,8 @@ public sealed class MallState
         int[] outside = [OutsidePlanned, .. OutsideBy, .. OutsideByYesterday];
         return new(Stock, [EmptyToday, EmptyYesterday], loads.All(n => n == 0) ? null : loads,
             [.. RecentCustomers], [.. ArrivedBy], [.. ArrivedByYesterday], OpenAllDay, Grace, WeakDays,
-            outside.All(n => n == 0) ? null : outside, float.IsFinite(OutsideMinutes) ? OutsideMinutes : null);
+            outside.All(n => n == 0) ? null : outside, float.IsFinite(OutsideMinutes) ? OutsideMinutes : null,
+            AfterWork + AfterWorkYesterday == 0 ? null : [AfterWork, AfterWorkYesterday]);
 
         static IEnumerable<int> Padded(int[] recent) => recent.Concat(Enumerable.Repeat(0, RecentDays)).Take(RecentDays);
     }
@@ -71,6 +75,7 @@ public sealed class MallState
         CustomersToday = CustomersBound = ArrivedBy.Sum();
         if (d.Outside is { Length: 9 } o) (OutsidePlanned, OutsideBy, OutsideByYesterday) = (Math.Max(0, o[0]), o[1..5], o[5..9]);
         OutsideMinutes = d.OutsideMinutes ?? float.PositiveInfinity;
+        if (d.AfterWork is [var worked, var before]) (AfterWork, AfterWorkBound, AfterWorkYesterday) = (worked, worked, before);
         (OpenAllDay, Grace, WeakDays) = (d.OpenAllDay, d.Grace, d.WeakDays);
         if (d.Stock is { } stock) Stock = Math.Clamp(stock, 0, ShopSpecs.StockCap(level));
         if (d.Empty is [var today, var yesterday]) (EmptyToday, EmptyYesterday) = (today, yesterday);

@@ -10,14 +10,52 @@ public sealed partial class SimWorld
     {
         // everybody in a block takes as long to the malls
         var known = new Dictionary<(int Block, bool CarFree), float[]>();
+        var onFoot = new Dictionary<int, float[]>();
         Life.PlanShopping(_malls.Standing, Nearness, fromMinute);
 
         float[] Nearness(int home, bool carFree)
         {
+            // whoever came to work without a car has none here
+            if (carFree && HasSpaces(home)) return onFoot.TryGetValue(home, out var walks) ? walks : onFoot[home] = NearnessWithoutCar(home);
             var door = CellOf(home);
             carFree &= !NeedsParking;
             var from = (door < 0 ? -1 : BlockOf(door), carFree);
             return known.TryGetValue(from, out var near) ? near : known[from] = _malls.NearnessFrom(door, carFree);
+        }
+    }
+
+    /// <summary>How near each mall is to a workplace for those who came without a car: by a ride, or on foot.</summary>
+    private float[] NearnessWithoutCar(int firm)
+    {
+        var near = _malls.NearnessFrom(CellOf(firm), carFree: true);
+        var doors = DoorsOf(firm);
+        for (var i = 0; i < near.Length; i++)
+            if (doors.Length > 0 && DoorsOf(_malls.Standing[i]) is { Length: > 0 } goal)
+                near[i] = Math.Max(near[i], ShopSpecs.Nearness(CalendarMinutes(_onFootTo.AllTheWay(doors, goal))));
+        return near;
+    }
+
+    private static float CalendarMinutes(float seconds) => seconds * (float)SimClock.CalendarPerPhysics / 60;
+
+    /// <summary>
+    /// Somebody from outside has finished work and would like to go by a mall: keeps them a place at one they get to before it closes and
+    /// can go home from. Whoever came by car goes on in it, and whoever did not goes on foot or by a ride.
+    /// </summary>
+    private void SendAfterWork(WantsToShopAfterWork who)
+    {
+        if (!NeedsParking) return;
+        var token = People.Token(who.Resident);
+        var drove = _parks.PlaceOf(token) >= 0;
+        Life.GoShopping(who.Resident, _malls.AdmitAfterWork(who.Mall, Comes));
+
+        bool Comes(int mall)
+        {
+            if (mall == who.Firm) return false;
+            var o = Weigh(new(who.Resident, token, who.Firm, mall, KindCommuter, Commute: false, Residents.CarFree(who.Resident), RememberedDrive: 0), Traffic.Paths, live: true);
+            if (o.NoWayOut || CalendarMinutes(o.Trip.Seconds) is var minutes && (minutes > ShopSpecs.MaxTripMinutes || Clock.MinuteOfDay + minutes >= Shared.ShopToMinute)) return false;
+            if (drove) return o is { Trip.Mode: ShopMode.Car, Parked: not null, Space: not null };
+            var home = RideBetween(o.End, OffMap);
+            return o.Trip.Mode != ShopMode.Car && float.IsFinite(Math.Min(Math.Min(home.Metro, home.Bus), home.Both));
         }
     }
 
@@ -37,7 +75,7 @@ public sealed partial class SimWorld
 
     private void ArriveAtMall(ReachedMall visit)
     {
-        var found = _malls.Arrive(visit.Mall, visit.By);
+        var found = People.Home[visit.Resident] == Residents.Outside ? _malls.ArriveAfterWork(visit.Mall, visit.By) : _malls.Arrive(visit.Mall, visit.By);
         if (found != MallVisit.Gone) NoteVisit(visit.Resident, visit.Mall, visit.By, found == MallVisit.Served ? VisitEnd.Served : VisitEnd.Empty);
         if (found == MallVisit.Served) Life.StayAtMall(visit.Resident);
         else Life.LeaveMall(visit.Resident);
@@ -69,5 +107,5 @@ public sealed partial class SimWorld
     }
 
     private static void RestoreMall(Building b, SaveGame.MallData d) =>
-        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays, d.Outside, d.OutsideMinutes), b.Level);
+        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays, d.Outside, d.OutsideMinutes, d.AfterWork), b.Level);
 }

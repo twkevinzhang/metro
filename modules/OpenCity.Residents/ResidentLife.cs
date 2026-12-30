@@ -86,8 +86,8 @@ public sealed partial class ResidentLife(Residents people, IBuildings buildings,
         people.FailDays[r] = 0;
         people.ForgetWay(r);
         people.Job[r] = Residents.None;
-        // off-map commuters simply stop coming; one on the way home gets there first
-        if (people.Home[r] == Residents.Outside && people.State[r] != ResidentState.ToHome) Remove(r);
+        // off-map commuters simply stop coming; one on the way home, by a mall or not, gets there first
+        if (people.Home[r] == Residents.Outside && people.State[r] is not (ResidentState.ToHome or ResidentState.ToShop or ResidentState.Shop or ResidentState.FromShop)) Remove(r);
     }
 
     /// <summary>A building is given up: its residents move away, its staff lose their jobs.</summary>

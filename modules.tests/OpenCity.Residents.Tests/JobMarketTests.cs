@@ -153,7 +153,7 @@ public class JobMarketTests
         Assert.Equal((0, 10, 0), (t.StaffOf(first).Occupants, t.StaffOf(cheap).Occupants, t.StaffOf(dear).Occupants));
         // no more than forty a step: a quarter of what is open at the cheap one, then the next
         t.Life.HireOutsiders(1000, t.Linked(Town.Main));
-        Assert.Equal((18, 32, 0), (t.StaffOf(first).Occupants, t.StaffOf(cheap).Occupants, t.StaffOf(dear).Occupants));
+        Assert.Equal((17, 33, 0), (t.StaffOf(first).Occupants, t.StaffOf(cheap).Occupants, t.StaffOf(dear).Occupants));
     }
 
     [Fact]
@@ -550,5 +550,22 @@ public class JobMarketTests
         (t.People.WorkRide[r], t.People.LastCommute[r]) = (ShopMode.Car, 40);
         AWeek(t);
         Assert.Equal(moves ? near : far, t.People.Job[r]);
+    }
+
+    /// <summary>Rounded down, a quarter of the last three places would be nobody, and a small firm never full enough to grow.</summary>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(6)]
+    [InlineData(1)]
+    public void ASmallFirm_FillsUpWithOutsidersAlone(int capacity)
+    {
+        var t = new Town();
+        var firm = t.AddFirm(40, capacity: capacity);
+        for (var step = 0; step < 12; step++)
+        {
+            t.Life.FindWork(0, t.Linked());
+            t.Life.HireOutsiders(1000, t.Linked(Town.Main));
+        }
+        Assert.Equal(capacity, t.StaffOf(firm).Occupants);
     }
 }

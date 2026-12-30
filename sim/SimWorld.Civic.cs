@@ -52,7 +52,8 @@ public sealed partial class SimWorld
         foreach (var b in Buildings)
         {
             if (b is not { IsMall: true, Abandoned: false }) continue;
-            var came = b.MallState.OutsideByYesterday.Sum();
+            // whoever works here is counted there
+            var came = b.MallState.OutsideByYesterday.Sum() - b.MallState.AfterWorkYesterday;
             _unschooled[b.Id] += came;
             _shoppersFromOutside += came;
         }

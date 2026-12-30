@@ -309,6 +309,11 @@ public sealed partial class SimWorld
             DriveFromTheCar(token, r, leg.Place, leg.Cell, seconds);
             return;
         }
+        if (token >= 0 && leg.Destination >= 0 && BoundFor(token) == leg.Destination)
+        {
+            DriveToTheMall(token, r, leg.Place, leg.Cell, leg.Destination, leg.Kind, seconds);
+            return;
+        }
         var there = _parks.PlaceOf(token) == leg.Place;
         _parks.Leave(token);
         // the way out may have gone while they were walking
@@ -330,6 +335,29 @@ public sealed partial class SimWorld
         }
         if (to < 0) PersonTripEnded(token, true, 0);
         else _carpool.Join(leg.Cell, to, new(token, seconds), leg.Kind, comesIn: false, lot: there ? leg.Place : -1, toLot: leg.Destination);
+    }
+
+    /// <summary>At the car after work, on the way to a mall: they drive there if there is still a space, and home if not.</summary>
+    private void DriveToTheMall(int token, int r, int lot, int at, int mall, byte kind, float seconds)
+    {
+        if (_parks.PlaceOf(token) != lot)
+        {
+            // it is gone with the car park
+            NoSpaceAt(mall, token);
+            return;
+        }
+        if (FindSpace(mall, Doors.Street(at), kind, comesIn: false, staff: false) is { } space)
+        {
+            _parks.Leave(token);
+            DriveAndPark(token, space, at, mall, kind, comesIn: false, staff: false, seconds, home: lot);
+            return;
+        }
+        _parks.Missed(mall);
+        _parks.Leave(token);
+        Life.TurnsBackFromMall(token);
+        var to = GateFor(CarDoors(lot), r, inbound: false);
+        if (to < 0) PersonTripEnded(token, true, 0);
+        else _carpool.Join(at, to, new(token, seconds), kind, comesIn: false, lot: lot, toLot: Residents.Outside);
     }
 
     // ---- saves ----
