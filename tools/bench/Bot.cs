@@ -5,7 +5,7 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,pause,moredecks] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
 ///   --without  what nobody gets to build, to see which of it makes the difference; walkways are Eve's and Frank's, and all else but parking is Frank's alone
@@ -44,7 +44,7 @@ internal static partial class Bots
 
     private static IEnumerable<Style> Judged => Styles.Where(s => !s.Transit && !s.Highways);
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, Pace Pace, string Colours, string Log, int Homes, int Towers);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, RoadWork Work, Pace Pace, string Colours, string Log, int Homes, int Towers);
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -84,6 +84,7 @@ internal static partial class Bots
         TellHaul(styles, outcomes);
         TellSpots(styles, outcomes);
         TellStrolls(styles, outcomes);
+        TellRoadWork(styles, outcomes);
         TellPace(styles, outcomes);
         if (days == JudgedDays && without == Means.None) TellEven(outcomes);
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
@@ -138,7 +139,7 @@ internal static partial class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, bot.WorkNow, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
             w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }), w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false, Level: LandSpecs.MaxLevel }));
     }
 
@@ -279,6 +280,9 @@ internal static partial class Bots
         {
             if (_style.Transit) Fleet();
             if (_style.Highways) Upkeep();
+            JamsOfYesterday();
+            Settle();
+            Rest();
             if (_style.Services) Clear();
             if (Blocks >= _style.Blocks) return;
             Stroll();
@@ -308,6 +312,7 @@ internal static partial class Bots
             var down = 0;
             foreach (var b in W.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }).Select(b => b!).ToList())
                 if (Pay(Specs.BulldozeCost, () => W.Bulldoze(b.Cell, b.Cell, new Scope(Zone: b.Zone)))) down++;
+            _pulledDown += down;
             if (down > 0) Say($"{down} derelict pulled down");
         }
 
@@ -436,7 +441,7 @@ internal static partial class Bots
                 Say($"another way to the highway at {y}: {Came}% at work, {Commute} minutes");
                 return Did.Done;
             }
-            return Did.Nothing;
+            return Another();
         }
 
         private int Waiting(ZoneType z)
@@ -458,13 +463,14 @@ internal static partial class Bots
             if (Blocks < Opening.Length) return Zone(Opening[Blocks].Zone, Opening[Blocks].Kind);
             if (_style.WorksOnly) wants = [wants[2]];
             // goods that nobody takes are lost
-            else if (_style.Highways && NeedsPark()) return Zone(ZoneType.Industrial, IndustryKind.Logistics);
+            else if (_style.Highways && !_resting && NeedsPark()) return Zone(ZoneType.Industrial, IndustryKind.Logistics);
             // who lives off people from outside builds no homes while more of them would come: whoever moves in takes the job of one of them
             else if (_style.Highways && !NoMoreFromOutside) wants = [wants[1], wants[2]];
             // homes first while many of those who work here have to come from outside
             else if (_style.Highways || _style.Balanced && W.ExternalWorkers > W.Jobs * OutsidersTolerated) wants = [wants[0], wants[1]];
             foreach (var (zone, want) in wants.OrderByDescending(x => x.Want))
             {
+                if (_resting && zone == ZoneType.Industrial) continue;
                 if (want < Wanted || Waiting(zone) >= LotsWaiting) continue;
                 return Zone(zone, zone == ZoneType.Industrial ? kind : IndustryKind.None);
             }
@@ -482,6 +488,7 @@ internal static partial class Bots
             {
                 if (W.Clock.Tick % SimClock.TicksPerDay == 0) { Look(); _busFirstYesterday = _busFirst.Count; _busFirst.Clear(); Morning(); }
                 if (!estimate && W.Clock.Tick % Hour == 0) red.Add(Red());
+                if (W.Clock.Tick % Hour == 0 && Has(Means.MoreDecks)) CountJams();
                 if (estimate && !W.Leaping) W.BeginLeap();
                 W.Step();
                 if (W.Clock.Tick % LookAtRidersTicks == 0) LookAtRiders();
@@ -490,6 +497,7 @@ internal static partial class Bots
                 {
                     Look();
                     _cameByDay.Add(Came);
+                    _byRoad.Add(Came + KeptByParking);
                     if (W.CityHappiness is { } happy) _happyByDay.Add(happy);
                     if (W.ProtestNow is not null) Protests++;
                     peak = Math.Max(peak, W.Population);
