@@ -5,7 +5,7 @@ internal static partial class Bots
 {
     /// <summary>What a player has besides wider streets: lights that favour the main street, coach terminals, an elevated road off the highway, and car parks.</summary>
     [Flags]
-    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, All = Priority | Coaches | Deck | Parking }
+    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Pause = 32, MoreDecks = 64, All = Priority | Coaches | Deck | Parking | Pause | MoreDecks }
 
     /// <summary>What the highway does for a city in one day, or the average of several.</summary>
     /// <param name="Exports">Lorries of the logistics parks that left the map.</param>
@@ -155,28 +155,40 @@ internal static partial class Bots
         private Did Elevated()
         {
             if (!Has(Means.Deck) || _deckTried || W.ExternalWorkers < ManyFromOutside) return Did.Nothing;
-            Int2 highway = new(SimWorld.HighwayX, DeckRow), top = new(DeckEnd, DeckRow), foot = new(X0, DeckRow), down = new(X0, Entry), town = new(DeckTown, DeckRow);
-            if (W.WhyNoDeck(highway, top, 4) is var deck and not Obstacle.None) return Never($"deck: {deck}");
-            if (W.WhyNoRoad(foot, down, 4) is var street and not Obstacle.None) return Never($"street down: {street}");
-            if (W.WhyNoRoad(foot, town, 4) is var on and not Obstacle.None) return Never($"street on: {on}");
-            var cost = W.QuoteDeck(highway, top, 4) + W.QuoteRoad(foot, down, 4) + W.QuoteRoad(foot, town, 4) + Ramp.Length * SimWorld.RoadCost(4) * SimWorld.DeckCostFactor
+            var did = Raise(DeckRow, out var cost, out var why);
+            _deckTried = did != Did.Waits;
+            if (did == Did.Nothing) Say($"no elevated road, {why}");
+            if (did == Did.Done) Say($"elevated road from the highway for {cost}: {Came}% at work, {Commute} minutes, {W.ExternalWorkers} of {W.OutsiderLimit} from outside");
+            return did;
+        }
+
+        /// <summary>Whether an elevated road could go from the highway into town along this row, as far as can be told before any of it is there.</summary>
+        private string? WhyNoWay(int row)
+        {
+            Int2 highway = new(SimWorld.HighwayX, row), top = new(DeckEnd, row), foot = new(X0, row), down = new(X0, Entry), town = new(DeckTown, row);
+            if (W.WhyNoDeck(highway, top, 4) is var deck and not Obstacle.None) return $"deck: {deck}";
+            if (W.WhyNoRoad(foot, down, 4) is var street and not Obstacle.None) return $"street down: {street}";
+            if (W.WhyNoRoad(foot, town, 4) is var on and not Obstacle.None) return $"street on: {on}";
+            return null;
+        }
+
+        /// <summary>Builds one along this row: the deck, the streets it leads to, the ramp down to them and the interchange.</summary>
+        private Did Raise(int row, out long cost, out string? why)
+        {
+            Int2 highway = new(SimWorld.HighwayX, row), top = new(DeckEnd, row), foot = new(X0, row), down = new(X0, Entry), town = new(DeckTown, row);
+            cost = 0;
+            why = WhyNoWay(row);
+            if (why is not null) return Did.Nothing;
+            cost = W.QuoteDeck(highway, top, 4) + W.QuoteRoad(foot, down, 4) + W.QuoteRoad(foot, town, 4) + Ramp.Length * SimWorld.RoadCost(4) * SimWorld.DeckCostFactor
                 + Specs.InterchangeCost(InterchangeKind.Trumpet, Aloft.Short) + DeckBeyond * SimWorld.RoadCost(4) * SimWorld.DeckCostFactor;
             if (W.Budget.Money < cost + Reserve) return Did.Waits;
-            _deckTried = true;
             var had = W.Budget.Money;
             var ramp = new Ramp(top, Dir4.E, true, false, 4);
-            if (!W.PlaceDeck(highway, top, 4) || !W.PlaceRoad(foot, down, 4) || !W.PlaceRoad(foot, town, 4)) return Never("roads");
-            if (W.WhyNoRamp(ramp) is var slope and not Obstacle.None || !W.PlaceRamp(ramp)) return Never($"ramp: {W.WhyNoRamp(ramp)}");
-            if (W.WhyNoInterchange(highway, InterchangeKind.Trumpet) is var meets and not Obstacle.None || !W.PlaceInterchange(highway, InterchangeKind.Trumpet)) return Never($"interchange: {W.WhyNoInterchange(highway, InterchangeKind.Trumpet)}");
-            Say($"elevated road from the highway for {had - W.Budget.Money}: {Came}% at work, {Commute} minutes, {W.ExternalWorkers} of {W.OutsiderLimit} from outside");
-            return Did.Done;
-
-            Did Never(string why)
-            {
-                _deckTried = true;
-                Say($"no elevated road, {why}");
-                return Did.Nothing;
-            }
+            if (!W.PlaceDeck(highway, top, 4) || !W.PlaceRoad(foot, down, 4) || !W.PlaceRoad(foot, town, 4)) why = "roads";
+            else if (W.WhyNoRamp(ramp) is var slope and not Obstacle.None || !W.PlaceRamp(ramp)) why = $"ramp: {W.WhyNoRamp(ramp)}";
+            else if (W.WhyNoInterchange(highway, InterchangeKind.Trumpet) is var meets and not Obstacle.None || !W.PlaceInterchange(highway, InterchangeKind.Trumpet)) why = $"interchange: {W.WhyNoInterchange(highway, InterchangeKind.Trumpet)}";
+            cost = had - W.Budget.Money;
+            return why is null ? Did.Done : Did.Nothing;
         }
 
         // ---- what it does
