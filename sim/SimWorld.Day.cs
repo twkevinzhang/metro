@@ -61,6 +61,7 @@ public sealed partial class SimWorld
             if (b.Kind != BuildingKind.Zoned)
             {
                 expense += Specs.UtilityUpkeep(b.Kind, factor);
+                b.ServiceState.LoadsToday = 0;
                 if (Specs.IsPark(b.Kind)) tickets += CloseParkDay(b);
                 continue;
             }
@@ -127,6 +128,7 @@ public sealed partial class SimWorld
 
         upkeep += DeckUpkeep();
         foreach (var i in Roads.Interchanges) upkeep += Specs.InterchangeUpkeep(i.Kind, i.Aloft);
+        upkeep += FootbridgeUpkeep * _crossings.Bridges.Count;
         foreach (var r in Roads.Roundabouts) upkeep += Specs.RoundaboutUpkeep(r.Size);
 
         for (var c = 0; c < Grid.CellCount; c++)

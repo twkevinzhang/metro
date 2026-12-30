@@ -1,8 +1,12 @@
 namespace OpenCity.Sim;
 
 /// <summary>Where a walk crosses a road: from which metre of it to which, and over the arm of which junction. Without an arm it is between junctions.</summary>
-public readonly record struct Crossing(float From, float To, int Cell, int Arm)
+/// <param name="Bridge">By a footbridge: whoever takes it waits for nobody, but has stairs to climb.</param>
+public readonly record struct Crossing(float From, float To, int Cell, int Arm, bool Bridge = false)
 {
+    /// <summary>Physics seconds that the stairs of a footbridge take.</summary>
+    public const float BridgeSeconds = 20;
+
     public bool Midway => Arm < 0;
 }
 
@@ -24,6 +28,30 @@ public sealed class WalkPath
     public float Length => _s[^1];
 
     public ReadOnlySpan<Crossing> Crossings => _crossings;
+
+    /// <summary>Physics seconds somebody takes who does not wait at the crossings.</summary>
+    public float Seconds => Math.Max(Grid.CellMeters, Length) / WalkingDistance.Speed + Stairs(Length);
+
+    /// <summary>Physics seconds somebody has spent on stairs who is so many metres along.</summary>
+    internal float Stairs(float along)
+    {
+        var seconds = 0f;
+        foreach (var c in _crossings)
+            if (c.Bridge && c.To <= along) seconds += Crossing.BridgeSeconds;
+        return seconds;
+    }
+
+    /// <summary>How far up a footbridge somebody is who is so many metres along: 0 on the ground, 1 on the deck. They go up and down within the stairs at either end.</summary>
+    public float Up(float along)
+    {
+        const float stairs = 1;
+        foreach (var c in _crossings)
+            if (c.Bridge && along > c.From && along < c.To) return Math.Min(1, Math.Min(along - c.From, c.To - along) / stairs);
+        return 0;
+    }
+
+    /// <summary>The share of the cells it leads over that are walkways.</summary>
+    internal float On(bool[] walkways) => Cells.Length == 0 ? 0 : Cells.Count(c => walkways[c.Cell]) / (float)Cells.Length;
 
     /// <summary>The corners it is made of.</summary>
     public IEnumerable<(float X, float Z)> Corners => _x.Zip(_z);

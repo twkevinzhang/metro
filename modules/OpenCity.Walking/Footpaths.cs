@@ -9,6 +9,8 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
 {
     /// <summary>The same where pavements meet, turn, end or cross water: they are narrow there.</summary>
     private const float OutAtCorner = 1.5f;
+    /// <summary>Metres from the middle of a walkway to the edge of the strip in the middle, where the trees and benches are.</summary>
+    private const float FreeKerb = 1.5f;
     /// <summary>Metres from the middle of a small roundabout to where people walk round it.</summary>
     private const float RoundSmall = Roundabout.OuterRadius + OutAtCorner;
     /// <summary>How far from the kerb people wait for a bus.</summary>
@@ -18,6 +20,8 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     private const float Seam = H - 1.5f;
     /// <summary>Each cell has a place on the pavement on either side of each of its four arms.</summary>
     private const int PerCell = 8;
+    /// <summary>Metres from the middle of a walkway to the stairs of a bridge over the highway beside it.</summary>
+    public const float StairsAt = H - 1.3f;
 
     /// <summary>What leads from one place to the next: over the edge of the cell, round so many arms of it either way, across the road, or across it in the middle of a street and on the same way.</summary>
     private enum Step : byte { Start, Over, Round, Across, Onward }
@@ -33,14 +37,21 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <inheritdoc cref="OnFootNetwork.Walkable"/>
     public bool Walkable(int cell) => roads.Walkable(cell);
 
-    private Arm ArmOf(int cell, int d) => roads.ArmOf(cell, d);
+    private Arm ArmOf(int cell, int d) => crossings.Across(cell, d) >= 0 ? Arm.Street : roads.ArmOf(cell, d);
+
+    /// <summary>Whether this side of a cell is a walkway, or leads on to one: there is no carriageway to cross.</summary>
+    private bool IsFree(int cell, int d) => roads.WalkwayCells > 0 && (roads.Walkway[cell] || roads.Neighbor(cell, d) is >= 0 and var next && roads.Walkway[next]);
+
+    /// <summary>A bend with pavements to match; where a walkway joins it, it has corners like a junction.</summary>
+    private bool IsBend(int cell, out int a, out int b) => roads.IsBend(cell, out a, out b) && !roads.Walkway[cell] && !roads.MeetsWalkway(cell);
 
     private bool IsStraight(int cell) =>
-        !roads.IsIntersection(cell) && !roads.IsBend(cell, out _, out _) && !roads.IsOverpass(cell) && !roads.IsMerge(cell) && roads.NeighborCount(cell) == 2;
+        !roads.Walkway[cell] && !roads.IsIntersection(cell) && !roads.IsBend(cell, out _, out _) && !roads.IsOverpass(cell) && !roads.IsMerge(cell) && roads.NeighborCount(cell) == 2;
 
     /// <summary>Metres from the middle of an arm to its kerb on one side (1 = right of the way out, -1 = left).</summary>
     private float Kerb(int cell, int d, int side)
     {
+        if (IsFree(cell, d)) return FreeKerb;
         var next = roads.Neighbor(cell, d);
         var on = roads.IsRoad(next);
         var lanes = on && roads.IsOverpass(cell) ? roads.Lanes[next] : on && (roads.IsIntersection(cell) && !roads.IsMerge(cell) || roads.IsRingJoint(cell)) ? roads.LinkLanes(cell, next) : roads.Lanes[cell];
@@ -49,7 +60,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     }
 
     /// <summary>Metres from the middle of an arm to where people walk on one side of it.</summary>
-    private float Walk(int cell, int d, int side) => Kerb(cell, d, side) + (IsStraight(cell) ? outFrom(cell, (d + side) & 3) : OutAtCorner);
+    private float Walk(int cell, int d, int side) => Kerb(cell, d, side) + (IsStraight(cell) && !IsFree(cell, d) ? outFrom(cell, (d + side) & 3) : OutAtCorner);
 
     /// <summary>Metres from the middle of a cell to where people walk on the side <paramref name="to"/> of the road that runs along <paramref name="axis"/>.</summary>
     private float Line(int cell, int axis, int to)
@@ -92,7 +103,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <summary>The corners of the pavement somebody passes on the way from one side of a cell round to another.</summary>
     private void Round(int cell, int d, int side, int turns, Trail trail)
     {
-        if (roads.IsBend(cell, out var a, out var b))
+        if (IsBend(cell, out var a, out var b))
         {
             var f = (d + side * turns) & 3;
             if (d == a || d == b) Arc(cell, d, f, turns == 1, 0, 1, trail);
@@ -157,7 +168,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     /// <summary>From the door itself to the pavement before it.</summary>
     private void StepOut(End e, Trail trail)
     {
-        if (roads.IsBend(e.Cell, out var a, out var b))
+        if (IsBend(e.Cell, out var a, out var b))
         {
             var d = e.Side ^ 2;
             trail.Add(At(e.Cell, e.Side, H, 0));
@@ -295,6 +306,13 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
         switch (step)
         {
             case Step.Over:
+                if (crossings.Across(cell, d) is >= 0 and var beyond)
+                {
+                    trail.Add(At(cell, d, StairsAt, 0), new(0, 0, cell, -1, Bridge: true));
+                    trail.Add(At(beyond, d ^ 2, StairsAt, 0));
+                    to = Place(beyond, d ^ 2, -side);
+                    break;
+                }
                 to = Place(roads.Neighbor(cell, d), d ^ 2, -side);
                 break;
             case Step.Round:
@@ -304,14 +322,25 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
                 to = Place(cell, arm, -side);
                 break;
             case Step.Across or Step.Onward:
-                var midway = crossings.Midway(cell);
+                if (IsFree(cell, d))
+                {
+                    if (step == Step.Onward) return -1;
+                    to = Place(cell, d, -side);
+                    break;
+                }
+                var bridge = crossings.Bridge(cell);
+                var midway = bridge || crossings.Midway(cell);
                 if (!midway && step == Step.Onward) return -1;
                 if (!midway && crossings.OnArm(cell, d) is null) return -1;
                 var along = midway ? 0 : crossings.OnArm(cell, d)!.Value;
                 const float before = 0.5f;
-                trail.Add(At(cell, d, along, side * Walk(cell, d, side)));
-                trail.Add(At(cell, d, along, side * (Kerb(cell, d, side) + before)), new(0, 0, cell, midway ? -1 : d));
-                trail.Add(At(cell, d, along, -side * (Kerb(cell, d, -side) + before)));
+                if (bridge) trail.Add(At(cell, d, along, side * Walk(cell, d, side)), new(0, 0, cell, -1, Bridge: true));
+                else
+                {
+                    trail.Add(At(cell, d, along, side * Walk(cell, d, side)));
+                    trail.Add(At(cell, d, along, side * (Kerb(cell, d, side) + before)), new(0, 0, cell, midway ? -1 : d));
+                    trail.Add(At(cell, d, along, -side * (Kerb(cell, d, -side) + before)));
+                }
                 trail.Add(At(cell, d, along, -side * Walk(cell, d, -side)));
                 to = step == Step.Onward ? Place(cell, d ^ 2, side) : Place(cell, d, -side);
                 break;
@@ -326,9 +355,9 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     private int Look(int cell)
     {
         if (!Walkable(cell)) return 0;
-        var look = 17 * roads.Lanes[cell] + (crossings.Midway(cell) ? 1 : 0);
+        var look = 17 * roads.Lanes[cell] + (crossings.Midway(cell) ? 1 : 0) + (crossings.Bridge(cell) ? 2 : 0) + (roads.Walkway[cell] ? 4 : 0);
         for (var d = 0; d < 4; d++)
-            look = look * 31 + (int)ArmOf(cell, d) + (roads.Neighbor(cell, d) is >= 0 and var next ? roads.Lanes[next] * 4 : 0) + (crossings.OnArm(cell, d) is null ? 0 : 64);
+            look = look * 31 + (int)ArmOf(cell, d) + (roads.Neighbor(cell, d) is >= 0 and var next ? roads.Lanes[next] * 4 + (roads.Walkway[next] ? 128 : 0) : 0) + (crossings.Across(cell, d) + 1) * 256 + (crossings.OnArm(cell, d) is null ? 0 : 64);
         return look;
     }
 
@@ -345,6 +374,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
     {
         private readonly List<(float X, float Z, Crossing? Over)> _points = [];
 
+        /// <summary>Metres, and as many more as people could go in the time that footbridges take.</summary>
         public float Length { get; private set; }
         public (float X, float Z) First => (_points[0].X, _points[0].Z);
 
@@ -358,6 +388,7 @@ public sealed class Footpaths(RoadNetwork roads, Crossings crossings, Func<int, 
         public void Add((float X, float Z) p, Crossing? over = null)
         {
             if (_points.Count > 0) Length += Distance((_points[^1].X, _points[^1].Z), p);
+            if (over is { Bridge: true }) Length += Crossing.BridgeSeconds * WalkingDistance.Speed;
             _points.Add((p.X, p.Z, over));
         }
 

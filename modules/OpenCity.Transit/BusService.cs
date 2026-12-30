@@ -58,13 +58,15 @@ public sealed partial class BusService
     private readonly PriorityQueue<int, double> _busReady = new();
     private readonly List<int> _nearFrom = [], _leg = [];
     private int _nextBusId, _nextLineId;
+    /// <summary>Cells of walkway there were when the roads last changed.</summary>
+    private int _walkways;
 
     internal BusService(RoadNetwork roads, IBuildings buildings, Walk onFoot, Action<TransitEvent> report, Func<IReadOnlyList<int>>? gates)
     {
         (_roads, _buildings, _onFoot, _report) = (roads, buildings, onFoot, report);
         _paths = new Pathfinder(roads, Speed);
         _usualPaths = new Pathfinder(roads, Speed, passesClosed: true);
-        Network = new BusNetwork(_paths, gates ?? (() => []));
+        Network = new BusNetwork(_paths, gates ?? (() => []), onFoot);
     }
 
     private float Speed(int link) => _roads.SpeedLimit(link) * (_roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f);
@@ -250,6 +252,9 @@ public sealed partial class BusService
         foreach (var cell in Network.Stops.Keys)
             if (_roads.Lanes[cell] == 0 && !Network.IsOutside(cell)) (gone ??= []).Add(cell);
         foreach (var cell in gone ?? []) RemoveStop(cell, now);
+        // the way along a walkway may have become shorter or longer
+        if (_walkways + _roads.WalkwayCells > 0) Network.Touch();
+        _walkways = _roads.WalkwayCells;
         RouteCoaches(now);
     }
 
@@ -700,7 +705,7 @@ public sealed partial class BusService
             if (Network.IsOutside(to)) continue;
             var best = float.PositiveInfinity;
             foreach (var from in _nearFrom) best = Math.Min(best, Network.Plan(from, to, out _, atRush) + _onFoot.Seconds(door, from));
-            if (float.IsFinite(best)) into.Add(new(Grid.FromIndex(to), BusNetwork.WalkRadiusCells, best));
+            if (float.IsFinite(best)) into.Add(new(Grid.FromIndex(to), _onFoot.Most(BusNetwork.WalkRadiusCells), best));
         }
     }
 

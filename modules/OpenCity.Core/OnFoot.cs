@@ -35,6 +35,31 @@ public interface IFootways
     float Seconds(Doorsteps from, Doorsteps to);
     /// <summary>Somebody sets out: how long that takes, and between which two doors. There is always a way for those who are out already.</summary>
     float SetOut(Doorsteps from, Doorsteps to, double now, out Footing left, out Footing reached);
+    /// <summary>The share of the way between two places that leads along walkways, 0 to 1.</summary>
+    float OnWalkways(Footing from, Footing to) => 0;
+    /// <summary>Whether there are walkways at all: only then can anybody get farther than usual.</summary>
+    bool HasWalkways => false;
+}
+
+/// <summary>How far people walk: a cell along a walkway counts for less than one along a road.</summary>
+public static class WalkReach
+{
+    /// <summary>What a cell along a walkway counts for.</summary>
+    public const float OnWalkway = 2 / 3f;
+
+    /// <summary>The cells farthest away that anybody walks to who usually goes this far, for a first look around.</summary>
+    public static int Most(this IFootways? feet, int cells) => feet is { HasWalkways: true } ? (int)(cells / OnWalkway + 0.01f) : cells;
+
+    /// <summary>Whether two places are near enough to each other for somebody who usually goes <paramref name="most"/> cells (Manhattan).</summary>
+    public static bool Within(this IFootways? feet, Footing from, Footing to, int most)
+    {
+        var cells = Grid.FromIndex(from.Cell).ManhattanTo(Grid.FromIndex(to.Cell));
+        // the way itself is asked for only where it matters
+        return cells <= most || cells <= feet.Most(most) && Within(cells, most, feet!.OnWalkways(from, to));
+    }
+
+    /// <param name="share">The share of the way that leads along walkways.</param>
+    public static bool Within(int cells, int most, float share) => cells * (1 - (1 - OnWalkway) * share) <= most + 0.01f;
 }
 
 /// <summary>Where a walk begins or ends: at a building on a street cell, at a bus stop, or at a metro station by its building number.</summary>

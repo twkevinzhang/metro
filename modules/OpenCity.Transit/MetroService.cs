@@ -461,7 +461,7 @@ public sealed partial class MetroService
             var best = float.PositiveInfinity;
             foreach (var from in Network.Served)
                 if (_stations.OnFoot(door, from)) best = Math.Min(best, Network.Plan(from, to, out _) + _onFoot.Seconds(door, _stations.Stop(from)!.Value));
-            if (float.IsFinite(best)) into.Add(new(s.Cell, MetroNetwork.WalkRadiusCells, best));
+            if (float.IsFinite(best)) into.Add(new(s.Cell, _onFoot.Most(MetroNetwork.WalkRadiusCells), best));
         }
     }
 

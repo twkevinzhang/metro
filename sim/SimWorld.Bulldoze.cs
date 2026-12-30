@@ -10,8 +10,8 @@ public sealed class Doomed
     public readonly HashSet<Interchange> Interchanges = [];
     public readonly HashSet<Roundabout> Roundabouts = [];
     public readonly HashSet<Ramp> Ramps = [];
-    /// <summary>Cells that lose their elevated road, their street, their zoning, their bus stop, their bus lane, their crosswalk.</summary>
-    public readonly List<int> Decks = [], Streets = [], Zones = [], Stops = [], BusLanes = [], Crosswalks = [];
+    /// <summary>Cells that lose their elevated road, their street, their zoning, their bus stop, their bus lane, their crosswalk, their footbridge.</summary>
+    public readonly List<int> Decks = [], Streets = [], Zones = [], Stops = [], BusLanes = [], Crosswalks = [], Bridges = [];
     /// <summary>Every cell something goes from: whole lots, ramps and interchanges.</summary>
     public readonly HashSet<Int2> Cells = [];
     public long Cost;
@@ -25,6 +25,12 @@ public sealed partial class SimWorld
     public Doomed Doomed(Int2 a, Int2 b, Scope? only, bool byHand = false)
     {
         var d = new Doomed();
+        if (byHand && a == b && only is null or { Roads: true } && Grid.InBounds(a) && Crossings.Bridge(Grid.Index(a)))
+        {
+            d.Bridges.Add(Grid.Index(a));
+            d.Cells.Add(a);
+            return d;
+        }
         if (byHand && a == b && only is null or { Roads: true } && Grid.InBounds(a) && Crossings.Midway(Grid.Index(a)))
         {
             d.Crosswalks.Add(Grid.Index(a));
@@ -112,6 +118,7 @@ public sealed partial class SimWorld
         foreach (var i in d.Stops) Transit.Buses.RemoveStop(i, Clock.PhysicsSeconds);
         FreeBusLanes(d.BusLanes);
         foreach (var i in d.Crosswalks) TakeCrosswalk(i);
+        foreach (var i in d.Bridges) TakeFootbridge(i);
         CityVersion++;
         if (roadsChanged) AfterRoadsChanged();
         return true;

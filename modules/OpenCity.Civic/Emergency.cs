@@ -401,7 +401,7 @@ public sealed class Emergency
         foreach (var r in _responders)
         {
             if (r.Kind != kind || r.Duty != Duty.AtStation || OpenBase(r.Station, kind) is not { } s || !_map.Meet(s, b)) continue;
-            var seconds = _drives.Seconds(Doors.ForCars(s.Doors), Doors.ForCars(b.Doors));
+            var seconds = _drives.Seconds(Doors.ForDuty(s.Doors), Doors.ForDuty(b.Doors));
             if (seconds < bestSeconds) (best, bestSeconds) = (r, seconds);
         }
         if (best is null) return;
@@ -516,7 +516,7 @@ public sealed class Emergency
         foreach (var b in _map.Lots())
         {
             if (b.Kind != kind || !_map.Open(b)) continue;
-            foreach (var door in Doors.ForCars(b.Doors))
+            foreach (var door in Doors.ForDuty(b.Doors))
             {
                 if (dist[door.Cell] == 0) continue;
                 dist[door.Cell] = 0;

@@ -36,17 +36,38 @@ public partial class PedestrianRenderer : Node3D
     private readonly int[] _count = new int[2];
     private Vector3 _middle;
     private bool _paused;
+    private readonly MultiMesh _carts = new() { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D };
+    private readonly List<Transform3D> _pushed = [];
 
     public StreetLife Life => _life;
     public int Shown => _views.Count;
 
     public override void _Ready()
     {
+        _carts.Mesh = Handcart().ToMesh(Shaders.VertexColor());
+        AddChild(new MultiMeshInstance3D { Multimesh = _carts });
         for (var far = 0; far < 2; far++)
         {
             _people[far] = Multi(far == 1);
             AddChild(new MultiMeshInstance3D { Multimesh = _people[far], CastShadow = far == 0 ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
         }
+    }
+
+    /// <summary>A flat cart with boxes on it, pushed the way +X.</summary>
+    private static MeshKit Handcart()
+    {
+        var k = new MeshKit();
+        Color steel = new(0.3f, 0.33f, 0.36f), card = new(0.62f, 0.46f, 0.29f), tape = new(0.8f, 0.72f, 0.55f), blue = new(0.2f, 0.42f, 0.6f);
+        k.Box(new(-0.75f, 0.28f, -0.45f), new(0.75f, 0.38f, 0.45f), blue, bottom: true);
+        foreach (var x in new[] { -0.55f, 0.55f })
+            foreach (var z in new[] { -0.4f, 0.4f }) k.Box(new(x - 0.12f, 0.02f, z - 0.05f), new(x + 0.12f, 0.28f, z + 0.05f), new(0.08f, 0.08f, 0.09f));
+        foreach (var z in new[] { -0.38f, 0.38f }) k.Box(new(-0.75f, 0.38f, z - 0.03f), new(-0.69f, 1.1f, z + 0.03f), steel);
+        k.Box(new(-0.76f, 1.05f, -0.41f), new(-0.68f, 1.12f, 0.41f), steel, bottom: true);
+        k.Box(new(-0.6f, 0.38f, -0.4f), new(0.1f, 0.95f, 0.36f), card);
+        k.Box(new(0.14f, 0.38f, -0.34f), new(0.7f, 0.8f, 0.34f), card);
+        k.Box(new(-0.61f, 0.6f, -0.41f), new(0.11f, 0.66f, 0.37f), tape);
+        k.Box(new(-0.5f, 0.95f, -0.25f), new(-0.02f, 1.3f, 0.22f), card);
+        return k;
     }
 
     /// <summary>An empty crowd. A person faces +X; the colour is the coat's, the custom data is what <see cref="Dress"/> gives.</summary>
@@ -99,6 +120,7 @@ public partial class PedestrianRenderer : Node3D
     {
         var eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
         _count[0] = _count[1] = 0;
+        _pushed.Clear();
         foreach (var v in _views)
         {
             float dx = v.X - eye.X, dz = v.Z - eye.Z, mx = v.X - _middle.X, mz = v.Z - _middle.Z;
@@ -110,11 +132,15 @@ public partial class PedestrianRenderer : Node3D
             var buf = _buf[far];
             float s = Mathf.Sin(v.Heading) * size, c = Mathf.Cos(v.Heading) * size;
             buf[o] = c; buf[o + 1] = 0; buf[o + 2] = -s; buf[o + 3] = v.X;
-            buf[o + 4] = 0; buf[o + 5] = size; buf[o + 6] = 0; buf[o + 7] = 0.08f + (v.Wet ? RoadRenderer.BridgeLift : 0);
+            buf[o + 4] = 0; buf[o + 5] = size; buf[o + 6] = 0; buf[o + 7] = 0.08f + (v.Wet ? RoadRenderer.BridgeLift : 0) + v.Up * RoadRenderer.FootbridgeHeight;
             buf[o + 8] = s; buf[o + 9] = 0; buf[o + 10] = c; buf[o + 11] = v.Z;
             buf[o + 12] = coat.R; buf[o + 13] = coat.G; buf[o + 14] = coat.B; buf[o + 15] = 1;
+            if (v.Cart) _pushed.Add(new Transform3D(new Basis(Vector3.Up, -v.Heading), new Vector3(v.X + Mathf.Cos(v.Heading) * 1.15f, buf[o + 7], v.Z + Mathf.Sin(v.Heading) * 1.15f)));
             buf[o + 16] = custom.R; buf[o + 17] = custom.G; buf[o + 18] = custom.B; buf[o + 19] = custom.A;
         }
+        if (_carts.InstanceCount < _pushed.Count) _carts.InstanceCount = _pushed.Count + 16;
+        for (var i = 0; i < _pushed.Count; i++) _carts.SetInstanceTransform(i, _pushed[i]);
+        _carts.VisibleInstanceCount = _pushed.Count;
         for (var i = 0; i < 2; i++)
         {
             var mm = _people[i];

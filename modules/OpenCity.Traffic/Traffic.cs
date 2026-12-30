@@ -40,7 +40,8 @@ public sealed partial class Traffic
         (_roads, _components, _report) = (roads, components, report);
         Paths = new Pathfinder(roads, LinkSpeed);
         BusPaths = new Pathfinder(roads, link => roads.SpeedLimit(link) * (roads.BusLaneActive(link) ? Shared.BusLaneBoost : 1f));
-        EmergencyPaths = new Pathfinder(roads, LinkSpeed, passesClosed: true);
+        EmergencyPaths = new Pathfinder(roads, LinkSpeed, passesClosed: true, passesWalkways: true);
+        _policePaths = new Pathfinder(roads, LinkSpeed, passesWalkways: true);
         _streets = new SolidTraffic(roads, _linkSpeedEma, PathsFor) { Exits = Exits, OnArrive = Arrived, OnLost = c => Report(c.Owner, c.Lost, (float)(_now - c.Started)) };
     }
 
@@ -54,6 +55,10 @@ public sealed partial class Traffic
     /// <summary>The fire engine and the ambulance are let through where the road is closed.</summary>
     public Pathfinder EmergencyPaths { get; }
 
+    /// <summary>The police drive on walkways, but not where a road is closed.</summary>
+    private readonly Pathfinder _policePaths;
+    public Pathfinder PolicePaths => _roads.WalkwayCells > 0 ? _policePaths : Paths;
+
     /// <summary>How long everybody's drives take, and those of buses.</summary>
     public ITravelTimes Drives => Paths;
     public ITravelTimes Buses => BusPaths;
@@ -63,6 +68,7 @@ public sealed partial class Traffic
     {
         VehicleKinds.Bus => BusPaths,
         VehicleKinds.FireEngine or VehicleKinds.Ambulance => EmergencyPaths,
+        VehicleKinds.Police => PolicePaths,
         _ => Paths,
     };
 
@@ -91,6 +97,7 @@ public sealed partial class Traffic
     {
         Paths.Epoch++;
         EmergencyPaths.Epoch++;
+        _policePaths.Epoch++;
     }
 
     /// <summary>For tests: hears of the trips in place of the city.</summary>
@@ -273,7 +280,7 @@ public sealed partial class Traffic
     public void Redirect(IReadOnlyDictionary<TripOwner, Doorway[]> to)
     {
         _streets.Redirect((c, at) => c.TurnedBack || c.Homing || !to.TryGetValue(TripOwner.Of(c.Owner), out var doors) ? -1
-            : doors.Length == 0 ? GateFor(at, c.Owner, inbound: false) : PathsFor(c.Kind).Quickest(Doors.Street(at), Doors.ForCars(doors)).To.Foot);
+            : doors.Length == 0 ? GateFor(at, c.Owner, inbound: false) : PathsFor(c.Kind).Quickest(Doors.Street(at), VehicleKinds.DoorsFor(c.Kind, doors)).To.Foot);
         LetInWhoIsThere();
     }
 
@@ -308,7 +315,8 @@ public sealed partial class Traffic
         Footing? Other(int cell, int side, int lot, int at, byte kind, bool leaves = false)
         {
             if (lot < 0 || !now.TryGetValue(new(cell, side), out var doors) || doors.Length == 0 || _streets.LotAt(doors[0].Foot) != lot) return null;
-            var (from, to) = (Doors.Street(at), Doors.ForCars(doors));
+            var (from, to) = (Doors.Street(at), VehicleKinds.DoorsFor(kind, doors));
+            if (to.Length == 0) return null;
             return leaves ? PathsFor(kind).Quickest(to, from).From.Foot : PathsFor(kind).Quickest(from, to).To.Foot;
         }
     }

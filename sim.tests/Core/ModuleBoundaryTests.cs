@@ -28,7 +28,7 @@ public class ModuleBoundaryTests
     public void AModule_KnowsNothingButCore()
     {
         var modules = Projects("modules");
-        Assert.Equal(15, modules.Count);
+        Assert.Equal(17, modules.Count);
         foreach (var (name, uses) in modules) Assert.Equal((name, name == "OpenCity.Core" ? "" : "OpenCity.Core"), (name, string.Join(' ', uses)));
     }
 

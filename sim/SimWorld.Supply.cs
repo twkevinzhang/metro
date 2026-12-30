@@ -44,7 +44,8 @@ public sealed partial class SimWorld
     private void Restock(Building mall)
     {
         // the gate first, then every park in the order of the buildings: looking up a drive settles it until the next refresh
-        var doors = Doors.ForCars(mall.Doors);
+        var (at, doors) = UnloadsAt(mall);
+        if (at < 0) return;
         var gate = GateFor(doors, mall.Id, inbound: true);
         var in_ = Traffic.Paths.Quickest(Doors.Street(gate), doors);
         var outside = Offer.FromOutside(gate, gate >= 0 ? in_.Seconds + GateWait(gate) : float.PositiveInfinity, in_.To.Cell);
@@ -63,10 +64,22 @@ public sealed partial class SimWorld
             NoteFreightSent(park, load.Free);
             _freight.Lend(park.Id, load.Trip.Owner.Id);
         }
-        Dispatch(load.Trip);
+        if (at != mall.Id) Buildings[at]!.ServiceState.LoadsToday++;
+        Dispatch(load.Trip with { ToLot = at });
     }
 
-    private void OnDeliveryArrive(int id, bool failed, float travel)
+    private void OnDeliveryArrive(int id, bool failed, float travel, int at)
+    {
+        if (_restocking.MallOf(id) is >= 0 and var mall && Doors.OnlyOnFoot(DoorsOf(mall)))
+        {
+            // the lorry is done, whatever becomes of the load
+            if (!failed) _freight.Returned(id, travel, delivered: true);
+            Unloaded(mall, at, failed, lost => Delivered(id, lost, travel));
+        }
+        else Delivered(id, failed, travel);
+    }
+
+    private void Delivered(int id, bool failed, float travel)
     {
         var done = _restocking.Finish(id, failed, travel);
         // one that was called off has already driven home, its load still on board

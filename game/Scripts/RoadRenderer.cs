@@ -408,7 +408,7 @@ public partial class RoadRenderer : Node3D
             // the pavements are laid after the land beside the road
             var gates = Entrances.CodeOf(w, i);
             _gates += gates * (ulong)(i + 1) * 0x9E3779B97F4A7C15UL;
-            v ^= WalkCode(w, i) << 40 ^ gates << 44;
+            v ^= WalkCode(w, i) << 40 ^ gates << 44 ^ (r.Walkway[i] ? 1UL << 56 : 0) ^ (crossings.Bridge(i) ? 1UL << 57 : 0);
             h = (h ^ v) * 1099511628211UL;
             // a ramp in it, how the road is shared out along the whole of that, and how full it is
             if (r.IsBeside(i))
@@ -448,6 +448,7 @@ public partial class RoadRenderer : Node3D
     {
         _kit.Clear();
         var r = w.Roads;
+        var crossings = w.Crossings;
         for (var y = cy * Chunk; y < cy * Chunk + Chunk; y++)
         for (var x = cx * Chunk; x < cx * Chunk + Chunk; x++)
         {
@@ -457,11 +458,13 @@ public partial class RoadRenderer : Node3D
                 BuildBeside(w, i);
                 continue;
             }
-            BuildWalk(w, x, y, i);
+            if (r.Walkway[i]) BuildWalkway(w, x, y, i);
+            else BuildWalk(w, x, y, i);
+            if (crossings.Bridge(i)) BuildFootbridge(w, i);
             if (r.IsSmallRoundabout(i)) BuildSmallRoundabout(w, i);
             else if (r.IsRing(i)) BuildRing(w, i);
             else if (r.IsIsland(i)) BuildIsland(i);
-            else if (r.Lanes[i] > 0) BuildCell(w, x, y, i);
+            else if (r.Lanes[i] > 0 && !r.Walkway[i]) BuildCell(w, x, y, i);
             if (r.IsCovered(i)) BuildCell(w, x, y, RoadNetwork.Deck(i));
         }
         _kit.ToMesh(_mat, mesh);
@@ -477,7 +480,7 @@ public partial class RoadRenderer : Node3D
         var n = 0;
         for (var d = 0; d < 4; d++)
         {
-            conn[d] = r.IsRoad(r.Neighbor(i, d));
+            conn[d] = r.RunsOnTo(i, r.Neighbor(i, d));
             if (conn[d]) n++;
         }
         // a gate's road carries on off the map
@@ -876,7 +879,9 @@ public partial class RoadRenderer : Node3D
             if (r.Lanes[i] == 0 || r.IsIntersection(i) || r.IsBeside(RoadNetwork.CellOf(i)) || r.IsBend(i, out _, out _)) continue;
             var p = Grid.FromIndex(i);
             if ((p.X + p.Y) % 2 != 0) continue;
-            var horizontal = r.IsOverpass(i) ? (r.Climbs(i) & 1) == 0 : r.IsRoad(r.Neighbor(i, 0)) || r.IsRoad(r.Neighbor(i, 2));
+            var horizontal = r.IsOverpass(i) ? (r.Climbs(i) & 1) == 0 : r.RunsOnTo(i, r.Neighbor(i, 0)) || r.RunsOnTo(i, r.Neighbor(i, 2));
+            // where walkways cross nothing may stand on the way of those who walk there
+            if (r.Walkway[i] && horizontal && (r.RunsOnTo(i, r.Neighbor(i, 1)) || r.RunsOnTo(i, r.Neighbor(i, 3)))) continue;
             var hw = r.Lanes[i] * 3.5f / 2 + (r.IsWidened(i) ? 3.5f : 0);
             var side = (p.X / 2 + p.Y / 2) % 2 == 0 ? 1 : -1;
             float cx = (p.X + 0.5f) * Grid.CellMeters, cz = (p.Y + 0.5f) * Grid.CellMeters;
@@ -885,7 +890,7 @@ public partial class RoadRenderer : Node3D
             // pole arm points along local +Z; rotate so it reaches over the road
             var off = side * (hw + 1.2f);
             // out of the way of those who cross
-            var along = RoadNetwork.IsDeck(i) ? 0f : Entrances.Beside(w, i, horizontal ? side > 0 ? 1 : 3 : side > 0 ? 0 : 2, horizontal ? 0 : 1, w.Crossings.Midway(i) ? 3 : 0, 0.8f);
+            var along = RoadNetwork.IsDeck(i) ? 0f : Entrances.Beside(w, i, horizontal ? side > 0 ? 1 : 3 : side > 0 ? 0 : 2, horizontal ? 0 : 1, w.Crossings.Midway(i) || w.Crossings.Bridge(i) ? 3 : r.MeetsWalkway(i) ? 8 : 0, 0.8f);
             var pos = new Vector3(cx, At(along), cz) + (horizontal ? new Vector3(along, 0, off) : new Vector3(off, 0, along));
             var yaw = horizontal ? side > 0 ? Mathf.Pi : 0 : side > 0 ? -Mathf.Pi / 2 : Mathf.Pi / 2;
             var stands = new Basis(Vector3.Up, yaw);
@@ -918,7 +923,7 @@ public partial class RoadRenderer : Node3D
             var center = new Vector3((p.X + 0.5f) * Grid.CellMeters, 0, (p.Y + 0.5f) * Grid.CellMeters);
             var pos = horizontal ? center + new Vector3(0, 0, -(hw + 3.2f)) : center + new Vector3(-(hw + 3.2f), 0, 0);
             // out of the way of those who cross; the wires reach that much less far, or farther
-            float Aside(int cell) => Entrances.Beside(w, cell, horizontal ? 3 : 2, horizontal ? 0 : 1, w.Crossings.Midway(cell) ? 3 : 0, 0.8f);
+            float Aside(int cell) => Entrances.Beside(w, cell, horizontal ? 3 : 2, horizontal ? 0 : 1, w.Crossings.Midway(cell) || w.Crossings.Bridge(cell) ? 3 : 0, 0.8f);
             pos += horizontal ? new Vector3(Aside(i), 0, 0) : new Vector3(0, 0, Aside(i));
             // crossarm across the road direction
             var basis = horizontal ? new Basis(Vector3.Up, Mathf.Pi / 2) : Basis.Identity;
@@ -945,10 +950,10 @@ public partial class RoadRenderer : Node3D
     private bool HasUtilityPole(RoadNetwork r, int i, out bool horizontal)
     {
         horizontal = false;
-        if (i < 0 || r.Lanes[i] == 0 || r.IsIntersection(i) || r.Highway[i] || _water[i] || r.IsUnder(i) || r.IsCovered(i) || r.IsBeside(i) || r.IsRamp(r.Neighbor(i, 0)) || r.IsRamp(r.Neighbor(i, 1)) || r.IsRamp(r.Neighbor(i, 2)) || r.IsRamp(r.Neighbor(i, 3)) || r.IsBend(i, out _, out _)) return false;
+        if (i < 0 || r.Lanes[i] == 0 || r.Walkway[i] || r.MeetsWalkway(i) || r.IsIntersection(i) || r.Highway[i] || _water[i] || r.IsUnder(i) || r.IsCovered(i) || r.IsBeside(i) || r.IsRamp(r.Neighbor(i, 0)) || r.IsRamp(r.Neighbor(i, 1)) || r.IsRamp(r.Neighbor(i, 2)) || r.IsRamp(r.Neighbor(i, 3)) || r.IsBend(i, out _, out _)) return false;
         var p = Grid.FromIndex(i);
         if ((p.X + p.Y) % 2 != 1) return false;
-        horizontal = r.IsRoad(Grid.Neighbor(i, 0)) || r.IsRoad(Grid.Neighbor(i, 2));
+        horizontal = r.RunsOnTo(i, Grid.Neighbor(i, 0)) || r.RunsOnTo(i, Grid.Neighbor(i, 2));
         return true;
     }
 }

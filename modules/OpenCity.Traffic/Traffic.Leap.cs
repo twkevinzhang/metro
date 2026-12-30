@@ -85,7 +85,7 @@ public sealed partial class Traffic
         if (Leaping) return;
         Leaping = true;
         _now = now;
-        Paths.OneCostPerEpoch = EmergencyPaths.OneCostPerEpoch = true;
+        Paths.OneCostPerEpoch = EmergencyPaths.OneCostPerEpoch = _policePaths.OneCostPerEpoch = true;
         SpeedsChanged();
         FindStretches();
         Array.Clear(_load);
@@ -110,7 +110,7 @@ public sealed partial class Traffic
     {
         if (!Leaping) return;
         Leaping = false;
-        Paths.OneCostPerEpoch = EmergencyPaths.OneCostPerEpoch = false;
+        Paths.OneCostPerEpoch = EmergencyPaths.OneCostPerEpoch = _policePaths.OneCostPerEpoch = false;
         var standing = new int[LinkSlots];
         // who came first stands at the front, the others further and further back
         var trips = _trips.OrderBy(t => t.Entered).ThenBy(t => t.Index).Select(t => (trip: t, at: t.Link < 0 ? t.Cell : QueuesAt(t))).ToArray();

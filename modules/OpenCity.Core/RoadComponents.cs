@@ -22,7 +22,7 @@ public sealed class RoadComponents(RoadNetwork roads)
                 for (var d = 0; d < 4; d++)
                 {
                     var n = roads.Neighbor(u, d);
-                    if (n < 0 || roads.Lanes[n] == 0 || _component[n] >= 0) continue;
+                    if (n < 0 || roads.Lanes[n] == 0 || _component[n] >= 0 || !roads.Meets(u, n)) continue;
                     _component[n] = next;
                     stack.Push(n);
                 }

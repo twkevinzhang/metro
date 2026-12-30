@@ -7,6 +7,7 @@ public enum Obstacle
     Highway, Interchange, Ramp, Deck, Road, Building, Water, NoLights, NoThrough, BesideHighway, Roundabout, TooWide,
     OnThisLine, LinesFull, NoWay, WrongKind, BothThrough, UnderDeck, StreetToHighway, SignalsOff, TerminalStop, AgainstRamp,
     DoorAtJunction, DoorAtRoundabout, DoorAtRamp, DoorAtEdge, DoorAtOneWayEnd, DoorAtStub,
+    Walkway, DoorAtWalkway, BusLane, NeedsCars, NoWalkway, NoWalkwayAcross, Footbridge,
 }
 
 /// <summary>The rules for where things may be built, each with the reason it says no.</summary>
@@ -36,6 +37,7 @@ public sealed partial class SimWorld
             if (WhyNotOn(cell + new Int2(dx, dy), moving) is var why and not Obstacle.None) return why;
         if (Lot(cell, size).Any(TouchesHighway) && !Lot(cell, size).Any(c => AdjacentRoad(Grid.Index(c)) >= 0)) return Obstacle.BesideHighway;
         if (!HasStreet(cell, kind)) return Obstacle.NoStreet;
+        if (WhyNoDoors(cell, kind) is var doors and not Obstacle.None) return doors;
         if (Specs.IsCarPark(kind)) return WhyNoCarParkDoor(cell, moving);
         return kind == BuildingKind.CoachTerminal ? WhyNoTerminalDoor(cell, moving) : Obstacle.None;
     }
@@ -158,6 +160,7 @@ public sealed partial class SimWorld
             if (!Roads.IsRoad(c)) return Obstacle.NoRoad;
             var i = Grid.Index(c);
             if (Roads.Highway[i]) return Obstacle.Highway;
+            if (Roads.Walkway[i]) return Obstacle.Walkway;
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
             if (Roads.RoundaboutAt(c) is not null) return Obstacle.Roundabout;
             if (Sideways(c, true)) return Obstacle.Junction;
@@ -171,6 +174,7 @@ public sealed partial class SimWorld
             !Roads.IsRoad(road) ? road >= Grid.CellCount ? Obstacle.NoDeck : Obstacle.NoRoad
             : Roads.IsRamp(road) ? Obstacle.Ramp
             : Roads.Highway[road] ? Obstacle.Highway
+            : Roads.Walkway[road] ? Obstacle.Walkway
             : InterchangeAt(Grid.FromIndex(road)) is not null ? Obstacle.Interchange
             : Roads.RoundaboutAt(Grid.FromIndex(road)) is not null ? Obstacle.Roundabout
             : Obstacle.None;
@@ -200,6 +204,7 @@ public sealed partial class SimWorld
             if (InterchangeAt(it.OnAbove(k)) is not null) return Obstacle.Interchange;
             if (Roads.RoundaboutAt(it.OnAbove(k)) is not null) return Obstacle.Roundabout;
             if (Roads.Lanes[on] == 0) return Obstacle.NoThrough;
+            if (Roads.Walkway[on]) return Obstacle.Walkway;
             if (Roads.OneWay[on] >= 0) return Obstacle.OneWay;
         }
         foreach (var c in Box(it))
@@ -212,6 +217,7 @@ public sealed partial class SimWorld
             if (Roads.IsRoad(c))
             {
                 if (Buses.Stops.ContainsKey(i) && (it.IsAbove(c) || it.IsBelow(c))) return Obstacle.BusStop;
+                if (Roads.Walkway[i] && (it.IsAbove(c) || it.IsBelow(c))) return Obstacle.Walkway;
                 // streets in its way go with the buildings, the highway and the way out of the city do not
                 if (!it.IsAbove(c) && !it.IsBelow(c) && (Roads.Highway[i] || IsFixedGate(i))) return Obstacle.Highway;
                 continue;
@@ -282,6 +288,7 @@ public sealed partial class SimWorld
             InterchangeAt(c) is not null ? Obstacle.Interchange
             : Roads.RoundaboutAt(c) is not null ? Obstacle.Roundabout
             : Roads.Lanes[road] == 0 ? needed ? Obstacle.NoThrough : Obstacle.None
+            : Roads.Walkway[road] ? Obstacle.Walkway
             : Roads.IsRamp(road) || Roads.IsBeside(road) ? Obstacle.Ramp
             : Roads.OneWay[road] >= 0 ? Obstacle.OneWay
             : Buses.Stops.ContainsKey(road) ? Obstacle.BusStop
@@ -294,6 +301,7 @@ public sealed partial class SimWorld
         if (!Roads.IsRoad(cell)) return Obstacle.NoRoad;
         var i = Grid.Index(cell);
         return Roads.Highway[i] ? Obstacle.Highway
+            : Roads.Walkway[i] ? Obstacle.Walkway
             : InElevated(cell) ? Obstacle.Interchange
             : Roads.RoundaboutAt(cell) is not null ? Obstacle.Roundabout
             : Roads.IsIntersection(i) ? Obstacle.Junction

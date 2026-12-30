@@ -91,6 +91,9 @@ public sealed class Restocking(IBuildings buildings, IReadOnlyList<MallState?> s
     private static float FreeSeconds(int from, int to) =>
         Math.Max(1, Grid.FromIndex(from).ManhattanTo(Grid.FromIndex(to))) * Grid.CellMeters / Shared.FreeFlowSpeed;
 
+    /// <summary>The mall a load is for that is still wanted, or -1.</summary>
+    public int MallOf(int id) => _deliveries.TryGetValue(id, out var d) && !d.Void ? d.Mall : -1;
+
     /// <summary>A lorry is at its mall, or failed to get there. Returns what the park it came from has to know, null for one from outside or one that was called off.</summary>
     public ParkTrip? Finish(int id, bool failed, float travel)
     {

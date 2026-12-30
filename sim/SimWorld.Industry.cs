@@ -87,7 +87,8 @@ public sealed partial class SimWorld
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>
     public IndustryBlock IndustryBlockAt(int cell) =>
-        _industryLand.BlockAt(cell, Hireable(Industry[cell]));
+        NeedsCars(Industry[cell]) && Roads.WalkwayCells > 0 && StreetsBeside(cell) is { Length: > 0 } doors && Doors.OnlyOnFoot(doors) ? IndustryBlock.OnWalkway
+        : _industryLand.BlockAt(cell, Hireable(Industry[cell]));
 
     private IndustryBlock[] IndustryBlocks()
     {

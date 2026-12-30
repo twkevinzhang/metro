@@ -79,9 +79,9 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
         var bestD = maxDist;
         for (var id = 0; id < buildings.Count; id++)
         {
-            if (Find(id) is not { Kind: BuildingKind.Zoned, AccessCell: >= 0 } b) continue;
+            if (Find(id) is not { Kind: BuildingKind.Zoned or BuildingKind.ServicePoint, AccessCell: >= 0 } b) continue;
             if (states[id] is { Garbage: < GarbageSpecs.WorthAStop, TrashPile: false }) continue;
-            if (_targeted.Contains(id) || Array.TrueForAll(b.Doors, d => roads.Closed[d.Cell]) || !components.Meet(doors, b.Doors) || !components.Meet(dump.Doors, b.Doors)) continue;
+            if (_targeted.Contains(id) || Doors.OnlyOnFoot(b.Doors) || Array.TrueForAll(b.Doors, d => roads.Closed[d.Cell]) || !components.Meet(doors, b.Doors) || !components.Meet(dump.Doors, b.Doors)) continue;
             var d = b.Cell.ManhattanTo(from);
             if (d < bestD) { bestD = d; best = id; }
         }
@@ -107,7 +107,7 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
 
         var cleared = false;
         var from = dump;
-        if (Find(t.Target) is { Kind: BuildingKind.Zoned } stop)
+        if (Find(t.Target) is { Kind: BuildingKind.Zoned or BuildingKind.ServicePoint } stop)
         {
             cleared = Load(t, stop.Id);
             from = stop;
@@ -138,6 +138,19 @@ public sealed class GarbageTrucks(IBuildings buildings, IReadOnlyList<GarbageSta
         stop.Garbage -= take;
         t.Load += take;
         t.Stops++;
+        return Taken(id);
+    }
+
+    /// <summary>So much is taken from a building without a truck; returns whether that cleared bags off the curb.</summary>
+    public bool Take(int id, int amount)
+    {
+        states[id]!.Garbage -= amount;
+        return Taken(id);
+    }
+
+    private bool Taken(int id)
+    {
+        var stop = states[id]!;
         if (stop.Garbage >= Math.Max(1, buildings.Occupants(id))) return false;
         stop.LastCollectedDay = clock.Day;
         var cleared = stop.TrashPile;

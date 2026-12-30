@@ -34,6 +34,8 @@ public sealed partial class SimWorld
         var i = Grid.Index(cell);
         if (Crossings.Midway(i)) return Obstacle.None;
         return Roads.Highway[i] ? Obstacle.Highway
+            : Roads.Walkway[i] ? Obstacle.Walkway
+            : _crossings.Bridge(i) ? Obstacle.Footbridge
             : InterchangeAt(cell) is not null ? Obstacle.Interchange
             : Roads.RoundaboutAt(cell) is not null || Enumerable.Range(0, 4).Any(d => _crossings.LeadsToRoundabout(i, d)) ? Obstacle.Roundabout
             : Roads.IsBeside(i) || Roads.IsRamp(i) ? Obstacle.Ramp
@@ -87,6 +89,7 @@ public sealed partial class SimWorld
         static bool Known(int cell) => cell is >= 0 and < Grid.CellCount;
         foreach (var cell in (d.Crosswalks ?? []).Where(Known)) _crossings.Place(cell);
         foreach (var cell in (d.NoCrosswalks ?? []).Where(Known)) _crossings.Leave(cell);
+        foreach (var cell in (d.Footbridges ?? []).Where(Known)) _crossings.PlaceBridge(cell);
         ForgetCrosswalks();
         LayCrossings();
     }

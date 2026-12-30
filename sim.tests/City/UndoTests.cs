@@ -26,7 +26,7 @@ public class UndoTests
         return JsonSerializer.Serialize(new
         {
             d.Lanes, d.OneWay, d.Zones, d.LowDensity, d.Industry, d.Highway, d.BusLanes, d.Arterials, d.Interchanges, d.InterchangeKinds, d.Roundabouts, d.Decks, d.Ramps,
-            Stops = d.BusStops!.Order(), d.Crosswalks, d.NoCrosswalks,
+            Stops = d.BusStops!.Order(), d.Crosswalks, d.NoCrosswalks, d.Walkways, d.Footbridges,
             Buses = d.BusLines!.OrderBy(l => l.Color), Metro = d.Metro!.OrderBy(l => l.Color).Select(l => new { Stations = l.Stations.Select(s => w.Buildings[s]!.Cell.ToString()), l.Loop, l.Trains, l.Color }),
             Buildings = d.Buildings.OrderBy(b => (b.Y, b.X)).Select(b => new { b.X, b.Y, b.Size, b.Kind, b.Zone, b.Level, b.Low, b.Seed, b.Coaches, b.RushCoaches, b.Door }),
         });
@@ -49,6 +49,8 @@ public class UndoTests
     {
         new PlaceRoad(new(45, Y + 5), new(60, Y + 5), 4),
         new PlaceRoad(new(30, Y), new(60, Y), 6),
+        new PlaceWalkway(new(55, Y + 1), new(55, Y + 7)),
+        new ToggleFootbridge(new(47, Y)),
         new PlaceOneWay(new(41, Y), new(54, Y), false),
         new PlaceOneWay(new(47, Y), new(47, Y), false),
         new PlaceDeck(new(30, Y + 4), new(65, Y + 4), 4),

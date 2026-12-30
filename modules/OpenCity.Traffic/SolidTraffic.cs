@@ -155,7 +155,7 @@ public sealed class SolidTraffic
 
     private readonly RoadNetwork _roads;
     private readonly RigidBodies<Car> _bodies = new();
-    private readonly Dictionary<int, Leg> _legs = [];
+    private readonly Dictionary<int, Leg> _legs = [], _turningLegs = [];
     private readonly Dictionary<int, List<Car>> _onLeg = [];
     private readonly Dictionary<int, Junction> _junctions = [];
     private readonly Dictionary<int, List<Car>> _leaving = [];
@@ -352,8 +352,11 @@ public sealed class SolidTraffic
     private int Going(int cell) => _junctions.TryGetValue(cell, out var j) && j.Approach >= 0 ? _roads.Way(j.Approach) : 0;
 
     /// <summary>Whether whoever comes into a junction in this direction has green: the street whose turn it is, once the other has cleared it.</summary>
-    public bool Light(int cell, int dir) => _roads.IsMerge(cell) || _roads.IsSmallRoundabout(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
+    public bool Light(int cell, int dir) => _roads.IsMerge(cell) || AtWalkway(cell) || _roads.IsSmallRoundabout(cell) || (FixedSignals ? GreenAt(cell, dir, Now) :
         ((Going(cell) ^ dir) & 1) == 0 && !(_junctions.TryGetValue(cell, out var j) && j.Inside.Exists(c => ((_roads.Way(c.Leg.End) ^ dir) & 1) == 1)));
+
+    /// <summary>Whether only those who turn into a walkway, or out of one, have a choice here: there are no lights, and whoever finds a gap goes.</summary>
+    private bool AtWalkway(int cell) => _roads.WalkwayCells > 0 && (_roads.Walkway[cell] || !_roads.IsIntersection(cell) && _roads.MeetsWalkway(cell));
 
     /// <summary>How far down a link its traffic light stands where no stop line is painted.</summary>
     public float LightAt(int link) => RoadNetwork.LinkLength - _roads.HalfAcross(_roads.LinkTo(link), _roads.Way(link)) - LineSetback;
@@ -444,6 +447,7 @@ public sealed class SolidTraffic
     {
         _version = _roads.Version;
         _legs.Clear();
+        _turningLegs.Clear();
         _junctions.Clear();
         _onLeg.Clear();
         var lost = new List<Car>();
@@ -461,7 +465,7 @@ public sealed class SolidTraffic
             var along = c.Crossing ? c.Enter : c.Along - LinkAt(c.Leg, c.Along) * RoadNetwork.LinkLength;
             if (c.Crossing) c.Lane = c.ThenLane;
             (c.Granted, c.Crossing, c.Then) = (false, false, null);
-            Join(c, LegFrom(link), along);
+            Join(c, LegFrom(link, c.Kind), along);
             if (c.Standing || Leads(c)) continue;
             (c.Dest, c.TurnedBack, c.Ends) = (c.Origin, true, c.Ends.Back);
             Aim(c);
@@ -489,9 +493,9 @@ public sealed class SolidTraffic
     private bool KeepsRound(Car c)
     {
         if (!c.Crossing || !c.Rounds || !_roads.IsSmallRoundabout(c.Leg.Cell) || !_roads.LinkExists(c.Leg.End)) return false;
-        var on = LegFrom(c.Then!.Links[0]);
+        var on = LegFrom(c.Then!.Links[0], c.Kind);
         if (!on.Links.Any(l => _roads.LinkTo(l) == c.Dest) && _paths(c.Kind).NextAfter(on.End, c.Dest) < 0) return false;
-        (c.Leg, c.Then) = (LegFrom(c.Leg.End), on);
+        (c.Leg, c.Then) = (LegFrom(c.Leg.End, c.Kind), on);
         if (!_onLeg.TryGetValue(c.Leg.End, out var list)) _onLeg[c.Leg.End] = list = [];
         list.Add(c);
         if (!_junctions.TryGetValue(c.Leg.Cell, out var j)) _junctions[c.Leg.Cell] = j = new Junction { Cell = c.Leg.Cell };
@@ -505,18 +509,21 @@ public sealed class SolidTraffic
 
     private static int LinkAt(Leg l, float along) => Math.Clamp((int)(along / RoadNetwork.LinkLength), 0, l.Links.Length - 1);
 
-    private Leg LegFrom(int link)
+    /// <summary>The leg that begins with a link. Whoever may drive on walkways, or comes out of one, has a choice wherever one joins the road; for all others the road just runs on there.</summary>
+    private Leg LegFrom(int link, byte kind)
     {
-        if (_legs.TryGetValue(link, out var leg)) return leg;
+        var turns = _roads.WalkwayCells > 0 && (VehicleKinds.OnDuty(kind) || _roads.Walkway[RoadNetwork.LinkFrom(link)] || _roads.Walkway[_roads.LinkTo(link)]);
+        var legs = turns ? _turningLegs : _legs;
+        if (legs.TryGetValue(link, out var leg)) return leg;
         var links = new List<int> { link };
         var at = link;
-        while (!_roads.IsIntersection(_roads.LinkTo(at)) && links.Count < RoadNetwork.NodeCount)
+        while (!_roads.IsIntersection(_roads.LinkTo(at)) && !(turns && _roads.MeetsWalkway(_roads.LinkTo(at))) && links.Count < RoadNetwork.NodeCount)
         {
             var on = _roads.Onward(at);
             if (on < 0 || on == link) break;
             links.Add(at = on);
         }
-        return _legs[link] = new Leg { Links = [.. links], Length = links.Count * RoadNetwork.LinkLength, End = at, Cell = _roads.LinkTo(at), Drifts = _roads.Parts(RoadNetwork.LinkFrom(link)) || _roads.Drifts(link) };
+        return legs[link] = new Leg { Links = [.. links], Length = links.Count * RoadNetwork.LinkLength, End = at, Cell = _roads.LinkTo(at), Drifts = _roads.Parts(RoadNetwork.LinkFrom(link)) || _roads.Drifts(link) };
     }
 
     /// <summary>Metres from the middle of a crosswalk between junctions to where cars wait before it.</summary>
@@ -869,7 +876,7 @@ public sealed class SolidTraffic
         }
         if (c.Still < TurnBoldly && !Clear(c, cell, dir, 5)) return;
         var lane = Kerb(link, c.Kind);
-        var leg = LegFrom(link);
+        var leg = LegFrom(link, c.Kind);
         if (!RoomFor(c, leg, lane, true)) return;
         var on = c.Along - (LinkAt(c.Leg, c.Along) + 1) * RoadNetwork.LinkLength;
         float lat = _roads.Lateral(link, lane), r = Math.Max(7.5f, Math.Max(lat, c.Lat));
@@ -896,7 +903,7 @@ public sealed class SolidTraffic
             var c = q[0];
             var link = _paths(c.Kind).NextLink(origin, c.Dest);
             if (link < 0) continue;
-            var leg = LegFrom(link);
+            var leg = LegFrom(link, c.Kind);
             var along = _roads.IsIntersection(origin) ? _roads.HalfAcross(origin, _roads.Way(link)) + 1 + c.HalfL : 1;
             // from outside they come in on every lane, out of a lot only into the outermost, or the one to turn left from where there is no way left to change
             var last = Kerb(link, c.Kind);
@@ -1058,7 +1065,7 @@ public sealed class SolidTraffic
                     Grant(j, by);
                     j.Heads.RemoveAt(i);
                 }
-            if (_roads.IsMerge(j.Cell))
+            if (_roads.IsMerge(j.Cell) || AtWalkway(j.Cell))
             {
                 // no turns to wait for: whoever finds a gap goes
                 foreach (var h in j.Heads)
@@ -1154,7 +1161,7 @@ public sealed class SolidTraffic
         var kerb = Kerb(c.Leg.End, c.Kind);
         // in the wrong lane at the line: go where the lane goes and find the way from there
         var turn = Turn(c.Leg.End, next);
-        if (c.Kind != VehicleKinds.Bus && !_roads.Parts(j.Cell) && !_roads.IsSmallRoundabout(j.Cell) && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb - (_roads.HasSlipLane(c.Leg.End) ? 1 : 0) || turn == 3 && c.Lane > 0))
+        if (c.Kind != VehicleKinds.Bus && !AtWalkway(j.Cell) && !_roads.Parts(j.Cell) && !_roads.IsSmallRoundabout(j.Cell) && !_roads.AllTurn(c.Leg.End) && (turn == 1 && c.Lane < kerb - (_roads.HasSlipLane(c.Leg.End) ? 1 : 0) || turn == 3 && c.Lane > 0))
         {
             var straight = RoadNetwork.LinkId(j.Cell, _roads.Way(c.Leg.End));
             if (_roads.LinkExists(straight) && _roads.MayTurn(c.Leg.End, straight) && _paths(c.Kind).LinkCost(straight) + _paths(c.Kind).SecondsAfter(straight, c.Dest) < float.PositiveInfinity) next = straight;
@@ -1175,7 +1182,7 @@ public sealed class SolidTraffic
         // side by side off a ramp, and side by side into the street
         if (turn == 1 && _roads.AllTurn(c.Leg.End)) c.ThenLane = Math.Max(0, c.ThenLane - (_roads.LanesForward(c.Leg.End) - 1 - c.Lane));
         else if (turn == 3 && _roads.AllTurn(c.Leg.End)) c.ThenLane = Math.Min(c.Lane, Kerb(next, c.Kind));
-        c.Then = LegFrom(next);
+        c.Then = LegFrom(next, c.Kind);
         return RoomFor(c, c.Then, c.ThenLane);
     }
 
@@ -1498,7 +1505,7 @@ public sealed class SolidTraffic
             _onLeg[c.Leg.End].Remove(c);
             c.Lane = Math.Min(c.Lane, Kerb(here, c.Kind));
             c.Lat = _roads.Lateral(here, c.Lane, OnLink(c, here));
-            Join(c, LegFrom(here), OnLink(c, here));
+            Join(c, LegFrom(here, c.Kind), OnLink(c, here));
             return;
         }
         var link = c.Leg.Links[LinkAt(c.Leg, c.Along)];

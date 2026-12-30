@@ -224,6 +224,8 @@ public partial class Main : Node3D
         var undo = Array.Find(args, a => a.StartsWith("--undo="));
         if (undo is not null) _ = UndoShots(undo["--undo=".Length..]);
         var arterial = Array.Find(args, a => a.StartsWith("--arterial="));
+        var walkways = Array.Find(args, a => a.StartsWith("--walkways="));
+        if (walkways is not null) _ = WalkwayShots(walkways["--walkways=".Length..]);
         if (arterial is not null) _ = ArterialShots(arterial["--arterial=".Length..]);
         var decks = Array.Find(args, a => a.StartsWith("--deck="));
         if (decks is not null) _ = DeckShots(decks["--deck=".Length..]);

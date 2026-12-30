@@ -1,7 +1,8 @@
 namespace OpenCity.Sim;
 
 /// <summary>One door of a building: the road cell before it, the side of that cell the building is on, and whether cars get in and out there too.</summary>
-public readonly record struct Doorway(int Cell, int Side, bool Cars)
+/// <param name="OnFoot">It opens on to a walkway: only the fire engine, the ambulance and the police come to it, and stop in the street.</param>
+public readonly record struct Doorway(int Cell, int Side, bool Cars, bool OnFoot = false)
 {
     public Footing Foot => new(Cell, Side);
 }
@@ -9,8 +10,14 @@ public readonly record struct Doorway(int Cell, int Side, bool Cars)
 /// <summary>What goes for a building with several doors, the main one first. None at all when it has no street.</summary>
 public static class Doors
 {
-    /// <summary>The doors vehicles pick from. Where none can be driven into they stop in the street before any of them.</summary>
-    public static Doorway[] ForCars(Doorway[] doors)
+    /// <summary>The doors vehicles pick from. Where none can be driven into they stop in the street before any of them; none at all where all are on walkways.</summary>
+    public static Doorway[] ForCars(Doorway[] doors) => ForDuty(Array.Exists(doors, d => d.OnFoot) ? Array.FindAll(doors, d => !d.OnFoot) : doors);
+
+    /// <summary>Whether a building has a street, but none that cars may drive on.</summary>
+    public static bool OnlyOnFoot(Doorway[] doors) => doors.Length > 0 && Array.TrueForAll(doors, d => d.OnFoot);
+
+    /// <summary>The same for those on duty, who also drive on walkways.</summary>
+    public static Doorway[] ForDuty(Doorway[] doors)
     {
         var n = 0;
         foreach (var d in doors) if (d.Cars) n++;

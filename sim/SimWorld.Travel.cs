@@ -55,8 +55,8 @@ public sealed partial class SimWorld
     {
         var (r, token, place, destination, kind, commute, carFree, remembered, _) = who;
         Doorway[] from = CarDoors(place), to = CarDoors(destination);
-        if (place == Residents.Outside) from = Doors.Street(Traffic.GateFor(to, r, inbound: true, by));
-        else if (destination == Residents.Outside) to = Doors.Street(Traffic.GateFor(from, r, inbound: false, by));
+        if (place == Residents.Outside) from = Doors.Street(Traffic.GateFor(to.Length > 0 ? to : CarsGetTo(destination), r, inbound: true, by));
+        else if (destination == Residents.Outside) to = Doors.Street(Traffic.GateFor(from.Length > 0 ? from : CarsGetTo(place), r, inbound: false, by));
         // by transit, an end outside is not a gate but any portal
         Doorsteps start = place == Residents.Outside ? OffMap : DoorsOf(place), end = destination == Residents.Outside ? OffMap : DoorsOf(destination);
         var o = new Outlook(-1, -1, start, end, default, float.PositiveInfinity, default);
@@ -73,7 +73,8 @@ public sealed partial class SimWorld
         var drivable = float.IsFinite(drive);
         if (needsSpace && space is null)
         {
-            o = o with { NoSpace = drivable };
+            // to a place on a walkway nobody drives all the way: what is missing is a space near it
+            o = o with { NoSpace = drivable || to.Length == 0 && from.Length > 0 };
             drivable = false;
         }
         o = o with { Drivable = drivable };

@@ -102,7 +102,8 @@ public sealed class BusNetwork
 
     /// <param name="drives">How long a bus takes between two stops that it has not driven yet.</param>
     /// <param name="gates">The road cells that lead out of the map.</param>
-    internal BusNetwork(ITravelTimes drives, Func<IReadOnlyList<int>> gates) => (_drives, _gates) = (drives, gates);
+    private readonly Walk _onFoot;
+    internal BusNetwork(ITravelTimes drives, Func<IReadOnlyList<int>> gates, Walk onFoot) => (_drives, _gates, _onFoot) = (drives, gates, onFoot);
 
     internal IReadOnlyList<int> Gates => _gates();
 
@@ -248,16 +249,16 @@ public sealed class BusNetwork
             return;
         }
         foreach (var stop in Stops.Keys)
-            if (!IsOutside(stop) && Near(Grid.FromIndex(stop))) into.Add(stop);
+            if (!IsOutside(stop) && Near(stop)) into.Add(stop);
         if (from.Building is not { } its) return;
         // doors that are gone are never asked about again
         if (_near.Count >= MostNear) _near.Clear();
         _near[its] = [.. into];
 
-        bool Near(Int2 stop)
+        bool Near(int stop)
         {
             for (var i = 0; i < from.Count; i++)
-                if (from[i].Cell >= 0 && Grid.FromIndex(from[i].Cell).ManhattanTo(stop) <= WalkRadiusCells) return true;
+                if (from[i].Cell >= 0 && _onFoot.Within(from[i], stop, WalkRadiusCells)) return true;
             return false;
         }
     }

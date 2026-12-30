@@ -32,16 +32,17 @@ public sealed partial class SimWorld
             var side = Doors.SideOf(cell, size, road);
             var c = Grid.FromIndex(road);
             // told from the streets alone, so that a saved city has the same ones
-            var cars = road == main || (terminal ? WhyNoBusStop(c) : WhyNoCarsIn(road)) == Obstacle.None;
+            var onFoot = Roads.Walkway[road];
+            var cars = road == main || !onFoot && (terminal ? WhyNoBusStop(c) : WhyNoCarsIn(road)) == Obstacle.None;
             if (park && !cars) continue;
             // how far from the middle of that side, in halves of a cell
             var off = Math.Abs(((side & 1) == 0 ? 2 * (c.Y - cell.Y) : 2 * (c.X - cell.X)) - size + 1);
-            var score = road == main ? -1 : (cars ? RunsPast(cell, size, road) ? 0 : 1 : 2) * 100 + off;
+            var score = road == main ? -1 : onFoot ? 300 + off : (cars ? RunsPast(cell, size, road) ? 0 : 1 : 2) * 100 + off;
             var at = 0;
             while (at < n && best[at].Door.Side != side) at++;
             if (at == n) n++;
             else if (best[at].Score <= score) continue;
-            best[at] = (new(road, side, cars), score);
+            best[at] = (new(road, side, cars, onFoot), score);
         }
         var doors = new Doorway[n];
         for (var i = 0; i < n; i++) doors[i] = best[i].Door;
@@ -120,6 +121,7 @@ public sealed partial class SimWorld
         Obstacle.Junction => Obstacle.DoorAtJunction,
         Obstacle.Roundabout => Obstacle.DoorAtRoundabout,
         Obstacle.Edge => Obstacle.DoorAtEdge,
+        Obstacle.Walkway => Obstacle.DoorAtWalkway,
         _ => Obstacle.DoorAtRamp,
     };
 
@@ -148,8 +150,15 @@ public sealed partial class SimWorld
         return Obstacle.NoStreet;
     }
 
-    /// <summary>The road cells along the sides of a square lot that it could open onto.</summary>
+    /// <summary>The road cells along the sides of a square lot that it could open onto, those that cars drive on first.</summary>
     private IEnumerable<int> RoadsAround(Int2 cell, int size)
+    {
+        if (Roads.WalkwayCells == 0) return AllAround(cell, size);
+        var all = AllAround(cell, size).ToList();
+        return all.Where(r => !Roads.Walkway[r]).Concat(all.Where(r => Roads.Walkway[r]));
+    }
+
+    private IEnumerable<int> AllAround(Int2 cell, int size)
     {
         for (var dy = -1; dy <= size; dy++)
         for (var dx = -1; dx <= size; dx++)
@@ -170,7 +179,7 @@ public sealed partial class SimWorld
     {
         var doors = new List<Doorway>(4);
         for (var d = 0; d < 4; d++)
-            if (Grid.Neighbor(cell, d) is >= 0 and var n && Roads.Lanes[n] > 0 && OpensOnto(n)) doors.Add(new(n, (d + 2) & 3, true));
+            if (Grid.Neighbor(cell, d) is >= 0 and var n && Roads.Lanes[n] > 0 && OpensOnto(n)) doors.Add(new(n, (d + 2) & 3, !Roads.Walkway[n], Roads.Walkway[n]));
         return [.. doors];
     }
 

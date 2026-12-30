@@ -36,6 +36,7 @@ public static partial class Models
             case BuildingKind.CoachTerminal: CoachTerminal(); break;
             case BuildingKind.CarPark: CarPark(faces ?? InFront); break;
             case BuildingKind.ParkingGarage: ParkingGarage(faces ?? InFront); break;
+            case BuildingKind.ServicePoint: ServicePoint(); break;
             case BuildingKind.MetroStation: MetroStation(); break;
             case BuildingKind.MetroPortal: MetroPortal(); break;
             case BuildingKind.ElementarySchool: ElementarySchool(); break;
@@ -2031,6 +2032,49 @@ public static partial class Models
             _k.Beam(V(sx, 0, 0.9f), V(sx, 0.72f, -0.25f), 0.08f, 0.08f, DarkSteel);
         }
         _k.Place(m, V(x, 0, z), yaw);
+    }
+
+    /// <summary>A low depot: docks for lorries on the street in front, and handcarts that leave by the other sides.</summary>
+    private static void ServicePoint()
+    {
+        Lot(11.6f, Conc, C(0x9a958a, Concrete));
+        Rect(-11.3f, 1.5f, 11.3f, 11.3f, 0.06f, Asph);
+        foreach (var x in new[] { -9.6f, -5.2f, -0.8f }) Rect(x - 0.06f, 2.2f, x + 0.06f, 9.5f, 0.07f, Line);
+        Color wall = C(0xe9e2d2), trim = C(0x2f7f86, Metal), shut = C(0x9aa4aa, Metal);
+        Box(-9.6f, 0, -9.4f, 9.6f, 4.6f, 1.2f, wall);
+        Box(-9.75f, 0, -9.55f, 9.75f, 0.6f, 1.35f, C(0x8d8a80, Concrete));
+        Parapet(-9.75f, -9.55f, 9.75f, 1.35f, 4.5f, 0.7f, 0.3f, trim);
+        Rect(-9.4f, -9.2f, 9.4f, 1f, 4.64f, C(0x8a8f92, Concrete));
+        // docks, with a lorry at one
+        foreach (var x in new[] { -7.4f, -3f })
+        {
+            Door(V(x - 1.6f, 0.9f, 1.2f), Vector3.Right, Vector3.Back, 3.2f, 2.8f, shut, canopy: false);
+            Box(x - 1.8f, 0, 1.2f, x + 1.8f, 0.85f, 1.8f, C(0x6f7377, Concrete));
+        }
+        Box(-9.6f, 3.9f, 1.2f, -0.6f, 4.15f, 3.4f, trim, bottom: true);
+        Van(-3f, 5.4f, -90, C(0xf0f0ec, Gloss), C(0x2f7f86, Gloss), null, 6.4f, 2.8f);
+        // the office
+        Door(V(2.2f, 0.1f, 1.2f), Vector3.Right, Vector3.Back, 1.4f, 2.3f, trim);
+        WinRow(V(4.2f, 1.2f, 1.2f), Vector3.Right, Vector3.Back, 5.2f, 1.4f, 1.5f, 2.2f, White, 0.7f);
+        // roller doors for the handcarts
+        Door(V(-1.6f, 0.05f, -9.4f), Vector3.Right, Vector3.Forward, 3.2f, 2.7f, shut);
+        Door(V(-9.6f, 0.05f, -5.6f), Vector3.Back, Vector3.Left, 3.2f, 2.7f, shut);
+        Door(V(9.6f, 0.05f, -5.6f), Vector3.Back, Vector3.Right, 3.2f, 2.7f, shut);
+        // bins for the garbage, and crates
+        foreach (var (x, c) in new[] { (5.4f, 0x3f7f4aU), (7.1f, 0x3f7f4aU), (8.8f, 0x4f5a66U) })
+        {
+            Box(x - 0.65f, 0.15f, 2.2f, x + 0.65f, 1.35f, 3.3f, C(c));
+            Box(x - 0.72f, 1.35f, 2.1f, x + 0.72f, 1.5f, 3.4f, Mul(C(c), 0.6f));
+        }
+        foreach (var (x, z, h) in new[] { (9.6f, 6.2f, 1.1f), (8.3f, 6.4f, 0.8f), (9.5f, 7.6f, 0.7f) }) Box(x - 0.55f, 0.06f, z - 0.55f, x + 0.55f, h, z + 0.55f, C(0xb98a55));
+        AcUnit(5.5f, -6, 4.6f);
+        AcUnit(1.5f, -6, 4.6f);
+        RoofVent(-5.5f, -5.5f, 4.6f, 0.5f);
+        // a cart as its sign
+        Box(3.6f, 4.7f, 1.2f, 9.2f, 6.2f, 1.45f, trim);
+        Box(5f, 5.15f, 1.45f, 7.8f, 5.35f, 1.52f, White);
+        Box(5.3f, 5.35f, 1.45f, 7f, 6f, 1.52f, White);
+        foreach (var x in new[] { 5.6f, 7.1f }) _k.Lathe(V(x, 4.98f, 1.48f), new[] { (0f, 0f), (0.18f, 0f), (0.18f, 0.06f), (0f, 0.06f) }, 8, White);
     }
 
     private static void SmallPark()

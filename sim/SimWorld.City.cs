@@ -49,6 +49,7 @@ public sealed partial class SimWorld
     {
         ProtestMinute(minute);
         Transit.AtOnce(() => Life.CommuteMinute(minute));
+        ServiceMinute(minute);
         if (minute % GarbageSpecs.DispatchMinutes == 0) DispatchGarbageTrucks();
         if (minute % 60 == 0 && minute != 0) Budget.PayHour();
         SafetyMinute(minute);

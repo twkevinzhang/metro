@@ -14,6 +14,9 @@ public interface ICommutes
     /// <summary>Whether people need a space to drive somewhere, so that there may be firms nobody new can get to.</summary>
     bool CountsSpaces { get; }
 
+    /// <summary>Cells (Manhattan) to a firm that somebody may walk to work, at the very most.</summary>
+    int WalkCells => ResidentSpecs.WalkCells;
+
     /// <summary>Whether somebody new could count on a space at a firm or near it, or at a car park with a ride on to it.</summary>
     bool MayDriveTo(int firm);
 

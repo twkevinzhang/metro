@@ -28,8 +28,8 @@ public sealed partial class SimWorld
             case TripPurpose.Fire: OnResponderArrive(KindFireEngine, who.Id, failed); break;
             case TripPurpose.Ambulance: OnResponderArrive(KindAmbulance, who.Id, failed); break;
             case TripPurpose.Patrol: OnPatrolArrive(who.Id, failed); break;
-            case TripPurpose.Freight: OnLorryArrive(who.Id, failed, travelPhysics); break;
-            case TripPurpose.Delivery: OnDeliveryArrive(who.Id, failed, travelPhysics); break;
+            case TripPurpose.Freight: OnLorryArrive(who.Id, failed, travelPhysics, trip.At); break;
+            case TripPurpose.Delivery: OnDeliveryArrive(who.Id, failed, travelPhysics, trip.At); break;
             case TripPurpose.Garbage: OnGarbageTruckArrive(who.Id, failed); break;
         }
     }

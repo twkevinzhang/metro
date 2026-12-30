@@ -6,7 +6,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>What the land beside a street is zoned for decides how that side of the street is paved and planted.</summary>
-public enum Pavement : byte { Plain, Homes, Shops, HighStreet, Works, Depots, Labs, Offices }
+public enum Pavement : byte { Plain, Homes, Shops, HighStreet, Works, Depots, Labs, Offices, Walkway }
 
 public partial class RoadRenderer
 {
@@ -47,6 +47,7 @@ public partial class RoadRenderer
     /// <summary>The style a street takes on the side that faces this cell.</summary>
     public static Pavement WalkOf(SimWorld w, int cell)
     {
+        if (cell >= 0 && w.Roads.Walkway[cell]) return Pavement.Walkway;
         if (cell < 0 || w.Roads.Lanes[cell] > 0) return Pavement.Plain;
         return w.Zones[cell] switch
         {
@@ -72,7 +73,7 @@ public partial class RoadRenderer
     /// <summary>What a paved style lays under the pavement of a junction, out to the edge of the cell.</summary>
     private static Color? Under(Pavement p) => p switch
     {
-        Pavement.HighStreet => Stone,
+        Pavement.HighStreet or Pavement.Walkway => Stone,
         Pavement.Shops => Brick,
         Pavement.Works => Gravel,
         Pavement.Depots => Slab,
@@ -91,14 +92,14 @@ public partial class RoadRenderer
         for (var d = 0; d < 4; d++)
         {
             if (r.Level(RoadNetwork.LinkId(i, d)) != 0) return;
-            conn[d] = r.IsRoad(r.Neighbor(i, d));
+            conn[d] = r.RunsOnTo(i, r.Neighbor(i, d));
             if (conn[d]) n++;
         }
         float cx = (x + 0.5f) * Grid.CellMeters, cz = (y + 0.5f) * Grid.CellMeters;
         // where a lane more takes the place of the pavement there is no room to plant
         for (var d = 0; d < 4; d++) BuildDriveway(w, i, d, cx, cz, conn);
         (_first, _last) = (Until.Cell, Until.Cell);
-        (_sideX, _sideZ, _kerb, _stop) = (cx, cz, r.Lanes[i] * 3.5f / 2, HasBusStop(w, i) || w.Crossings.Midway(i) || Array.Exists(Sides, d => w.Crossings.LeadsToRoundabout(i, d)));
+        (_sideX, _sideZ, _kerb, _stop) = (cx, cz, r.Lanes[i] * 3.5f / 2, HasBusStop(w, i) || w.Crossings.Midway(i) || w.Crossings.Bridge(i) || Array.Exists(Sides, d => w.Crossings.LeadsToRoundabout(i, d)));
         if (n == 1 && !r.IsIntersection(i) && !r.IsWidened(i))
         {
             BuildEnd(w, x, y, i, Array.IndexOf(conn, true) ^ 2);
@@ -107,6 +108,9 @@ public partial class RoadRenderer
         var straight = n == 2 && conn[0] == conn[2] && !r.IsIntersection(i) && !r.IsWidened(i);
         if (!straight)
         {
+            // where a walkway comes in it is paved up to the asphalt
+            for (var d = 0; d < 4; d++)
+                if (!conn[d] && r.Neighbor(i, d) is >= 0 and var walk && r.Walkway[walk]) Arm(cx, cz, d, 0, H, -H, H, 0.011f, Stone);
             // junctions and bends keep their own pavement
             foreach (var (sx, sz) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
             {
@@ -127,7 +131,7 @@ public partial class RoadRenderer
         Pavement At(int d) => WalkOf(w, Grid.Neighbor(i, d));
         // land that is not zoned goes along with the rest
         var rest = At(front) != Pavement.Plain ? At(front) : At(right) != Pavement.Plain ? At(right) : At(left);
-        Pavement Of(int d) => Grid.Neighbor(i, d) is not (>= 0 and var beside) || w.Water[beside] || w.Roads.Lanes[beside] > 0 ? Pavement.Plain : At(d) != Pavement.Plain ? At(d) : rest;
+        Pavement Of(int d) => Grid.Neighbor(i, d) is not (>= 0 and var beside) || w.Water[beside] || w.Roads.Lanes[beside] > 0 && !w.Roads.Walkway[beside] ? Pavement.Plain : At(d) != Pavement.Plain ? At(d) : rest;
         var across = Of(front);
         foreach (var d in new[] { right, left })
         {
@@ -161,6 +165,7 @@ public partial class RoadRenderer
             case Pavement.Depots: Depots(room); break;
             case Pavement.Labs: Labs(room); break;
             case Pavement.Offices: Offices(room, seed, odd); break;
+            case Pavement.Walkway: Mouth(room); break;
         }
     }
 

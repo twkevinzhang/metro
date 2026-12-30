@@ -81,6 +81,9 @@ public sealed partial class SimWorld
     /// <summary>What the city is short of, and whether there is land for a car park where it is short of most.</summary>
     private Advice SpacesAdvice()
     {
+        // without goods it does not matter who finds a space
+        if (Unserved(ServiceTrouble.NoPoint) is > 0 and var without) return new(Over(without, 0, 20), AdviceFact.NoPoint, without);
+        if (Unserved(ServiceTrouble.Full) is > 0 and var late) return new(AdviceGrade.Trouble, AdviceFact.FullPoint, late);
         if (!NeedsParking) return default;
         if (_spacesSaid == (CityVersion, Clock.Day)) return _spacesAdvice;
         _spacesSaid = (CityVersion, Clock.Day);
@@ -105,7 +108,7 @@ public sealed partial class SimWorld
     {
         if (CellOf(near) is not (>= 0 and var cell)) return false;
         var (doors, centre) = (DoorsOf(near), Grid.FromIndex(cell));
-        const int reach = WalkingDistance.MaxCells + 2;
+        var reach = _onFootTo.Most(WalkingDistance.MaxCells) + 2;
         for (var y = centre.Y - reach; y <= centre.Y + reach; y++)
         for (var x = centre.X - reach; x <= centre.X + reach; x++)
         {

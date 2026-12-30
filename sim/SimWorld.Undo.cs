@@ -50,7 +50,7 @@ public sealed partial class SimWorld
         public readonly HashSet<int> Stops = [.. w.StopCells];
         public readonly Course[] Buses = [.. w.Transit.Buses.Capture().Select(l => new Course(l.Stops, l.Loop, l.Vehicles, l.Color, l.Rush))];
         public readonly Course[] Metro = [.. w.Transit.Metro.Capture().Select(l => new Course([.. l.Stops.Select(s => Grid.Index(w.Buildings[s]!.Cell))], l.Loop, l.Vehicles, l.Color))];
-        public readonly HashSet<int> Crosswalks = [.. w._crossings.Placed], NoCrosswalks = [.. w._crossings.Taken];
+        public readonly HashSet<int> Crosswalks = [.. w._crossings.Placed], NoCrosswalks = [.. w._crossings.Taken], Bridges = [.. w._crossings.Bridges];
 
         /// <summary>The cells where it is not the same now.</summary>
         public HashSet<int> Changed(Transport now)
@@ -59,6 +59,7 @@ public sealed partial class SimWorld
             cells.SymmetricExceptWith(now.Stops);
             cells.UnionWith(Crosswalks.Except(now.Crosswalks).Concat(now.Crosswalks.Except(Crosswalks)));
             cells.UnionWith(NoCrosswalks.Except(now.NoCrosswalks).Concat(now.NoCrosswalks.Except(NoCrosswalks)));
+            cells.UnionWith(Bridges.Except(now.Bridges).Concat(now.Bridges.Except(Bridges)));
             foreach (var (mine, theirs) in new[] { (Buses, now.Buses), (Metro, now.Metro) })
                 foreach (var line in Without(mine, theirs).Concat(Without(theirs, mine))) cells.UnionWith(line.Stops);
             return cells;
@@ -241,7 +242,7 @@ public sealed partial class SimWorld
     {
         Transit.Metro.Become(was.Metro.Select(l => new SavedLine([.. l.Stops.Select(c => BuildingAt[c]).Where(IsStation)], l.Loop, l.Vehicles, l.Color)).Where(l => l.Stops.Length > 1), Clock.PhysicsSeconds);
         Transit.Buses.Become(was.Stops, was.Buses.Select(l => new SavedLine(l.Stops, l.Loop, l.Vehicles, l.Color, l.Rush)), Clock.PhysicsSeconds);
-        _crossings.Remember(was.Crosswalks, was.NoCrosswalks);
+        _crossings.Remember(was.Crosswalks, was.NoCrosswalks, was.Bridges);
         ForgetCrosswalks();
         LayCrossings();
 

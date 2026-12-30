@@ -53,6 +53,8 @@ public sealed partial class SimWorld
     {
         if (id < 0 || id >= Buildings.Count || Buildings[id] is not { Abandoned: false } b) return default;
         if (Specs.IsCarPark(b.Kind)) return b.AccessCell < 0 ? default : b.Kind == BuildingKind.CarPark ? new(Specs.CarParkSpaces, Specs.CarParkSpaces) : new(Specs.ParkingGarageSpaces, Specs.ParkingGarageSpaces);
+        // on a walkway nobody drives up to them
+        if (Doors.OnlyOnFoot(b.Doors)) return default;
         if (b.IsMall) return new(Specs.OwnSpaces + Specs.MallCustomerSpaces, Specs.OwnSpaces);
         return b.Kind == BuildingKind.Zoned ? b.Zone == ZoneType.Residential ? default : new(Specs.OwnSpaces, Specs.OwnSpaces)
             : Specs.IsPark(b.Kind) ? new(Specs.OwnSpaces, Specs.OwnSpaces) : default;
@@ -84,6 +86,14 @@ public sealed partial class SimWorld
         if (_carParks.Count == 0 || doors.Length == 0) yield break;
         foreach (var id in _carParks)
             if (_onFootTo.AllTheWay(DoorsOf(id), doors) is var walk && float.IsFinite(walk)) yield return new(id, walk);
+    }
+
+    /// <summary>The doors that cars bound for a building go to: its own, or on a walkway those of the car parks around.</summary>
+    private Doorway[] CarsGetTo(int building)
+    {
+        var own = CarDoors(building);
+        if (own.Length > 0 || Roads.WalkwayCells == 0 || !HasSpaces(building)) return own;
+        return [.. CarParksNear(building).SelectMany(p => CarDoors(p.Place))];
     }
 
     /// <summary>The space somebody gets who sets out now: at the building itself, or else at the car park that gets them there soonest. Null when there is none.</summary>
@@ -155,7 +165,7 @@ public sealed partial class SimWorld
     /// <summary>Somebody wanted to go to a mall or a park and could not: when they would have driven had there been a space, that is told there, even if they go to another one instead.</summary>
     private void KeptAway(int home, int building)
     {
-        if (float.IsFinite(Traffic.Paths.Seconds(CarDoors(home), CarDoors(building)))) _parks.Missed(building);
+        if (CarsGetTo(building) is { Length: > 0 } doors && float.IsFinite(Traffic.Paths.Seconds(CarDoors(home), doors))) _parks.Missed(building);
     }
 
     // ---- visitors of a park who come by car of an afternoon ----
@@ -166,6 +176,7 @@ public sealed partial class SimWorld
     /// <summary>A visitor sets out from home for a park: the road cell they drive to and the building there. -1 when there is no space, and they stay at home.</summary>
     private (int Cell, int Lot) VisitorComes(int trip, int park, int home)
     {
+        if (CarDoors(home).Length == 0) return (-1, -1);
         if (!NeedsParking) return (CellOf(park), park);
         if (FindSpace(park, CarDoors(home), VehicleKinds.Visitor, comesIn: false, staff: false, alone: true) is not { } space)
         {
@@ -222,7 +233,7 @@ public sealed partial class SimWorld
         var building = BoundFor(token);
         var comesIn = from == OffMap;
         var kind = comesIn ? KindCommuter : KindCar;
-        if (comesIn) from = GateFor(CarDoors(building), token, inbound: true);
+        if (comesIn) from = GateFor(CarsGetTo(building), token, inbound: true);
         var staff = Life.IsOnTheWayToWork(token);
         if (from < 0 || FindSpace(building, Doors.Street(from), kind, comesIn, staff) is not { } space)
         {

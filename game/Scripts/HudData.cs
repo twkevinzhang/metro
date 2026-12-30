@@ -166,6 +166,11 @@ public sealed class HudData
         public bool HasRides;
         /// <summary>Open jobs nobody takes for want of a space.</summary>
         public int NobodyCanTake;
+        /// <summary>Buildings that only a walkway leads to: what keeps goods from them; null for the rest. And the loads a mall got by handcart today.</summary>
+        public ServiceTrouble? Service;
+        public int ServiceLoads;
+        /// <summary>Service points: loads today, garbage waiting for the truck, and the buildings it is there for.</summary>
+        public (int Loads, int Garbage, int Serves)? Point;
         /// <summary>Car parks: whether people need spaces, or will from the next midnight on; and that no car gets in from the street.</summary>
         public bool NeedsParking, NoDoor;
     }
@@ -349,6 +354,8 @@ public sealed class HudData
                 Selected.HasRides = _stations.Count + _stops.Count > 0;
             }
             else if (Selected.Parking is not null) (Selected.SpacesNear, Selected.NobodyCanTake) = (w.FreeNear(b.Id), w.NobodyCanTake(b.Id));
+            if (b.Kind == BuildingKind.ServicePoint) Selected.Point = (b.ServiceState.LoadsToday, (int)b.Garbage, w.ServedBy(b.Id).Count());
+            else if (!b.Abandoned && SimWorld.ByHandcart(b)) (Selected.Service, Selected.ServiceLoads) = (w.ServiceTroubleOf(b), b.MallState.ParkLoadsToday + b.MallState.OutsideLoadsToday);
             // an empty building draws nothing and so is given nothing: what counts is whether it could get it
             if (b.Abandoned) (Selected.Powered, Selected.Watered, Selected.Sewered) = w.SuppliesAt(b.Cell);
             if (b is { Kind: BuildingKind.Zoned, Abandoned: false }) Selected.Unschooled = w.UnschooledAt(b);

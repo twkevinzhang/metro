@@ -29,7 +29,7 @@ public sealed partial class TransitSystem
     {
         _onFoot = new Walk(feet);
         _report = report;
-        _stations = new StationMap(buildings);
+        _stations = new StationMap(buildings, feet);
         Metro = new MetroService(roads, buildings, _stations, _onFoot, Pass);
         Buses = new BusService(roads, buildings, _onFoot, Pass, gates);
         _transfers = new TransferPlanner(_stations, Metro.Network, Buses.Network, _onFoot);

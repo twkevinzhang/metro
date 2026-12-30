@@ -91,7 +91,7 @@ public partial class Domains : Node3D
 
     public static Domain Of(Tool t) => t switch
     {
-        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout or Tool.Crosswalk or Tool.Arterial => Domain.Roads,
+        Tool.Road2 or Tool.Road4 or Tool.Road6 or Tool.Ramp or Tool.OneWay or Tool.Diamond or Tool.Trumpet or Tool.Cloverleaf or Tool.Roundabout or Tool.SmallRoundabout or Tool.LargeRoundabout or Tool.Crosswalk or Tool.Arterial or Tool.Walkway or Tool.Footbridge => Domain.Roads,
         Tool.ZoneR => Domain.Homes,
         Tool.ZoneC => Domain.Shops,
         Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH => Domain.Industry,
@@ -106,7 +106,7 @@ public partial class Domains : Node3D
         Tool.Clinic => Domain.Health,
         Tool.Station or Tool.MetroLine => Domain.Metro,
         Tool.BusDepot or Tool.CoachTerminal or Tool.BusStop or Tool.BusLine or Tool.BusLane => Domain.Bus,
-        Tool.CarPark or Tool.ParkingGarage => Domain.Parking,
+        Tool.CarPark or Tool.ParkingGarage or Tool.ServicePoint => Domain.Parking,
         Tool.Event => Domain.Events,
         _ => Domain.None,
     };
@@ -119,7 +119,7 @@ public partial class Domains : Node3D
         BuildingKind.SewagePlant => Domain.Sewage,
         BuildingKind.GarbageDump => Domain.Garbage,
         BuildingKind.BusDepot or BuildingKind.CoachTerminal => Domain.Bus,
-        BuildingKind.CarPark or BuildingKind.ParkingGarage => Domain.Parking,
+        BuildingKind.CarPark or BuildingKind.ParkingGarage or BuildingKind.ServicePoint => Domain.Parking,
         BuildingKind.MetroStation or BuildingKind.MetroPortal => Domain.Metro,
         BuildingKind.ElementarySchool or BuildingKind.HighSchool or BuildingKind.University => Domain.Education,
         BuildingKind.PoliceStation => Domain.Police,
@@ -532,13 +532,30 @@ public partial class Domains : Node3D
                     if (near > walk[k]) walk[k] = near;
                 }
             }
+            // what is only near enough by way of a walking street is as pale as the rim
+            void Farther(IReadOnlyList<Footing> doors, int radius)
+            {
+                foreach (var b in w.ReachedByWalkway(doors, radius))
+                    for (var y = 0; y < b.Size; y++)
+                    for (var x = 0; x < b.Size; x++)
+                        if (Grid.Index(b.Cell + new Int2(x, y)) is var k) walk[k] = Math.Max(walk[k], 1f / (radius + 1));
+            }
             if (key == "metro.lines")
             {
                 foreach (var st in w.Buildings)
-                    if (st is { Kind: BuildingKind.MetroStation }) Stamp(st.Cell, st.Size, MetroNetwork.WalkRadiusCells);
+                    if (st is { Kind: BuildingKind.MetroStation })
+                    {
+                        Stamp(st.Cell, st.Size, MetroNetwork.WalkRadiusCells);
+                        Farther([.. st.Doors.Select(d => d.Foot)], MetroNetwork.WalkRadiusCells);
+                    }
             }
             else
-                foreach (var stop in w.Buses.Stops.Keys) if (!w.Buses.IsOutside(stop)) Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
+                foreach (var stop in w.Buses.Stops.Keys)
+                    if (!w.Buses.IsOutside(stop))
+                    {
+                        Stamp(Grid.FromIndex(stop), 1, BusNetwork.WalkRadiusCells);
+                        Farther([stop], BusNetwork.WalkRadiusCells);
+                    }
         }
 
         var served = CarParks?.Served;
@@ -719,7 +736,7 @@ public partial class Domains : Node3D
                 {
                     if (b is null || b.Abandoned) break;
                     var missing = w.SpacesShort(b.Id);
-                    if (Specs.IsCarPark(b.Kind)) Put(i, strong, 1);
+                    if (Specs.IsCarPark(b.Kind) || b.Kind == BuildingKind.ServicePoint) Put(i, strong, 1);
                     // with one in hand or picked, what is in its reach stands out among the rest
                     else if (missing > 0 || _reached.Contains(b.Id) || served!.Contains(b.Id)) Put(i, SpacesTone(missing), served!.Count == 0 || served.Contains(b.Id) ? 1 : 0.35f);
                     break;

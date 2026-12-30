@@ -6,7 +6,7 @@ public enum Adviser : byte { Homes, Shops, Industry, Roads, Power, Water, Sewage
 public enum AdviceGrade : byte { Fine, Trouble, Awful }
 
 /// <summary>What an adviser goes by; <see cref="None"/> while there is nothing to go by yet.</summary>
-public enum AdviceFact : byte { None, Happiness, Protest, CutProtest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched }
+public enum AdviceFact : byte { None, Happiness, Protest, CutProtest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched, NoPoint, FullPoint }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
 public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
@@ -42,7 +42,12 @@ public sealed partial class SimWorld
             case Adviser.Sewage:
                 return Share(AdviceFact.Cut, b => !b.Abandoned, b => !b.Sewered, 0, 0.1f);
             case Adviser.Garbage:
-                return Share(AdviceFact.Piles, b => !b.Abandoned, b => b.TrashPile, 0.05f, 0.2f);
+            {
+                var piles = Share(AdviceFact.Piles, b => !b.Abandoned, b => b.TrashPile, 0.05f, 0.2f);
+                // no truck and no depot help where only a walkway leads
+                return piles.Grade != AdviceGrade.Fine && Unserved(ServiceTrouble.NoPoint) is > 0 and var without && without * 2 > Buildings.Count(b => b is { Abandoned: false, TrashPile: true })
+                    ? piles with { Fact = AdviceFact.NoPoint, Value = without } : piles;
+            }
             case Adviser.Education:
                 return Reach(BuildingKind.ElementarySchool, CivicSpecs.SchoolsFromPopulation);
             case Adviser.Parks:
@@ -129,7 +134,7 @@ public sealed partial class SimWorld
     public IEnumerable<Building> MallsByCoachStop(IReadOnlyList<int> stops)
     {
         foreach (var b in Buildings)
-            if (b is { IsMall: true, Abandoned: false } && Array.Exists(b.Doors, d => stops.Any(s => Grid.FromIndex(d.Cell).ManhattanTo(Grid.FromIndex(s)) <= BusNetwork.WalkRadiusCells))) yield return b;
+            if (b is { IsMall: true, Abandoned: false } && Array.Exists(b.Doors, d => stops.Any(s => _onFootTo.Within(d.Foot, s, BusNetwork.WalkRadiusCells)))) yield return b;
     }
 
     /// <summary>Minutes the residents' commutes took on average over the last full day; 0 when nobody commuted.</summary>

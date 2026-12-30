@@ -267,7 +267,7 @@ public sealed partial class ResidentLife
         {
             var d = buildings.Lot(id).Cell.ManhattanTo(home.Cell);
             // too far to walk and nowhere to park: such firms are not to crowd out the others
-            if (commutes.CountsSpaces && d > ResidentSpecs.WalkCells && !commutes.MayDriveTo(id)) continue;
+            if (commutes.CountsSpaces && d > commutes.WalkCells && !commutes.MayDriveTo(id)) continue;
             var at = weighed.Count;
             while (at > 0 && dist[at - 1] > d) at--;
             if (at == dist.Length) continue;

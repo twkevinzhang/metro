@@ -208,7 +208,7 @@ public class SupplyTests
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var id = w.DeliveryIds.First();
         var had = park.LoadsWaiting;
-        typeof(SimWorld).GetMethod("OnDeliveryArrive", flags)!.Invoke(w, [id, true, 0f]);   // the lorry timed out
+        typeof(SimWorld).GetMethod("OnDeliveryArrive", flags)!.Invoke(w, [id, true, 0f, m.AccessCell]);   // the lorry timed out
         Assert.Equal(had + 1, park.LoadsWaiting);   // its load is back in the yard
         Assert.Empty(park.ServedMalls);
         Assert.Equal(0, m.ParkLoadsToday + m.OutsideLoadsToday);

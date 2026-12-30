@@ -237,7 +237,7 @@ public sealed partial class RoadNetwork
     public bool IsMerge(int cell) => Parts(cell) || _meetings[cell] is Meeting.Merge or Meeting.StreetMerge;
 
     /// <summary>Whether traffic lights, or whoever's turn it is, decide who goes here.</summary>
-    public bool HasLights(int cell) => IsIntersection(cell) && !IsMerge(cell) && !IsSmallRoundabout(cell);
+    public bool HasLights(int cell) => IsIntersection(cell) && !IsMerge(cell) && !IsSmallRoundabout(cell) && !Walkway[cell];
 
     /// <summary>Whether traffic turns from every lane at the end of a link: off a ramp into a street, and where a street ends in a ramp.</summary>
     public bool AllTurn(int link)

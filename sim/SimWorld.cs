@@ -71,6 +71,7 @@ public sealed partial class SimWorld
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
         Outsiders = new(View, mallStates, Clock, (from, to, share) => ResidentLife.BusyMinute(from, to, Clock.Weekday, share), OnOutsider);
         _restocking = new Restocking(View, mallStates, OnHaulEnded);
+        _points = NewServicePoints();
         _cornerShops = new CornerShops(View, BuildingAt);
         _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
     }
@@ -150,6 +151,8 @@ public sealed partial class SimWorld
             if (r[3] != 1) w.Roads.AddRamp(new(Grid.FromIndex(r[0]), (Dir4)r[1], r[2] == 1, r[3] == 2, (byte)r[4]));
         foreach (var cell in d.BusLanes ?? [])
             if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0) w.Roads.BusLane[cell] = true;
+        foreach (var cell in d.Walkways ?? [])
+            if (cell >= 0 && cell < Grid.CellCount && w.Roads.Lanes[cell] > 0 && !w.Roads.Highway[cell]) w.Roads.SetWalkway(cell);
         w.RestoreArterials(d.Arterials);
         var maxId = d.Buildings.Count == 0 ? -1 : d.Buildings.Max(b => b.Id);
         for (var i = 0; i <= maxId; i++) w.Buildings.Add(null);
@@ -182,6 +185,7 @@ public sealed partial class SimWorld
             b.LandState.MendedDays = bd.MendedDays;
             (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
+            b.ServiceState.LoadsToday = bd.ServiceLoads ?? 0;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
             if (bd.HappyBefore is [var commute, var health, var leisure, var atWork]) b.Happiness.Before = new(commute, health, leisure, atWork);
@@ -247,6 +251,7 @@ public sealed partial class SimWorld
         StepMetro();
         StepBuses();
         _footCommute.Step(Clock.PhysicsSeconds);
+        StepHandcarts();
         Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);

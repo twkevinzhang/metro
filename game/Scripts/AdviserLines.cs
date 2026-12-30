@@ -80,7 +80,7 @@ public static class AdviserLines
             AdviceFact.OutOfReach => string.Format(L10n.T("leftOut." + Service()), share),
             AdviceFact.Stretched => string.Format(L10n.T("short." + Service()), said.Value.ToString("0")),
             AdviceFact.Commute or AdviceFact.NoLine => string.Format(L10n.T(Named()), said.Value.ToString("0")),
-            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
+            AdviceFact.Burning or AdviceFact.Broken or AdviceFact.NoDepot or AdviceFact.NoSpaces or AdviceFact.NoSpacesNoRoom or AdviceFact.NoPoint or AdviceFact.FullPoint or AdviceFact.Jam or AdviceFact.NoMalls => string.Format(L10n.T(Named()), said.Value.ToString("0")),
             AdviceFact.Outsiders or AdviceFact.Unschooled => string.Format(L10n.T(Named()), said.Value.ToString("#,0")),
             AdviceFact.Happiness or AdviceFact.CutProtest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value)),
             AdviceFact.Protest => string.Format(L10n.T(Named()), Hud.MoodPercent(said.Value), (Happiness.EndsAt * 100).ToString("0")),
@@ -337,6 +337,10 @@ public static class AdviserLines
             ("老鼠開始挑食了，這不是好兆頭。", "The rats have become picky. That is not a good sign."),
             ("我會收垃圾，不會變魔術。", "I collect rubbish. I do not do magic."),
         ],
+        ["garbage.nopoint"] =
+        [
+            ("垃圾車開不進步行街。在街邊蓋座服務點，我就能去那裡收。", "My truck cannot get into the walking street. Build a service point beside it and I will collect there."),
+        ],
         ["garbage.awful"] =
         [
             ("垃圾山再高一點，就可以收門票了。", "A little higher and we can sell tickets to the summit."),
@@ -572,6 +576,15 @@ public static class AdviserLines
             ("沒有人找不到位子。我終於可以把報紙看完。", "Nobody goes without a space. I finally got to finish my paper."),
             ("位子夠停。再蓋下去，搭捷運的人就要變少囉。", "There are spaces enough. Build more and fewer will take the metro."),
             ("車都停得好好的，只有一台跨了兩格。我記住車牌了。", "Everybody parked nicely, except the one across two bays. I noted the plate."),
+        ],
+        ["parking.nopoint"] =
+        [
+            ("步行街上有人在等貨，貨車卻找不到地方卸。在街邊蓋座服務點吧。", "They are waiting for goods on the walking street, and the lorries have nowhere to unload. Build a service point beside it."),
+            ("車進不去，東西總得有人推進去。一座服務點，一面臨馬路、一面臨步行街。", "No cars in there, so somebody has to push the goods. One service point: a street on one side, the walking street on the other."),
+        ],
+        ["parking.fullpoint"] =
+        [
+            ("推車的人今天跑了四十趟，腿都軟了。再蓋一座服務點，分擔一下。", "The cart crew did forty rounds today and can hardly stand. Another service point would share the load."),
         ],
         ["parking.nospaces"] =
         [

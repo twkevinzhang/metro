@@ -18,6 +18,7 @@
     <ProjectReference Include="..\modules\OpenCity.Travel\OpenCity.Travel.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Land\OpenCity.Land.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Homes\OpenCity.Homes.csproj" />
+    <ProjectReference Include="..\modules\OpenCity.Servicing\OpenCity.Servicing.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Shops\OpenCity.Shops.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Industry\OpenCity.Industry.csproj" />
     <ProjectReference Include="..\modules\OpenCity.Finance\OpenCity.Finance.csproj" />

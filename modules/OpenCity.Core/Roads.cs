@@ -25,6 +25,33 @@ public sealed partial class RoadNetwork
     /// <summary>Nobody may drive on to it for now but the ambulance and the fire engine; whoever is there already may leave.</summary>
     public readonly bool[] Closed = new bool[NodeCount];
 
+    /// <summary>A street for people on foot (see section 75). Only the fire engine, the ambulance and the police drive on to it; whoever is there already may leave.</summary>
+    public readonly bool[] Walkway = new bool[NodeCount];
+
+    /// <summary>How many cells of it there are.</summary>
+    public int WalkwayCells { get; private set; }
+
+    /// <summary>Whether a link leads from the carriageway on to a walkway.</summary>
+    public bool LeadsOffRoad(int link) => WalkwayCells > 0 && !Walkway[link >> 2] && LinkTo(link) is >= 0 and var to && Walkway[to];
+
+    /// <summary>Whether a walkway joins the carriageway here. For cars that is no junction: the road runs on as if it were not there.</summary>
+    public bool MeetsWalkway(int cell)
+    {
+        if (WalkwayCells == 0 || Walkway[cell]) return false;
+        for (var d = 0; d < 4; d++)
+            if (Neighbor(cell, d) is >= 0 and var next && Walkway[next] && Lanes[next] > 0 && Meets(cell, next)) return true;
+        return false;
+    }
+
+    /// <summary>Whether two roads side by side lead into each other: a walkway only joins other walkways and plain streets on the ground.</summary>
+    public bool Meets(int a, int b) => WalkwayCells == 0 || Walkway[a] == Walkway[b] || TakesWalkway(Walkway[a] ? b : a);
+
+    private bool TakesWalkway(int street) =>
+        street < Grid.CellCount && !Highway[street] && !IsRing(street) && !IsSmallRoundabout(street) && !IsOverpass(street) && !IsMerge(street) && !IsBeside(street) && !IsRamp(street);
+
+    /// <summary>Whether the road goes on for cars from one cell to the next.</summary>
+    public bool RunsOnTo(int cell, int next) => IsRoad(next) && (WalkwayCells == 0 || (Walkway[cell] ? Meets(cell, next) : !Walkway[next]));
+
     /// <summary>Whether a link leads from an open road on to a closed one.</summary>
     public bool ShutsOut(int link) => LinkTo(link) is >= 0 and var to && Closed[to] && !Closed[link >> 2];
 
@@ -112,6 +139,7 @@ public sealed partial class RoadNetwork
         if (to < 0 || Lanes[to] == 0) return false;
         // a ramp at the side is driven one way only, though another may use the same place the other way
         if (IsAside(from) || IsAside(to)) return _tracks[link] is not null;
+        if (!Meets(from, to)) return false;
         var opp = (sbyte)((Dir4)(link & 3)).Opposite();
         return OneWay[from] != opp && OneWay[to] != opp;
     }
@@ -142,7 +170,7 @@ public sealed partial class RoadNetwork
     {
         var n = 0;
         for (var d = 0; d < 4; d++)
-            if (IsRoad(Neighbor(cell, d))) n++;
+            if (RunsOnTo(cell, Neighbor(cell, d))) n++;
         return n;
     }
 
@@ -202,7 +230,7 @@ public sealed partial class RoadNetwork
         var n = 0;
         for (var d = 0; d < 4; d++)
         {
-            if (!IsRoad(Neighbor(cell, d))) continue;
+            if (!RunsOnTo(cell, Neighbor(cell, d))) continue;
             if (n == 0) dirA = d; else dirB = d;
             n++;
         }
@@ -272,7 +300,7 @@ public sealed partial class RoadNetwork
         }
         if (IsBend(to, out var a, out var b)) d = a == ((d + 2) & 3) ? b : a;
         var on = LinkId(to, d);
-        return LinkExists(on) ? on : -1;
+        return LinkExists(on) && !LeadsOffRoad(on) ? on : -1;
     }
 
     public const float LaneWidth = 3.5f;
@@ -338,7 +366,21 @@ public sealed partial class RoadNetwork
     {
         if (Lanes[cell] == 0 && lanes > 0) RoadCellCount++;
         if (Lanes[cell] > 0 && lanes == 0) { RoadCellCount--; OneWay[cell] = -1; BusLane[cell] = false; Highway[cell] = false; if (cell < Grid.CellCount) Arterial[cell] = 0; }
+        if (Walkway[cell])
+        {
+            Walkway[cell] = false;
+            WalkwayCells--;
+        }
         Lanes[cell] = lanes;
+        Version++;
+    }
+
+    /// <summary>Makes a street on the ground, or open land, a street for people on foot.</summary>
+    internal void SetWalkway(int cell)
+    {
+        Set(cell, 2);
+        (OneWay[cell], BusLane[cell], Arterial[cell], Walkway[cell]) = (-1, false, 0, true);
+        WalkwayCells++;
         Version++;
     }
 

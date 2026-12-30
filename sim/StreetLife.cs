@@ -7,7 +7,9 @@ namespace OpenCity.Sim;
 /// <param name="Look">The same number for the same person, always.</param>
 /// <param name="Gone">Metres walked so far, for the swing of the legs.</param>
 /// <param name="Wet">On a bridge.</param>
-public readonly record struct WalkerView(float X, float Z, float Heading, int Look, float Gone, bool Moving, bool Wet);
+/// <param name="Up">How far up a footbridge, 0 to 1.</param>
+/// <param name="Cart">With a handcart.</param>
+public readonly record struct WalkerView(float X, float Z, float Heading, int Look, float Gone, bool Moving, bool Wet, float Up = 0, bool Cart = false);
 
 /// <summary>
 /// The people on the pavements: passengers on their way to and from their rides, and residents who stroll to the corner shop or a park nearby.
@@ -59,12 +61,17 @@ public sealed partial class StreetLife
         internal float Gone;
         internal int Seen;
 
+        /// <summary>They push goods or garbage.</summary>
+        public bool Cart { get; internal init; }
+
         internal bool Strolls => Target >= 0;
     }
 
     private readonly Dictionary<int, Walker> _riders = [];
     private readonly List<Walker> _strollers = [];
     private readonly List<OnFoot> _onFoot = [];
+    private readonly Dictionary<Handcart, Walker> _carts = [];
+    private readonly List<Handcart> _pushed = [];
     private readonly int[] _carOn = new int[Grid.CellCount];
     private readonly List<(float Far, WalkerView View)> _near = [];
     /// <summary>Those near the view who have yet to find their way.</summary>
@@ -77,7 +84,7 @@ public sealed partial class StreetLife
     private int _laid, _look, _frame;
 
     /// <summary>Everybody on foot now, seen or not. Whoever is inside a shop or a park is among them.</summary>
-    public IEnumerable<Walker> Walkers => _riders.Values.Concat(_strollers);
+    public IEnumerable<Walker> Walkers => _riders.Values.Concat(_strollers).Concat(_carts.Values);
 
     /// <summary>Metres from the middle of the view to the last of those shown, when there were too many to show all.</summary>
     public float Reach { get; private set; }
@@ -119,6 +126,9 @@ public sealed partial class StreetLife
         _asking.Clear();
         foreach (var p in _riders.Values)
             if (only is null || only.Contains(p.Token)) Show(p);
+            else Keep(p);
+        foreach (var p in _carts.Values)
+            if (only is null) Show(p);
             else Keep(p);
         for (var i = _strollers.Count - 1; i >= 0; i--)
         {
@@ -183,7 +193,7 @@ public sealed partial class StreetLife
             var far = Distance(px - x, pz - z);
             if (far > reach) return;
             var cell = Grid.Index((int)(px / Grid.CellMeters), (int)(pz / Grid.CellMeters));
-            _near.Add((far, new(px, pz, heading, p.Resident >= 0 ? p.Resident : p.Token, p.Gone, p.Moving, w.Water[cell])));
+            _near.Add((far, new(px, pz, heading, p.Resident >= 0 ? p.Resident : p.Token, p.Gone, p.Moving, w.Water[cell], p.Path!.Up(p.Gone), p.Cart)));
         }
     }
 
@@ -201,6 +211,7 @@ public sealed partial class StreetLife
     {
         _world = w;
         _riders.Clear();
+        _carts.Clear();
         _strollers.Clear();
         _known.Clear();
         _planned = -1;
@@ -211,12 +222,13 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Metres from the kerb to where people walk: clear of what is planted there, and on what is paved (see RoadRenderer.Sidewalks).</summary>
-    internal static float OutFrom(SimWorld w, int cell, int side)
+    public static float OutFrom(SimWorld w, int cell, int side)
     {
         // between the lamp posts, 1.2 out, and the edge of what is paved; and short of the wooden poles, 3.2 out
         const float narrow = 1.8f, paved = 2.6f, beyondTrees = 4.3f;
         var lanes = w.Roads.Lanes[cell];
-        if (w.Water[cell] || w.Roads.IsCovered(cell)) return narrow;
+        // on a walkway clear of the trees in the middle
+        if (w.Roads.Walkway[cell] || w.Water[cell] || w.Roads.IsCovered(cell)) return narrow;
         if (lanes >= 6) return 0.65f;
         var land = Grid.Neighbor(cell, side);
         if (land < 0 || w.Zones[land] == ZoneType.None) return narrow;
@@ -252,6 +264,34 @@ public sealed partial class StreetLife
         }
         foreach (var (token, p) in _riders)
             if (p.Seen != _look) _riders.Remove(token);
+        LookAtCarts(w);
+    }
+
+    private void LookAtCarts(SimWorld w)
+    {
+        w.Handcarts(_pushed);
+        foreach (var c in _pushed)
+        {
+            if (!_carts.TryGetValue(c, out var p))
+            {
+                if (Ends(w, c.From, c.To) is not var (from, to)) continue;
+                _carts[c] = p = new Walker { Token = HashCode.Combine(c.From, c.To, (int)c.Left), Resident = -1, From = from, To = to, Left = c.Left, Due = c.Due, Cart = true };
+            }
+            p.Seen = _look;
+        }
+        foreach (var (cart, p) in _carts)
+            if (p.Seen != _look) _carts.Remove(cart);
+    }
+
+    /// <summary>The doors onto the walkways that two buildings have nearest to each other.</summary>
+    private static (Footing From, Footing To)? Ends(SimWorld w, int from, int to)
+    {
+        (Footing, Footing)? best = null;
+        var least = int.MaxValue;
+        foreach (var a in w.DoorsOf(from))
+            foreach (var b in w.DoorsOf(to))
+                if (a.OnFoot && b.OnFoot && Grid.FromIndex(a.Cell).ManhattanTo(Grid.FromIndex(b.Cell)) is var far && far < least) (best, least) = ((a.Foot, b.Foot), far);
+        return best;
     }
 
     private static (Footing At, int Building)? End(SimWorld w, WalkEnd end)
@@ -348,7 +388,7 @@ public sealed partial class StreetLife
     }
 
     /// <summary>Whether cars have the crossing: those along the arm have green, or without lights one is coming and does not wait for people on foot.</summary>
-    private bool Blocked(SimWorld w, Crossing c) => w.Roads.HasLights(c.Cell) ? w.Traffic.IsGreen(c.Cell, c.Arm) : _carOn[c.Cell] == _frame && !(c.Midway && w.Traffic.LetsAcross(c.Cell, (c.To - c.From) / Pace));
+    private bool Blocked(SimWorld w, Crossing c) => !c.Bridge && (w.Roads.HasLights(c.Cell) ? w.Traffic.IsGreen(c.Cell, c.Arm) : _carOn[c.Cell] == _frame && !(c.Midway && w.Traffic.LetsAcross(c.Cell, (c.To - c.From) / Pace)));
 
     /// <summary>Streets have changed: whoever finds the way ahead gone has to look for another.</summary>
     private void Reconsider(Walker p)

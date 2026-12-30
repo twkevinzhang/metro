@@ -24,6 +24,7 @@ public sealed partial class SimWorld
     {
         var why = raised ? WhyNoDeck(a, b, OneWayLanes) : WhyNoRoad(a, b, OneWayLanes);
         if (why != Obstacle.None) return why;
+        if (!raised && Rect(a, b).Any(c => Roads.Walkway[Grid.Index(c)])) return Obstacle.Walkway;
         if (Rect(a, b).Any(InElevated)) return Obstacle.Interchange;
         if (Rect(a, b).Any(c => Roads.IsRamp(NodeAt(c, raised)))) return Obstacle.Ramp;
         if (!raised && Rect(a, b).All(HighwayAt)) return Obstacle.Highway;
@@ -94,6 +95,7 @@ public sealed partial class SimWorld
         var node = NodeAt(cell, raised);
         var (horizontal, vertical) = Along(cell, raised);
         return Roads.Highway[node] ? Obstacle.Highway
+            : Roads.Walkway[node] ? Obstacle.Walkway
             : InElevated(cell) ? Obstacle.Interchange
             : Roads.IsRamp(node) ? Obstacle.Ramp
             : Roads.IsRing(node) ? Obstacle.Roundabout
@@ -137,7 +139,7 @@ public sealed partial class SimWorld
         foreach (var d in new[] { axis, axis.Opposite() })
         {
             var step = Dirs.Offsets[(int)d];
-            for (var c = start + step; HasRoad(c, raised) && !Crosses(NodeAt(c, raised)) && !Roads.IsRamp(NodeAt(c, raised)) && !InElevated(c) && IsStraight(c); c += step) yield return c;
+            for (var c = start + step; HasRoad(c, raised) && !Roads.Walkway[NodeAt(c, raised)] && !Crosses(NodeAt(c, raised)) && !Roads.IsRamp(NodeAt(c, raised)) && !InElevated(c) && IsStraight(c); c += step) yield return c;
         }
 
         bool IsStraight(Int2 c)

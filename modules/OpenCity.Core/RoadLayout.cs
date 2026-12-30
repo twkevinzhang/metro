@@ -7,7 +7,7 @@ public sealed partial class RoadNetwork
     {
         private readonly byte[] _lanes = [.. roads.Lanes], _arterial = [.. roads.Arterial], _under = [.. roads._under];
         private readonly sbyte[] _oneWay = [.. roads.OneWay], _levels = [.. roads._levels];
-        private readonly bool[] _busLane = [.. roads.BusLane], _highway = [.. roads.Highway];
+        private readonly bool[] _busLane = [.. roads.BusLane], _highway = [.. roads.Highway], _walkway = [.. roads.Walkway];
         private readonly Round[] _round = [.. roads._round];
         private readonly Meeting[] _meetings = [.. roads._meetings];
         private readonly Ramp[] _ramps = [.. roads._ramps];
@@ -19,7 +19,7 @@ public sealed partial class RoadNetwork
         {
             var cells = new HashSet<int>();
             for (var node = 0; node < NodeCount; node++)
-                if (roads.Lanes[node] != _lanes[node] || roads.OneWay[node] != _oneWay[node] || roads.BusLane[node] != _busLane[node] || roads.Highway[node] != _highway[node]
+                if (roads.Lanes[node] != _lanes[node] || roads.OneWay[node] != _oneWay[node] || roads.BusLane[node] != _busLane[node] || roads.Highway[node] != _highway[node] || roads.Walkway[node] != _walkway[node]
                     || roads._round[node] != _round[node] || roads._meetings[node] != _meetings[node]) cells.Add(CellOf(node));
             for (var cell = 0; cell < Grid.CellCount; cell++)
                 if (roads.Arterial[cell] != _arterial[cell]) cells.Add(cell);
@@ -35,6 +35,8 @@ public sealed partial class RoadNetwork
             _levels.CopyTo(roads._levels, 0);
             _busLane.CopyTo(roads.BusLane, 0);
             _highway.CopyTo(roads.Highway, 0);
+            _walkway.CopyTo(roads.Walkway, 0);
+            roads.WalkwayCells = _walkway.Count(w => w);
             _round.CopyTo(roads._round, 0);
             _meetings.CopyTo(roads._meetings, 0);
             Refill(roads._ramps, _ramps);

@@ -39,6 +39,7 @@ public sealed partial class SimWorld
         }
 
         public bool CountsSpaces => w.NeedsParking;
+        public int WalkCells => w._onFootTo.Most(ResidentSpecs.WalkCells);
 
         public bool MayDriveTo(int firm) => w.SpaceNear(firm) || ParksAndRidesTo(firm);
 
@@ -63,7 +64,7 @@ public sealed partial class SimWorld
             var token = w.People.Token(resident);
             w._parks.Fulfil(token);
             var home = w.People.Home[resident];
-            var from = home >= 0 ? w.CarDoors(home) : Doors.Street(w.GateFor(w.CarDoors(firm), token, inbound: true));
+            var from = home >= 0 ? w.CarDoors(home) : Doors.Street(w.GateFor(w.CarsGetTo(firm), token, inbound: true));
             if (by == ShopMode.Car && w.ExpectSpace(firm, token, from, drove: false, w.Traffic.Paths) is { } space) w._parks.Promise(space.Place, token);
             else if (by == ShopMode.ParkRide && ParkRide(resident, token, home, firm, null, rode: false) is { } on) w._parks.Promise(on.Lot.Place, token);
         }
@@ -90,7 +91,7 @@ public sealed partial class SimWorld
         {
             if (_waysIn.TryGetValue(firm, out var known)) return known;
             var doors = w.DoorsOf(firm);
-            return _waysIn[firm] = (w.GateFor(Doors.ForCars(doors), firm, inbound: true), doors.Length == 0 ? NoRides : w.RideBetween(OffMap, doors, atRush: true));
+            return _waysIn[firm] = (w.GateFor(w.CarsGetTo(firm), firm, inbound: true), doors.Length == 0 ? NoRides : w.RideBetween(OffMap, doors, atRush: true));
         }
 
         /// <summary>Whether somebody drives to a firm as it is, as far as is known.</summary>

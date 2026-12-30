@@ -22,7 +22,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
+            if (Roads.Lanes[i] == lanes && !Roads.Walkway[i] || Roads.Highway[i]) continue;
             cost += RoadCost(i, lanes);
             if (BuildingAt[i] >= 0) cost += Specs.BulldozeCost;
         }
@@ -44,7 +44,7 @@ public sealed partial class SimWorld
         foreach (var c in Rect(a, b))
         {
             var i = Grid.Index(c);
-            if (Roads.Lanes[i] == lanes || Roads.Highway[i]) continue;
+            if (Roads.Lanes[i] == lanes && !Roads.Walkway[i] || Roads.Highway[i]) continue;
             if (BuildingAt[i] >= 0) Demolish(BuildingAt[i]);
             _land.Clear(i);
             Roads.Set(i, lanes);

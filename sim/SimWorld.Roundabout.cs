@@ -21,6 +21,7 @@ public sealed partial class SimWorld
             if (InterchangeAt(c) is not null) return Obstacle.Interchange;
             if (Roads.RoundaboutAt(c) is not null && !(grows && c == centre)) return Obstacle.Roundabout;
             if (Roads.Highway[on]) return Obstacle.Highway;
+            if (Roads.Walkway[on]) return Obstacle.Walkway;
             if (IsGate(on)) return Obstacle.Edge;
             if (Roads.RampAt(c) is not null || Roads.IsBeside(on) || Roads.Ramps.Any(r => r.From == on || r.To == on)) return Obstacle.Ramp;
             if (Roads.IsCovered(on)) return Obstacle.Deck;

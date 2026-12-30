@@ -49,14 +49,17 @@ public sealed partial class SimWorld
     {
         var wanted = EventSpecs.Venue(kind);
         foreach (var b in Buildings)
-            if (b is { AccessCell: >= 0 } && b.Kind == wanted) yield return b;
+            if (b is { AccessCell: >= 0 } && b.Kind == wanted && GuestsGetTo(b)) yield return b;
     }
 
     /// <summary>Whether this event can be booked now; if not, the first thing that stands in the way.</summary>
     public BookRefusal CanBook(in Booking b) => Bookings.Check(b, Clock.Day, Budget.Money, VenueFits(b));
 
     private bool VenueFits(in Booking b) => b.Kind == EventKind.Election ? EventVenues(b.Kind).Any()
-        : b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { AccessCell: >= 0 } venue && venue.Kind == EventSpecs.Venue(b.Kind);
+        : b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { AccessCell: >= 0 } venue && venue.Kind == EventSpecs.Venue(b.Kind) && GuestsGetTo(venue);
+
+    /// <summary>Most guests of a show come by car: it cannot be held where none gets to. To a school people walk.</summary>
+    private static bool GuestsGetTo(Building venue) => !Specs.IsPark(venue.Kind) || !Doors.OnlyOnFoot(venue.Doors);
 
     /// <summary>Books an event and pays for it. An election has neither a size nor a place of its own.</summary>
     public bool BookEvent(EventKind kind, EventSize size, int venue, int day)
@@ -177,7 +180,7 @@ public sealed partial class SimWorld
         Doorway[] from = Doors.ForCars(leaves.Doors ?? []), to = Doors.ForCars(goes.Doors ?? []);
         if (comingIn) from = Doors.Street(GateFor(to, token, inbound: true));
         if (goingOut) to = Doors.Street(GateFor(from, token, inbound: false));
-        if (!comingIn && from.Length == 0 || !goingOut && to.Length == 0)
+        if (leaves.Doors is { Length: 0 } || goes.Doors is { Length: 0 })
         {
             PersonTripEnded(token, true, 0);
             return false;

@@ -130,6 +130,18 @@ public sealed record ToggleBusStop(Int2 Cell) : ISimCommand
     public void Apply(SimWorld w) => w.ToggleBusStop(Cell);
 }
 
+/// <inheritdoc cref="SimWorld.PlaceWalkway"/>
+public sealed record PlaceWalkway(Int2 A, Int2 B) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceWalkway(A, B);
+}
+
+/// <inheritdoc cref="SimWorld.ToggleFootbridge"/>
+public sealed record ToggleFootbridge(Int2 Cell) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ToggleFootbridge(Cell);
+}
+
 public sealed record ToggleCrosswalk(Int2 Cell) : ISimCommand
 {
     public void Apply(SimWorld w) => w.ToggleCrosswalk(Cell);

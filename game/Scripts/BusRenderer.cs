@@ -140,7 +140,7 @@ public partial class BusRenderer : Node3D
             foreach (var cell in w.Buses.Stops.Keys)
             {
                 if (w.Buses.IsOutside(cell)) continue;
-                var horizontal = w.Roads.IsRoad(Grid.Neighbor(cell, 0)) || w.Roads.IsRoad(Grid.Neighbor(cell, 2));
+                var horizontal = w.Roads.RunsOnTo(cell, Grid.Neighbor(cell, 0)) || w.Roads.RunsOnTo(cell, Grid.Neighbor(cell, 2));
                 _stops.Add((cell, Center(cell), horizontal, w.Roads.Lanes[cell] * 3.5f / 2));
                 _places.Add((Center(cell) + Aside(1), Center(cell) + Aside(-1)));
 

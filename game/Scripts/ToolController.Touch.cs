@@ -13,7 +13,7 @@ public partial class ToolController
     public static Way WayOf(Tool t) => t switch
     {
         Tool.Inspect => Way.Look,
-        Tool.Bulldoze or Tool.BusLane or Tool.ZoneR or Tool.ZoneC => Way.Span,
+        Tool.Bulldoze or Tool.BusLane or Tool.Walkway or Tool.ZoneR or Tool.ZoneC => Way.Span,
         Tool.MetroLine or Tool.BusLine => Way.Stops,
         Tool.CopyZones => Way.Lift,
         Tool.Event => Way.Venue,
@@ -37,7 +37,7 @@ public partial class ToolController
             if (Reaches(at, end) || Draft.Way == Way.Spot && under is { } on && _laid.Contains(on)) return Grip.End;
             if (Draft.Start is { } start && Reaches(at, start)) return Grip.Start;
         }
-        if (under is not { } c || !IsRoad(Tool) && Tool != Tool.BusLane) return Grip.Map;
+        if (under is not { } c || !IsRoad(Tool) && Tool is not (Tool.BusLane or Tool.Walkway)) return Grip.Map;
         var road = false;
         _main.Host.ReadLocked(w => road = w.Roads.IsRoad(c) || Raised && w.Roads.IsCovered(Grid.Index(c)));
         return road ? Grip.Land : Grip.Map;

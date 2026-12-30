@@ -6,7 +6,7 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
     ElementarySchool = 6, HighSchool = 7, University = 8, SmallPark = 9, LargePark = 10,
     PoliceStation = 11, FireStation = 12, Clinic = 13,
     Playground = 14, AmusementPark = 15, SportsPark = 16, MetroPortal = 17, BusDepot = 18, CoachTerminal = 19,
-    CarPark = 20, ParkingGarage = 21,
+    CarPark = 20, ParkingGarage = 21, ServicePoint = 22,
 }
 
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>
@@ -16,7 +16,10 @@ public enum IndustryKind : byte { None = 0, Manufacturing = 1, Logistics = 2, El
 public enum Schooling : byte { None = 0, Elementary = 1, HighSchool = 2, University = 3 }
 
 /// <summary>Why no firm will move onto a prepared cell.</summary>
-public enum IndustryBlock : byte { None, NotIndustry, Education, Road, Customers, ShopNearby }
+public enum IndustryBlock : byte { None, NotIndustry, Education, Road, Customers, ShopNearby,
+    /// <summary>Lorries do not get there: there is nothing but a walkway beside it.</summary>
+    OnWalkway,
+}
 
 /// <summary>Why whoever is in a building would rather move, see <see cref="MoveOut"/>. Customers: what closed a mall.</summary>
 public enum ExitReason : byte

@@ -55,6 +55,7 @@ public sealed class Building
     public bool Watered { get => UtilityState.Watered; set => UtilityState.Watered = value; }
     public bool Sewered { get => UtilityState.Sewered; set => UtilityState.Sewered = value; }
 
+    public ServiceState ServiceState { get; } = new();
     public GarbageState GarbageState { get; } = new();
     public int Garbage { get => GarbageState.Garbage; set => GarbageState.Garbage = value; }
     public int LastCollectedDay { get => GarbageState.LastCollectedDay; set => GarbageState.LastCollectedDay = value; }
@@ -217,7 +218,7 @@ public static class Specs
     public static int Size(BuildingKind k) => k switch
     {
         BuildingKind.University or BuildingKind.AmusementPark => 3,
-        BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.SmallPark or BuildingKind.Playground or BuildingKind.Zoned => 1,
+        BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.SmallPark or BuildingKind.Playground or BuildingKind.Zoned or BuildingKind.ServicePoint => 1,
         _ => 2,
     };
 
@@ -243,11 +244,12 @@ public static class Specs
         BuildingKind.CoachTerminal => CoachTerminalCost,
         BuildingKind.CarPark => CarParkCost,
         BuildingKind.ParkingGarage => ParkingGarageCost,
+        BuildingKind.ServicePoint => ServiceSpecs.Cost,
         _ => WaterPumpCost,
     };
     /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals and car parks cost the same in any.</summary>
     public static long UtilityUpkeep(BuildingKind k, double factor) =>
-        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage or BuildingKind.ServicePoint ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
 
     /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
@@ -271,6 +273,7 @@ public static class Specs
         BuildingKind.CoachTerminal => CoachTerminalUpkeep,
         BuildingKind.CarPark => CarParkUpkeep,
         BuildingKind.ParkingGarage => ParkingGarageUpkeep,
+        BuildingKind.ServicePoint => ServiceSpecs.Upkeep,
         _ => WaterPumpUpkeep,
     };
 }

@@ -21,7 +21,7 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
     /// <summary>Metres somebody goes who is out already.</summary>
     private const float Farthest = 2400;
 
-    private readonly record struct Walk(float Seconds, Crossing[] Over);
+    private readonly record struct Walk(float Seconds, (int Cell, float From, float To)[] Over);
 
     /// <summary>By <see cref="Key"/>: this is asked for all the time, and a plain number is found faster than two places.</summary>
     private readonly Dictionary<long, float> _seconds = [];
@@ -31,8 +31,21 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
     private readonly HashSet<int> _seen = [];
     private (int Roads, int Crossings) _version = (-1, -1);
 
-    /// <summary>The same for people who walk all the way: not farther than <see cref="MaxCells"/>.</summary>
+    /// <summary>The share of each way that leads along walkways, where it is known.</summary>
+    private readonly Dictionary<long, float> _shares = [];
+
+    /// <summary>The same for people who walk all the way: not farther than <see cref="MaxCells"/>, or than that along a walkway.</summary>
     public float AllTheWay(Doorsteps from, Doorsteps to) => Shortest(from, to, MaxCells).Seconds;
+
+    public bool HasWalkways => roads.WalkwayCells > 0;
+
+    public float OnWalkways(Footing from, Footing to)
+    {
+        if (roads.WalkwayCells == 0 || !InBounds(from) || !InBounds(to)) return 0;
+        Refresh();
+        OneWay(from, to);
+        return _shares.TryGetValue(Key(from, to), out var share) || _shares.TryGetValue(Key(to, from), out share) ? share : 0;
+    }
 
     public float Seconds(Doorsteps from, Doorsteps to) => Shortest(from, to, int.MaxValue).Seconds;
 
@@ -58,7 +71,7 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
         for (var j = 0; j < to.Count; j++)
         {
             var (a, b) = (from[i], to[j]);
-            if (InBounds(a) && InBounds(b) && (cells == int.MaxValue || Between(a, b) <= cells) && OneWay(a, b) is var t && t < best.Seconds) best = (a, b, t);
+            if (InBounds(a) && InBounds(b) && (cells == int.MaxValue || this.Within(a, b, cells)) && OneWay(a, b) is var t && t < best.Seconds) best = (a, b, t);
         }
         return best;
     }
@@ -90,9 +103,9 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
         {
             var path = ByRampsOnly(from, to) ? null : paths.Route(from, to, Farthest);
             walk = _walks[(from, to)] = path is null ? new(Straight(from, to), [])
-                : new(Math.Max(Grid.CellMeters, path.Length) / Speed, path.Crossings.ToArray().Where(c => c.Midway).ToArray());
+                : new(path.Seconds, path.Crossings.ToArray().Where(c => c is { Midway: true, Bridge: false }).Select(c => (c.Cell, c.From / Speed + path.Stairs(c.From), c.To / Speed + path.Stairs(c.From))).ToArray());
         }
-        foreach (var c in walk.Over) _ahead.Enqueue((c.Cell, now + c.To / Speed), now + Math.Max(0, c.From / Speed - Notice));
+        foreach (var c in walk.Over) _ahead.Enqueue((c.Cell, now + c.To), now + Math.Max(0, c.From - Notice));
         return walk.Seconds;
     }
 
@@ -119,6 +132,7 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
         if (_version == version) return;
         _version = version;
         _seconds.Clear();
+        _shares.Clear();
         _walks.Clear();
     }
 
@@ -129,8 +143,9 @@ public sealed class WalkingDistance(RoadNetwork roads, Func<Crossings> crossings
         var cells = Between(from, to);
         if (from.Cell == to.Cell && (from.Side == to.Side || from.Side < 0 || to.Side < 0) || ByRampsOnly(from, to)) return Straight(from, to);
         // the search counts a few steps back and forth at the corners that nobody takes in the end
-        var metres = paths.Route(from, to, Limit(cells) * 1.5f) is { } path ? Math.Max(Grid.CellMeters, path.Length) : float.PositiveInfinity;
-        return metres <= Limit(cells) ? metres / Speed : float.PositiveInfinity;
+        if (paths.Route(from, to, Limit(cells) * 1.5f) is not { } path) return float.PositiveInfinity;
+        if (roads.WalkwayCells > 0 && path.On(roads.Walkway) is > 0 and var share) _shares[Key(from, to)] = share;
+        return path.Seconds <= Limit(cells) / Speed ? path.Seconds : float.PositiveInfinity;
     }
 
     /// <summary>Whether the only way leads under a ramp, where one gets through but there is no pavement.</summary>

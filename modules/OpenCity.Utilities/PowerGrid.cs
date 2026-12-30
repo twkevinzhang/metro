@@ -28,7 +28,7 @@ public sealed class PowerGrid
             if (states[id] is not { } s) continue;
             var kind = buildings.Lot(id).Kind;
             s.Powered = kind == BuildingKind.PowerPlant;
-            s.Watered = kind == BuildingKind.WaterPump;
+            s.Watered = kind is BuildingKind.WaterPump or BuildingKind.ServicePoint; // which takes none
             s.Sewered = kind == BuildingKind.SewagePlant;
         }
         PowerSpare = Supply(BuildingKind.PowerPlant, _powerReach, static s => s.Powered = true);

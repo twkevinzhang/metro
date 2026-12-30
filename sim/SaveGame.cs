@@ -43,6 +43,11 @@ public static class SaveGame
         /// <summary>Cells where the player laid a crosswalk, and where one that came by itself was taken away.</summary>
         public List<int>? Crosswalks { get; set; }
         public List<int>? NoCrosswalks { get; set; }
+        /// <summary>Cells of walkway, and those with a footbridge over them. Null where there are none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<int>? Walkways { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<int>? Footbridges { get; set; }
         /// <summary>Terrain, highway and density are null in saves made before they existed (flat land, one gate, all high density).</summary>
         public byte[]? Water { get; set; }
         public byte[]? LowDensity { get; set; }
@@ -249,6 +254,9 @@ public static class SaveGame
         public int? RushCoaches { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Door { get; set; }
+        /// <summary>Service points: loads that came by way of it since midnight.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? ServiceLoads { get; set; }
     }
 
     public sealed class MallData
@@ -350,6 +358,8 @@ public static class SaveGame
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, RushBuses = l.Rush == l.Vehicles ? null : l.Rush, Color = l.Color }).ToList(),
             Crosswalks = [.. w.Crossings.Placed.Order()],
             NoCrosswalks = [.. w.Crossings.Taken.Order()],
+            Walkways = w.Roads.WalkwayCells > 0 ? Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Walkway[i]).ToList() : null,
+            Footbridges = w.Crossings.Bridges.Count > 0 ? [.. w.Crossings.Bridges.Order()] : null,
             BusLanes = Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.BusLane[i]).ToList(),
             Arterials = w.CaptureArterials(),
             Water = w.HasWater ? w.Water.Select(b => (byte)(b ? 1 : 0)).ToArray() : null,
@@ -400,6 +410,7 @@ public static class SaveGame
                 Deliveries = b.DeliveriesToday,
                 Coaches = w.Buses.CoachesOf(b.Id)?.Buses, RushCoaches = w.Buses.CoachesOf(b.Id) is { } coaches && coaches.RushBuses != coaches.Buses ? coaches.RushBuses : null, Door = b.Kind == BuildingKind.CoachTerminal || Specs.IsCarPark(b.Kind) ? b.AccessCell : null,
                 Parking = w.CaptureParking(b.Id),
+                ServiceLoads = b.ServiceState.LoadsToday > 0 ? b.ServiceState.LoadsToday : null,
                 Exports = b.ExportsToday, ExportsYesterday = b.ExportsYesterday,
                 Thefts = b.CivicState.GotAway,
                 Unsaved = b.CivicState.Unsaved,

@@ -40,7 +40,9 @@ public sealed partial class SimWorld
                 var mall = park >= 0 ? null : ShortMallFor(b);
                 state.Stranded = park < 0 && mall is null;
                 if (state.Stranded) break;
-                var way = Traffic.Paths.Quickest(Doors.ForCars(b.Doors), Doors.ForCars((mall ?? Buildings[park]!).Doors));
+                var unloads = mall is null ? default : UnloadsAt(mall);
+                if (mall is not null && unloads.Lot != mall.Id) Buildings[unloads.Lot]!.ServiceState.LoadsToday++;
+                var way = Traffic.Paths.Quickest(Doors.ForCars(b.Doors), mall is null ? Doors.ForCars(Buildings[park]!.Doors) : unloads.Doors);
                 var dest = way.To.Cell;
                 FreightDestinations.Add(dest);
                 if (mall is not null) _factoryLoads[_freight.NextRound] = (mall.Id, mall.Seed, _restocking.Expect(mall.Id));
@@ -60,7 +62,7 @@ public sealed partial class SimWorld
         foreach (var m in Buildings)
         {
             if (m is not { IsMall: true } || !_restocking.IsDue(m.Id)) continue;
-            var time = Traffic.Paths.Seconds(Doors.ForCars(factory.Doors), Doors.ForCars(m.Doors));
+            var time = Traffic.Paths.Seconds(Doors.ForCars(factory.Doors), UnloadsAt(m).Doors);
             if (time >= best) continue;
             (best, found) = (time, m);
         }
@@ -88,9 +90,12 @@ public sealed partial class SimWorld
         }
     }
 
-    private void OnLorryArrive(int id, bool failed, float travel)
+    private void OnLorryArrive(int id, bool failed, float travel, int at)
     {
-        if (_factoryLoads.Remove(id, out var load) && Buildings.ElementAtOrDefault(load.Mall)?.Seed == load.Seed) _restocking.Receive(load.Mall, load.Load, failed);
+        if (_factoryLoads.Remove(id, out var load) && Buildings.ElementAtOrDefault(load.Mall)?.Seed == load.Seed) Unloaded(load.Mall, at, failed, lost =>
+        {
+            if (Buildings.ElementAtOrDefault(load.Mall)?.Seed == load.Seed) _restocking.Receive(load.Mall, load.Load, lost);
+        });
         _freight.Arrived(id, failed, travel);
     }
 

@@ -9,7 +9,7 @@ internal readonly record struct Station(int Id, Int2 Cell, bool IsPortal, Doorwa
 }
 
 /// <summary>Where the stations stand. Looked up each time: a station can move, and new streets give it another door.</summary>
-internal sealed class StationMap(IBuildings buildings)
+internal sealed class StationMap(IBuildings buildings, IFootways? feet = null)
 {
     /// <summary>A station or portal; both are stops of a line.</summary>
     public Station? Stop(int id) =>
@@ -33,7 +33,17 @@ internal sealed class StationMap(IBuildings buildings)
         if (from.Cell == RidePlan.OffMap) return IsPortal(stop);
         if (Station(stop) is not { } s || !IsOpen(stop)) return false;
         for (var i = 0; i < from.Count; i++)
-            if (from[i].Cell >= 0 && s.Cell.ManhattanTo(Grid.FromIndex(from[i].Cell)) <= MetroNetwork.WalkRadiusCells) return true;
+            if (from[i].Cell >= 0 && Reaches(from[i], s)) return true;
+        return false;
+    }
+
+    private bool Reaches(Footing from, in Station s)
+    {
+        var cells = s.Cell.ManhattanTo(Grid.FromIndex(from.Cell));
+        if (cells <= MetroNetwork.WalkRadiusCells) return true;
+        if (cells > feet.Most(MetroNetwork.WalkRadiusCells)) return false;
+        foreach (var door in s.Doors)
+            if (WalkReach.Within(cells, MetroNetwork.WalkRadiusCells, feet!.OnWalkways(from, door.Foot))) return true;
         return false;
     }
 }
@@ -41,6 +51,12 @@ internal sealed class StationMap(IBuildings buildings)
 /// <summary>How long people walk to and from the stops: along the streets, or without anybody to tell that, as the crow flies.</summary>
 internal sealed class Walk(IFootways? feet)
 {
+    /// <inheritdoc cref="WalkReach.Most"/>
+    public int Most(int cells) => feet.Most(cells);
+
+    /// <inheritdoc cref="WalkReach.Within(IFootways?, Footing, Footing, int)"/>
+    public bool Within(Footing from, Footing to, int most) => feet.Within(from, to, most);
+
     /// <summary>Physics seconds on foot between a door and a station; nobody walks beyond the edge of the map.</summary>
     public float Seconds(Doorsteps at, Station station) =>
         at.Cell == RidePlan.OffMap ? 0 : feet is null || station.Doors.Length == 0 ? Straight(at, Grid.Index(station.Cell)) : feet.Seconds(at, station.Doors);

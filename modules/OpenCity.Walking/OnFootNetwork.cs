@@ -18,7 +18,8 @@ internal static class OnFootNetwork
         if (roads.IsOverpass(cell) && ((roads.Climbs(cell) ^ d) & 1) == 0) return Arm.None;
         var next = roads.Neighbor(cell, d);
         if (next < 0) return Grid.Neighbor(cell, d) < 0 ? Arm.Shut : Arm.None;
-        if (!roads.IsRoad(next)) return Arm.None;
+        // beside a walkway the highway and ramps are no more than a wall
+        if (!roads.IsRoad(next) || !roads.Meets(cell, next)) return Arm.None;
         if (!roads.Walkable(next, byRamps) || roads.IsOverpass(next) && ((roads.Climbs(next) ^ d) & 1) == 0) return Arm.Shut;
         // nobody gets across beside a ramp
         if ((roads.IsBeside(cell) || roads.IsBeside(next)) && !roads.LinkExists(RoadNetwork.LinkId(cell, d)) && !roads.LinkExists(RoadNetwork.LinkId(next, d ^ 2))) return Arm.Shut;

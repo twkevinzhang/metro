@@ -43,12 +43,12 @@ public partial class ArterialRenderer : Node3D
             // as far as the edge of the junctions at both ends, where the street goes on there
             if (Before(w, road[0], way) is >= 0 and var before) Band(w, before, road[0], way, 0.5f, 1);
             for (var i = 1; i < road.Count; i++) Band(w, road[i - 1], road[i], way, 0, 1);
-            if (w.Roads.Neighbor(road[^1], (int)way) is >= 0 and var after && w.Roads.IsRoad(after)) Band(w, road[^1], after, way, 0, 0.5f);
+            if (w.Roads.Neighbor(road[^1], (int)way) is >= 0 and var after && w.Roads.RunsOnTo(road[^1], after)) Band(w, road[^1], after, way, 0, 0.5f);
         }
         _kit.ToMesh(null, _bands);
     }
 
-    private static int Before(SimWorld w, int cell, Dir4 way) => w.Roads.Neighbor(cell, (int)way.Opposite()) is >= 0 and var before && w.Roads.IsRoad(before) ? before : -1;
+    private static int Before(SimWorld w, int cell, Dir4 way) => w.Roads.Neighbor(cell, (int)way.Opposite()) is >= 0 and var before && w.Roads.RunsOnTo(cell, before) ? before : -1;
 
     /// <summary>Along the road from one cell to the next, from one share of the way to another.</summary>
     private void Band(SimWorld w, int from, int to, Dir4 way, float start, float end)

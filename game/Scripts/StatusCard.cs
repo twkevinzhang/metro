@@ -42,6 +42,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _bustle = null!, _grow = null!, _tax = null!;
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
+    private FactRow _service = null!, _pointLoads = null!, _pointGarbage = null!, _pointServes = null!;
     // coach terminals
     private SliderRow _coaches = null!, _coachesRush = null!;
     private FactRow _coachRiders = null!, _coachOutside = null!, _coachHere = null!, _coachBalance = null!;
@@ -188,6 +189,12 @@ public partial class StatusCard : PanelContainer
         _spacesBalance = new FactRow(spaces, "row.spacesBalance", meter: false);
         _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
         _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
+        _service = new FactRow(spaces, "row.service", meter: false);
+
+        var point = Group();
+        _pointLoads = new FactRow(point, "row.pointLoads");
+        _pointGarbage = new FactRow(point, "row.pointGarbage");
+        _pointServes = new FactRow(point, "row.pointServes", meter: false);
 
         var coaches = Group();
         _coaches = new SliderRow(coaches, "row.coaches", BusNetwork.MinBuses, BusNetwork.MaxBuses);
@@ -250,6 +257,9 @@ public partial class StatusCard : PanelContainer
         if (s.Kind != BuildingKind.Zoned)
         {
             if (s.Coaches is { Trouble: not CoachTrouble.None and var trouble }) return Say("coach." + trouble, Urgent);
+            if (s.Point is { } point)
+                return s.NoDoor ? Say("point.NoDoor", Urgent) : !s.Powered ? Say("point.NoPower", Urgent)
+                    : point.Loads >= ServiceSpecs.DailyLoads || point.Garbage >= ServiceSpecs.GarbageRoom ? Say("point.full", Soon) : null;
             if (UtilitySpecs.StopsWithout(s.Kind) && !(s.Powered && s.Watered)) return Say(s.Powered ? "water" : "power", Urgent);
             if (Specs.IsCarPark(s.Kind))
                 return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
@@ -279,6 +289,8 @@ public partial class StatusCard : PanelContainer
             var advice = s.Exit == ExitReason.Freight && s.Unshipped ? L10n.T("hint.unshipped") : cure is null ? "" : Split(L10n.T("hint." + cure)).todo;
             return ($"{string.Format(L10n.T("exit.lastNight"), L10n.T("exit." + s.Exit))}：{advice}", Urgent);
         }
+        // what a mall lacks is goods; the garbage of the others waits a while
+        if (s.Service is ServiceTrouble.NoPoint or ServiceTrouble.NoPower || s.Mall && s.Service == ServiceTrouble.Full) return Say("service." + s.Service, Urgent);
         if (!s.Sewered) return Say("sewage", Urgent);
         if (s.TrashPile) return Say("trash", Urgent);
         var home = s.Zone == ZoneType.Residential;
@@ -371,6 +383,7 @@ public partial class StatusCard : PanelContainer
         if (alive && !home) Work(s, firm);
         if (!zoned) Civic(s);
         if (s.Parking is { } parking) Spaces(s, parking);
+        if (s.Service is { } trouble) Service(s, trouble);
         if (zoned)
         {
             _services.Visible = true;
@@ -436,6 +449,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.BusDepot => ("bus", Palette.Bus),
             BuildingKind.CoachTerminal => ("bus", Palette.Coach.Lightened(0.45f)),
             BuildingKind.CarPark or BuildingKind.ParkingGarage => ("parking", Palette.Parking),
+            BuildingKind.ServicePoint => ("servicepoint", Palette.Parking),
             BuildingKind.MetroStation or BuildingKind.MetroPortal => ("metro", Metro),
             BuildingKind.ElementarySchool => ("school1", Learn),
             BuildingKind.HighSchool => ("school2", Learn),
@@ -585,10 +599,25 @@ public partial class StatusCard : PanelContainer
         if (p.MissedYesterday > 0) _spacesMissed.Show(string.Format(L10n.T("people.n"), p.MissedYesterday.ToString("#,0")), Urgent);
     }
 
+    /// <summary>What comes by handcart, and whether it can.</summary>
+    private void Service(HudData.BuildingInfo s, ServiceTrouble trouble)
+    {
+        if (trouble == ServiceTrouble.Fine && s.Mall) _service.Show(string.Format(L10n.T("service.loads"), s.ServiceLoads), Palette.Good.Lightened(0.25f));
+        else _service.Show(L10n.T("service." + trouble), trouble == ServiceTrouble.Fine ? Palette.Good.Lightened(0.25f) : Urgent);
+    }
+
     private static void Balance(FactRow row, long of) => row.Show((of < 0 ? "−$" : "+$") + Math.Abs(of).ToString("#,0"), of < 0 ? Urgent : Palette.Good.Lightened(0.25f));
 
     private void Civic(HudData.BuildingInfo s)
     {
+        if (s.Point is { } point)
+        {
+            void Bar(FactRow row, int of, int most) => row.Show(of.ToString("#,0"), of / (float)most, of >= most ? Palette.Power : Palette.Good, of: $" / {most:#,0}");
+            Bar(_pointLoads, point.Loads, ServiceSpecs.DailyLoads);
+            Bar(_pointGarbage, point.Garbage, ServiceSpecs.GarbageRoom);
+            _pointServes.Show(string.Format(L10n.T("buildings.n"), point.Serves));
+            return;
+        }
         if (s.Coaches is { } c)
         {
             string People(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
