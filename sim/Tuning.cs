@@ -16,6 +16,8 @@ public sealed class Tuning
     public float FactoryLoads { get => Fleet.FactoryLoads; set => Fleet.FactoryLoads = value; }
     /// <inheritdoc cref="MoveOut.FirmAttendance"/>
     public float ExitAttendance { get; set; } = MoveOut.FirmAttendance;
+    /// <inheritdoc cref="LandSpecs.BustleNeeded"/>
+    public int BustleNeeded { get; set; } = LandSpecs.BustleNeeded;
 
     /// <summary>Game minutes somebody would rather lose on the way than pay a dollar; at 0 they look at nothing but the time.</summary>
     public float MinutesPerDollar { get; set; } = TripPrices.MinutesPerDollar;

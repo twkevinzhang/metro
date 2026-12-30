@@ -33,6 +33,9 @@ public static class LandSpecs
     /// <summary>Land value the next level asks for: a base, and as much again for each level there is.</summary>
     public const float UpgradeValueBase = 0.45f, UpgradeValuePerLevel = 0.15f;
 
+    /// <summary>The third level is for where the city comes together: at least this many people a day have to come to work or to shop within this many cells, as far as people walk to a station.</summary>
+    public const int BustleNeeded = 500, BustleRadius = 8;
+
     /// <summary>Land worth this much more than the next level asks for is as good as it gets, and a building where land or commute are only just good enough is this likely to grow on a night it may, for each of the two.</summary>
     public const float UpgradeValueSpare = 0.2f, SlowestUpgrade = 0.2f;
 }

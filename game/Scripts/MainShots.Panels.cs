@@ -218,6 +218,44 @@ public partial class Main
     }
 
     /// <summary>The panels of every other field (<c>--fields=folder</c>): each chart as the switch for its map in the big city by day; or (<c>--field-words=folder</c>) the panels in the other language and of a village.</summary>
+    /// <summary>Where many people come: the map, what the adviser makes of it, and the card of a home that waits for them, in both languages.</summary>
+    private async Task BustleShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        _hud.HideStart();
+        PlayDemo(DemoSize.Roads);
+        SetSpeed(GameSpeed.Paused);
+        await Wait(1.5);
+        Int2 home = default;
+        Host.ReadLocked(w =>
+        {
+            var homes = w.Buildings.Where(b => b is { Kind: BuildingKind.Zoned, Abandoned: false, Zone: ZoneType.Residential }).ToList();
+            GD.Print($"BUSTLE homes={homes.Count} second={homes.Count(b => b!.Level == 2)} waiting={homes.Count(b => w.UpgradeNeeds(b!) == UpgradeNeed.Bustle)} demand={w.DemandR:0.00} tip={w.TipFrom(Adviser.Homes)}");
+            var pick = homes.Where(b => b!.Level == 2 && w.UpgradeNeeds(b).HasFlag(UpgradeNeed.Bustle)).OrderByDescending(b => w.BustleAt(b!.Cell)).First()!;
+            home = pick.Cell;
+            GD.Print($"BUSTLE card {home} people={w.BustleAt(home)} needs={w.UpgradeNeeds(pick)}");
+        });
+        var tongue = Settings.Language;
+        foreach (var (tag, language) in new[] { ("zh", 0), ("en", 1) })
+        {
+            Settings.SetLanguage(language);
+            (Rig.Target, Rig.Distance) = (new Vector3(home.X * Grid.CellMeters, 0, home.Y * Grid.CellMeters), 1300);
+            Tools.Browse(Domain.Homes);
+            Domains.Set(Domain.Homes, "homes.bustle");
+            await Wait(1.5);
+            Snap(dir, $"map-{tag}");
+            Domains.Set(Domain.None);
+            Tools.SetTool(Tool.Inspect);
+            Rig.Distance = 350;
+            _selected = home;
+            await Wait(1.5);
+            Snap(dir, $"card-{tag}");
+            ClearSelection();
+        }
+        Settings.SetLanguage(tongue);
+        GetTree().Quit();
+    }
+
     private async Task FieldShots(string dir, bool words)
     {
         Directory.CreateDirectory(dir);

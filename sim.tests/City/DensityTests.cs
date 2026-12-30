@@ -45,6 +45,7 @@ public class DensityTests
     public void Homes_GrowIntoFlats_AndTheirCornerShopWithThem()
     {
         var w = Town(low: true);
+        w.Tuning.BustleNeeded = 0; // too short a street for anything tall
         Thrive(w, 72000 * 8);
         Assert.True(Of(w, ZoneType.Residential).Max(b => b.Level) >= 2);
         // flats house the 300 people a corner shop needs to grow, on a street as short as this

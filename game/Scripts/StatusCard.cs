@@ -39,7 +39,7 @@ public partial class StatusCard : PanelContainer
     private SplitRow _staffWays = null!, _staffFrom = null!;
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
-    private FactRow _grow = null!, _tax = null!;
+    private FactRow _bustle = null!, _grow = null!, _tax = null!;
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
     // coach terminals
@@ -50,7 +50,7 @@ public partial class StatusCard : PanelContainer
     private readonly System.Collections.Generic.List<(Control Rule, VBoxContainer Rows)> _groups = [];
 
     private static readonly UpgradeNeed[] Missing =
-        [UpgradeNeed.Full, UpgradeNeed.Demand, UpgradeNeed.Customers, UpgradeNeed.Homes, UpgradeNeed.Shop, UpgradeNeed.LandValue, UpgradeNeed.Power, UpgradeNeed.Water, UpgradeNeed.Sewage, UpgradeNeed.Trash];
+        [UpgradeNeed.Full, UpgradeNeed.Demand, UpgradeNeed.Customers, UpgradeNeed.Homes, UpgradeNeed.Shop, UpgradeNeed.Bustle, UpgradeNeed.LandValue, UpgradeNeed.Power, UpgradeNeed.Water, UpgradeNeed.Sewage, UpgradeNeed.Trash];
 
     private Button _close = null!, _map = null!, _move = null!, _own = null!;
     private Control _deeds = null!;
@@ -210,6 +210,8 @@ public partial class StatusCard : PanelContainer
         _outOfReach = new FactRow(civic, "row.outOfReach", meter: false);
         _graduates = new FactRow(civic, "row.graduates", meter: false);
         _upkeep = new FactRow(civic, "row.upkeep", meter: false);
+
+        _bustle = new FactRow(Group(), "row.bustle");
 
         var last = Group();
         var chips = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -378,6 +380,9 @@ public partial class StatusCard : PanelContainer
         {
             _services.Visible = true;
             Services(s, home);
+            // only the third level asks for it
+            if (alive && s is { Level: 2, BustleNeeded: > 0 })
+                _bustle.Show(s.Bustle.ToString("#,0"), s.Bustle / (float)s.BustleNeeded, Domains.BustleTone(s.Bustle, s.BustleNeeded), of: $" / {s.BustleNeeded:#,0}");
             if (alive && s.Needs != UpgradeNeed.None && advice?.text != L10nGrow(s)) _grow.Show(StillMissing(s.Needs));
             if (s.Campus) _campus.Show($"+{(TaxRules.CampusTax - 1) * 100:0}%", Gold);
             // while people hold the road nothing is paid

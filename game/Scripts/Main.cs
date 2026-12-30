@@ -199,6 +199,8 @@ public partial class Main : Node3D
         if (panels is not null) _ = PanelShots(panels["--panels=".Length..]);
         var care = Array.Find(args, a => a.StartsWith("--care="));
         var fields = Array.Find(args, a => a.StartsWith("--fields="));
+        var bustle = Array.Find(args, a => a.StartsWith("--bustle="));
+        if (bustle is not null) _ = BustleShots(bustle["--bustle=".Length..]);
         if (care is not null) _ = CareShots(care["--care=".Length..]);
         if (fields is not null) _ = FieldShots(fields["--fields=".Length..], false);
         var words = Array.Find(args, a => a.StartsWith("--field-words="));

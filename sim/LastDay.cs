@@ -48,6 +48,9 @@ public sealed class LastDay
     /// <summary>Customers, those from outside included, by the way they came.</summary>
     public int[] CustomersBy() => [.. Enumerable.Range(ArrivedBy, ShopWays).Select(Round)];
 
+    /// <summary>Staff and customers together, however they came, those from outside the map included.</summary>
+    public int Came => StaffBy().Sum() + CustomersBy().Sum();
+
     private int Round(int figure) => (int)MathF.Round(_sum[figure]);
 
     /// <summary>Books what the day has added since the last time under the hour that ends now.</summary>

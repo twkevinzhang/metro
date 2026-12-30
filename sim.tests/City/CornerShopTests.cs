@@ -121,6 +121,7 @@ public class CornerShopTests
     public void Upgrade_NeedsResidents(int level, int residents, UpgradeNeed expected)
     {
         var w = Street();
+        w.Tuning.BustleNeeded = 0;
         var shop = OpenShop(w);
         w.LowDensity[Grid.Index(shop.Cell)] = true; // free to grow
         foreach (var h in Homes(w)) h.Occupants = 0;
@@ -135,6 +136,7 @@ public class CornerShopTests
     public void UpgradeNeeds_PointsAtTheShop()
     {
         var w = Street();
+        w.Tuning.BustleNeeded = 0;
         w.RecomputeCivic();
         var home = Homes(w)[0];
         w.LowDensity[Grid.Index(home.Cell)] = false;

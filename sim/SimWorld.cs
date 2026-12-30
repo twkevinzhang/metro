@@ -218,6 +218,7 @@ public sealed partial class SimWorld
         // crime needs the head count, which only now is known
         w.RecomputeCivic();
         w.RestoreHappyDays();
+        w.CountBustle();
         w.CountHireable();
         w.PlanShopping(w.Clock.MinuteOfDay + 1);
         w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);

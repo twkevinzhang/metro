@@ -66,6 +66,7 @@ public sealed partial class SimWorld
         else need |= UpgradeRules.Lacks(b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone));
         need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
         if (b.TrashPile) need |= UpgradeNeed.Trash;
+        need |= UpgradeRules.Lacks(b.Level, _bustle.Around(cell), Tuning.BustleNeeded);
         return need;
     }
 

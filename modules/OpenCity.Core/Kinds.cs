@@ -50,4 +50,6 @@ public enum UpgradeNeed { None = 0, Full = 1, Demand = 2, LandValue = 4, Power =
     Shop = 256,
     /// <summary>Corner shops: too few people live around.</summary>
     Homes = 512,
+    /// <summary>For the third level: too few people come to work and to shop around.</summary>
+    Bustle = 1024,
 }

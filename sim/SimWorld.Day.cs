@@ -15,6 +15,7 @@ public sealed partial class SimWorld
     {
         if ((int)Math.Round(Clock.HourOfDay) % 24 is not (> 0 and var hour)) return;
         foreach (var b in Buildings) b?.LastDay.Read(b, hour - 1);
+        CountBustle();
         Jams.Read(Roads, Traffic, hour - 1);
         Trips.Hour = (byte)hour;
     }
@@ -22,6 +23,7 @@ public sealed partial class SimWorld
     private void ReadLastHour()
     {
         foreach (var b in Buildings) b?.LastDay.Read(b, 23, dayEnds: true);
+        CountBustle();
         Jams.Read(Roads, Traffic, 23);
     }
 

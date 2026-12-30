@@ -144,6 +144,7 @@ public class FootfallTests
     public void Upgrade_LooksAtTheNextLevel()
     {
         var w = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);
+        w.Tuning.BustleNeeded = 0;
         var mall = w.At(46);
         mall.LandValue = 1;
         mall.Occupants = mall.Capacity;

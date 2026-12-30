@@ -16,6 +16,8 @@ public enum WantTip : byte
     /// <summary>Its goods have nowhere to go: build logistics.</summary>
     Unshipped,
     Schools, LandValue,
+    /// <summary>Homes would grow taller if only more people came by.</summary>
+    Bustle,
 }
 
 /// <param name="About">What it is about.</param>
@@ -89,7 +91,7 @@ public sealed partial class SimWorld
         switch (who)
         {
             case Adviser.Homes:
-                return DemandR >= WorthZoning ? ZoneFor(Want.Homes) : new(DemandR <= 0 ? WantTip.MoreJobs : WantTip.Enough, Want.Homes);
+                return DemandR >= WorthZoning ? ZoneFor(Want.Homes) is { Tip: WantTip.EmptyLand } land ? land : ManyHomesTooQuiet ? new(WantTip.Bustle, Want.Homes) : new(WantTip.Zone, Want.Homes) : new(DemandR <= 0 ? WantTip.MoreJobs : WantTip.Enough, Want.Homes);
             case Adviser.Shops:
                 if (Population == 0) return new(WantTip.MoreHomes, Want.Shops);
                 var keener = DemandC > DemandCorner ? Want.Malls : Want.Shops;

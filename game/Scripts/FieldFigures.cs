@@ -153,6 +153,7 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
             land++;
             if (w.BuildingAt[i] >= 0) built++;
         }
+        var busy = homes.Count(b => w.BustleAt(b.Cell) >= w.Tuning.BustleNeeded);
         foreach (var b in homes) (rooms, people) = (rooms + b.Capacity, people + b.Occupants);
         return
         [
@@ -161,6 +162,10 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
                 Bars = [Bar(Cells, new("land.built", "zoneR", Palette.Use(0).Lightened(0.2f), built), new("land.empty", "idleLand", Palette.Use(0).Lerp(Colors.White, 0.6f), land - built))],
             },
             new("homes.level", "levelUp") { Bars = [Levels(homes)] },
+            new("homes.bustle", "walk", Share(busy, homes.Count), "bustle.share")
+            {
+                Bars = [Bar(Buildings, new("bustle.enough", "levelUp", Domains.Good, busy), new("bustle.few", "walk", Domains.Mid, homes.Count - busy))],
+            },
             LandValue("homes.value", homes),
             new("homes.fill", "people", Share(people, rooms), "fill.share")
             {

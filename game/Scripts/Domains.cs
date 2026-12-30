@@ -41,7 +41,7 @@ public partial class Domains : Node3D
         [Domain.People] = [new("people.normal", Clay: false), new("people.now", Live: true), new("people.homes"), new("people.commute"), new("people.work")],
         [Domain.Mood] = [new("mood.normal", Clay: false), new("mood.all"), new("mood.commute"), new("mood.health"), new("mood.leisure"), new("mood.work")],
         [Domain.Roads] = [new("roads.normal", Clay: false), new("roads.traffic", Traffic: true), new("roads.commute")],
-        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
+        [Domain.Homes] = [new("homes.normal", Clay: false), new("homes.use", Crisp: true), new("homes.level", Crisp: true), new("homes.bustle", Crisp: true), new("homes.value"), new("homes.fill"), new("homes.commute")],
         [Domain.Shops] = [new("shops.normal", Clay: false), new("shops.use", Crisp: true), new("shops.level", Crisp: true), new("shops.footfall", Crisp: true), new("shops.commute"), new("shops.freight", Live: true)],
         [Domain.Industry] = [new("industry.normal", Clay: false), new("industry.kind", Crisp: true), new("industry.level", Crisp: true), new("industry.open"), new("industry.commute"), new("industry.freight")],
         [Domain.Power] = [new("power.normal", Clay: false), new("power.reach")],
@@ -222,6 +222,9 @@ public partial class Domains : Node3D
         missing <= 0 ? Palette.Parking : new Color(1f, 0.82f, 0.4f).Lerp(new Color(0.72f, 0.33f, 0.02f), Mathf.Sqrt(Mathf.Min(1, missing / (float)ManyShort)));
 
     public static Color Grade(float t) => t < 0.5f ? Bad.Lerp(Mid, Mathf.Clamp(t * 2, 0, 1)) : Mid.Lerp(Good, Mathf.Clamp(t * 2 - 1, 0, 1));
+
+    /// <summary>A place by the people who come to work or shop around it: green where that is enough for the third level.</summary>
+    public static Color BustleTone(int people, int needed) => people >= needed ? Good : Mid;
 
     /// <summary>How a mall does with this share of the customers it needs: red below half, green from enough.</summary>
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
@@ -585,6 +588,14 @@ public partial class Domains : Node3D
                     var row = Palette.UseRow(w.Zones[i], low, w.Industry[i]);
                     // each map paints its own kind of land and leaves the rest as white as everything else
                     if (Focus >= 0 ? row == Focus : Array.IndexOf(UseRows(key), row) >= 0) Put(i, Palette.Use(row), 1);
+                    break;
+                }
+                // land nobody has built on too, to see beforehand where towers would stand
+                case "homes.bustle" when w.Roads.Lanes[i] == 0 && !w.Water[i] && (b is null || b.Kind == BuildingKind.Zoned):
+                {
+                    // a home stands out however quiet it is, open land only where somebody comes by
+                    var (people, needed) = (w.BustleAt(cell), w.Tuning.BustleNeeded);
+                    if (home || people > 0) Put(i, BustleTone(people, needed), people >= needed ? 1 : (home ? 0.5f : 0.15f) + 0.4f * people / needed);
                     break;
                 }
                 case "homes.level" or "shops.level" or "industry.level":
