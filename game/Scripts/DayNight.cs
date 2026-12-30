@@ -42,7 +42,7 @@ public partial class DayNight : Node3D
             SsaoIntensity = 2.2f,
             AdjustmentEnabled = true,
             AdjustmentSaturation = 1.3f,
-            AdjustmentContrast = 1.16f,
+            AdjustmentContrast = Contrast,
         };
         AddChild(new WorldEnvironment { Environment = _env });
 
@@ -64,6 +64,12 @@ public partial class DayNight : Node3D
 
     /// <summary>A browser's renderer has no light thrown back between buildings, and shows colours stronger.</summary>
     private const float WebAmbient = 3f, WebSaturation = 0.8f;
+
+    /// <summary>
+    /// By day a browser lights what the sun misses evenly instead of by the sky, which leaves walls against the sun black.
+    /// </summary>
+    private const float WebFill = 1f, WebContrast = 1.08f, Contrast = 1.16f;
+    private static readonly Color WebFillColor = new(0.6f, 0.68f, 0.85f);
 
     public override void _ExitTree() => Settings.Changed -= ApplyQuality;
 
@@ -137,6 +143,14 @@ public partial class DayNight : Node3D
         _env.AmbientLightEnergy = (Mathf.Lerp(0.22f, 0.4f, Night) + 0.35f * lit) * (Web.On ? WebAmbient : 1);
         _env.AmbientLightSkyContribution = 1 - 0.4f * lit;
         _env.AmbientLightColor = new Color(0.45f, 0.55f, 0.8f);
+        if (Web.On)
+        {
+            var fill = (1 - Night) * (1 - pale);
+            _env.AmbientLightEnergy = Mathf.Lerp(_env.AmbientLightEnergy, WebFill, fill);
+            _env.AmbientLightSkyContribution = Mathf.Lerp(_env.AmbientLightSkyContribution, 0, fill);
+            _env.AmbientLightColor = _env.AmbientLightColor.Lerp(WebFillColor, fill);
+            _env.AdjustmentContrast = Mathf.Lerp(Contrast, WebContrast, fill);
+        }
         _env.FogLightColor = hor.Darkened(0.25f);
         _env.TonemapExposure = Mathf.Lerp(0.85f, 1.25f, Night) * Mathf.Lerp(1f, 0.86f, pale);
     }
