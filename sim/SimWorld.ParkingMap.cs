@@ -13,6 +13,7 @@ public sealed partial class SimWorld
         if (!NeedsParking) return 0;
         var seats = Tuning.Carpool.Seats;
         var lot = _parks.Report(building);
+        if (Buildings[building]!.Zone == ZoneType.Residential && Buildings[building]!.Kind == BuildingKind.Zoned) return SeatsOver(HomesWithoutSpaces(building), seats);
         var carsToASpace = lot.Spaces > 0 ? Math.Max(1, lot.StoppedYesterday / (float)lot.Spaces) : 1;
         return Math.Max((int)MathF.Ceiling(lot.MissedYesterday / (seats * carsToASpace)), (NobodyCanTake(building) + seats - 1) / seats);
     }
@@ -74,7 +75,7 @@ public sealed partial class SimWorld
     private void Serve(Doorway[] doors, HashSet<int> into)
     {
         foreach (var b in Buildings)
-            if (b is { Abandoned: false } && !Specs.IsCarPark(b.Kind) && SpacesOf(b.Id).All > 0 && float.IsFinite(_onFootTo.AllTheWay(doors, b.Doors)))
+            if (b is { Abandoned: false } && !Specs.IsCarPark(b.Kind) && (SpacesOf(b.Id).All > 0 || UsesCarParks(b)) && float.IsFinite(_onFootTo.AllTheWay(doors, b.Doors)))
                 into.Add(b.Id);
     }
 

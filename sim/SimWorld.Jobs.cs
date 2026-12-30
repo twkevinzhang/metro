@@ -10,6 +10,7 @@ public sealed partial class SimWorld
     {
         _commutes.Forget();
         Life.MoveIn(DemandR, LinkedNetworks());
+        KeepHomeCars();
     }
 
     /// <summary>Goes by the heads counted at the start of the city step, not by those who have moved in or found work since.</summary>

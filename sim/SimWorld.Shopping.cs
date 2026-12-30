@@ -66,9 +66,9 @@ public sealed partial class SimWorld
 
         bool Comes(int mall)
         {
-            if (GetsTo(who.Home, mall, KindCar)) return true;
+            if (GetsTo(who.Resident, who.Home, mall, KindCar)) return true;
             // only where they wanted to go in the first place
-            if (mall == who.Mall) KeptAway(who.Home, mall);
+            if (mall == who.Mall) KeptAway(who.Resident, who.Home, mall);
             return false;
         }
     }

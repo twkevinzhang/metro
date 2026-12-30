@@ -162,6 +162,9 @@ public sealed class HudData
         public ParkingReport? Parking;
         /// <summary>Free spaces at the car parks one can walk from; null where there is no car park.</summary>
         public int? SpacesNear;
+        /// <summary>At a car park: cars of people who live on walkways around. At a home on one: how many who live there have a car at a car park.</summary>
+        public int HomeCars;
+        public bool OnWalkway;
         /// <summary>A car park with a stop or a station in walking reach that something runs from.</summary>
         public bool HasRides;
         /// <summary>Open jobs nobody takes for want of a space.</summary>
@@ -346,7 +349,8 @@ public sealed class HudData
                 Wanted = Shared.SchoolingNeeded(b.Industry), Coaches = w.CoachesOf(b.Id),
             };
             var carPark = Specs.IsCarPark(b.Kind);
-            if (carPark || w.NeedsParking && w.SpacesOf(b.Id).All > 0) Selected.Parking = w.ParkingOf(b.Id);
+            if (carPark || w.NeedsParking && (w.SpacesOf(b.Id).All > 0 || SimWorld.UsesCarParks(b))) (Selected.Parking, Selected.OnWalkway) = (w.ParkingOf(b.Id), SimWorld.UsesCarParks(b));
+            if (Selected.Parking is not null) Selected.HomeCars = carPark ? w.HomeCarsAt(b.Id) : w.HaveCarsNear(b.Id);
             if (carPark)
             {
                 (Selected.NeedsParking, Selected.NoDoor) = (w.NeedsParking, b.AccessCell < 0);

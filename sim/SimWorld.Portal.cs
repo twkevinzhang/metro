@@ -62,10 +62,14 @@ public sealed partial class SimWorld
         }
         else
         {
+            // to where the car is kept, for those who live on a walkway
+            var lot = guest ? -1 : BoundFor(token);
+            var goal = -1;
+            if (lot < 0 && to != OffMap && token >= 0 && People.TryResolve(token, out var r) && HomeSpace(r, People.Home[r]) is not null) (to, lot, goal) = DriveHome(token, People.Home[r]);
             if (to == OffMap) to = GateFor(from, token, inbound: false);
             if (from >= 0 && to >= 0)
             {
-                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start)), guest ? KindVisitor : KindCar, comesIn: false, toLot: guest ? -1 : BoundFor(token));
+                _carpool.Join(from, to, new(token, Lost: (float)(Clock.PhysicsSeconds - start), goal), guest ? KindVisitor : KindCar, comesIn: false, toLot: lot);
                 return;
             }
         }

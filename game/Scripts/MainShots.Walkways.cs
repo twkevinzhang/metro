@@ -162,6 +162,35 @@ public partial class Main
             }
             ClearSelection();
         }
+        // those who live there keep their cars at a car park near by
+        Building? flats = null, lot2 = null;
+        Host.ReadLocked(w =>
+        {
+            flats = w.Buildings.FirstOrDefault(x => x is { Zone: ZoneType.Residential, Kind: BuildingKind.Zoned, Occupants: > 0 } && SimWorld.UsesCarParks(x));
+            if (flats is null) return;
+            var near = new HashSet<int>();
+            var at = (from y in Enumerable.Range(-12, 25) from x in Enumerable.Range(-12, 25) let c = flats.Cell + new Int2(x, y) orderby c.ManhattanTo(flats.Cell) where w.WhyNoLot(c, BuildingKind.CarPark) == Obstacle.None select c)
+                .FirstOrDefault(c => { w.ServedFrom(c, near); return near.Contains(flats.Id); });
+            if (at == default || !w.PlaceUtility(at, BuildingKind.CarPark)) return;
+            lot2 = w.BuildingOn(at);
+            w.BeginLeap();
+            for (var day = w.Clock.Day; w.Clock.Day < day + 2;) w.Step();
+            w.EndLeap();
+        });
+        GD.Print($"WALKWAY flats={flats?.Cell} car park={lot2?.Cell}");
+        foreach (var (language, tag) in new[] { (0, "zh"), (1, "en") })
+        {
+            Settings.SetLanguage(language);
+            foreach (var (name, x) in new[] { ("22-card-flats", flats), ("23-card-car-park", lot2) })
+            {
+                if (x is null) continue;
+                Aim(x.Cell, 300);
+                Select(x.Cell);
+                await Wait(0.8);
+                await Shot($"{name}-{tag}");
+            }
+            ClearSelection();
+        }
         Settings.SetLanguage(0);
         // a footbridge over the widest street there is
         Host.ReadLocked(w => bridge = Grid.FromIndex(Enumerable.Range(0, Grid.CellCount).Where(i => w.Roads.Lanes[i] >= 4 && !w.Roads.Highway[i] && w.WhyNoFootbridge(Grid.FromIndex(i)) == Obstacle.None).OrderByDescending(i => w.Roads.Lanes[i]).ThenBy(i => Grid.FromIndex(i).ManhattanTo(middle)).FirstOrDefault()));

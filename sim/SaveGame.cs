@@ -322,6 +322,9 @@ public static class SaveGame
         /// <summary>The building they last parked at to go to work, unless it is <see cref="Space"/>; null in older saves.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Usual { get; set; }
+        /// <summary>The car park they keep their car at who live on a walkway.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? HomeCar { get; set; }
     }
 
     public static void Save(SimWorld w, Stream s) => Save(Capture(w), s);
@@ -431,7 +434,7 @@ public static class SaveGame
             var (space, car) = w.SpaceToKeep(r);
             d.Residents.Add(new ResidentData
             {
-                Space = space, Car = car, Usual = w.UsualSpaceToKeep(r) is var usual && usual == space ? null : usual,
+                Space = space, Car = car, Usual = w.UsualSpaceToKeep(r) is var usual && usual == space ? null : usual, HomeCar = w.HomeCarToKeep(r.Token),
                 Home = r.Home, Job = r.Job, WorkMinute = r.WorkMinute, HomeMinute = r.HomeMinute, Worker = r.Worker, State = (byte)r.State, Drive = (byte)MathF.Round(r.Drive), Commute = MathF.Round(r.Commute, 1), By = (byte?)r.WorkRide,
                 Schooled = (byte)r.Schooled, StudyDays = r.StudyDays, Enrolled = r.Enrolled, Waiting = r.WaitingSince < 0 ? null : r.WaitingSince,
             });

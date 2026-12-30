@@ -52,16 +52,19 @@ public sealed partial class SimWorld
         LookAround();
         if (_carParks.Count == 0 || _stations.Count == 0 && Buses.Stops.Count == 0) return null;
         var (outside, prices) = (home == Residents.Outside, Prices);
-        const float fee = Specs.ParkingFee / 2f;
-        var doors = outside ? [] : CarDoors(home);
+        var fee = Specs.ParkingFee / 2f;
+        var mine = outside ? null : HomeSpace(r, home);
+        var doors = outside ? [] : CarDoors(mine?.Place ?? home);
         if (!outside && doors.Length == 0) return null;
+        var start = outside ? null : Buildings[mine?.Place ?? home];
+        if (mine is not null) fee *= 2;
 
         // nobody drives faster than this in a straight line: most car parks need no closer look
         _rideLots.Clear();
         foreach (var id in _carParks)
         {
-            if (CellOf(id) < 0 || rides.Best(id, firm, atRush: !live) is not { Mode: not ShopMode.Car } rest) continue;
-            var cells = outside ? 0 : Math.Max(0, Buildings[id]!.Cell.ManhattanTo(Buildings[home]!.Cell) - 2 * LargestLot);
+            if (CellOf(id) < 0 || id == mine?.Place || rides.Best(id, firm, atRush: !live) is not { Mode: not ShopMode.Car } rest) continue;
+            var cells = start is null ? 0 : Math.Max(0, Buildings[id]!.Cell.ManhattanTo(start.Cell) - 2 * LargestLot);
             _rideLots.Add((rest.Seconds + rest.Money + TripChooser.ParkingSeconds + prices.Worth(fee) + cells * Grid.CellMeters / RoadNetwork.HighwaySpeed, id, rest));
         }
         _rideLots.Sort((a, b) => (a.Least, a.Lot).CompareTo((b.Least, b.Lot)));
@@ -86,6 +89,7 @@ public sealed partial class SimWorld
                 var way = by.Quickest(from, CarDoors(id));
                 if (way.From.Cell < 0 || way.To.Cell < 0) continue;
                 var trip = TripChooser.ParkRide(way.Seconds * jam + (outside ? GateWait(way.From.Cell) : 0), remembered, rest, fee, prices);
+                if (mine is { Walk: var walk }) trip = trip with { Seconds = trip.Seconds + walk };
                 if (trip.Seconds + trip.Money is var cost && cost >= least) continue;
                 (best, least) = (new(space.Value, way.From.Cell, way.To.Cell, trip), cost);
             }
@@ -132,7 +136,7 @@ public sealed partial class SimWorld
     private void BackToTheCar(int token, int lot, Doorsteps from, float before)
     {
         var at = WalkThere(token, from, DoorsOf(lot), before).Cell;
-        _toTheCar[token] = (lot, at, BoundFor(token), KindCar);
+        _toTheCar[token] = (lot, at, BoundFor(token), KindCar, FromHome: false);
     }
 
     /// <summary>Back at the car on the way to work: they drive there if there is a space by now, and home if not.</summary>
@@ -162,9 +166,10 @@ public sealed partial class SimWorld
         _parks.Leave(token);
         Life.TurnsBack(token);
         var home = People.Home[r];
-        var to = home == Residents.Outside ? GateFor(CarDoors(lot), r, inbound: false) : CellOf(home);
+        var back = DriveHome(token, home);
+        var to = home == Residents.Outside ? GateFor(CarDoors(lot), r, inbound: false) : back.Cell;
         if (to < 0) PersonTripEnded(token, true, 0);
-        else _carpool.Join(at, to, new(token, seconds), home == Residents.Outside ? KindCommuter : KindCar, comesIn: false, lot: lot, toLot: home);
+        else _carpool.Join(at, to, new(token, seconds, back.Goal), home == Residents.Outside ? KindCommuter : KindCar, comesIn: false, lot: lot, toLot: back.Lot);
     }
 
     // ---- and back ----
@@ -181,7 +186,7 @@ public sealed partial class SimWorld
     private void GoToTheCar(int token, int lot, in TripChoice way, int place, int destination, byte kind)
     {
         // to be written down first: they may be there at once
-        _toTheCar[token] = (lot, CellOf(lot), destination, kind);
+        _toTheCar[token] = (lot, CellOf(lot), destination, kind, FromHome: false);
         if (way.Mode == ShopMode.Walk) WalkThere(token, DoorsOf(place), DoorsOf(lot));
         else Transit.Board(token, DoorsOf(place), DoorsOf(lot), way.Ride, Clock.PhysicsSeconds);
     }

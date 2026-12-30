@@ -33,6 +33,8 @@ public sealed partial class SimWorld
     {
         var there = _carpool.Arrived(id) with { To = at };
         if (there.Place >= 0) ParkedThere(there, failed, travel);
-        else foreach (var (token, lost, _) in there.Riders) PersonTripEnded(token, failed, travel + lost);
+        else foreach (var (token, lost, goal) in there.Riders)
+            if (!failed && goal >= 0) WalkHome(token, there.To, goal, travel + lost);
+            else PersonTripEnded(token, failed, travel + lost);
     }
 }

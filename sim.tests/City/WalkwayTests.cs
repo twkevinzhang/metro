@@ -221,6 +221,69 @@ public class WalkwayTests
         Assert.Equal(0, w.ParkingOf(firm.Id).Spaces);
     }
 
+    /// <summary>A home on the walkway, if asked for a car park round the corner, and a firm too far off to walk to.</summary>
+    private static (SimWorld World, Building Home, Building Firm, Building? Lot) HomeOnTheWalkway(bool carPark)
+    {
+        var w = Town(homes: 0);
+        var home = MallTown.Grow(w, new(73, Y - 8), ZoneType.Residential, 1);
+        var firm = MallTown.Grow(w, new(30, Y - 1), ZoneType.Commercial, 1);
+        if (carPark)
+        {
+            w.PlaceRoad(new(76, Y), new(76, Y - 6), 2);
+            w.PlaceRoad(new(72, Y - 2), new(76, Y - 2), 2);
+            Assert.True(w.PlaceUtility(new(74, Y - 4), BuildingKind.CarPark));
+        }
+        w.LightUp();
+        return (w, home, firm, w.Buildings.LastOrDefault(b => b is { Kind: BuildingKind.CarPark }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhoLivesOnIt_WalksToTheCarParkAndDrives_AndWalksHomeFromThere(bool carPark)
+    {
+        var (w, home, firm, lot) = HomeOnTheWalkway(carPark);
+        var staff = Enumerable.Range(0, 6).Select(_ => w.NewResident(home.Id, firm.Id)).ToArray();
+        w.RunTo(w.Clock.Day + 1, 0);
+        w.RunUntil(() => !staff.Any(r => w.People.State[r] == ResidentState.Work), MallTown.Day);
+        bool walked = false, came = false, back = false;
+        w.RunUntil(() =>
+        {
+            walked |= w.WalkingToCars > 0;
+            came |= staff.Any(r => w.People.State[r] == ResidentState.Work && w.People.WorkRide[r] is not null);
+            back |= came && staff.Any(r => w.People.State[r] == ResidentState.Home);
+            return back;
+        }, 2 * MallTown.Day);
+        Assert.Equal((carPark, carPark), (walked, came));
+        if (!carPark) return;
+        Assert.True(back);
+        Assert.All(staff.Where(r => w.People.Alive[r] && w.People.Home[r] == home.Id), r => Assert.Equal(lot!.Id, w.HomeSpace(r, home.Id)!.Value.Place));
+        Assert.True(w.HaveCarsNear(home.Id) > 0);
+        Assert.True(w.HomeCarsAt(lot!.Id) > 0);
+        Assert.Contains(staff, r => w.People.WorkRide[r] == ShopMode.Car);
+        var loaded = Reloaded(w);
+        Assert.Equal((w.HomeCarsAt(lot.Id), w.HaveCarsNear(home.Id)), (loaded.HomeCarsAt(lot.Id), loaded.HaveCarsNear(home.Id)));
+    }
+
+    [Fact]
+    public void WithTheCarParkGoneOrFull_TheyHaveNoCar_AndWithADoorOnAStreetTheyNeedNone()
+    {
+        var (w, home, firm, lot) = HomeOnTheWalkway(true);
+        w.Tuning.Carpool.Seats = 1;
+        var people = Enumerable.Range(0, Specs.CarParkSpaces + 5).Select(_ => w.NewResident(home.Id, firm.Id)).ToArray();
+        w.Prebuild(1);
+        Assert.Equal(Specs.CarParkSpaces, people.Count(r => w.HomeSpace(r, home.Id) is not null));
+        Assert.Equal(Specs.CarParkSpaces, w.HomeCarsAt(lot!.Id));
+        Assert.True(w.Bulldoze(lot.Cell, lot.Cell));
+        w.Prebuild(1);
+        Assert.All(people, r => Assert.Null(w.HomeSpace(r, home.Id)));
+        Assert.Equal(0, w.HaveCarsNear(home.Id));
+        // the street is one for cars again
+        w.PlaceRoad(new(72, Y - 4), new(72, Y - 20), 2);
+        Assert.Null(w.HomeSpace(people[0], home.Id));
+        Assert.NotEmpty(w.CarDoors(home.Id));
+    }
+
     [Fact]
     public void AlongAWalkway_TwelveCellsAreAsNearAsEight_ThirteenAreNot()
     {

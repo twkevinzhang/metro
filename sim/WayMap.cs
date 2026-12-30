@@ -67,6 +67,7 @@ internal sealed class WayMap
         if (mode == ShopMode.Car)
         {
             Drive(o.From, o.To);
+            if (o.HomeCar is { } kept) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, o.From), trip.From, kept.Place);
             if (o.Space is { } space && space.Place != trip.To) Walk(w, new(WalkEndKind.Door, o.To), new(WalkEndKind.Door, o.End.Cell), space.Place, trip.To);
         }
         else if (mode == ShopMode.Walk) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, o.End.Cell), trip.From, trip.To);
@@ -74,6 +75,7 @@ internal sealed class WayMap
         {
             var at = o.RideLot!.Value;
             Drive(at.From, at.To);
+            if (o.HomeCar is { } kept) Walk(w, new(WalkEndKind.Door, o.Start.Cell), new(WalkEndKind.Door, at.From), trip.From, kept.Place);
             Ride(w, at.To, o.End.Cell, plan, trip.Commute, at.Lot.Place, trip.To);
         }
         else Ride(w, o.Start.Cell, o.End.Cell, plan, trip.Commute, trip.From, trip.To);

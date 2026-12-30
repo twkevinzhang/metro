@@ -79,9 +79,9 @@ public sealed partial class SimWorld
         {
             var other = _outingParks[(after + i) % _outingParks.Count];
             if (!IsParkWithRoom(other) || ParkNearness(BlockOf(door), other, who.CarFree && !NeedsParking) <= 0) continue;
-            if (NeedsParking && !GetsTo(who.Home, other, KindVisitor))
+            if (NeedsParking && !GetsTo(who.Resident, who.Home, other, KindVisitor))
             {
-                if (other == who.Park) KeptAway(who.Home, other);
+                if (other == who.Park) KeptAway(who.Resident, who.Home, other);
                 continue;
             }
             Life.GoToPark(who.Resident, other);

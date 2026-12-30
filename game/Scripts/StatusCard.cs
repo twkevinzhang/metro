@@ -41,7 +41,7 @@ public partial class StatusCard : PanelContainer
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
     private FactRow _bustle = null!, _grow = null!, _tax = null!;
     // spaces for cars
-    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!;
+    private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!, _spacesHomes = null!, _homeCars = null!;
     private FactRow _service = null!, _pointLoads = null!, _pointGarbage = null!, _pointServes = null!;
     // coach terminals
     private SliderRow _coaches = null!, _coachesRush = null!;
@@ -189,6 +189,8 @@ public partial class StatusCard : PanelContainer
         _spacesBalance = new FactRow(spaces, "row.spacesBalance", meter: false);
         _spacesNear = new FactRow(spaces, "row.spacesNear", meter: false);
         _spacesMissed = new FactRow(spaces, "row.spacesMissed", meter: false);
+        _spacesHomes = new FactRow(spaces, "row.spacesHomes", meter: false);
+        _homeCars = new FactRow(spaces, "row.homeCars");
         _service = new FactRow(spaces, "row.service", meter: false);
 
         var point = Group();
@@ -583,16 +585,22 @@ public partial class StatusCard : PanelContainer
     private void Spaces(HudData.BuildingInfo s, ParkingReport p)
     {
         var carPark = Specs.IsCarPark(s.Kind);
-        if (carPark && !s.NeedsParking || p.Spaces == 0) return;
+        if (carPark && !s.NeedsParking || p.Spaces == 0 && !s.OnWalkway) return;
         void Bar(FactRow row, int cars) => row.Show(cars.ToString(), cars / (float)p.Spaces, cars >= p.Spaces ? Palette.Power : Palette.Good, of: $" / {p.Spaces}");
-        Bar(_spaces, p.Taken);
+        if (s is { OnWalkway: true, Zone: ZoneType.Residential, Kind: BuildingKind.Zoned })
+        {
+            if (s.Occupants > 0) _homeCars.Show(s.HomeCars.ToString(), s.HomeCars / (float)s.Occupants, Palette.Good, of: $" / {s.Occupants}");
+            return;
+        }
+        if (p.Spaces > 0) Bar(_spaces, p.Taken);
         if (carPark)
         {
+            if (s.HomeCars > 0) _spacesHomes.Show(string.Format(L10n.T("cars.n"), s.HomeCars.ToString("#,0")));
             if (!s.HasYesterday) return;
             Bar(_spacesPeak, p.PeakYesterday);
             _spacesStopped.Show(string.Format(L10n.T("cars.n"), p.StoppedYesterday.ToString("#,0")));
             if (s.HasRides) _spacesRode.Show(string.Format(L10n.T("cars.n"), p.RodeYesterday.ToString("#,0")));
-            if (p.StoppedYesterday > 0) Balance(_spacesBalance, p.StoppedYesterday * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
+            if (p.StoppedYesterday + s.HomeCars > 0) Balance(_spacesBalance, (p.StoppedYesterday + s.HomeCars) * Specs.ParkingFee - Specs.UtilityUpkeep(s.Kind));
             return;
         }
         _spacesNear.Show(s.SpacesNear is { } free ? string.Format(L10n.T("spaces.free"), free.ToString("#,0")) : L10n.T("spaces.none"));
