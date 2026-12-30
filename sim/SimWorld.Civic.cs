@@ -84,8 +84,8 @@ public sealed partial class SimWorld
     /// <summary>Whether the city is big enough to miss its police, fire brigade and clinics.</summary>
     public bool NeedsServices => CivicServices.IsTown(Population);
 
-    /// <summary>Land value a building loses to crime, fire risk and (homes only) poor health.</summary>
-    public float ServiceGap(Building b) => NeedsServices ? CivicServices.LandGap(b.CivicState, b.Zone) : 0;
+    /// <summary>Land value a building loses to crime and fire risk.</summary>
+    public float ServiceGap(Building b) => NeedsServices ? CivicServices.LandGap(b.CivicState) : 0;
 
     /// <summary>The seats and the reach of the schools as the residents are told of them.</summary>
     public Schools SchoolsNow => new(_civic.Coverage.ElementarySeats, _civic.Coverage.HighSchoolSeats, _civic.Coverage.UniversitySeats, _civic.Coverage.ElementaryReach, _civic.Coverage.HighSchoolReach);

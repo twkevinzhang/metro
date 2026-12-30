@@ -95,8 +95,8 @@ public static class CivicSpecs
     /// <summary>Stations that lost cars or have too few get them back this often.</summary>
     public const int RefillMinutes = 5;
 
-    /// <summary>Land value lost at a building with <see cref="CivicState.FireRisk"/> 1, and at a home with <see cref="CivicState.Health"/> 0.</summary>
-    public const float FireLandValue = 0.13f, HealthLandValue = 0.15f;
+    /// <summary>Land value lost at a building with <see cref="CivicState.FireRisk"/> 1.</summary>
+    public const float FireLandValue = 0.13f;
     /// <summary>Engines each open fire station keeps, ambulances each open clinic keeps; they wait there until sent out.</summary>
     public const int FireEngines = 2, Ambulances = 2;
     /// <summary>What <see cref="CivicState.FireRisk"/> is made of: a floor, then what each level above the first, the zone and derelict neighbours add.</summary>

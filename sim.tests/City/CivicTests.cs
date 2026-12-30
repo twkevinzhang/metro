@@ -74,9 +74,7 @@ public class CivicTests
         var served = homes.First(b => w.PoliceAt(b!.Cell) > 0 && w.FireAt(b.Cell) > 0 && w.ClinicAt(b.Cell) > 0)!;
         var unserved = homes.First(b => w.PoliceAt(b!.Cell) == 0 && w.FireAt(b.Cell) == 0 && w.ClinicAt(b.Cell) == 0)!;
         Assert.True(unserved.Crime > 0);
-        Assert.Equal(Specs.CrimeLandValue * unserved.Crime + Specs.FireLandValue * unserved.FireRisk + Specs.HealthLandValue * (1 - unserved.Health), w.ServiceGap(unserved), 3);
-        // about what a missing fire station and clinic used to cost: 0.05 + 0.06
-        Assert.InRange(w.ServiceGap(unserved) - Specs.CrimeLandValue * unserved.Crime, 0.08f, 0.16f);
+        Assert.Equal(Specs.CrimeLandValue * unserved.Crime + Specs.FireLandValue * unserved.FireRisk, w.ServiceGap(unserved), 3);
         Assert.True(w.ServiceGap(served) < w.ServiceGap(unserved));
 
         var village = Street();

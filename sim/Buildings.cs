@@ -213,8 +213,8 @@ public static class Specs
     public const int ClinicCost = 7_500, ClinicUpkeep = 325, ClinicServes = CivicSpecs.ClinicServes;
     /// <summary>Police, fire stations and clinics all reach this many cells from their lot.</summary>
     public const int ServiceRadius = CivicSpecs.ServiceRadius;
-    /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1, and at a home with <see cref="Building.Health"/> 0.</summary>
-    public const float FireLandValue = CivicSpecs.FireLandValue, HealthLandValue = CivicSpecs.HealthLandValue;
+    /// <summary>Land value lost at a building with <see cref="Building.FireRisk"/> 1.</summary>
+    public const float FireLandValue = CivicSpecs.FireLandValue;
     /// <summary>A fire no engine reaches in this many game minutes takes the building.</summary>
     public const int FireBurnMinutes = CivicSpecs.FireBurnMinutes;
     /// <summary>An ambulance stays this many game minutes with a patient; a call nobody reaches in <see cref="CallWaitMinutes"/> is missed.</summary>

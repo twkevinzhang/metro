@@ -10,7 +10,7 @@ public static class HomeValue
 {
     /// <param name="commutes">Its residents' commutes; staff due and arrived are of no matter here.</param>
     /// <param name="servicePenalty">What a missing sewer and trash take off. It and the gap come off one after the other: added up first they would round differently.</param>
-    /// <param name="serviceGap">What crime, fire risk and poor health take off.</param>
+    /// <param name="serviceGap">What crime and fire risk take off.</param>
     /// <param name="education">Of its residents, 0..1.</param>
     public static HomeDay CloseDay(in WorkDay commutes, float servicePenalty, float serviceGap, float education)
     {

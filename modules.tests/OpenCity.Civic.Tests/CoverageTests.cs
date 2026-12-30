@@ -149,11 +149,10 @@ public class CoverageTests
     }
 
     [Fact]
-    public void Gap_IsWhatCrimeFireAndPoorHealthCost_AndOnlyHomesMindHealth()
+    public void Gap_IsWhatCrimeAndFireCost_AndHealthCostsNothing()
     {
         var state = new CivicState { Crime = 0.5f, FireRisk = 0.4f, Health = 0.6f };
-        Assert.Equal(0.05f + 0.052f + 0.06f, CivicServices.LandGap(state, ZoneType.Residential), 5);
-        Assert.Equal(0.05f + 0.052f, CivicServices.LandGap(state, ZoneType.Commercial), 5);
+        Assert.Equal(0.05f + 0.052f, CivicServices.LandGap(state), 5);
     }
 
     [Fact]
