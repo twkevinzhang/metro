@@ -134,24 +134,39 @@ public class GesturesTests
         Assert.Equal(way * 55, _seen.Sum(g => g.At.Y - g.From.Y), 0.01);
     }
 
-    [Fact]
-    public void WhatTwoFingersBeganTheyGoOnWith()
+    /// <summary>Two fingers 200 apart that go down by some way, then turn or part while going down by some more.</summary>
+    private void Pair(float down, float degrees, float along, float apart = 0)
     {
-        Down(0, 100, 300);
-        Down(1, 200, 300);
-        Move(0, 100, 320);
-        Move(1, 200, 320);
-        Move(1, 300, 320);
-        Assert.All(_seen, g => Assert.Equal(GestureKind.Tilt, g.Kind));
-        Up(0, 100, 320);
-        Up(1, 300, 320);
-        _seen.Clear();
-        Down(0, 100, 300);
-        Down(1, 200, 300);
-        Move(1, 230, 300);
-        Move(0, 100, 340);
-        Move(1, 230, 340);
-        Assert.All(_seen, g => Assert.Equal(GestureKind.View, g.Kind));
+        Point At(int side, float y, float angle, float r) => new(500 + side * r * MathF.Cos(angle), 300 + y + side * r * MathF.Sin(angle));
+        void To(float y, float angle, float r)
+        {
+            Move(0, At(-1, y, angle, r).X, At(-1, y, angle, r).Y);
+            Move(1, At(1, y, angle, r).X, At(1, y, angle, r).Y);
+        }
+        Down(0, 400, 300);
+        Down(1, 600, 300);
+        for (var n = 1; n <= 40 && down > 0; n++) To(down * n / 40, 0, 100);
+        for (var n = 1; n <= 40; n++) To(down + along * n / 40, degrees * MathF.PI / 180 * n / 40, 100 + apart * n / 40);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(15, 0)]
+    [InlineData(60, 0)]
+    [InlineData(0, 60)]
+    [InlineData(15, -60)]
+    public void FingersThatWentAlongTogetherStillTurn(float down, float along)
+    {
+        Pair(down, 90, along);
+        Assert.InRange(_seen.Sum(g => g.Turn), MathF.PI / 2 * 0.75f, MathF.PI / 2 * 1.02f);
+    }
+
+    [Fact]
+    public void AfterATiltFingersCanStillZoom()
+    {
+        Pair(80, 0, 0, 100);
+        Assert.Contains(_seen, g => g.Kind == GestureKind.Tilt);
+        Assert.InRange(_seen.Aggregate(1f, (z, g) => z * g.Zoom), 1.6f, 2.05f);
     }
 
     [Fact]
@@ -163,6 +178,33 @@ public class GesturesTests
         Move(1, 100, 350);
         Assert.All(_seen, g => Assert.Equal(GestureKind.View, g.Kind));
         Assert.Equal(2, _seen.Aggregate(1f, (z, g) => z * g.Zoom), 0.001);
+    }
+
+    [Fact]
+    public void SlantingAndSpreadingFingersThatGoDownTogetherTilt()
+    {
+        Down(0, 100, 100);
+        Down(1, 200, 100);
+        for (var n = 1; n <= 10; n++)
+        {
+            Move(0, 100 - 8 * n, 100 + 10 * n);
+            Move(1, 200 + 8 * n, 100 + 10 * n);
+        }
+        Assert.All(_seen, g => Assert.Equal(GestureKind.Tilt, g.Kind));
+        Assert.Equal(100, _seen.Sum(g => g.At.Y - g.From.Y), 0.01);
+    }
+
+    [Fact]
+    public void AFingerThatRestedDragsWithoutPassingTheSlop()
+    {
+        Down(0, 100, 100);
+        Assert.Equal(new Point(100, 100), _reader.Resting);
+        _reader.Hold(_seen);
+        Assert.Null(_reader.Resting);
+        Move(0, 103, 100);
+        Up(0, 103, 100);
+        Assert.Equal([GestureKind.DragStart, GestureKind.DragMove, GestureKind.DragEnd], Kinds);
+        AssertATapWorks();
     }
 
     [Fact]

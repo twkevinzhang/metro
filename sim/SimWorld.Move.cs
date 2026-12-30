@@ -8,6 +8,9 @@ public sealed partial class SimWorld
 
     private Building? Movable(int id) => Buildings.ElementAtOrDefault(id) is { Kind: not (BuildingKind.Zoned or BuildingKind.MetroPortal) } b ? b : null;
 
+    /// <summary>Whether this building can be picked up at all.</summary>
+    public bool CanPickUp(int id) => Movable(id) is not null;
+
     private static IEnumerable<Int2> Lot(Int2 cell, int size) => Rect(cell, cell + new Int2(size - 1, size - 1));
 
     /// <summary>Whether this building may stand there, money aside. Its own lot counts as free.</summary>

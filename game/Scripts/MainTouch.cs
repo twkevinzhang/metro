@@ -180,6 +180,8 @@ public partial class Main
         async Task Drag(Int2 a, Int2 b)
         {
             await Aim(a, b);
+            // a tap lays the first piece, which is then pulled out
+            await FingerTap(OnScreen(a));
             Finger(0, OnScreen(a), true);
             await Frames(1);
             await Pull(0, OnScreen(a), OnScreen(b));
@@ -235,6 +237,7 @@ public partial class Main
         Tools.SetTool(Tool.Road2);
         await Aim(new(30, 84), new(40, 84));
         Vector2 from = OnScreen(new(32, 84)), bar = _hud.ChipPoint;
+        await FingerTap(from);
         Finger(0, from, true);
         await Pull(0, from, bar);
         Finger(0, bar, false);
@@ -244,21 +247,76 @@ public partial class Main
         Check("release-on-toolbar", left && Tools.Draft.Start == new Int2(36, 84) && Tools.Draft.End == new Int2(36, 84), $"{left} {Tools.Draft.Start} {Tools.Draft.End}");
         await FingerTap(_hud.BackPoint);
 
-        // a second finger takes the drag back and moves the map
+        // a second finger takes the drag back, and side by side the two do nothing
         roads = Roads();
         await Aim(new(30, 84), new(40, 84));
         Vector2 one = OnScreen(new(33, 84)), two = one + new Vector2(150, 0);
+        await FingerTap(one);
         Finger(0, one, true);
         await Pull(0, one, one + new Vector2(60, 0));
         Finger(1, two, true);
         var at = Rig.Target;
-        await Pull(0, one + new Vector2(60, 0), one + new Vector2(60, 50));
-        await Pull(1, two, two + new Vector2(0, 50));
+        await Pull(0, one + new Vector2(60, 0), one + new Vector2(110, 0));
+        await Pull(1, two, two + new Vector2(50, 0));
         Finger(0, one, false);
         Finger(1, two, false);
         await Settle();
-        Check("two-fingers", Tools.Draft.End is null && Roads() == roads && Rig.Target.Z < at.Z - 10, $"{Tools.Draft.End} {at} {Rig.Target}");
+        Check("two-fingers", Tools.Draft.Start == new Int2(33, 84) && Tools.Draft.End == new Int2(33, 84) && Roads() == roads && Rig.Target.DistanceTo(at) < 0.5f, $"{Tools.Draft.End} {at} {Rig.Target}");
         LeaveCity();
+
+        // with a tool in hand one finger moves the map, but for what is laid out and roads that stand
+        Tools.SetTool(Tool.School1);
+        await TapCell(new(34, 84));
+        async Task<Vector3> Slip(Vector2 a, Vector2 b)
+        {
+            var was = Rig.Target;
+            Finger(0, a, true);
+            await Frames(1);
+            await Pull(0, a, b);
+            await Wait(0.3);
+            Finger(0, b, false);
+            await Settle();
+            return Rig.Target - was;
+        }
+        var land = OnScreen(new(34, 84)) + new Vector2(-220, 90);
+        var moved = await Slip(land, land + new Vector2(100, 0));
+        Check("tool-pan", moved.Length() > 20 && Tools.Draft.End == new Int2(34, 84), $"{moved} {Tools.Draft.End}");
+        moved = await Slip(OnScreen(new(34, 84)), OnScreen(new(37, 84)));
+        Check("tool-hold", moved.Length() < 0.5f && Tools.Draft.End == new Int2(37, 84), $"{moved} {Tools.Draft.End}");
+        Tools.SetTool(Tool.Road2);
+        await Aim(new(25, 80), new(25, 86));
+        moved = await Slip(OnScreen(new(27, 80)), OnScreen(new(27, 85)));
+        Check("road-from-road", moved.Length() < 0.5f && Tools.Draft.Start == new Int2(27, 80) && Tools.Draft.End == new Int2(27, 85), $"{moved} {Tools.Draft.Start} {Tools.Draft.End}");
+        LeaveCity();
+        await Aim(new(30, 84), new(40, 84));
+
+        // let go of in motion the map goes on a little; at rest it does not
+        var still = await Slip(land, land + new Vector2(200, 0));
+        var before2 = Rig.Target;
+        Finger(0, land, true);
+        await Pull(0, land, land + new Vector2(200, 0));
+        Finger(0, land + new Vector2(200, 0), false);
+        await Wait(0.6);
+        var flung = Rig.Target - before2;
+        Check("glide", flung.Length() > still.Length() + 5, $"{still} {flung}");
+
+        // a building pressed for long is picked up and goes along
+        var park = new Int2(38, 86);
+        Host.ReadLocked(w => { w.PlaceRoad(new(36, 85), new(42, 85), 2); w.PlaceUtility(park, BuildingKind.SmallPark); });
+        await Aim(park, park);
+        var stands = Ask(w => w.BuildingOn(park) is not null);
+        Finger(0, OnScreen(park), true);
+        await Wait(0.4);
+        // as Android does
+        Finger(0, OnScreen(park), true);
+        await Wait(0.25);
+        var picked = Tools.Tool == Tool.Move && Tools.Draft.End == park;
+        await Pull(0, OnScreen(park), OnScreen(park + new Int2(2, 0)));
+        Finger(0, OnScreen(park + new Int2(2, 0)), false);
+        await Settle();
+        Check("press-moves", stands && picked && Tools.Draft.End == park + new Int2(2, 0) && _hud.OkShown, $"{stands} {picked} {Tools.Tool} {Tools.Draft.End}");
+        LeaveCity();
+        Host.ReadLocked(w => w.Bulldoze(new(36, 85), new(42, 87)));
 
         // the camera
         async Task<(float, float, float, Vector3)> Fingers(Vector2 a, Vector2 b, Vector2 a2, Vector2 b2)
@@ -267,12 +325,12 @@ public partial class Main
             Finger(0, a, true);
             Finger(1, b, true);
             await Frames(1);
-            var before = Rig.GroundHit((a + b) / 2)!.Value;
+            var before = Rig.Target;
             var start = (Rig.Yaw, Rig.Distance);
             await Pull(0, a, a2);
             await Pull(1, b, b2);
             await Frames(2);
-            var drift = Rig.GroundHit((a2 + b2) / 2)!.Value - before;
+            var drift = Rig.Target - before;
             Finger(0, a2, false);
             Finger(1, b2, false);
             await Settle();
@@ -283,7 +341,7 @@ public partial class Main
         var (yaw, zoom, _, slip) = await Fingers(mid - x, mid + x, mid - 2 * x, mid + 2 * x);
         Check("pinch", Math.Abs(zoom - 0.5f) < 0.02f && Math.Abs(yaw) < 0.01f && slip.Length() < 12, $"{zoom} {yaw} {slip}");
         (yaw, zoom, _, slip) = await Fingers(mid - x, mid + x, mid - y, mid + y);
-        Check("twist", Math.Abs(yaw - Mathf.Pi / 2) < 0.02f && slip.Length() < 12, $"{yaw} {zoom} {slip}");
+        Check("twist", Math.Abs(yaw - Mathf.Pi / 2 * 1.6f) < 0.04f && slip.Length() < 12, $"{yaw} {zoom} {slip}");
         (Rig.Yaw, Rig.Pitch) = (2, Mathf.DegToRad(30));
         var pitch = Rig.Pitch;
         Finger(0, _hud.LevelPoint, true);
@@ -332,6 +390,7 @@ public partial class Main
         Tools.SetTool(Tool.Road2);
         await Aim(new(30, 88), new(40, 88));
         var edge = new Vector2(GetViewport().GetVisibleRect().Size.X - 15, OnScreen(new(33, 88)).Y);
+        await FingerTap(OnScreen(new(33, 88)));
         Finger(0, OnScreen(new(33, 88)), true);
         await Pull(0, OnScreen(new(33, 88)), edge);
         var (cam, end) = (Rig.Target.X, Tools.Draft.End);
@@ -713,7 +772,7 @@ public partial class Main
         await Wait(0.25);
         check("metro", fewer == 1 && price > 0 && asked && Ask(w => w.Metro.Lines.Count) == 1, $"{fewer} {price} {asked} {Ask(w => w.Metro.Lines.Count)}");
 
-        // zones are lifted by the drag itself, turned, and laid down
+        // zones are lifted when they have been pulled out, turned, and laid down
         Tools.SetTool(Tool.CopyZones);
         await drag(new(29, 78), new(33, 79));
         var lifted = Tools.HoldingZones && Tools.Draft.End is null && Tools.CanTurn;

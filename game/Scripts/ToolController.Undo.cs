@@ -24,7 +24,7 @@ public partial class ToolController
         if (_main.Asking || _main.Covered || _main.Host.SkipProgress is not null) return;
         if (_held is not null) LetGo();
         // laid out by a finger, waiting for its yes
-        else if (Draft.End is not null && !Draft.PansOnDrag) Draft.Clear();
+        else if (Draft.End is not null && !Draft.TapsOnly) Draft.Clear();
         else if (_dragStart is not null) _dragStart = null;
         else if (_lineStops.Count > 1)
         {

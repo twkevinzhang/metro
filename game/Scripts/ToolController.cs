@@ -660,6 +660,9 @@ public partial class ToolController : Node3D
     }
 
     /// <summary>The cell under the pointer on the level the tool works on; what lies on top is hit first by those that work on both.</summary>
+    /// <summary>The cells the preview covers.</summary>
+    private List<Int2> _laid = [];
+
     private Int2? CellUnder(Vector2 mouse)
     {
         Int2? On(float height) => _main.Rig.GroundHit(mouse, height) is { } p && Grid.InBounds(CellAt(p)) ? CellAt(p) : null;
@@ -1216,6 +1219,7 @@ public partial class ToolController : Node3D
         // in the plain view it stands there as it will look, to be judged against its neighbours
         _model.MaterialOverride = !PreviewAffordable || blocked || _main.Domains.ClayOn || _main.Domains.Current == Domain.None ? _modelMat : null;
 
+        _laid = cells;
         _ghost.InstanceCount = cells.Count + _unserved.Count;
         for (var i = 0; i < cells.Count; i++)
         {

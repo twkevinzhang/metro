@@ -117,9 +117,11 @@ public class DraftTests
     }
 
     [Fact]
-    public void ZonesAreLiftedWithoutConfirming()
+    public void ZonesPulledOutAreLiftedWithoutConfirming()
     {
         _draft.Take(Way.Lift);
+        Assert.Equal(Act.None, _draft.Tap(new(1, 1)));
+        Assert.Equal(Act.LiftZones, _draft.Confirm(0));
         Assert.Equal(Act.LiftZones, Drag(new(1, 1), new(4, 4)));
         AssertDraft(new(1, 1), new(4, 4));
         _draft.Take(Way.Spot);
@@ -162,9 +164,60 @@ public class DraftTests
     [InlineData(Way.Span, false)]
     [InlineData(Way.Spot, false)]
     [InlineData(Way.Lift, false)]
-    public void OneFingerMovesTheMapWhereNothingIsLaidOut(Way way, bool pans)
+    public void WhereTapsDoItAllEveryDragMovesTheMap(Way way, bool map)
     {
         _draft.Take(way);
-        Assert.Equal(pans, _draft.PansOnDrag);
+        _draft.DragStart(new(1, 1));
+        Assert.Equal(!map, _draft.Held);
+    }
+
+    private void Drag(Grip grip, Int2 from, Int2 to)
+    {
+        _draft.DragStart(from, grip);
+        _draft.DragMove(to);
+        _draft.DragEnd();
+    }
+
+    [Fact]
+    public void DraggingTheMapLeavesWhatIsLaidOut()
+    {
+        _draft.Take(Way.Spot);
+        _draft.Tap(new(3, 4));
+        Drag(Grip.Map, new(20, 20), new(25, 20));
+        AssertDraft(null, new(3, 4));
+        _draft.DragStart(new(20, 20), Grip.Map);
+        _draft.DragCancel();
+        AssertDraft(null, new(3, 4));
+    }
+
+    [Fact]
+    public void ABuildingDoesNotJumpToTheFingerThatTakesIt()
+    {
+        _draft.Take(Way.Spot);
+        _draft.Tap(new(10, 10));
+        Drag(Grip.End, new(12, 11), new(15, 11));
+        AssertDraft(null, new(13, 10));
+    }
+
+    [Fact]
+    public void ARangeIsPulledByEitherEnd()
+    {
+        _draft.Take(Way.Span);
+        _draft.Tap(new(10, 10));
+        Drag(Grip.End, new(10, 10), new(20, 10));
+        AssertDraft(new(10, 10), new(20, 10));
+        Drag(Grip.End, new(21, 10), new(25, 10));
+        AssertDraft(new(10, 10), new(24, 10));
+        Drag(Grip.Start, new(10, 10), new(5, 10));
+        AssertDraft(new(24, 10), new(5, 10));
+    }
+
+    [Fact]
+    public void WhatIsHeldStaysOnTheMap()
+    {
+        _draft.Take(Way.Spot);
+        _draft.Tap(new(1, 1));
+        Drag(Grip.End, new(3, 3), new(0, 0));
+        AssertDraft(null, new(0, 0));
     }
 }

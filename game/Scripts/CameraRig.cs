@@ -110,22 +110,21 @@ public partial class CameraRig : Node3D
         else Pan((from.X - to.X) * 0.0025f, (from.Y - to.Y) * 0.0025f);
     }
 
-    /// <summary>Fingers have hold of the map: it slides, grows and turns under them, at once and around the ground they are on.</summary>
-    public void Hold(Vector2 from, Vector2 to, float zoom = 1, float turn = 0)
+    /// <summary>A finger has hold of the map: it slides along under it at once.</summary>
+    public void Hold(Vector2 from, Vector2 to)
     {
-        var held = GroundHit(from);
         Slide(from, to);
-        var before = Distance;
-        ZoomBy(zoom);
-        TurnBy(turn);
-        if (held is { } g && g.DistanceTo(Target) <= before * 2)
-        {
-            Target = g + (Target - g).Rotated(Vector3.Up, turn) * (Distance / before);
-            Target.Y = 0;
-            KeepInside();
-        }
         Snap();
     }
+
+    /// <summary>The map let go of in motion: where the finger left it and how fast it went, in pixels a second.</summary>
+    private (Vector2 At, Vector2 Speed) _glide;
+    /// <summary>How soon it comes to rest: it goes on for a twelfth of what it would cover in a second.</summary>
+    private const float Drag = 12;
+
+    public void Glide(Vector2 at, Vector2 speed) => _glide = (at, speed);
+
+    public void Stop() => _glide = default;
 
     /// <summary>There at once, without gliding.</summary>
     internal void Snap() => (_target, _yaw, _pitch, _distance) = (Target, Yaw, Pitch, Distance);
@@ -141,6 +140,11 @@ public partial class CameraRig : Node3D
     {
         var dt = (float)delta;
         if (!Locked) Keys(dt);
+        if (_glide.Speed.Length() > 20)
+        {
+            Hold(_glide.At, _glide.At + _glide.Speed * ((1 - Mathf.Exp(-dt * Drag)) / Drag));
+            _glide.Speed *= Mathf.Exp(-dt * Drag);
+        }
 
         var k = 1 - Mathf.Exp(-dt * 10);
         _target = _target.Lerp(Target, k);

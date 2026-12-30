@@ -11,8 +11,9 @@ public enum GestureKind { Tap, DragStart, DragMove, DragEnd, DragCancel, View, T
 public readonly record struct Gesture(GestureKind Kind, Point At, Point From, float Zoom = 1, float Turn = 0);
 
 /// <summary>
-/// Tells taps, drags and two-finger camera gestures apart. Two fingers that go up or down side by side tilt; anything else they do moves,
-/// zooms and turns. Which of the two it is shows once they have gone past the slop, and holds until they are lifted. A finger lost on the way never leaves anything stuck.
+/// Tells taps, drags and two-finger camera gestures apart. Two fingers that go up or down together tilt; anything else they do
+/// zooms and turns. They are looked at anew every bit of the way, as
+/// fingers that are about to turn often go along together at first. A finger lost on the way never leaves anything stuck.
 /// </summary>
 /// <param name="slop">How far a finger may stray and still be a tap.</param>
 public sealed class GestureReader(float slop)
@@ -23,11 +24,24 @@ public sealed class GestureReader(float slop)
     private State _state;
     private int _first, _second;
     private Point _pressed;
-    /// <summary>Where the two fingers were when the second came down.</summary>
+    /// <summary>Where the two fingers were when they were last looked at.</summary>
     private (Point A, Point B) _pair;
+    /// <summary>Which of the two have been heard of since: they are told of one after the other.</summary>
+    private (bool A, bool B) _heard;
 
     /// <summary>Where the one finger that drags is now.</summary>
     public Point? Dragging => _state == State.Dragging ? _down[_first] : null;
+
+    /// <summary>Where the one finger lies that has neither moved nor been lifted yet.</summary>
+    public Point? Resting => _state == State.Pressed ? _pressed : null;
+
+    /// <summary>The finger has rested long enough to have taken hold of something: it drags from here on.</summary>
+    public void Hold(List<Gesture> into)
+    {
+        if (_state != State.Pressed) return;
+        _state = State.Dragging;
+        into.Add(new(GestureKind.DragStart, _pressed, _pressed));
+    }
 
     public void Down(int finger, Point at, List<Gesture> into)
     {
@@ -41,7 +55,7 @@ public sealed class GestureReader(float slop)
                 break;
             case State.Pressed or State.Dragging:
                 if (_state == State.Dragging) into.Add(new(GestureKind.DragCancel, _down[_first], _down[_first]));
-                (_state, _second, _pair) = (State.Pairing, finger, (_down[_first], at));
+                (_state, _second, _pair, _heard) = (State.Pairing, finger, (_down[_first], at), default);
                 break;
         }
     }
@@ -50,12 +64,24 @@ public sealed class GestureReader(float slop)
     {
         if (!_down.TryGetValue(finger, out var from)) return;
         var (a, b) = _state is State.Viewing or State.Tilting ? (_down[_first], _down[_second]) : default;
+        if ((_state is State.Viewing or State.Tilting) && (finger == _first ? _heard.A : finger == _second && _heard.B))
+        {
+            _heard = default;
+            if (Math.Max(Apart(_pair.A, a), Apart(_pair.B, b)) >= slop)
+            {
+                _state = Meant();
+                _pair = (a, b);
+            }
+        }
+        if (finger == _first) _heard.A = true;
+        if (finger == _second) _heard.B = true;
         _down[finger] = at;
         if (_state == State.Pairing)
         {
             // what they did meanwhile is made up for in one go
             (a, b) = _pair;
             _state = Meant();
+            if (_state != State.Pairing) _pair = (_down[_first], _down[_second]);
         }
         switch (_state)
         {
@@ -81,20 +107,23 @@ public sealed class GestureReader(float slop)
         }
     }
 
-    /// <summary>What the two fingers turn out to be doing, or that it cannot be told yet.</summary>
+    /// <summary>What the two fingers have been doing since they were last looked at, or that it cannot be told yet.</summary>
     private State Meant()
     {
         var (a, b) = (Way(_pair.A, _down[_first]), Way(_pair.B, _down[_second]));
-        bool goneA = Size(a) >= slop, goneB = Size(b) >= slop;
-        if (goneA && !Upright(a) || goneB && !Upright(b)) return State.Viewing;
-        if (goneA && goneB) return a.Y > 0 == b.Y > 0 ? State.Tilting : State.Viewing;
-        // one finger stays where it is while the other goes: a pinch or a twist around it
-        return Math.Max(Size(a), Size(b)) >= 3 * slop ? State.Viewing : State.Pairing;
+        var (c, d) = (_down[_first], _down[_second]);
+        float most = Math.Max(Size(a), Size(b)), up = Math.Abs(a.Y + b.Y) / 2, side = Math.Abs(a.X + b.X) / 2;
+        if (most < slop) return State.Pairing;
+        // a finger that lags far behind the other makes it a turn; slanting still counts as up or down
+        var along = a.Y * b.Y > 0 && 3 * Math.Min(Math.Abs(a.Y), Math.Abs(b.Y)) >= Math.Max(Math.Abs(a.Y), Math.Abs(b.Y));
+        if (along && 3 * up >= 2 * side && up >= Math.Abs(Apart(c, d) - Apart(_pair.A, _pair.B)) / 2) return State.Tilting;
+        // the other finger may only be late
+        var late = Math.Min(Size(a), Size(b)) < slop / 3 && 3 * up >= 2 * side;
+        return _state == State.Pairing && late && most < 3 * slop ? State.Pairing : State.Viewing;
     }
 
     private static Point Way(Point from, Point to) => new(to.X - from.X, to.Y - from.Y);
     private static float Size(Point way) => Apart(default, way);
-    private static bool Upright(Point way) => MathF.Abs(way.Y) >= 2 * MathF.Abs(way.X);
 
     public void Up(int finger, Point at, List<Gesture> into)
     {

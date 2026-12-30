@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using OpenCity.Touch;
@@ -14,6 +15,12 @@ public partial class TouchInput : Node
     /// <summary>The finger that lies still on a panel, and for how long.</summary>
     private (int Finger, Vector2 At, double Seconds)? _still;
     private const double Hold = 0.5;
+    /// <summary>How long the one finger on the map has not moved.</summary>
+    private double _rested;
+    /// <summary>The map under the finger: where it is, how far it went since the last frame and how fast it goes.</summary>
+    private Vector2 _panAt, _panned, _speed;
+    /// <summary>The map turns further than the fingers, so that once round is not a contortion.</summary>
+    private const float TurnGain = 1.6f;
     private Main _main = null!;
 
     public override void _Ready() => _main = GetParent<Main>();
@@ -35,8 +42,14 @@ public partial class TouchInput : Node
             case InputEventScreenTouch { Canceled: true }:
                 Reset();
                 break;
+            // Android presses a finger that lies still a second time
+            case InputEventScreenTouch { Pressed: true } t when _still is { } s ? s.Finger == t.Index && s.At.DistanceTo(t.Position) <= TouchMode.Slop
+                : _reader.Resting is { } r && !_elsewhere.Contains(t.Index) && At(r).DistanceTo(t.Position) <= TouchMode.Slop:
+                return;
             case InputEventScreenTouch { Pressed: true } t:
                 _elsewhere.Remove(t.Index);
+                _rested = 0;
+                _main.Rig.Stop();
                 _main.Unexplain(true);
                 _still = null;
                 if (_main.Asking || _main.Covered || _main.PanelAt(t.Position))
@@ -75,7 +88,9 @@ public partial class TouchInput : Node
             switch (g.Kind)
             {
                 case GestureKind.View:
-                    rig.Hold(At(g.From), at, g.Zoom, g.Turn);
+                    rig.ZoomBy(g.Zoom);
+                    rig.TurnBy(g.Turn * TurnGain);
+                    rig.Snap();
                     tools.LookAway();
                     break;
                 case GestureKind.Tilt:
@@ -85,14 +100,17 @@ public partial class TouchInput : Node
                 case GestureKind.Tap:
                     tools.Tap(at);
                     break;
-                case GestureKind.DragMove when tools.Draft.PansOnDrag:
+                case GestureKind.DragStart:
+                    tools.Draft.DragStart(tools.CellAt(at), tools.GripAt(at));
+                    _panned = _speed = default;
+                    break;
+                case GestureKind.DragMove when !tools.Draft.Held:
                     rig.Hold(At(g.From), at);
+                    (_panAt, _panned) = (at, _panned + at - At(g.From));
                     tools.LookAway();
                     break;
-                case var _ when tools.Draft.PansOnDrag:
-                    break;
-                case GestureKind.DragStart:
-                    tools.Draft.DragStart(tools.CellAt(at));
+                case GestureKind.DragEnd when !tools.Draft.Held:
+                    rig.Glide(_panAt, _speed);
                     break;
                 case GestureKind.DragMove:
                     tools.Draft.DragMove(tools.CellAt(at));
@@ -122,7 +140,14 @@ public partial class TouchInput : Node
                 _main.Explain(still.At);
             }
         }
-        if (_reader.Dragging is not { } finger || _main.Tools.Draft.Way is not (Way.Span or Way.Lift)) return;
+        if (_reader.Resting is { } rest && (_rested += delta) >= Hold && _rested - delta < Hold && _main.Tools.PickUp(At(rest)))
+        {
+            _reader.Hold(_seen);
+            Act();
+        }
+        _speed = _speed.Lerp(_panned / (float)Math.Max(delta, 1e-3), 1 - Mathf.Exp(-(float)delta * 25));
+        _panned = default;
+        if (!_main.Tools.Draft.Held || _reader.Dragging is not { } finger || _main.Tools.Draft.Way is not (Way.Span or Way.Lift)) return;
         var at = At(finger);
         var end = GetViewport().GetVisibleRect().Size - new Vector2(TouchMode.Edge, TouchMode.Edge);
         var right = at.X < TouchMode.Edge ? -1 : at.X > end.X ? 1 : 0;

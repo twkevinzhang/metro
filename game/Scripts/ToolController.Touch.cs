@@ -24,6 +24,46 @@ public partial class ToolController
 
     internal void Tap(Vector2 at) => Do(Draft.Tap(CellUnder(at)));
 
+    /// <summary>
+    /// What a finger that begins to drag here has hold of. What is laid out is taken where it lies, and a road is drawn on from a
+    /// road that stands; everywhere else it is the map.
+    /// </summary>
+    internal Grip GripAt(Vector2 at)
+    {
+        if (Draft.TapsOnly) return Grip.Map;
+        var under = CellUnder(at);
+        if (Draft.End is { } end)
+        {
+            if (Reaches(at, end) || Draft.Way == Way.Spot && under is { } on && _laid.Contains(on)) return Grip.End;
+            if (Draft.Start is { } start && Reaches(at, start)) return Grip.Start;
+        }
+        if (under is not { } c || !IsRoad(Tool) && Tool != Tool.BusLane) return Grip.Map;
+        var road = false;
+        _main.Host.ReadLocked(w => road = w.Roads.IsRoad(c) || Raised && w.Roads.IsCovered(Grid.Index(c)));
+        return road ? Grip.Land : Grip.Map;
+    }
+
+    private bool Reaches(Vector2 at, Int2 cell)
+    {
+        var p = new Vector3((cell.X + 0.5f) * Grid.CellMeters, IsRoad(Tool) && Raised ? Interchange.DeckHeight : 0, (cell.Y + 0.5f) * Grid.CellMeters);
+        var camera = _main.Rig.Camera;
+        return !camera.IsPositionBehind(p) && camera.UnprojectPosition(p).DistanceTo(at) <= TouchMode.Finger;
+    }
+
+    /// <summary>With nothing in hand, a building pressed long enough is picked up to be moved.</summary>
+    internal bool PickUp(Vector2 at)
+    {
+        if (Tool != Tool.Inspect || CellUnder(at) is not { } c) return false;
+        Building? found = null;
+        _main.Host.ReadLocked(w => found = w.BuildingOn(c) is { } b && w.CanPickUp(b.Id) ? b : null);
+        if (found is null) return false;
+        StartMove(found.Id);
+        Draft.Tap(found.Cell);
+        Follow();
+        UpdatePreview();
+        return true;
+    }
+
     /// <summary>The map has moved: the plot that was looked at is not pointed at any more.</summary>
     internal void LookAway()
     {
