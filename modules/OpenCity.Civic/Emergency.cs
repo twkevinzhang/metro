@@ -51,7 +51,7 @@ public sealed class Emergency
     private readonly List<int> _fireIds = [], _callIds = [];
     private readonly List<float> _fireCum = [], _callCum = [];
     private float _fireWeight, _callWeight;
-    private readonly float[] _industryNear = new float[Grid.CellCount];
+    private readonly float[] _dirtNear = new float[Grid.CellCount];
     private float[] _fireMinutes = Unreached(), _ambulanceMinutes = Unreached();
     private float _fireResponseSum, _ambulanceResponseSum;
     private int _fireResponses, _ambulanceResponses;
@@ -126,7 +126,7 @@ public sealed class Emergency
 
     /// <summary>
     /// Fire risk of every zoned building (industry, tall buildings, people without schooling, standing derelict and derelict neighbours raise it, a fire station in
-    /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer and industry
+    /// reach lowers it; villages have none) and health of every home (trash, missing water or sewer, industry, plants and dumps
     /// nearby and never getting out hurt, a clinic in reach and parks help; a village misses neither its clinic nor its outings). Everybody calls an ambulance by how many without schooling are there, homes by how poor their health is as well.
     /// </summary>
     /// <param name="blight">By cell, from the last time crime was looked at.</param>
@@ -175,7 +175,7 @@ public sealed class Emergency
                 + Math.Min(CivicSpecs.HealthFromParkMax, parkBonus[i])
                 - (town ? CivicSpecs.HealthFromStayingIn * (1 - state.Leisure) : 0)
                 - (c.TrashPile ? CivicSpecs.HealthFromTrash : 0) - (c.Watered ? 0 : CivicSpecs.HealthNoWater) - (c.Sewered ? 0 : CivicSpecs.HealthNoSewer)
-                - CivicSpecs.HealthFromIndustry * Math.Min(1f, _industryNear[i]);
+                - CivicSpecs.HealthFromIndustry * Math.Min(1f, _dirtNear[i]);
             state.Health = Math.Clamp(health, 0f, 1f);
             var occupants = _map.Buildings.Occupants(b.Id);
             sum += state.Health * occupants;
@@ -197,17 +197,18 @@ public sealed class Emergency
     private void SpreadDirt(ReadOnlySpan<Conditions> conditions)
     {
         const int r = CivicSpecs.DirtRadius;
-        Array.Clear(_industryNear);
-        for (var id = 0; id < _map.Buildings.Count; id++)
+        Array.Clear(_dirtNear);
+        foreach (var b in _map.Lots())
         {
-            if (_map.Find(id) is not { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial } b || _map.Buildings.Abandoned(id)) continue;
-            var dirt = conditions[id].Pollution / CivicSpecs.DirtyPlants;
+            var plant = CivicSpecs.IsDirty(b.Kind);
+            var dirt = plant ? 1
+                : b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Industrial } && !_map.Buildings.Abandoned(b.Id) ? conditions[b.Id].Pollution / CivicSpecs.DirtyPlants : 0;
             if (dirt <= 0) continue;
-            for (var dy = -r; dy <= r; dy++)
-            for (var dx = -r; dx <= r; dx++)
+            for (var dy = -r; dy < b.Size + r; dy++)
+            for (var dx = -r; dx < b.Size + r; dx++)
             {
                 var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
-                if (Grid.InBounds(c)) _industryNear[Grid.Index(c)] += dirt;
+                if (Grid.InBounds(c) && (!plant || Reach.Covers(b.Cell, b.Size, c, r))) _dirtNear[Grid.Index(c)] += dirt;
             }
         }
     }

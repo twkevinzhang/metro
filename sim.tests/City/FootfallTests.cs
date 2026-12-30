@@ -146,7 +146,6 @@ public class FootfallTests
         var w = MallTown.Create(homes: 10, factories: 10, malls: [(46, 2)]);
         w.Tuning.BustleNeeded = 0;
         var mall = w.At(46);
-        mall.LandValue = 1;
         mall.Occupants = mall.Capacity;
         w.LowDensity[Grid.Index(mall.Cell)] = false; // free to grow
         foreach (var b in w.Buildings) if (b is { Zone: ZoneType.Residential }) b.Occupants = 0;

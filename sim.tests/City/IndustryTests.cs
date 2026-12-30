@@ -120,7 +120,7 @@ public class IndustryTests
     }
 
     [Fact]
-    public void Headquarters_WantGraduates_ThenValuableLand()
+    public void Headquarters_WantGraduates_AndNothingElse()
     {
         var w = IndustryTown(IndustryKind.Headquarters);
         Ticks(w, SimWorld.CityStepTicks * 40);
@@ -128,7 +128,7 @@ public class IndustryTests
         Assert.Equal(IndustryBlock.Education, w.IndustryBlockAt(cell));
         w.TeachEveryone(Schooling.University);
         Assert.True(w.Hireable(IndustryKind.Headquarters) >= 30);
-        Assert.NotEqual(IndustryBlock.Education, w.IndustryBlockAt(cell));
+        Assert.Equal(IndustryBlock.None, w.IndustryBlockAt(cell));
     }
 
     [Fact]

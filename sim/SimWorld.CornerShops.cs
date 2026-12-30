@@ -17,14 +17,13 @@ public sealed partial class SimWorld
     public int ResidentsServed(Building cornerShop) => _cornerShops.ResidentsServed(cornerShop.Lot);
 
     /// <inheritdoc cref="CornerShops.Cover"/>
-    private bool CoverHomes()
+    private void CoverHomes()
     {
         _cornerShopIds.Clear();
         foreach (var b in Buildings)
             if (b is { IsCornerShop: true }) _cornerShopIds.Add(b.Id);
-        var changed = _cornerShops.Cover(_cornerShopIds);
+        _cornerShops.Cover(_cornerShopIds);
         CountCornerDemand();
-        return changed;
     }
 
     /// <inheritdoc cref="CornerShops.HomesWithoutShop"/>

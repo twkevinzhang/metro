@@ -17,7 +17,6 @@ public sealed partial class SimWorld
             case BusRecall recall: Traffic.Recall(new HashSet<TripOwner> { recall.Bus }); break;
             case RideArrived r: OnRideArrived(r.Token, r.Seconds); break;
             case Stranded s: DriveOn(s.Token, s.From, s.To, s.Start); break;
-            case StationLiftChanged: RevalueLand(); break;
         }
     }
 

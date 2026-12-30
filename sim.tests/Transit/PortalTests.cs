@@ -75,12 +75,11 @@ public class PortalTests
     }
 
     [Fact]
-    public void APortal_AddsNoLandValue_AndCannotBeMoved()
+    public void APortal_CannotBeMoved()
     {
         var w = World(B);
         Assert.True(w.CreateMetroLine([B, Edge], false));
         Run(w, 600);
-        Assert.Equal((0f, MetroNetwork.StationLandBonus), (w.StationBonusAt(new(East - 3, 31)), w.StationBonusAt(new(B.X - 3, 31))));
         Assert.False(w.CanMove(St(w, Edge).Id, new(East, 40)));
         Assert.False(w.MoveBuilding(St(w, Edge).Id, new(East, 40)));
     }
@@ -98,7 +97,7 @@ public class PortalTests
         var d = SaveGame.Capture(w);
         var id = d.Buildings.Max(b => b.Id);
         for (var x = 122; x <= 150; x++)
-            d.Buildings.Add(new() { Id = ++id, X = x, Y = 29, Size = 1, Kind = (byte)BuildingKind.Zoned, Zone = (byte)ZoneType.Industrial, Level = 2, LandValue = 0.5f });
+            d.Buildings.Add(new() { Id = ++id, X = x, Y = 29, Size = 1, Kind = (byte)BuildingKind.Zoned, Zone = (byte)ZoneType.Industrial, Level = 2 });
         w = SimWorld.Restore(d);
         if (line) Assert.True(w.CreateMetroLine([A, Edge], false));
         return w;

@@ -1,13 +1,12 @@
 namespace OpenCity.Sim;
 
-/// <summary>Public services: what they are told of the city, what they want done in it, and what the land makes of them.</summary>
+/// <summary>Public services: what they are told of the city, and what they want done in it.</summary>
 public sealed partial class SimWorld
 {
     private readonly CivicServices _civic;
     private Conditions[] _conditions = [];
     private int[] _unschooled = [];
     private float[] _homeEducation = [];
-    private float[] _stationBonus => Transit.Metro.StationLift;
 
     private CivicServices NewCivicServices() => new(View, new StateView<CivicState>(Buildings, b => b.CivicState), BuildingAt, Roads, _components, Traffic.EmergencyPaths, Clock,
         // streams of their own, so crimes and park trips do not reshuffle fires, nor any of them how the city grows
@@ -67,7 +66,7 @@ public sealed partial class SimWorld
         if (_conditions.Length < Buildings.Count) _conditions = new Conditions[Buildings.Count * 2];
         CountUnschooled();
         for (var i = 0; i < Buildings.Count; i++)
-            _conditions[i] = Buildings[i] is { } b ? new(b.LandValue, b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry), b.Abandoned ? 0 : _unschooled[i]) : default;
+            _conditions[i] = Buildings[i] is { } b ? new(b.TrashPile, b.Watered, b.Sewered, IndustrySpecs.Pollution(b.Industry), b.Abandoned ? 0 : _unschooled[i]) : default;
         return _conditions.AsSpan(0, Buildings.Count);
     }
 
@@ -83,9 +82,6 @@ public sealed partial class SimWorld
 
     /// <summary>Whether the city is big enough to miss its police, fire brigade and clinics.</summary>
     public bool NeedsServices => CivicServices.IsTown(Population);
-
-    /// <summary>Land value a building loses to crime and fire risk.</summary>
-    public float ServiceGap(Building b) => NeedsServices ? CivicServices.LandGap(b.CivicState) : 0;
 
     /// <summary>The seats and the reach of the schools as the residents are told of them.</summary>
     public Schools SchoolsNow => new(_civic.Coverage.ElementarySeats, _civic.Coverage.HighSchoolSeats, _civic.Coverage.UniversitySeats, _civic.Coverage.ElementaryReach, _civic.Coverage.HighSchoolReach);
@@ -104,39 +100,15 @@ public sealed partial class SimWorld
 
     public float ParkBonusAt(Int2 c) => Grid.InBounds(c) ? _civic.Coverage.ParkBonus[Grid.Index(c)] : 0;
 
-    /// <summary>Land value a cell gets from the metro stations around it.</summary>
-    public float StationBonusAt(Int2 c) => Grid.InBounds(c) ? _stationBonus[Grid.Index(c)] : 0;
-
-    /// <summary>What everything around a cell adds to its land value, or takes off it: water in view, parks, services, plants and dumps, and metro stations.</summary>
-    public float LandLiftAt(Int2 c) => Grid.InBounds(c) ? LandLift(Grid.Index(c)) : 0;
-
-    private float LandLift(int cell) => LandValue.Lift(_waterView[cell], _civic.Coverage.PlaceLift[cell], _stationBonus[cell]);
-
-    /// <summary>The surroundings changed: every standing building is worth more or less at once.</summary>
-    private void RevalueLand()
-    {
-        foreach (var b in Buildings)
-            if (b is { Kind: BuildingKind.Zoned }) Revalue(b);
-    }
-
-    private void Revalue(Building b)
-    {
-        var cell = Grid.Index(b.Cell);
-        LandValue.Revalue(b.LandState, b.Zone, LandLift(cell), _shopNear[cell]);
-    }
-
     private static bool IsCivic(BuildingKind k) => CivicSpecs.IsCivic(k);
 
-    /// <summary>Looks all public services over: where they reach, what that makes of the land, and what they and the land make of life in every building.</summary>
+    /// <summary>Looks all public services over: where they reach, and what they make of life in every building.</summary>
     public void RecomputeCivic()
     {
-        RecomputeStationBonus();
         CountUnschooled();
         _civic.Survey(HeadsNow);
         CoverHomes();
-        RevalueLand();
         Life.HomeSchooling(ref _homeEducation);
-        // crime goes by what the land is worth now
         _civic.Assess(HeadsNow, ConditionsNow(), _homeEducation);
         UpdateSickLeave();
     }

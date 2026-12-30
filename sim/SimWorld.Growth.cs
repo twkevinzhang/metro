@@ -40,7 +40,6 @@ public sealed partial class SimWorld
         Occupy(i, b.Id);
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
         else b.Low = b.Zone == ZoneType.Commercial && LowDensity[i];
-        Revalue(b);
         OpenDoors(b);
         _grid.Connect(b.UtilityState, b.Doors, b.LoadPerLevel);
         return b;
@@ -54,7 +53,7 @@ public sealed partial class SimWorld
     {
         if (!CanGrow(b)) return UpgradeNeed.None;
         var cell = Grid.Index(b.Cell);
-        var need = UpgradeRules.Lacks(b.LandState, b.Zone, b.Occupants, b.Capacity, LandLift(cell), _shopNear[cell]);
+        var need = UpgradeRules.Lacks(b.LandState, b.Zone, b.Occupants, b.Capacity, _shopNear[cell]);
         if (b.IsMall)
         {
             if (ExpectedCustomers(cell, b) < CommerceSpecs.CustomersNeeded(b.Level + 1)) need |= UpgradeNeed.Customers;

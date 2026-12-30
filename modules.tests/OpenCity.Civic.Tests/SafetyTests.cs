@@ -5,28 +5,25 @@ public class SafetyTests
     private const int Minute = SimClock.TicksPerGameMinute;
 
     [Fact]
-    public void Crime_FollowsLandJobsPoliceAndDerelictNeighbours()
+    public void Crime_FollowsJobsPoliceAndDerelictNeighbours()
     {
         var t = new Town { People = new(5_000, 5_000, 95, 5) };
-        int home = t.AddHome(70), rich = t.AddHome(100), shop = t.AddZoned(ZoneType.Commercial, 110);
-        t.Houses[rich]!.LandValue = 1;
+        int home = t.AddHome(70), other = t.AddHome(100), shop = t.AddZoned(ZoneType.Commercial, 110);
         t.LookOver();
-        // 0.25 + 0.35 * 0.5 + 2 * 5 / 100
-        Assert.Equal(0.525f, t.States[home]!.Crime, 5);
-        Assert.Equal(0.35f, t.States[rich]!.Crime, 5);
-        Assert.Equal(0.525f, t.States[shop]!.Crime, 5);
-        Assert.Equal((0.525f + 0.35f + 0.525f) / 3, t.Civic.Safety.CrimeRate, 5);
+        // 0.25 + 2 * 5 / 100
+        Assert.All(new[] { home, other, shop }, id => Assert.Equal(0.35f, t.States[id]!.Crime, 5));
+        Assert.Equal(0.35f, t.Civic.Safety.CrimeRate, 5);
 
         var ruin = t.AddHome(73);
         t.Houses[ruin]!.Abandoned = true;
         t.Add(BuildingKind.PoliceStation, 98, size: 2);
         t.LookOver();
-        Assert.Equal(0.525f + 0.3f / 3, t.States[home]!.Crime, 5);
-        Assert.Equal(0f, t.States[rich]!.Crime, 5);
+        Assert.Equal(0.35f + 0.3f / 3, t.States[home]!.Crime, 5);
+        Assert.Equal(0f, t.States[other]!.Crime, 5);
 
         t.People = t.People with { Employed = 50, Unemployed = 50 };
         t.LookOver();
-        Assert.Equal(0.525f + 0.3f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
+        Assert.Equal(0.35f + 0.3f / 3 + 0.1f, t.States[home]!.Crime, 5); // no more than 0.2 for lost jobs
     }
 
     [Fact]

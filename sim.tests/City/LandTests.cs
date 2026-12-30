@@ -94,20 +94,17 @@ public class LandTests
     }
 
     [Fact]
-    public void LandValue_SetsTheTaxOfHomesShopsAndFirms()
+    public void Tax_IsTheSameWhereverABuildingStands()
     {
         var w = Town();
+        w.PlaceUtility(new(40, Y + 1), BuildingKind.GarbageDump);
+        w.PlaceUtility(new(60, Y + 1), BuildingKind.LargePark);
         foreach (var (zone, industry) in new[] { (ZoneType.Residential, IndustryKind.None), (ZoneType.Commercial, IndustryKind.None), (ZoneType.Industrial, IndustryKind.Headquarters) })
         {
-            var b = new Building { Id = 0, Kind = BuildingKind.Zoned, Zone = zone, Industry = industry, Occupants = 1000, ArrivalsToday = 1000, LandValue = 0.6f };
-            var plain = w.TaxOf(b);
-            Assert.True(plain > 0);
-            b.LandValue = 0.2f;
-            Assert.Equal(plain * Specs.LandTax[0], w.TaxOf(b), 1.0);
-            b.LandValue = 0.9f;
-            Assert.Equal(plain * Specs.LandTax[2], w.TaxOf(b), 1.0);
+            long At(int x) => w.TaxOf(new Building { Id = 0, Cell = new(x, Y - 1), Kind = BuildingKind.Zoned, Zone = zone, Industry = industry, Occupants = 1000, ArrivalsToday = 1000 });
+            Assert.True(At(40) > 0);
+            Assert.Equal(At(40), At(60));
         }
-        Assert.True(Specs.LandTax[0] < 1 && Specs.LandTax[1] == 1 && Specs.LandTax[2] > 1);
     }
 
     [Fact]

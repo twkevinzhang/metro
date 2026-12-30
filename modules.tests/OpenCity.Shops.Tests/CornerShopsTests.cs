@@ -12,10 +12,9 @@ public class CornerShopsTests
     {
         var t = new ShopTown();
         var shop = AddShop(t, 50);
-        Assert.True(t.CornerShops.Cover([shop]));
+        t.CornerShops.Cover([shop]);
         Assert.Equal((true, false), (t.CornerShops.Near[Grid.Index(55, 81)], t.CornerShops.Near[Grid.Index(56, 81)]));
         Assert.Equal(t.CornerShops.Near, t.CornerShops.Planned);
-        Assert.False(t.CornerShops.Cover([shop]));     // nothing new
     }
 
     [Fact]
@@ -23,15 +22,16 @@ public class CornerShopsTests
     {
         var t = new ShopTown();
         var shop = AddShop(t, 50, staff: 0);
-        Assert.False(t.CornerShops.Cover([shop]));
+        t.CornerShops.Cover([shop]);
         Assert.Equal((false, true), (t.CornerShops.Near[Plot], t.CornerShops.Planned[Plot]));
         t.All[shop]!.People = 1;
-        Assert.True(t.CornerShops.Cover([shop]));
+        t.CornerShops.Cover([shop]);
+        Assert.True(t.CornerShops.Near[Plot]);
         t.All[shop]!.Dark = true;
-        Assert.True(t.CornerShops.Cover([shop]));
-        Assert.True(t.CornerShops.Planned[Plot]);
+        t.CornerShops.Cover([shop]);
+        Assert.Equal((false, true), (t.CornerShops.Near[Plot], t.CornerShops.Planned[Plot]));
         t.All[shop]!.Abandoned = true;
-        Assert.False(t.CornerShops.Cover([shop]));
+        t.CornerShops.Cover([shop]);
         Assert.False(t.CornerShops.Planned[Plot]);
     }
 

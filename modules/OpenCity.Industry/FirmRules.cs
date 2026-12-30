@@ -9,15 +9,10 @@ public static class FirmRules
 
     /// <summary>What keeps firms of a kind off a cell set aside for them, or None when they would come.</summary>
     /// <param name="hireable">People schooled enough for this kind whom no post of it is waiting for yet.</param>
-    /// <param name="landValue">Counts only where <see cref="JudgesLand"/> says so.</param>
-    public static IndustryBlock BlockOf(IndustryKind kind, int hireable, float landValue) => kind switch
+    public static IndustryBlock BlockOf(IndustryKind kind, int hireable) => kind switch
     {
         IndustryKind.None => IndustryBlock.NotIndustry,
         var k when hireable < FirmSpecs.TalentNeeded(k) => IndustryBlock.Education,
-        IndustryKind.Headquarters when landValue < FirmSpecs.HeadquartersLandValue => IndustryBlock.LandValue,
         _ => IndustryBlock.None,
     };
-
-    /// <summary>Whether it comes down to what the land is worth, which takes a while to work out.</summary>
-    public static bool JudgesLand(IndustryKind kind, int hireable) => kind == IndustryKind.Headquarters && hireable >= FirmSpecs.TalentNeeded(kind);
 }

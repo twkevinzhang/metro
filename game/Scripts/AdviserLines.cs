@@ -216,10 +216,6 @@ public static class AdviserLines
         [
             ("倉儲老闆問高速公路在哪，我指了很久。", "The warehouse owner asked where the highway was. I pointed for a long time."),
         ],
-        ["industry.landvalue"] =
-        [
-            ("總部的老闆看了看四周，說他忘了關瓦斯。", "The head office people looked around and said they had left the stove on."),
-        ],
         ["industry.awful"] =
         [
             ("老闆一個接一個想走，現在最忙的是搬家公司。", "One owner after another wants out. The busiest trade in town is removals."),

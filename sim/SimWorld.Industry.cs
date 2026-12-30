@@ -87,7 +87,7 @@ public sealed partial class SimWorld
 
     /// <summary>What keeps firms of the cell's kind from moving in, or None when they would come.</summary>
     public IndustryBlock IndustryBlockAt(int cell) =>
-        _industryLand.BlockAt(cell, Hireable(Industry[cell]), FirmRules.JudgesLand(Industry[cell], Hireable(Industry[cell])) ? LandValueAt(cell) : 0);
+        _industryLand.BlockAt(cell, Hireable(Industry[cell]));
 
     private IndustryBlock[] IndustryBlocks()
     {

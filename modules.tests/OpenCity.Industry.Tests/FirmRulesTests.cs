@@ -3,24 +3,14 @@ namespace OpenCity.Sim.Tests;
 public class FirmRulesTests
 {
     [Theory]
-    [InlineData(IndustryKind.None, 0, 1f, IndustryBlock.NotIndustry)]
-    [InlineData(IndustryKind.Manufacturing, 0, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Logistics, 0, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Electronics, 15, 0f, IndustryBlock.Education)]
-    [InlineData(IndustryKind.Electronics, 16, 0f, IndustryBlock.None)]
-    [InlineData(IndustryKind.Headquarters, 29, 1f, IndustryBlock.Education)]
-    [InlineData(IndustryKind.Headquarters, 30, 0.59f, IndustryBlock.LandValue)]
-    [InlineData(IndustryKind.Headquarters, 30, 0.6f, IndustryBlock.None)]
-    public void EachKindAsksForSomethingElse(IndustryKind kind, int hireable, float landValue, IndustryBlock why) =>
-        Assert.Equal(why, FirmRules.BlockOf(kind, hireable, landValue));
-
-    [Fact]
-    public void OnlyHeadquartersWithGraduatesToHire_AskWhatTheLandIsWorth()
-    {
-        Assert.True(FirmRules.JudgesLand(IndustryKind.Headquarters, 30));
-        Assert.False(FirmRules.JudgesLand(IndustryKind.Headquarters, 29));
-        Assert.False(FirmRules.JudgesLand(IndustryKind.Electronics, 1_000));
-    }
+    [InlineData(IndustryKind.None, 0, IndustryBlock.NotIndustry)]
+    [InlineData(IndustryKind.Manufacturing, 0, IndustryBlock.None)]
+    [InlineData(IndustryKind.Logistics, 0, IndustryBlock.None)]
+    [InlineData(IndustryKind.Electronics, 15, IndustryBlock.Education)]
+    [InlineData(IndustryKind.Electronics, 16, IndustryBlock.None)]
+    [InlineData(IndustryKind.Headquarters, 29, IndustryBlock.Education)]
+    [InlineData(IndustryKind.Headquarters, 30, IndustryBlock.None)]
+    public void EachKindAsksForItsOwnPeople(IndustryKind kind, int hireable, IndustryBlock why) => Assert.Equal(why, FirmRules.BlockOf(kind, hireable));
 
     [Theory]
     [InlineData(0f, 1f)]

@@ -20,7 +20,7 @@ public class BuildingStateTests
         b.Watered = true;
         Assert.True(b.HasUtilities);
         // and what it was not given starts as in any new building
-        Assert.Equal((0.7f, 0.7f, 1f, 1f), (b.LandValue, b.OwnValue, b.Attendance, b.Health));
+        Assert.Equal((1f, 1f), (b.Attendance, b.Health));
         Assert.Equal((1f, 1f, CommerceSpecs.GraceDays, -1), (b.FreightRatio, b.LastDeliveryRatio, b.Grace, b.AccessCell));
         Assert.Equal((4, 4), (b.ArrivedBy.Length, b.ArrivedByYesterday.Length));
     }

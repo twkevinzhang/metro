@@ -38,9 +38,6 @@ public sealed partial class MetroService
 
     public MetroNetwork Network { get; } = new();
 
-    /// <summary>Land value each cell gets from the stations in use around it.</summary>
-    public float[] StationLift { get; } = new float[Grid.CellCount];
-
     public int TrainsOut => _trains.Count;
     public int MaxLoad => _trains.Count == 0 ? 0 : _trains.Values.Max(t => t.Riders.Count);
     /// <summary>Riders walking to or from a station, waiting, or on board.</summary>
@@ -143,27 +140,8 @@ public sealed partial class MetroService
         ResettleRiders(stranded, now);
     }
 
-    /// <summary>Spreads the land value of the stations in use.</summary>
-    public void RecomputeLift()
-    {
-        Array.Clear(StationLift);
-        const int radius = MetroNetwork.WalkRadiusCells;
-        foreach (var id in Network.Served)
-        {
-            if (_stations.Station(id) is not { } s) continue;
-            for (var dy = -radius; dy <= radius; dy++)
-            for (var dx = -radius + Math.Abs(dy); dx <= radius - Math.Abs(dy); dx++)
-                if (Grid.InBounds(new Int2(s.Cell.X + dx, s.Cell.Y + dy))) StationLift[Grid.Index(s.Cell.X + dx, s.Cell.Y + dy)] = MetroNetwork.StationLandBonus;
-        }
-    }
-
-    /// <summary>Lines or stations changed: plan routes afresh, and the land is worth something else.</summary>
-    private void NetworkChanged()
-    {
-        Network.Touch();
-        RecomputeLift();
-        _report(new StationLiftChanged());
-    }
+    /// <summary>Lines or stations changed: plan routes afresh.</summary>
+    private void NetworkChanged() => Network.Touch();
 
     // ---- planning lines ----
 

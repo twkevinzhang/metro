@@ -1,12 +1,9 @@
 namespace OpenCity.Sim;
 
-/// <summary>What the land under a building is worth, and how the building fares on it.</summary>
+/// <summary>How a building fares on its land.</summary>
 public sealed class LandState
 {
     public byte Level = 1;
-    public float LandValue = 0.7f;
-    /// <summary>The part of <see cref="LandValue"/> the building earns itself by its commute and services; the rest comes from its surroundings.</summary>
-    public float OwnValue = 0.7f;
     public int BadDays;
     /// <summary>Days in a row on which it had all it needs to grow; -1 for a building that has not stood for a whole day yet.</summary>
     public int GoodDays = -1;

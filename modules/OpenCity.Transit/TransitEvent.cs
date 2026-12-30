@@ -15,9 +15,6 @@ public sealed record RideArrived(int Token, float Seconds) : TransitEvent;
 /// <summary>A passenger got no further than here by transit. <paramref name="From"/> or <paramref name="To"/> is <see cref="RidePlan.OffMap"/> for an end outside; <paramref name="Start"/> is when the whole trip began.</summary>
 public sealed record Stranded(int Token, int From, int To, double Start) : TransitEvent;
 
-/// <summary><see cref="MetroService.StationLift"/> is worked out afresh after lines or stations changed. The passengers this puts out are heard of only afterwards.</summary>
-public sealed record StationLiftChanged : TransitEvent;
-
 /// <summary>Off the bus with the metro still to take.</summary>
 internal sealed record ToMetro(int Token, int Stop, Doorsteps To, double Start, RidePlan Plan, double Now) : TransitEvent;
 

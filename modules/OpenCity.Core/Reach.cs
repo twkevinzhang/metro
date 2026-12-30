@@ -6,23 +6,7 @@ public static class Reach
     /// <summary>Share of a bonus that is gone at the edge of its reach; it fades evenly on the way there.</summary>
     private const float FadeAtEdge = 0.6f;
 
-    /// <summary>Adds a bonus to every cell within reach of a lot, fading with distance.</summary>
-    public static void Spread(Int2 lot, int size, int radius, float bonus, float[] into)
-    {
-        var mid = size / 2f - 0.5f;
-        var reach = radius + size / 2f;
-        for (var dy = -radius; dy < size + radius; dy++)
-        for (var dx = -radius; dx < size + radius; dx++)
-        {
-            var c = new Int2(lot.X + dx, lot.Y + dy);
-            if (!Grid.InBounds(c)) continue;
-            var d = MathF.Sqrt((dx - mid) * (dx - mid) + (dy - mid) * (dy - mid));
-            if (d > reach) continue;
-            into[Grid.Index(c)] += bonus * (1 - FadeAtEdge * d / reach);
-        }
-    }
-
-    /// <summary>As <see cref="Spread"/>, but a cell keeps only the two largest bonuses that reach it: the larger in <paramref name="best"/>, the other in <paramref name="second"/>.</summary>
+    /// <summary>Gives every cell within reach of a lot a bonus that fades with distance. A cell keeps only the two largest that reach it: the larger in <paramref name="best"/>, the other in <paramref name="second"/>.</summary>
     public static void SpreadBestTwo(Int2 lot, int size, int radius, float bonus, float[] best, float[] second)
     {
         var mid = size / 2f - 0.5f;

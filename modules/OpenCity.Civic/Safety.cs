@@ -130,7 +130,7 @@ public sealed class Safety
             }
             var i = Grid.Index(b.Cell);
             var occupants = _map.Buildings.Occupants(b.Id);
-            var crime = CivicSpecs.CrimeBase + CivicSpecs.CrimeFromLowValue * (1 - conditions[b.Id].LandValue) + jobless
+            var crime = CivicSpecs.CrimeBase + jobless
                 + CivicSpecs.CrimeFromBlight * Math.Min(1f, _blight[i])
                 + Math.Min(CivicSpecs.CrimeFromUnschooledMax, CivicSpecs.CrimePerHundredUnschooled * conditions[b.Id].Unschooled / 100)
                 - CivicSpecs.CrimePoliceRelief * police.At(i)

@@ -231,14 +231,11 @@ public class ParkingTests
         Assert.True(w.PlaceUtility(new(62, Y - 2), BuildingKind.CarPark));
         var lot = w.BuildingOn(new(62, Y - 2))!;
         Assert.Equal((Grid.Index(62, Y), 80), (lot.AccessCell, w.SpacesOf(lot.Id).All));
-        Assert.True(w.LandLiftAt(new(61, Y - 2)) > 0);
         Assert.True(w.PlaceRoad(new(62, Y), new(62, Y + 6), 2));
         Assert.Equal(Grid.Index(63, Y), lot.AccessCell);
         Assert.True(w.PlaceRoad(new(63, Y), new(63, Y + 6), 2));
         Assert.Equal((-1, 0), (lot.AccessCell, w.SpacesOf(lot.Id).All));
         Assert.Equal(Obstacle.DoorAtJunction, w.WhyNoLot(lot.Cell, BuildingKind.CarPark, lot.Id));
-        w.RecomputeCivic();
-        Assert.Equal(0f, w.LandLiftAt(new(61, Y - 2)));
     }
 
     [Fact]

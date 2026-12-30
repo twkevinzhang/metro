@@ -68,28 +68,29 @@ public class BustleTests
         Assert.Equal(before, w.BustleAt(home.Cell));
     }
 
-    /// <summary>A home that has all the rest: tonight it goes up to the third level, but not where too few people come.</summary>
+    /// <summary>A home that has all the rest: tonight it goes up to the third level, but not where too few people come or there is no shop. The second asks for neither.</summary>
     [Theory]
-    [InlineData(2, 499, 2)]
-    [InlineData(2, 500, 3)]
-    [InlineData(1, 0, 2)]
-    public void AtMidnight_ThePeopleOfTheDayDecide(int before, int came, int level)
+    [InlineData(2, 499, true, 2)]
+    [InlineData(2, 500, false, 2)]
+    [InlineData(2, 500, true, 3)]
+    [InlineData(1, 0, false, 2)]
+    public void AtMidnight_ThePeopleOfTheDayDecide(int before, int came, bool shop, int level)
     {
         var (w, home, near, _) = Street();
         foreach (var (x, kind) in new[] { (60, BuildingKind.PowerPlant), (62, BuildingKind.WaterPump), (64, BuildingKind.SewagePlant) })
             Assert.True(w.PlaceUtility(new(x, Y + 1), kind));
-        var shop = MallTown.Grow(w, new(38, Y - 1), ZoneType.Commercial, 1, low: true); // homes need one nearby for their third level
+        var store = shop ? MallTown.Grow(w, new(38, Y - 1), ZoneType.Commercial, 1, low: true) : null;
         home.Level = (byte)before;
         while (w.Clock.HourOfDay < 23.9) w.Step();
         near.CameBy[0] = came - (w.BustleAt(home.Cell) - near.LastDay.Came);
         while (w.Clock.Day == 0)
         {
             w.LightUp();
-            (home.LandValue, home.OwnValue, home.GoodDays, home.Occupants, home.Sewered, home.TrashPile) = (1, 1, 5, home.Capacity, true, false);
-            shop.Occupants = shop.Capacity;
+            (home.GoodDays, home.Occupants, home.Sewered, home.TrashPile) = (5, home.Capacity, true, false);
+            if (store is not null) store.Occupants = store.Capacity;
             w.Step();
         }
-        Assert.True(w.ShopNear(home.Cell));
+        Assert.Equal(shop, w.ShopNear(home.Cell));
         Assert.Equal(level, home.Level);
     }
 
@@ -101,7 +102,7 @@ public class BustleTests
             Assert.True(w.PlaceUtility(new(x, Y + 1), kind));
         var shop = MallTown.Grow(w, new(38, Y - 1), ZoneType.Commercial, 1, low: true);
         shop.Occupants = shop.Capacity;
-        void AllElse() => (home.LandValue, home.OwnValue, home.Occupants, home.Sewered, home.TrashPile) = (1, 1, home.Capacity, true, false);
+        void AllElse() => (home.Occupants, home.Sewered, home.TrashPile) = (home.Capacity, true, false);
         HourPasses(w);
         w.LightUp();
         AllElse();

@@ -70,16 +70,15 @@ public sealed class Budget
 
     public int Tax(IndustryKind k) => TaxRules.Rate;
 
-    /// <summary>What a building pays for the day so far: its people or the staff who came, at its rate, by what its land is worth; a mall also by how many customers it has.</summary>
+    /// <summary>What a building pays for the day so far: its people or the staff who came, at its rate; a mall also by how many customers it has.</summary>
     public long TaxOf(in TaxBase b)
     {
-        var land = TaxRules.LandTax[b.LandTier - 1];
         if (b.Zone == ZoneType.Residential)
-            return (long)(b.Occupants * TaxRules.PerResident * TaxR * land * (1 + TaxRules.EducationHomeTax * b.Education));
+            return (long)(b.Occupants * TaxRules.PerResident * TaxR * (1 + TaxRules.EducationHomeTax * b.Education));
         var present = Math.Min(b.Arrivals, b.Occupants);
         var rate = b.Industry != IndustryKind.None ? Tax(b.Industry) * b.JobFactor : Tax(b.Zone) * (b.Low ? TaxRules.CornerShopFactor : 1f);
         var campus = b.Campus && TaxRules.OnCampus(b.Industry) ? TaxRules.CampusTax : 1f;
-        return (long)(present * TaxRules.PerStaff * rate * land * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade * campus);
+        return (long)(present * TaxRules.PerStaff * rate * (1 + TaxRules.EducationJobTax * b.Education) * b.Trade * campus);
     }
 
     /// <summary>Somebody has paid at the gate of an event.</summary>

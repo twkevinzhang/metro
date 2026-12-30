@@ -26,46 +26,28 @@ public class UpgradeRulesTests
     public void Industry_IgnoresLeftoverLowDensityFlags() => Assert.True(UpgradeRules.CanGrow(Plot(IndustryKind.Manufacturing), new LandState(), lowLand: true));
 
     [Theory]
-    [InlineData(1, 0.60f)]
-    [InlineData(2, 0.75f)]
-    public void EachLevel_AsksForBetterLand(int level, float value)
-    {
-        Assert.Equal(value, UpgradeRules.ValueNeeded(level), 5);
-        Assert.Equal(UpgradeNeed.None, Lacks((byte)level, UpgradeRules.ValueNeeded(level)));
-        Assert.Equal(UpgradeNeed.LandValue, Lacks((byte)level, value - 0.01f));
-    }
-
-    private static UpgradeNeed Lacks(byte level, float value) =>
-        UpgradeRules.Lacks(new LandState { Level = level, OwnValue = value, LandValue = value }, ZoneType.Industrial, 10, 10, 0, shopNear: false);
-
-    [Theory]
     [InlineData(36, UpgradeNeed.None)]
     [InlineData(35, UpgradeNeed.Full)]
     [InlineData(0, UpgradeNeed.Full)]
     public void ABuilding_HasToBeNearlyFull(int occupants, UpgradeNeed need) =>
-        Assert.Equal(need, UpgradeRules.Lacks(new LandState { LandValue = 1 }, ZoneType.Residential, occupants, 40, 0, shopNear: true));
+        Assert.Equal(need, UpgradeRules.Lacks(new LandState(), ZoneType.Residential, occupants, 40, shopNear: true));
 
-    /// <summary>The land is capped at 0.70 and the third level asks for 0.75: a shop would do, but only where the home itself is worth it.</summary>
+    /// <summary>Only the third level of homes asks for a shop, and it alone will do.</summary>
     [Theory]
-    [InlineData(ZoneType.Residential, 0.95f, 0f, false, UpgradeNeed.Shop)]
-    [InlineData(ZoneType.Residential, 0.6f, 0.2f, false, UpgradeNeed.Shop)]
-    [InlineData(ZoneType.Residential, 0.2f, 0f, false, UpgradeNeed.LandValue)]
-    [InlineData(ZoneType.Residential, 0.95f, 0f, true, UpgradeNeed.LandValue)]
-    [InlineData(ZoneType.Commercial, 0.95f, 0f, false, UpgradeNeed.LandValue)]
-    public void Homes_AreToldWhenAShopWouldDo(ZoneType zone, float own, float lift, bool shopNear, UpgradeNeed need) =>
-        Assert.Equal(need, UpgradeRules.Lacks(new LandState { Level = 2, OwnValue = own, LandValue = 0.70f }, zone, 40, 40, lift, shopNear));
+    [InlineData(ZoneType.Residential, 1, false, UpgradeNeed.None)]
+    [InlineData(ZoneType.Residential, 2, false, UpgradeNeed.Shop)]
+    [InlineData(ZoneType.Residential, 2, true, UpgradeNeed.None)]
+    [InlineData(ZoneType.Commercial, 2, false, UpgradeNeed.None)]
+    [InlineData(ZoneType.Industrial, 2, false, UpgradeNeed.None)]
+    public void TallHomes_NeedAShopNearby(ZoneType zone, byte level, bool shopNear, UpgradeNeed need) =>
+        Assert.Equal(need, UpgradeRules.Lacks(new LandState { Level = level }, zone, 40, 40, shopNear));
 
-    /// <summary>At its best on the first night it may; one night in five where the land, or the commute, is only just good enough.</summary>
+    /// <summary>At its best on the first night it may; one night in five where the commute is as long as anybody bears.</summary>
     [Theory]
-    [InlineData(1, 0.80f, 1f, 1.0)]
-    [InlineData(1, 1f, 1f, 1.0)]
-    [InlineData(1, 0.60f, 1f, 0.2)]
-    [InlineData(2, 0.75f, 1f, 0.2)]
-    [InlineData(1, 0.70f, 1f, 0.6)]
-    [InlineData(1, 0.80f, 0f, 0.2)]
-    [InlineData(1, 0.60f, 0f, 0.04)]
-    public void BetterLandAndCommute_GrowSooner(byte level, float value, float commute, double chance) =>
-        Assert.Equal(chance, UpgradeRules.Chance(new LandState { Level = level, LandValue = value }, commute), 5);
+    [InlineData(1f, 1.0)]
+    [InlineData(0.5f, 0.6)]
+    [InlineData(0f, 0.2)]
+    public void AShorterCommute_GrowsSooner(float commute, double chance) => Assert.Equal(chance, UpgradeRules.Chance(commute), 5);
 
     [Theory]
     [InlineData(0.24f, UpgradeNeed.Demand)]
@@ -75,7 +57,7 @@ public class UpgradeRulesTests
     [Fact]
     public void GoodDaysInARow_AsManyAsTheLevel_AndNoneOnTheDayItWasBuilt()
     {
-        var b = new LandState { LandValue = 1 };
+        var b = new LandState();
         var sure = new Random(1);
         GrowthClock.CloseDay(b, good: true);    // the day it went up was not a whole one
         Assert.Equal((0, 1, false), (b.GoodDays, GrowthClock.DaysToGo(b), GrowthClock.Grows(b, 1, sure)));

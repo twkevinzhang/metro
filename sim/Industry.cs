@@ -3,8 +3,6 @@ namespace OpenCity.Sim;
 /// <summary>Figures of industry under one name. Those of the firms are <see cref="FirmSpecs"/>; the rest belong to the land, the grid and the residents.</summary>
 public static class IndustrySpecs
 {
-    /// <summary>What empty land is worth with no buildings around.</summary>
-    public const float BareLandValue = LandSpecs.BareValue;
     /// <summary>Average commute a firm puts up with (game minutes).</summary>
     public const float CommuteGood = FirmSpecs.CommuteGood;
     /// <inheritdoc cref="FirmSpecs.LoadsPerLevel"/>

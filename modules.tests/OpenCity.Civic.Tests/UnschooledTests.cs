@@ -19,10 +19,8 @@ public class UnschooledTests
     [Fact]
     public void AHundredOfThem_AddTheSame_WhereverTheyAre_AndNothingOnceSchooled()
     {
-        // on good land, so that nothing runs into the ceiling
         var t = new Town { People = new(5_000, 5_000, 0, 0) };
         int[] homes = [t.AddHome(70, occupants: 200), t.AddHome(75, occupants: 200)], shops = [t.AddZoned(ZoneType.Commercial, 100, occupants: 200), t.AddZoned(ZoneType.Commercial, 105, occupants: 200)];
-        foreach (var h in t.Houses) h!.LandValue = 1;
         (t.Houses[homes[0]]!.Unschooled, t.Houses[shops[0]]!.Unschooled) = (50, 50);
         t.LookOver();
         foreach (var pair in new[] { homes, shops })

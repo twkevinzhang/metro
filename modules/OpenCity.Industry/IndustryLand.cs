@@ -9,8 +9,8 @@ public sealed class IndustryLand(IndustryKind[] kinds, int[] buildingAt)
     private readonly byte[] _idleDays = new byte[Grid.CellCount];
 
     /// <summary>What keeps firms of the cell's kind from moving in; see <see cref="FirmRules.BlockOf"/>.</summary>
-    public IndustryBlock BlockAt(int cell, int hireable, float landValue) =>
-        FirmRules.BlockOf(kinds[cell], hireable, landValue);
+    public IndustryBlock BlockAt(int cell, int hireable) =>
+        FirmRules.BlockOf(kinds[cell], hireable);
 
     /// <summary>What keeps a whole kind away: too few people schooled for it, or else a fault shared by every empty cell set aside for it.</summary>
     /// <param name="blocks">By cell: what keeps firms off it.</param>

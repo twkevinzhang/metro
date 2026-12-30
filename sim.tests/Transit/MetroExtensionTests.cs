@@ -34,7 +34,6 @@ public class MetroExtensionTests
         Assert.Same(line, Assert.Single(w.Metro.Lines));
         Assert.Equal(Ids(w, A, B, C, D), line.Stations);
         Assert.Equal((color, 5, 5), (line.Color, line.Trains, w.TrainsOut));
-        Assert.True(w.StationBonusAt(D) > 0);
     }
 
     [Fact]

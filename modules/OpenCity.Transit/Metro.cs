@@ -140,8 +140,6 @@ public sealed class MetroNetwork
     public const int MinTrains = 1, MaxTrains = 8, DefaultTrains = 2;
     public const int MaxLines = 8;
     public const int WalkRadiusCells = 8;
-    /// <summary>Land value added within walking distance of a station that is on a line.</summary>
-    public const float StationLandBonus = 0.25f;
     public const float WalkSpeed = 1.4f;
     public const float TrainSpeed = 22f;
     public const int Fare = 3;

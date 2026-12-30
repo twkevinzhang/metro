@@ -43,7 +43,7 @@ public static class CivicSpecs
         or BuildingKind.SportsPark or BuildingKind.AmusementPark;
     /// <summary>Whether a new or lost building of this kind changes what the services make of the city.</summary>
     public static bool IsCivic(BuildingKind k) => k >= BuildingKind.ElementarySchool;
-    /// <summary>How many cells around its lot a park lifts land value and draws visitors from (0 = not a park).</summary>
+    /// <summary>How many cells around its lot a park does people good and draws visitors from (0 = not a park).</summary>
     public static int ParkRadius(BuildingKind k) => k switch
     {
         BuildingKind.SmallPark => SmallParkRadius,
@@ -53,6 +53,7 @@ public static class CivicSpecs
         BuildingKind.AmusementPark => AmusementParkRadius,
         _ => 0,
     };
+    /// <summary>What a park does for the health of those next to it, fading with distance; see <see cref="HealthFromParkMax"/>.</summary>
     public static float ParkBonus(BuildingKind k) => k switch
     {
         BuildingKind.SmallPark => SmallParkBonus,
@@ -62,25 +63,8 @@ public static class CivicSpecs
         BuildingKind.AmusementPark => AmusementParkBonus,
         _ => 0,
     };
-    /// <summary>What a placed building does to the land value next to it, and how many cells around its lot feel it, fading with distance. Nothing for the rest.</summary>
-    public static (float Value, int Radius) LandEffect(BuildingKind k) => k switch
-    {
-        BuildingKind.ElementarySchool or BuildingKind.HighSchool => (0.12f, 8),
-        BuildingKind.University => (0.16f, 10),
-        BuildingKind.PoliceStation => (0.10f, 8),
-        BuildingKind.FireStation => (0.10f, 8),
-        BuildingKind.Clinic => (0.12f, 8),
-        BuildingKind.CarPark => (0.08f, 8),
-        BuildingKind.ParkingGarage => (0.10f, 8),
-        BuildingKind.PowerPlant => (-0.10f, 4),
-        BuildingKind.SewagePlant => (-0.12f, 4),
-        BuildingKind.GarbageDump => (-0.15f, 5),
-        _ => (ParkBonus(k), ParkRadius(k)),
-    };
-    /// <summary>However many services and parks stand around a place, they lift it by this much at most: the best land still needs a short commute.</summary>
-    public const float LandLiftMax = 0.6f;
-    /// <summary>However many plants and dumps stand around a place, they spoil it by this much at most.</summary>
-    public const float LandSpoilMax = 0.25f;
+    /// <summary>Power plants, sewage plants and dumps: living within <see cref="DirtRadius"/> cells of one is as bad for the health as it gets.</summary>
+    public static bool IsDirty(BuildingKind k) => k is BuildingKind.PowerPlant or BuildingKind.SewagePlant or BuildingKind.GarbageDump;
 
     /// <summary>Villages get by without police, fire brigade and clinics.</summary>
     public const int ServicesFromPopulation = 2_000;
@@ -95,8 +79,6 @@ public static class CivicSpecs
     /// <summary>Stations that lost cars or have too few get them back this often.</summary>
     public const int RefillMinutes = 5;
 
-    /// <summary>Land value lost at a building with <see cref="CivicState.FireRisk"/> 1.</summary>
-    public const float FireLandValue = 0.13f;
     /// <summary>Engines each open fire station keeps, ambulances each open clinic keeps; they wait there until sent out.</summary>
     public const int FireEngines = 2, Ambulances = 2;
     /// <summary>What <see cref="CivicState.FireRisk"/> is made of: a floor, then what each level above the first, the zone and derelict neighbours add.</summary>
@@ -117,7 +99,7 @@ public static class CivicSpecs
     public const float HealthFromStayingIn = 0.2f, LeisureStep = 0.2f;
     /// <summary>Share of a home's workers that is off sick: so much for all the health it is short of, and no more than this.</summary>
     public const float SickPerHealth = 0.2f, SickMax = 0.1f;
-    /// <summary>What trash on the curb, no water, no sewer and industry nearby (<see cref="DirtyPlants"/> plants or more) take off it.</summary>
+    /// <summary>What trash on the curb, no water, no sewer and dirt from nearby (<see cref="DirtyPlants"/> plants or more) take off it.</summary>
     public const float HealthFromTrash = 0.2f, HealthNoWater = 0.1f, HealthNoSewer = 0.1f, HealthFromIndustry = 0.15f;
     /// <summary>Plants are felt this many cells away, and so many of the dirtiest kind are as bad as it gets.</summary>
     public const int DirtRadius = 3;
@@ -127,12 +109,10 @@ public static class CivicSpecs
     /// <summary>An ambulance stays this many game minutes with a patient; a call nobody reaches in <see cref="CallWaitMinutes"/> is missed.</summary>
     public const int TreatMinutes = 10, CallWaitMinutes = 90;
 
-    /// <summary>Land value lost at a building with <see cref="CivicState.Crime"/> 1.</summary>
-    public const float CrimeLandValue = 0.10f;
     /// <summary>Patrol cars each open police station keeps on the road.</summary>
     public const int PatrolCars = 3;
-    /// <summary>What <see cref="CivicState.Crime"/> is made of: a floor, then what poor land, joblessness and derelict neighbours add.</summary>
-    public const float CrimeBase = 0.25f, CrimeFromLowValue = 0.35f, CrimeFromUnemployment = 2f, CrimeFromUnemploymentMax = 0.2f,
+    /// <summary>What <see cref="CivicState.Crime"/> is made of: a floor, then what joblessness and derelict neighbours add.</summary>
+    public const float CrimeBase = 0.25f, CrimeFromUnemployment = 2f, CrimeFromUnemploymentMax = 0.2f,
         CrimeFromBlight = 0.3f;
     /// <summary>A derelict building is felt this many cells away, and each adds this much of the worst there is.</summary>
     public const int BlightRadius = 3;

@@ -637,7 +637,7 @@ public partial class Main
         }
         Tools.SetTool(Tool.Inspect);
         Domains.Set(Domain.None);
-        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Homes, "homes.level"), (Domain.Shops, "shops.level"), (Domain.Shops, "shops.commute"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.value"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
+        foreach (var (d, v) in new[] { (Domain.Industry, "industry.kind"), (Domain.Homes, "homes.level"), (Domain.Shops, "shops.level"), (Domain.Shops, "shops.commute"), (Domain.Metro, "metro.lines"), (Domain.Metro, "metro.waiting"), (Domain.Metro, "metro.boarded"), (Domain.Bus, "bus.routes"), (Domain.Bus, "bus.waiting"), (Domain.Parks, "parks.visitors"), (Domain.Fire, "fire.live"), (Domain.Police, "police.reach") })
         {
             Domains.Set(d, v);
             await Look("map-" + v.Replace('.', '-'), new(40, y - 4), 700, 45);
@@ -669,7 +669,7 @@ public partial class Main
         GetTree().Quit();
     }
 
-    /// <summary>The land value map with every kind of neighbour, and metro lines bending, drawn on and closed.</summary>
+    /// <summary>The map of who comes by with every kind of neighbour, and metro lines bending, drawn on and closed.</summary>
     private async Task LandAndMetro(Func<string, Int2, float, float, Task> look)
     {
         Int2[] stops = [new(40, 96), new(52, 96), new(52, 108), new(64, 112), new(64, 100)];
@@ -694,9 +694,9 @@ public partial class Main
             for (var i = 0; i < 150; i++) w.Step();
         });
         SetSpeed(GameSpeed.Paused);
-        Domains.Set(Domain.Homes, "homes.value");
-        await look("value-west", new(38, 40), 560, 50);
-        await look("value-east", new(84, 40), 560, 50);
+        Domains.Set(Domain.Homes, "homes.bustle");
+        await look("bustle-west", new(38, 40), 560, 50);
+        await look("bustle-east", new(84, 40), 560, 50);
         Domains.Set(Domain.None);
         await look("tunnels-plain", new(50, 102), 560, 50);
         Domains.Set(Domain.Metro);
@@ -725,9 +725,9 @@ public partial class Main
         Domains.Set(Domain.Metro);
         await look("extend-done", new(50, 102), 560, 55);
         await look("tunnels-near", stops[1], 230, 55);
-        Domains.Set(Domain.Homes, "homes.value");
-        await look("value-town", new(44, 80), 700, 52);
-        await look("value-town-near", new(44, 80), 300, 45);
+        Domains.Set(Domain.Homes, "homes.bustle");
+        await look("bustle-town", new(44, 80), 700, 52);
+        await look("bustle-town-near", new(44, 80), 300, 45);
         Domains.Set(Domain.None);
         Tools.SetTool(Tool.Inspect);
     }
