@@ -59,7 +59,7 @@ internal static partial class Bots
                     {
                         // from one junction to the next, neither of them included: the streets across stay open
                         Int2 from = new(x, FirstRow + j * Lattice), a = from + along, b = from + new Int2(along.X * (Lattice - 1), along.Y * (Lattice - 1));
-                        if (Lanes(a.X, a.Y) != 2 || Lanes(b.X, b.Y) != 2 || W.Roads.Walkway[Grid.Index(a)] || _noRoomBeside.Contains(a)) continue;
+                        if (Lanes(a.X, a.Y) != 2 || Lanes(b.X, b.Y) != 2 || W.Roads.Walkway[Grid.Index(a)] || _noRoomBeside.Contains(a) || _kept.Contains(a)) continue;
                         if (Corner(a, b, along) is not { } corner) continue;
                         var plan = W.PlanWalkway(a, b);
                         if (plan.Why != Obstacle.None || plan.CutOff.Count > 0 || plan.OnFoot.Count < WorthAStreet) continue;

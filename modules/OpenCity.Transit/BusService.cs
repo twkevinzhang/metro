@@ -363,6 +363,9 @@ public sealed partial class BusService
     /// <summary>The colour of a bus's line; 0 when there is no such bus any more.</summary>
     public int ColorOf(int bus) => _buses.TryGetValue(bus, out var b) ? b.Color : 0;
 
+    /// <summary>The line a bus or coach runs on; -1 when there is no such bus any more.</summary>
+    public int LineOf(int bus) => _buses.TryGetValue(bus, out var b) ? b.Line : -1;
+
     /// <summary>The buses that stand at a stop, whether or not the traffic has them on the road. Coaches wait inside their terminal.</summary>
     public void Standing(List<StandingBus> into)
     {

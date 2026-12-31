@@ -5,7 +5,7 @@ internal static partial class Bots
 {
     /// <summary>What a player has besides wider streets: lights that favour the main street, coach terminals, an elevated road off the highway, car parks, and streets for people on foot; more metro lines, built before they are missed, and blocks beside their stations. <see cref="Means.All"/> is all there is for who has no metro.</summary>
     [Flags]
-    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, StreetParks = 128, Roundabouts = 256, MoreLines = 512, EarlyMetro = 1024, Stationside = 2048, All = Priority | Coaches | Deck | Parking | Walkways | StreetParks | Pause | MoreDecks | Roundabouts }
+    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, StreetParks = 128, Roundabouts = 256, MoreLines = 512, EarlyMetro = 1024, Stationside = 2048, RushCoaches = 4096, Shuttle = 8192, OneWay = 16384, Junction = 32768, EdgeRoads = 65536, Spend = 131072, Haste = 262144, All = Priority | Coaches | Deck | Parking | Walkways | StreetParks | Pause | MoreDecks | Roundabouts | Shuttle | Junction | EdgeRoads | Spend | Haste }
 
     /// <summary>What the highway does for a city in one day, or the average of several.</summary>
     /// <param name="Exports">Lorries of the logistics parks that left the map.</param>
@@ -87,8 +87,18 @@ internal static partial class Bots
         /// <summary>More coaches where yesterday's were full and paid their way, and the lights of what has been added to the main street.</summary>
         private void Upkeep()
         {
+            LoadsOfYesterday();
+            if (Has(Means.Shuttle))
+            {
+                CutLosses();
+                foreach (var l in W.Buses.Lines.ToList()) Tend(l, $"shuttle {l.Id}", Pays(l), n => W.SetLineBuses(l.Id, n), n => W.SetLineRushBuses(l.Id, n));
+            }
             foreach (var t in Terminals)
-                if (W.Buses.CoachesOf(t.Id) is { } line && line.PeakLoadYesterday >= Full && PaysCoaches(t) && line.Buses < BusNetwork.MaxBuses && W.Budget.Money >= Reserve && W.SetCoaches(t.Id, line.Buses + 2))
+                if (Has(Means.RushCoaches))
+                {
+                    if (W.Buses.CoachesOf(t.Id) is { } coaches) Tend(coaches, $"coach terminal {t.Id}", PaysCoaches(t), n => W.SetCoaches(t.Id, n), n => W.SetRushCoaches(t.Id, n));
+                }
+                else if (W.Buses.CoachesOf(t.Id) is { } line && line.PeakLoadYesterday >= Full && PaysCoaches(t) && line.Buses < BusNetwork.MaxBuses && W.Budget.Money >= Reserve && W.SetCoaches(t.Id, line.Buses + 2))
                     Say($"coach terminal {t.Id}: {line.Buses} coaches");
             if (Has(Means.Priority) && W.Roads.Arterial.Any(a => a != 0)) Lights();
         }
@@ -123,16 +133,30 @@ internal static partial class Bots
             const int Walk = BusNetwork.WalkRadiusCells;
             var there = Terminals;
             if (!there.All(PaysCoaches)) return Did.Nothing;
+            var doors = there.Select(t => Grid.FromIndex(t.AccessCell)).ToList();
+            if (TerminalSite([.. FromOutside().Where(x => !doors.Any(d => d.ManhattanTo(x.Door) <= Walk))]) is not var (at, most)) return Did.Nothing;
+            if (!Put(at, BuildingKind.CoachTerminal)) return Did.Waits;
+            Say($"coach terminal at {at.X},{at.Y} for {most} from outside, {W.MallsByCoachStop(W.Buses.CoachesOf(W.BuildingOn(at)!.Id)!.Doors).Count()} malls by it: {Came}% at work, {Commute} minutes");
+            return Did.Done;
+        }
+
+        /// <summary>Those from outside who work or may come to shop somewhere, by the door they go to.</summary>
+        private List<(Int2 Door, int People)> FromOutside()
+        {
             var from = new Dictionary<int, int>();
             for (var p = 0; p < W.People.Capacity; p++)
                 if (W.People.Alive[p] && W.People.Home[p] == Residents.Outside && W.People.Job[p] is >= 0 and var job) from[job] = from.GetValueOrDefault(job) + 1;
-            var doors = there.Select(t => Grid.FromIndex(t.AccessCell)).ToList();
             // a mall counts for as many shoppers as may come to it from outside
             foreach (var mall in W.Buildings)
                 if (mall is { IsMall: true, Abandoned: false }) from[mall.Id] = from.GetValueOrDefault(mall.Id) + CommerceSpecs.CustomersNeeded(mall.Level);
-            var work = from.Where(x => W.Buildings[x.Key] is { AccessCell: >= 0 } b && !doors.Any(d => d.ManhattanTo(Grid.FromIndex(b.AccessCell)) <= Walk))
-                .Select(x => (Door: Grid.FromIndex(W.Buildings[x.Key]!.AccessCell), People: x.Value)).ToList();
-            if (work.Sum(x => x.People) < PayForATerminal) return Did.Nothing;
+            return [.. from.Where(x => W.Buildings[x.Key] is { AccessCell: >= 0 }).Select(x => (Grid.FromIndex(W.Buildings[x.Key]!.AccessCell), x.Value))];
+        }
+
+        /// <summary>The lot for a terminal that most of these people walk to, and how many they are; null when there is none, or they are too few.</summary>
+        private (Int2 At, int People)? TerminalSite(List<(Int2 Door, int People)> work)
+        {
+            const int Walk = BusNetwork.WalkRadiusCells;
+            if (work.Sum(x => x.People) < PayForATerminal) return null;
             Int2? best = null;
             var most = 0;
             foreach (var c in Cells)
@@ -145,10 +169,7 @@ internal static partial class Bots
                 var gone = new[] { c, new(c.X + 1, c.Y), new(c.X, c.Y + 1), new(c.X + 1, c.Y + 1) }.Select(x => W.BuildingAt[Grid.Index(x)]).Where(id => id >= 0).Distinct().Sum(id => W.Buildings[id]!.Occupants);
                 if (walk - gone > most && W.CoachPath([road]).Count > 0) (best, most) = (c, walk - gone);
             }
-            if (best is not { } at || most < PayForATerminal) return Did.Nothing;
-            if (!Put(at, BuildingKind.CoachTerminal)) return Did.Waits;
-            Say($"coach terminal at {at.X},{at.Y} for {most} from outside, {W.MallsByCoachStop(W.Buses.CoachesOf(W.BuildingOn(at)!.Id)!.Doors).Count()} malls by it: {Came}% at work, {Commute} minutes");
-            return Did.Done;
+            return best is { } at && most >= PayForATerminal ? (at, most) : null;
         }
 
         /// <summary>A road from the highway over everything into town, all of it at once: half of one is of no use, and is saved up for.</summary>
