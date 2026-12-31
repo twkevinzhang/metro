@@ -122,13 +122,13 @@ public partial class Hud
         var figure = AdviserLines.Figure(who.Value, d.Advice);
         (_adviserFigure.Text, _adviserAside.Text) = d.Wants.Count > 0 ? ("", figure) : (figure, "");
         _adviserFigure.Visible = _adviserFigure.Text != "";
-        ShowDemand(who.Value, d.Wants, d.Tip);
+        ShowDemand(who.Value, d.Wants, d.Tip, WorstForMood(d));
         ShowRoadTip(d.Advice.Tip);
         _adviser.Visible = true;
     }
 
     /// <summary>Under what they say: every demand they look after, why it is what it is, and what to do.</summary>
-    private void ShowDemand(Adviser who, IReadOnlyList<WantNote> wants, WantAdvice tip)
+    private void ShowDemand(Adviser who, IReadOnlyList<WantNote> wants, WantAdvice tip, string? worst)
     {
         _adviserWants.Visible = _adviserTip.Visible = wants.Count > 0;
         var width = wants.Count > 0 ? WantsWidth : BubbleWidth;
@@ -149,7 +149,7 @@ public partial class Hud
             row.Change.Text = n.Change switch { null => "", 0 => "–", > 0 and var up => $"▲{up}", var down => $"▼{-down}" };
             row.Why.Text = AdviserLines.Why(n);
         }
-        _adviserTip.Text = wants.Count > 0 ? "→ " + AdviserLines.Tip(who, tip) : "";
+        _adviserTip.Text = wants.Count > 0 ? "→ " + AdviserLines.Tip(who, tip, worst) : "";
     }
 
     /// <summary>The traffic officer has no demand to explain, only something to do.</summary>
@@ -218,7 +218,7 @@ public partial class Hud
             foreach (var turn in Enum.GetValues<WantTurn>())
             {
                 if (!L10n.Has($"want.{cause}.{turn}")) continue;
-                ShowDemand(Adviser.Industry, [new(Want.Manufacturing, -1, -100, cause, turn, cause is WantCause.Vacancies ? 0.42f : cause is WantCause.Freight ? 2.4f : 12_345)], new(WantTip.Zone, Want.Homes));
+                ShowDemand(Adviser.Industry, [new(Want.Manufacturing, -1, -100, cause, turn, cause is WantCause.Vacancies ? 0.42f : cause is WantCause.Freight ? 2.4f : 12_345)], new(WantTip.Zone, Want.Homes), null);
                 yield return $"{cause}.{turn}: {_adviserRows[0].Why.Text} | {_adviserWants.GetCombinedMinimumSize().X:0}{(_adviserWants.GetCombinedMinimumSize().X > WantsWidth ? "  WIDE" : "")}";
             }
         foreach (var (who, about) in advisers)

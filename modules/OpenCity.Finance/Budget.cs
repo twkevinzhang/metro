@@ -30,6 +30,8 @@ public sealed class Budget
     public long LastParking;
     /// <summary>What people from outside who found something to buy brought in over the last full day (part of <see cref="LastIncome"/>).</summary>
     public long LastOutsideTrade;
+    /// <summary>What visitors paid at the fair over the last full day (part of <see cref="LastIncome"/>: unlike an event it comes back every week).</summary>
+    public long LastFairs;
     /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
     public long PaidToday;
     /// <summary>

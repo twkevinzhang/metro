@@ -49,10 +49,13 @@ public static class AdviserLines
     });
 
     /// <summary>What to do about it.</summary>
-    public static string Tip(Adviser who, WantAdvice tip) => tip.Tip switch
+    /// <param name="worst">The part of happiness (a key of <see cref="Hud.MoodRows"/>) that costs people most.</param>
+    public static string Tip(Adviser who, WantAdvice tip, string? worst = null) => tip.Tip switch
     {
         WantTip.None => "",
         WantTip.Enough => L10n.T($"tip.Enough.{who}"),
+        // happy people make up for a quiet place, so what they miss most is worth a word too
+        WantTip.Bustle when worst is not null => $"{L10n.T("tip.Bustle")}{string.Format(L10n.T("tip.Bustle.or"), L10n.T(worst + ".todo"))}",
         _ => string.Format(L10n.T($"tip.{tip.Tip}"), L10n.T(NameOf(tip.About)), tip.Cells.ToString("#,0")),
     };
 

@@ -17,7 +17,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a building of this kind has to open onto a street that cars drive on.</summary>
     public static bool NeedsCars(BuildingKind kind) =>
-        Specs.IsCarPark(kind) || kind is BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.GarbageDump or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.ServicePoint;
+        Specs.IsCarPark(kind) || kind is BuildingKind.ConventionCenter or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.GarbageDump or BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.ServicePoint;
 
     /// <summary>What keeps a building of this kind from a lot by a street, for what drives there or does not.</summary>
     private Obstacle WhyNoDoors(Int2 cell, BuildingKind kind)

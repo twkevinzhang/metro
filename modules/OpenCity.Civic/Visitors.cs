@@ -58,7 +58,7 @@ public sealed class Visitors
             if (walk)
             {
                 // the day's walkers spread evenly over the hours, whole people only
-                long share = (long)ResidentsInReach(park, CivicSpecs.ParkRadius(park.Kind)) * CivicSpecs.WalkInPermille(park.Kind);
+                long share = (long)ResidentsInReach(park) * CivicSpecs.WalkInPermille(park.Kind);
                 var k = minute / 60 - WalkFromHour;
                 _states[id]!.VisitorsToday += (int)(share * (k + 1) / (WalkHours * 1000) - share * k / (WalkHours * 1000));
             }
@@ -135,15 +135,16 @@ public sealed class Visitors
         return state.VisitorsYesterday;
     }
 
-    /// <summary>People who live within a radius of a lot.</summary>
-    public int ResidentsInReach(in Lot lot, int radius)
+    /// <summary>People who live in reach of a park.</summary>
+    public int ResidentsInReach(in Lot lot)
     {
+        var radius = CivicSpecs.ParkRadius(lot.Kind);
         var n = 0;
         for (var dy = -radius; dy < lot.Size + radius; dy++)
         for (var dx = -radius; dx < lot.Size + radius; dx++)
         {
             var c = new Int2(lot.Cell.X + dx, lot.Cell.Y + dy);
-            if (Reach.Covers(lot.Cell, lot.Size, c, radius) && _map.On(c) is { Zone: ZoneType.Residential } home && !_map.Buildings.Abandoned(home.Id))
+            if (CivicSpecs.ParkCovers(lot.Kind, lot.Cell, lot.Size, c) && _map.On(c) is { Zone: ZoneType.Residential } home && !_map.Buildings.Abandoned(home.Id))
                 n += _map.Buildings.Occupants(home.Id);
         }
         return n;

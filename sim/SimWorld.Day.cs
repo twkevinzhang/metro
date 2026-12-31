@@ -41,6 +41,7 @@ public sealed partial class SimWorld
         // those who finish a stage tonight count as schooled from tonight
         Life.SchoolDay(Clock.Day, SchoolsNow);
         RecomputeCivic();
+        _parkTonight = Signature is { Kind: BuildingKind.CentralPark, HasUtilities: true } green ? green : null;
         IndustryDaily();
         CountIdleLand();
         Life.CountOutings(ref _wentOut);
@@ -49,6 +50,7 @@ public sealed partial class SimWorld
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;
         long outPeople = 0, allPeople = 0;
+        int staffDue = 0, staffCame = 0;
         var derelicts = new List<Building>();
 
         for (var bi = 0; bi < Buildings.Count; bi++)
@@ -88,6 +90,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = day.Commute;
+                (staffDue, staffCame) = (staffDue + day.Due, staffCame + Math.Min(day.Arrived, day.Due));
                 outsiders += b.MallState.OutsideBy.Sum();
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
@@ -143,6 +146,8 @@ public sealed partial class SimWorld
         Outsiders.PlanDay(_malls.Standing, Clock.Day);
         PlanOutings();
         EventsDaily(trade);
+        Budget.LastFairs = FairDaily();
+        income += Budget.LastFairs;
 
         foreach (var b in Buildings) b?.LastDay.DayBegins(b);
         Trips.DayEnds();
@@ -164,6 +169,7 @@ public sealed partial class SimWorld
         expense += CrimeLossYesterday + UnsavedLossYesterday;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
+        if (Milestones.Close(new(Budget.LastIncome - Budget.LastExpense, staffDue, staffCame), Clock.Day + 1)) Emit(SimEvent.Milestone);
         CityVersion++;
     }
 }

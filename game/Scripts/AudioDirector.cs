@@ -5,7 +5,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Sfx { Click, Build, Zone, Bulldoze, Invalid, NoMoney, Cash, Loan, Bankrupt, Transit }
+public enum Sfx { Click, Build, Zone, Bulldoze, Invalid, NoMoney, Cash, Loan, Bankrupt, Transit, Milestone }
 
 /// <summary>A vehicle with its siren on: what drives, which one, where, and how loud it should be (0..1).</summary>
 public readonly record struct Siren(byte Kind, int Tag, Vector3 At, float Loud);
@@ -20,9 +20,9 @@ public partial class AudioDirector : Node
 
     // Per-layer and per-sound mix levels; everything is peak-normalised first, so these are the whole mix.
     private static readonly float[] LayerGain = { 0.42f, 0.2f, 0.13f, 0.3f, 0.3f };
-    private static readonly float[] SfxGain = { 0.3f, 0.42f, 0.34f, 0.46f, 0.34f, 0.36f, 0.26f, 0.38f, 0.4f, 0.34f };
+    private static readonly float[] SfxGain = { 0.3f, 0.42f, 0.34f, 0.46f, 0.34f, 0.36f, 0.26f, 0.38f, 0.4f, 0.34f, 0.4f };
     // Tonal phrases get almost no pitch wobble, noisy ones a little more.
-    private static readonly float[] SfxJitter = { 0.05f, 0.035f, 0.06f, 0.07f, 0.03f, 0.008f, 0.02f, 0.03f, 0f, 0.008f };
+    private static readonly float[] SfxJitter = { 0.05f, 0.035f, 0.06f, 0.07f, 0.03f, 0.008f, 0.02f, 0.03f, 0f, 0.008f, 0f };
 
     private readonly AudioStreamPlayer[] _layers = new AudioStreamPlayer[5];
     private readonly float[] _level = new float[5];
@@ -380,6 +380,13 @@ public partial class AudioDirector : Node
                 for (int i = 0; i < fall.Length; i++)
                     Mallet(b, i * 0.4, i == 3 ? 1.35 : 0.9, fall[i], 0.55, i == 3 ? 0.42 : 0.3);
                 Mallet(b, 1.2, 1.35, 146.8, 0.3, 0.45);
+                break;
+            case Sfx.Milestone:
+                b = Buf(2.2);
+                double[] rise = { 523.3, 659.3, 784.0, 1046.5 };
+                for (int i = 0; i < rise.Length; i++)
+                    Mallet(b, i * 0.13, i == 3 ? 1.6 : 0.9, rise[i], 0.45, i == 3 ? 0.5 : 0.24);
+                Mallet(b, 0.39, 1.6, 261.6, 0.3, 0.5);
                 break;
             default:
                 b = Buf(1.1);

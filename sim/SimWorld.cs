@@ -10,6 +10,8 @@ public sealed partial class SimWorld
     public SimClock Clock { get; } = new();
     public RoadNetwork Roads { get; } = new();
     public Budget Budget { get; } = new();
+    /// <summary>What the city has to show for itself so far.</summary>
+    public Milestones Milestones { get; } = new();
     public Traffic Traffic { get; }
     public Residents People { get; } = new();
     public TransitSystem Transit { get; }
@@ -61,6 +63,7 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
+        Fair = new(Clock, Residents.CarFreePercent, OnFair);
         _footCommute = new FootCommute(OnWalked);
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _parks = new CarParks(SpacesOf, Tuning.Carpool);
@@ -205,6 +208,7 @@ public sealed partial class SimWorld
         w.CrimeLossYesterday = d.TheftLoss;
         (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade) = (d.ExportsToday, d.LastExports, d.LastParking, d.LastOutsideTrade);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
+        w.Milestones.Restore((d.MilestoneWeek ?? []).Where(x => x.Length == 3).Select(x => new MilestoneDay(x[0], (int)x[1], (int)x[2])), d.MilestonesReached ?? []);
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
         var tokens = new List<int>();
@@ -227,6 +231,7 @@ public sealed partial class SimWorld
         w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);
         // before the outings: a park that holds an event today takes none
         w.RestoreEvents(d);
+        w.RestoreFair(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
         w.Trips.Restore(d.Trips);

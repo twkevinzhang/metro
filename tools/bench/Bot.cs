@@ -45,7 +45,7 @@ internal static partial class Bots
 
     private static IEnumerable<Style> Judged => Styles.Where(s => !s.Transit && !s.Highways);
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, Tracks Tracks, RoadWork Work, Causes Causes, Pace Pace, string Colours, string Log, int Homes, int Towers);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, Tracks Tracks, RoadWork Work, Causes Causes, Pace Pace, int[] Stages, string Colours, string Log, int Homes, int Towers);
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -90,6 +90,7 @@ internal static partial class Bots
         TellRoadWork(styles, outcomes);
         TellCauses(styles, outcomes);
         TellPace(styles, outcomes);
+        TellStages(styles, outcomes);
         if (days == JudgedDays && without == Means.None && with == Means.None) TellEven(outcomes);
         foreach (var o in outcomes.Where(o => o.Colours != "")) Console.WriteLine($"{o.Style} {o.Seed}, every car driven: {o.Colours}");
         Console.WriteLine($"{clock.Elapsed.TotalSeconds:F0} s");
@@ -143,7 +144,7 @@ internal static partial class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, bot.TracksNow, bot.WorkNow, bot.CausesNow, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, bot.TracksNow, bot.WorkNow, bot.CausesNow, Pace.Of(bot.Purses), [.. w.Milestones.Reached], colours, bot.Log.ToString(),
             w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }), w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false, Level: LandSpecs.MaxLevel }));
     }
 

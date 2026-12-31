@@ -63,6 +63,7 @@ public sealed partial class SimWorld
         OutsidersMinute(minute);
         Life.OutingMinute(minute);
         Crowd.Minute(minute);
+        FairMinute(minute);
         _carpool.Minute();
     }
 }

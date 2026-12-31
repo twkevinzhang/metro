@@ -9,7 +9,7 @@ public static class CivicSpecs
     /// <summary>Cells around a university in which the firms that want graduates gain from it.</summary>
     public const int CampusRadius = 10;
 
-    public const int SmallParkRadius = 3, LargeParkRadius = 6, PlaygroundRadius = 4, SportsParkRadius = 7, AmusementParkRadius = 10;
+    public const int SmallParkRadius = 3, LargeParkRadius = 6, PlaygroundRadius = 4, SportsParkRadius = 7, AmusementParkRadius = 10, CentralParkRadius = 8;
     public const float SmallParkBonus = 0.14f, LargeParkBonus = 0.24f, PlaygroundBonus = 0.16f, SportsParkBonus = 0.18f, AmusementParkBonus = 0.20f;
     /// <summary>Minutes between visitor cars setting out for a park, 10:00 to 20:00 (0 = people only walk there).</summary>
     public static int VisitorCarMinutes(BuildingKind k) => k switch { BuildingKind.AmusementPark => 5, BuildingKind.SportsPark => 10, _ => 0 };
@@ -17,7 +17,7 @@ public static class CivicSpecs
     public static int WalkInPermille(BuildingKind k) => k switch
     {
         BuildingKind.Playground => 60,
-        BuildingKind.SmallPark or BuildingKind.LargePark => 40,
+        BuildingKind.SmallPark or BuildingKind.LargePark or BuildingKind.CentralPark => 40,
         BuildingKind.SportsPark => 30,
         BuildingKind.AmusementPark => 20,
         _ => 0,
@@ -30,6 +30,7 @@ public static class CivicSpecs
         BuildingKind.LargePark => 300,
         BuildingKind.SportsPark => 400,
         BuildingKind.AmusementPark => 1_500,
+        BuildingKind.CentralPark => 3_000,
         _ => 0,
     };
     /// <summary>From this day of the week on, people plan their own outings and the big parks send for no cars.</summary>
@@ -40,7 +41,10 @@ public static class CivicSpecs
     public const int VisitorCarStagger = 3;
 
     public static bool IsPark(BuildingKind k) => k is BuildingKind.SmallPark or BuildingKind.LargePark or BuildingKind.Playground
-        or BuildingKind.SportsPark or BuildingKind.AmusementPark;
+        or BuildingKind.SportsPark or BuildingKind.AmusementPark or BuildingKind.CentralPark;
+    /// <summary>Whether a cell is in reach of a park that stands on a lot. The central park goes by steps, as the crowds around a building do; the others by a circle.</summary>
+    public static bool ParkCovers(BuildingKind k, Int2 lot, int size, Int2 cell) =>
+        k == BuildingKind.CentralPark ? Reach.Within(lot, size, cell, CentralParkRadius) : Reach.Covers(lot, size, cell, ParkRadius(k));
     /// <summary>Whether a new or lost building of this kind changes what the services make of the city.</summary>
     public static bool IsCivic(BuildingKind k) => k >= BuildingKind.ElementarySchool;
     /// <summary>How many cells around its lot a park does people good and draws visitors from (0 = not a park).</summary>
@@ -51,13 +55,14 @@ public static class CivicSpecs
         BuildingKind.Playground => PlaygroundRadius,
         BuildingKind.SportsPark => SportsParkRadius,
         BuildingKind.AmusementPark => AmusementParkRadius,
+        BuildingKind.CentralPark => CentralParkRadius,
         _ => 0,
     };
     /// <summary>What a park does for the health of those next to it, fading with distance; see <see cref="HealthFromParkMax"/>.</summary>
     public static float ParkBonus(BuildingKind k) => k switch
     {
         BuildingKind.SmallPark => SmallParkBonus,
-        BuildingKind.LargePark => LargeParkBonus,
+        BuildingKind.LargePark or BuildingKind.CentralPark => LargeParkBonus,
         BuildingKind.Playground => PlaygroundBonus,
         BuildingKind.SportsPark => SportsParkBonus,
         BuildingKind.AmusementPark => AmusementParkBonus,

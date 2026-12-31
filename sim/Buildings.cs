@@ -190,6 +190,9 @@ public static class Specs
     public const int SportsParkCost = 9_000, SportsParkUpkeep = 90;
     public const int AmusementParkCost = 30_000, AmusementParkUpkeep = 450;
     public const float PlaygroundBonus = CivicSpecs.PlaygroundBonus, SportsParkBonus = CivicSpecs.SportsParkBonus, AmusementParkBonus = CivicSpecs.AmusementParkBonus;
+    /// <summary>The two landmarks a city chooses between once: what either costs, and its upkeep, which is the same in a city of any size.</summary>
+    public const int SignatureCost = 500_000, SignatureUpkeep = 3_000;
+    public static bool IsSignature(BuildingKind k) => k is BuildingKind.CentralPark or BuildingKind.ConventionCenter;
     /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
     public const int AmusementTicket = 6;
     /// <inheritdoc cref="CivicSpecs.ParkCapacity"/>
@@ -217,6 +220,8 @@ public static class Specs
     /// <summary>Side of the square lot, in cells.</summary>
     public static int Size(BuildingKind k) => k switch
     {
+        BuildingKind.CentralPark => 5,
+        BuildingKind.ConventionCenter => 4,
         BuildingKind.University or BuildingKind.AmusementPark => 3,
         BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.SmallPark or BuildingKind.Playground or BuildingKind.Zoned or BuildingKind.ServicePoint => 1,
         _ => 2,
@@ -245,11 +250,12 @@ public static class Specs
         BuildingKind.CarPark => CarParkCost,
         BuildingKind.ParkingGarage => ParkingGarageCost,
         BuildingKind.ServicePoint => ServiceSpecs.Cost,
+        BuildingKind.CentralPark or BuildingKind.ConventionCenter => SignatureCost,
         _ => WaterPumpCost,
     };
-    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals and car parks cost the same in any.</summary>
+    /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals, car parks and landmarks cost the same in any.</summary>
     public static long UtilityUpkeep(BuildingKind k, double factor) =>
-        k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage or BuildingKind.ServicePoint ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
+        IsSignature(k) || k is BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.BusDepot or BuildingKind.CoachTerminal or BuildingKind.CarPark or BuildingKind.ParkingGarage or BuildingKind.ServicePoint ? UtilityUpkeep(k) : (long)Math.Round(UtilityUpkeep(k) * factor);
 
     /// <summary>What it costs a day in a city without people; see <see cref="SimWorld.UpkeepFactor"/>.</summary>
     public static int UtilityUpkeep(BuildingKind k) => k switch
@@ -274,6 +280,7 @@ public static class Specs
         BuildingKind.CarPark => CarParkUpkeep,
         BuildingKind.ParkingGarage => ParkingGarageUpkeep,
         BuildingKind.ServicePoint => ServiceSpecs.Upkeep,
+        BuildingKind.CentralPark or BuildingKind.ConventionCenter => SignatureUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

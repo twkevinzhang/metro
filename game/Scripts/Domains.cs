@@ -125,6 +125,7 @@ public partial class Domains : Node3D
         BuildingKind.PoliceStation => Domain.Police,
         BuildingKind.FireStation => Domain.Fire,
         BuildingKind.Clinic => Domain.Health,
+        BuildingKind.ConventionCenter => Domain.Events,
         var park when Specs.IsPark(park) => Domain.Parks,
         _ => Domain.None,
     };
@@ -225,6 +226,9 @@ public partial class Domains : Node3D
 
     /// <summary>A place by the people who come to work or shop around it: green where that is enough for the third level.</summary>
     public static Color BustleTone(int people, int needed) => people >= needed ? Good : Mid;
+
+    /// <summary>How happy a home is: green only where that is enough for the third level.</summary>
+    public static Color GladTone(float happiness) => Happiness.Grows(happiness) ? Good : Bad.Lerp(Mid, Mathf.Clamp((happiness - 0.4f) / 0.5f, 0, 1));
 
     /// <summary>How a mall does with this share of the customers it needs: red below half, green from enough.</summary>
     public static Color CustomerTone(float rate) => Grade((rate - CommerceSpecs.WeakRate) / (1 - CommerceSpecs.WeakRate));
@@ -579,7 +583,7 @@ public partial class Domains : Node3D
                     if (home && b!.LastDay.Commute > 0) Put(i, CommuteTone(b.LastDay.Commute), 1);
                     break;
                 case "mood.all":
-                    if (home && b!.Happiness.Value >= 0) Put(i, Grade(b.Happiness.Value), 1);
+                    if (home && b!.Happiness.Value >= 0) Put(i, GladTone(b.Happiness.Value), 1);
                     break;
                 case "mood.commute" or "mood.health" or "mood.leisure" or "mood.work":
                     if (home && CityMood.DayOf(b!, w.ProtestNow is not null) is { } lived) Put(i, Grade(CityMood.Marks(lived)[ViewIndex - 2]), 1);

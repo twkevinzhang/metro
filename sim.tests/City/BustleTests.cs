@@ -77,6 +77,8 @@ public class BustleTests
     public void AtMidnight_ThePeopleOfTheDayDecide(int before, int came, bool shop, int level)
     {
         var (w, home, near, _) = Street();
+        // being happy would do as well, see SignatureTests
+        w.Tuning.HappyEnough = 2;
         foreach (var (x, kind) in new[] { (60, BuildingKind.PowerPlant), (62, BuildingKind.WaterPump), (64, BuildingKind.SewagePlant) })
             Assert.True(w.PlaceUtility(new(x, Y + 1), kind));
         var store = shop ? MallTown.Grow(w, new(38, Y - 1), ZoneType.Commercial, 1, low: true) : null;

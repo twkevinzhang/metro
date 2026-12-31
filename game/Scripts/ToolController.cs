@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage, Walkway, Footbridge, ServicePoint }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage, Walkway, Footbridge, ServicePoint, CentralPark, ConventionCenter }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -68,6 +68,8 @@ public partial class ToolController : Node3D
         Tool.Playground => BuildingKind.Playground,
         Tool.Sports => BuildingKind.SportsPark,
         Tool.Amusement => BuildingKind.AmusementPark,
+        Tool.CentralPark => BuildingKind.CentralPark,
+        Tool.ConventionCenter => BuildingKind.ConventionCenter,
         _ => null,
     };
 
@@ -78,6 +80,8 @@ public partial class ToolController : Node3D
         BuildingKind.HighSchool => Specs.HighSchoolRadius,
         // its students come from the whole city, so the whole map lights up
         BuildingKind.University => Grid.Size * 3 / 2,
+        // it goes by blocks, not as the crow flies: the preview lights up the cells
+        BuildingKind.CentralPark => 0,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         // what counts is who walks there and who lacks spaces, and that has its own colours
@@ -104,6 +108,10 @@ public partial class ToolController : Node3D
     /// <summary>How many buildings no car would get to any more, and how many of them no service point reaches.</summary>
     public int PreviewOnFoot { get; private set; }
     public int PreviewUnserved { get; private set; }
+    /// <summary>How many apartments the central park in hand would make happy enough for the last level; null without one, and where it cannot stand.</summary>
+    public int? PreviewLifted { get; private set; }
+    /// <summary>Game minutes from outside to the convention center in hand; null without one, and where it cannot stand.</summary>
+    public float? PreviewMinutes { get; private set; }
     /// <summary>The buildings that make way for the thing in hand, by the key of their name; the most frequent first.</summary>
     public IReadOnlyList<(string Name, int Count)> PreviewGone { get; private set; } = [];
     /// <summary>The name of the building it may not take the place of, when that is <see cref="PreviewWhy"/>.</summary>
@@ -592,6 +600,24 @@ public partial class ToolController : Node3D
                 });
             }
         }
+        if (cmd is PlaceUtility { Kind: var landmark } && Specs.IsSignature(landmark))
+        {
+            var ready = false;
+            _main.Host.ReadLocked(w => ready = w.MayChooseSignature && w.CanPlace(h, landmark) && w.Budget.Money >= Specs.UtilityCost(landmark));
+            if (ready)
+            {
+                // there is no way back from this one
+                var build = cmd;
+                cmd = null;
+                var other = landmark == BuildingKind.CentralPark ? BuildingKind.ConventionCenter : BuildingKind.CentralPark;
+                _main.Ask($"ask.{landmark}", $"${Specs.UtilityCost(landmark):#,0}\n{string.Format(L10n.T("ask.signature.d"), L10n.T(other.ToString()))}", () =>
+                {
+                    _main.Host.Enqueue(build);
+                    Committed?.Invoke(Tool);
+                    SetTool(Tool.Inspect);
+                }, $"ask.{landmark}.yes", "ask.signature.no");
+            }
+        }
         if (cmd is Bulldoze)
         {
             // tearing down something dear is asked about first
@@ -787,6 +813,7 @@ public partial class ToolController : Node3D
             HideReach();
             PreviewCost = 0;
             PreviewJunctions = 0;
+            (PreviewLifted, PreviewMinutes) = (null, null);
             PreviewWhy = Obstacle.None;
             PreviewGone = [];
             PreviewInWay = null;
@@ -844,6 +871,7 @@ public partial class ToolController : Node3D
         PreviewOnFoot = PreviewUnserved = 0;
         PreviewAloft = false;
         PreviewJunctions = 0;
+        (PreviewLifted, PreviewMinutes) = (null, null);
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -1055,9 +1083,30 @@ public partial class ToolController : Node3D
                             tints.Add(new Color(0.3f, 0.95f, 0.45f, 0.65f));
                         }
                     });
+                if (kind == BuildingKind.CentralPark && !blocked)
+                    // how far it reaches, and the apartments that would grow for it
+                    _main.Host.ReadLocked(w =>
+                    {
+                        tints = cells.ConvertAll(_ => new Color(0.5f, 0.85f, 1f, 0.3f));
+                        var reach = CivicSpecs.CentralParkRadius;
+                        for (var y = h.Y - reach; y < h.Y + size + reach; y++)
+                        for (var x = h.X - reach; x < h.X + size + reach; x++)
+                        {
+                            var c = new Int2(x, y);
+                            if (!Grid.InBounds(c) || !CivicSpecs.ParkCovers(kind, h, size, c) || x >= h.X && x < h.X + size && y >= h.Y && y < h.Y + size) continue;
+                            cells.Add(c);
+                            tints.Add(new Color(0.35f, 0.95f, 0.45f, 0.22f));
+                        }
+                        walls = cells.Count;
+                        var lifted = w.LiftedByPark(h);
+                        foreach (var b in lifted) Rect(b.Cell, b.Cell + new Int2(b.Size - 1, b.Size - 1), cells);
+                        while (tints.Count < cells.Count) tints.Add(new Color(0.25f, 1f, 0.4f, 0.75f));
+                        PreviewLifted = lifted.Count;
+                    });
+                if (kind == BuildingKind.ConventionCenter && !blocked) _main.Host.ReadLocked(w => PreviewMinutes = w.FairMinutesAt(h));
                 // a station on a track wears the colour of the line it becomes a stop of
                 col = joins >= 0 ? new Color(Palette.MetroLine(joins), 0.85f) : new Color(0.5f, 0.85f, 1f, 0.3f);
-                height = kind == BuildingKind.ServicePoint ? 0.4f : 0.15f;
+                height = kind is BuildingKind.ServicePoint or BuildingKind.CentralPark ? 0.4f : 0.15f;
                 var centre = CivicRenderer.Center(h, size);
                 var drawn = Models.Has(kind, faces);
                 _model.Mesh = Models.Build(kind, drawn ? faces : null);

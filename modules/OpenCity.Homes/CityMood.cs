@@ -48,7 +48,8 @@ public sealed class CityMood
     private Wellbeing _usual;
 
     /// <summary>Midnight: reckons one home. The order of the homes shows in the last digits of the average.</summary>
-    public void Count(HappinessState home, in Wellbeing day, int people)
+    /// <param name="extra">See <see cref="Happiness.FromCentralPark"/>.</param>
+    public void Count(HappinessState home, in Wellbeing day, int people, float extra = 0)
     {
         if (people == 0)
         {
@@ -58,7 +59,7 @@ public sealed class CityMood
         home.Day = day;
         // what an outage does to them is not the closed road's doing
         var felt = Protest is null || TooManyCut ? day : Happiness.Better(home.Before ??= _usual, day);
-        home.Value = Happiness.Of(felt);
+        home.Value = Happiness.Of(felt, extra);
         _sum = (_sum.People + people, _sum.Happy + people * home.Value, _sum.Commute + people * Happiness.CommuteMark(felt.Commute),
             _sum.Health + people * felt.Health, _sum.Leisure + people * felt.Leisure, _sum.Work + people * Happiness.WorkMark(felt.AtWork));
     }

@@ -66,7 +66,7 @@ public sealed partial class SimWorld
     private void SendToPark(WantsToVisit who)
     {
         if (Buildings[who.Home] is not { } home || who.Park >= Buildings.Count || Buildings[who.Park] is not { } park || !Specs.IsPark(park.Kind)) return;
-        if (!HoldsEvent(park.Id) && Reach.Covers(park.Cell, park.Size, home.Cell, Specs.ParkRadius(park.Kind)))
+        if (!HoldsEvent(park.Id) && CivicSpecs.ParkCovers(park.Kind, park.Cell, park.Size, home.Cell))
         {
             _civic.Visitors.WalkIn(park.Id);
             Life.WentOut(who.Resident);

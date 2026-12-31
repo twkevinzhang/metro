@@ -74,7 +74,7 @@ internal sealed partial class ZonedLot
         {
             (ZoneType.Residential, 1) => Houses(),
             (ZoneType.Residential, 2) => Flats(),
-            (ZoneType.Residential, _) => ResTower(),
+            (ZoneType.Residential, _) => Tower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
             (ZoneType.Commercial, 1) => Shops(1),
             (ZoneType.Commercial, _) => Mall(b.Level > 2),
@@ -90,7 +90,8 @@ internal sealed partial class ZonedLot
     private void Emit(PartSet set, Part p, float x, float y, float z, float w, float h, float d, Color c, Color custom, float yaw = 0, float pitch = 0)
     {
         if (set == _near && InTheWay(x, y, z, w, h, d, yaw)) return;
-        if (p == Part.Cyl && !_adding) (x, z) = BesideWays(x, z, w);
+        // what stands on a roof is in nobody's way, unless what carries it was moved
+        if (p == Part.Cyl && !_adding && (y < 3.3f || _moved.ContainsKey((x, z)))) (x, z) = BesideWays(x, z, w);
         var bs = _basis;
         if (yaw != 0) bs *= new Basis(Vector3.Up, yaw);
         if (pitch != 0) bs *= new Basis(Vector3.Back, pitch);

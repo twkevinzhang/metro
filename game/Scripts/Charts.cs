@@ -331,14 +331,15 @@ public sealed partial class WorkScale() : Chart(22)
 public sealed partial class MoodScale() : Chart(Top + Thick + 24)
 {
     private const float FaceSize = 30, Top = 36, Thick = 20;
-    private int _now = -1;
+    private int _now = -1, _park;
     private int[] _lost = [];
     private bool _protest;
 
     /// <param name="now">The happiness in per cent, below 0 when it is not known.</param>
-    public void Set(int now, int[] lost, bool protest)
+    /// <param name="park">How much of it the central park has added.</param>
+    public void Set(int now, int[] lost, bool protest, int park = 0)
     {
-        (_now, _lost, _protest) = (now, lost, protest);
+        (_now, _lost, _protest, _park) = (now, lost, protest, park);
         QueueRedraw();
     }
 
@@ -346,7 +347,8 @@ public sealed partial class MoodScale() : Chart(Top + Thick + 24)
 
     protected override string? At(Vector2 at)
     {
-        if (_now < 0 || at.X <= X(_now)) return null;
+        if (_now < 0) return null;
+        if (at.X <= X(_now)) return at.X > X(_now - _park) ? $"{L10n.T(nameof(BuildingKind.CentralPark))}  +{_park}%" : null;
         float to = _now;
         for (var i = 0; i < _lost.Length; i++)
             if (at.X <= X(to += _lost[i])) return Hud.MoodTip(i, _lost[i]);
@@ -362,6 +364,7 @@ public sealed partial class MoodScale() : Chart(Top + Thick + 24)
         {
             float from = _now;
             if (_now > 0) DrawRect(new Rect2(0, Top, Mathf.Max(1, X(_now) - 2), Thick), new Color(0.91f, 0.93f, 0.96f));
+            if (_park > 0) DrawRect(new Rect2(X(_now - _park), Top, Mathf.Max(1, X(_park) - 2), Thick), Domains.Good);
             for (var i = 0; i < _lost.Length; i++)
             {
                 if (_lost[i] == 0) continue;
@@ -375,6 +378,7 @@ public sealed partial class MoodScale() : Chart(Top + Thick + 24)
         }
         Line(Happiness.StartsBelow, "mood.starts", Palette.Bad.Lightened(0.15f), _protest ? -1 : 0);
         if (_protest) Line(Happiness.EndsAt, "mood.ends", Colors.White, 1);
+        Line(Happiness.GrowsFrom, "mood.grows", Domains.Good.Lightened(0.2f), 0);
     }
 
     /// <param name="side">Which way the word goes from the line: -1 left, 0 under it, 1 right.</param>
@@ -385,6 +389,6 @@ public sealed partial class MoodScale() : Chart(Top + Thick + 24)
         DrawRect(new Rect2(x - 2, Top - 4, 4, Thick + 8), new Color(0.07f, 0.09f, 0.12f, 0.8f));
         DrawRect(new Rect2(x - 1, Top - 4, 2, Thick + 8), color);
         var text = L10n.T(key);
-        Write(text, side switch { -1 => x + 4 - WidthOf(text), 1 => x - 4, _ => x - WidthOf(text) / 2 }, Top + Thick + 18, color);
+        Write(text, Mathf.Min(Size.X - WidthOf(text), side switch { -1 => x + 4 - WidthOf(text), 1 => x - 4, _ => x - WidthOf(text) / 2 }), Top + Thick + 18, color);
     }
 }

@@ -39,7 +39,10 @@ public partial class StatusCard : PanelContainer
     private SplitRow _staffWays = null!, _staffFrom = null!;
     // public buildings
     private FactRow _use = null!, _queue = null!, _outOfReach = null!, _graduates = null!, _upkeep = null!;
-    private FactRow _bustle = null!, _grow = null!, _tax = null!;
+    private FactRow _bustle = null!, _glad = null!, _grow = null!, _tax = null!;
+    private Label _either = null!;
+    // the two landmarks
+    private FactRow _guests = null!, _towers = null!, _fairOn = null!, _fairIn = null!, _fairMissed = null!, _fairTakings = null!, _fairMinutes = null!, _fairNext = null!;
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!, _spacesHomes = null!, _homeCars = null!;
     private FactRow _service = null!, _pointLoads = null!, _pointGarbage = null!, _pointServes = null!;
@@ -212,10 +215,22 @@ public partial class StatusCard : PanelContainer
         _use = new FactRow(civic, "row.use");
         _queue = new FactRow(civic, "row.queue", meter: false);
         _outOfReach = new FactRow(civic, "row.outOfReach", meter: false);
+        _guests = new FactRow(civic, "row.parkNow");
+        _towers = new FactRow(civic, "row.towers", meter: false);
+        _fairOn = new FactRow(civic, "row.fairOn");
+        _fairIn = new FactRow(civic, "row.fairIn", meter: false);
+        _fairMissed = new FactRow(civic, "row.fairMissed", meter: false);
+        _fairTakings = new FactRow(civic, "row.fairTakings", meter: false);
+        _fairMinutes = new FactRow(civic, "row.fairMinutes", meter: false);
+        _fairNext = new FactRow(civic, "row.fairNext", meter: false);
         _graduates = new FactRow(civic, "row.graduates", meter: false);
         _upkeep = new FactRow(civic, "row.upkeep", meter: false);
 
-        _bustle = new FactRow(Group(), "row.bustle");
+        var third = Group();
+        _bustle = new FactRow(third, "row.bustle");
+        _either = Hud.NewLabel(third, 13, FactRow.Soft);
+        _either.HorizontalAlignment = HorizontalAlignment.Center;
+        _glad = new FactRow(third, "row.glad");
 
         var last = Group();
         var chips = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -267,7 +282,8 @@ public partial class StatusCard : PanelContainer
                 return s.NoDoor ? Say("parking.NoDoor", Urgent) : !s.NeedsParking ? Say("parking.tomorrow", Plain)
                     : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;
             if (s.Parking is { MissedYesterday: > 0 }) return Say("spaces", Soon);
-            if (s.Use < 0) return null;
+            if (s.Fair is { } fair) return !(fair.Minutes < ShopSpecs.MaxTripMinutes) ? Say("fair.far", Urgent) : null;
+            if (s.Use < 0 || s.Landmark is not null) return null;
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
             // a school never holds more than its seats: that it is too small shows in who waits
@@ -322,14 +338,14 @@ public partial class StatusCard : PanelContainer
         // people take a while to move in
         if (s.HasFullDay && s.Occupants < s.Capacity * 0.5f) return Say("empty", Soon);
         if (s.Needs == UpgradeNeed.None) return s.GoodDaysToGo < 0 ? Say("fine", Calm) : s.GoodDaysToGo == 0 ? Say("grow.soon", Calm) : Say("grow.days", Calm, s.GoodDaysToGo.ToString());
-        return Say("grow", Soon, StillMissing(s.Needs));
+        return Say("grow", Soon, StillMissing(s));
     }
 
-    private static string StillMissing(UpgradeNeed needs)
+    private static string StillMissing(HudData.BuildingInfo s)
     {
         var missing = new System.Collections.Generic.List<string>();
         foreach (var need in Missing)
-            if ((needs & need) != 0) missing.Add(L10n.T("grow." + need));
+            if ((s.Needs & need) != 0) missing.Add(L10n.T("grow." + need + (need == UpgradeNeed.Bustle && s.GladNeeded <= 1 ? ".home" : "")));
         return string.Join(L10n.T("hint.and"), missing);
     }
 
@@ -392,8 +408,16 @@ public partial class StatusCard : PanelContainer
             Services(s, home);
             // only the third level asks for it
             if (alive && s is { Level: 2, BustleNeeded: > 0 })
+            {
                 _bustle.Show(s.Bustle.ToString("#,0"), s.Bustle / (float)s.BustleNeeded, Domains.BustleTone(s.Bustle, s.BustleNeeded), of: $" / {s.BustleNeeded:#,0}");
-            if (alive && s.Needs != UpgradeNeed.None && advice?.text != L10nGrow(s)) _grow.Show(StillMissing(s.Needs));
+                // in an apartment building happy people make up for it
+                if (GladDecides(s))
+                {
+                    (_either.Text, _either.Visible) = (L10n.T("row.either"), true);
+                    _glad.Show(Hud.MoodPercent(s.Happiness).ToString(), s.Happiness, Domains.GladTone(s.Happiness), s.GladNeeded, of: $" / {s.GladNeeded * 100:0}%");
+                }
+            }
+            if (alive && s.Needs != UpgradeNeed.None && advice?.text != L10nGrow(s)) _grow.Show(StillMissing(s));
             if (s.Campus) _campus.Show($"+{(TaxRules.CampusTax - 1) * 100:0}%", Gold);
             // while people hold the road nothing is paid
             if (alive && s.InProtest) _tax.Show("0", Urgent, " " + L10n.T("card.protest"));
@@ -437,7 +461,7 @@ public partial class StatusCard : PanelContainer
         }
     }
 
-    private static string L10nGrow(HudData.BuildingInfo s) => string.Format(L10n.T("hint.grow"), StillMissing(s.Needs));
+    private static string L10nGrow(HudData.BuildingInfo s) => string.Format(L10n.T("hint.grow"), StillMissing(s));
 
     private void Head(HudData.BuildingInfo s, bool zoned, bool firm, bool home)
     {
@@ -460,6 +484,8 @@ public partial class StatusCard : PanelContainer
             BuildingKind.LargePark => ("parkL", Leaf),
             BuildingKind.Playground => ("parkS", Leaf),
             BuildingKind.SportsPark or BuildingKind.AmusementPark => ("parkL", Leaf),
+            BuildingKind.CentralPark => ("parkL", Gold),
+            BuildingKind.ConventionCenter => ("signature", Gold),
             BuildingKind.PoliceStation => ("police", new Color(0.55f, 0.72f, 1f)),
             BuildingKind.FireStation => ("fire", new Color(1f, 0.55f, 0.3f)),
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
@@ -475,7 +501,8 @@ public partial class StatusCard : PanelContainer
         _skyline.TooltipText = string.Format(L10n.T("card.level"), s.Level);
 
         var domain = firm ? Domain.Industry : Domains.Of(s.Kind);
-        _map.Visible = domain != Domain.None;
+        // its fairs are not among the events of that map
+        _map.Visible = domain != Domain.None && s.Kind != BuildingKind.ConventionCenter;
         _own.Visible = s.Views.Length > 0;
         _own.Disabled = s.Abandoned && s.Past.Length == 0;
         _own.Modulate = new Color(1, 1, 1, _own.Disabled ? 0.4f : 1);
@@ -497,11 +524,16 @@ public partial class StatusCard : PanelContainer
 
     private static Color Fullness(float full) => Palette.Bad.Lerp(Palette.Good, Mathf.Clamp(full * 1.4f, 0, 1));
 
+    /// <summary>Whether this is an apartment building that happy people would lift to the last level.</summary>
+    private static bool GladDecides(HudData.BuildingInfo s) =>
+        s is { Zone: ZoneType.Residential, Kind: BuildingKind.Zoned, Abandoned: false, Level: 2, BustleNeeded: > 0, GladNeeded: <= 1, Happiness: >= 0 };
+
     private void Home(HudData.BuildingInfo s)
     {
         var full = s.Capacity > 0 ? s.Occupants / (float)s.Capacity : 0;
         _residents.Show(s.Occupants.ToString(), full, Fullness(full), of: $" / {s.Capacity}");
-        if (s.Happiness >= 0)
+        // told further down where it decides about the last level
+        if (s.Happiness >= 0 && !GladDecides(s))
         {
             var mood = Hud.MoodTone(s.Happiness);
             _happiness.Show($"{Hud.MoodPercent(s.Happiness)}%", s.Happiness, mood, Happiness.StartsBelow, tone: mood);
@@ -638,7 +670,25 @@ public partial class StatusCard : PanelContainer
             if (c.Balance is { } balance) Balance(_coachBalance, balance);
             return;
         }
-        if (s.Use >= 0)
+        string Count(int n) => string.Format(L10n.T("people.n"), n.ToString("#,0"));
+        if (s.Landmark is { } park)
+        {
+            _guests.Show(park.Now.ToString("#,0"), park.Now / (float)park.Room, Palette.Good, of: $" / {park.Room:#,0}");
+            _towers.Show(string.Format(L10n.T("buildings.n"), park.Towers));
+        }
+        else if (s.Fair is { } fair)
+        {
+            if (fair.On is { } on) _fairOn.Show(on.In.ToString("#,0"), on.Of > 0 ? on.In / (float)on.Of : 0, Palette.Good, of: $" / {on.Of:#,0}");
+            if (fair.Last is { } last)
+            {
+                _fairIn.Show(Count(last.Admitted));
+                _fairMissed.Show(Count(last.Missed), last.Missed * 10 > last.Planned ? Urgent : null);
+                _fairTakings.Show("+" + last.Income.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            }
+            _fairMinutes.Show(float.IsFinite(fair.Minutes) ? $"{fair.Minutes:0} {L10n.T("minutes")}" : "—");
+            _fairNext.Show($"{L10n.Date(fair.Next)} {L10n.Weekday(fair.Next)}");
+        }
+        else if (s.Use >= 0)
         {
             // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
             var color = s.School is { } seats ? seats.Waiting > 0 ? Palette.Power : Palette.Good

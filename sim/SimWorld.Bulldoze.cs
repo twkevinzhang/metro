@@ -77,7 +77,7 @@ public sealed partial class SimWorld
                 if (Roads.BusLane[i]) d.BusLanes.Add(i);
             }
             if (Zones[i] != ZoneType.None && (only is null || Zones[i] == only.Zone)) d.Zones.Add(i);
-            if (BuildingOn(c) is { } on && (only is null || (on.Kind == BuildingKind.Zoned ? on.Zone == only.Zone : only.Kinds.Contains(on.Kind)))) d.Buildings.Add(on.Id);
+            if (BuildingOn(c) is { } on && !Specs.IsSignature(on.Kind) && (only is null || (on.Kind == BuildingKind.Zoned ? on.Zone == only.Zone : only.Kinds.Contains(on.Kind)))) d.Buildings.Add(on.Id);
         }
         d.Cost = Specs.BulldozeCost * (long)(d.Buildings.Count + d.Interchanges.Count + d.Roundabouts.Count + d.Ramps.Count + d.Decks.Count + d.Streets.Count);
         foreach (var cells in new[] { d.Decks, d.Streets, d.Zones, d.Stops, d.BusLanes }) d.Cells.UnionWith(cells.Select(Grid.FromIndex));
@@ -91,7 +91,7 @@ public sealed partial class SimWorld
     public bool Bulldoze(Int2 a, Int2 b, Scope? only = null, bool byHand = false)
     {
         var d = Doomed(a, b, only, byHand);
-        if (only is not null && d.Cells.Count == 0)
+        if (d.Cells.Count == 0 && (only is not null || Rect(a, b).Any(c => BuildingOn(c) is { } on && Specs.IsSignature(on.Kind))))
         {
             Emit(SimEvent.Invalid);
             return false;

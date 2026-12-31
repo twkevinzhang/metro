@@ -129,6 +129,7 @@ public partial class Hud
         col.AddThemeConstantOverride("separation", 8);
         parent.AddChild(col);
 
+        BuildGoals(col);
         _graph = new MoneyGraph { CustomMinimumSize = new Vector2(FiguresWide, 64) };
         col.AddChild(_graph);
         Hint(_graph, "money.graph");

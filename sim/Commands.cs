@@ -5,7 +5,7 @@ public interface ISimCommand
     void Apply(SimWorld w);
 }
 
-public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt, EventBooked, EventOver }
+public enum SimEvent { NotEnoughMoney, Invalid, Built, Bankrupt, EventBooked, EventOver, Milestone }
 
 public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
 {

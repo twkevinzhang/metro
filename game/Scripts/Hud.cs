@@ -86,6 +86,7 @@ public partial class Hud : CanvasLayer
         BuildToolbar(_city);
         BuildDomain(_city);
         BuildPay(_city);
+        BuildMilestone(_city);
         BuildInspector(_city);
         BuildLine(_city);
         BuildBankrupt(_city);
@@ -565,6 +566,10 @@ public partial class Hud : CanvasLayer
         Localized(LinkTips);
         Gap();
         Events(row, root, group);
+        Tray("signature", SignatureTint, "Signature", P(Tool.CentralPark), P(Tool.ConventionCenter));
+        _signature = _toolButtons[(Tool.CentralPark, false)];
+        _signature.Visible = false;
+        _signature.Pressed += CountSignatures;
         Gap();
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
@@ -837,6 +842,7 @@ public partial class Hud : CanvasLayer
         // on a phone it is told beside the tool in hand
         run.Visible = !TouchMode.On;
         _runTexts[(tool, pick.Variant)] = run;
+        if (kind is { } landmark && Specs.IsSignature(landmark)) SignatureCard(col, landmark, money);
         Localized(() =>
         {
             name.Text = L10n.T(key);
@@ -1217,7 +1223,7 @@ public partial class Hud : CanvasLayer
     private Label _askTitle = null!, _askDetail = null!, _askLeft = null!;
     private Action? _askYes, _askNo;
     private double _askTime;
-    private Button _askYesButton = null!;
+    private Button _askYesButton = null!, _askNoButton = null!;
 
     public Vector2 AskYesPoint() => _askYesButton.GetGlobalRect().GetCenter();
 
@@ -1237,7 +1243,8 @@ public partial class Hud : CanvasLayer
         col.AddChild(row);
         _askLeft = NewLabel(row, 16, new Color(1f, 0.8f, 0.4f));
         _askLeft.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        AskButton(row, "ask.no", new Color(1, 1, 1, 0.12f)).Pressed += () => Answer(false);
+        _askNoButton = AskButton(row, "ask.no", new Color(1, 1, 1, 0.12f));
+        _askNoButton.Pressed += () => Answer(false);
         _askYesButton = AskButton(row, "ask.yes", new Color(0.25f, 0.5f, 0.95f));
         _askYesButton.Pressed += () => Answer(true);
     }
@@ -1259,7 +1266,8 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Asks the player to confirm. With <paramref name="seconds"/> the question answers itself "no" when time runs out.</summary>
-    public void Ask(string titleKey, string detail, Action yes, Action? no = null, double seconds = 0)
+    /// <param name="yesKey">What the two buttons say.</param>
+    public void Ask(string titleKey, string detail, Action yes, Action? no = null, double seconds = 0, string yesKey = "ask.yes", string noKey = "ask.no")
     {
         if (_ask.Visible) Answer(false);
         AnswerPay(false);
@@ -1267,6 +1275,7 @@ public partial class Hud : CanvasLayer
         _askDetail.Text = detail != "" ? detail : L10n.T(titleKey + ".d");
         (_askYes, _askNo, _askTime) = (yes, no, seconds);
         _askLeft.Text = "";
+        (_askYesButton.Text, _askNoButton.Text) = ($" {L10n.T(yesKey)} ", $" {L10n.T(noKey)} ");
         _ask.Visible = true;
     }
 
@@ -1517,6 +1526,8 @@ public partial class Hud : CanvasLayer
         if (TouchMode.On) _undo.Visible = !_undo.Disabled && !_start.Visible;
         if (_pay.Visible) RefreshPay();
         RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
+        RefreshMilestone(d, delta);
+        RefreshSignature(d);
 
         foreach (var e in d.Events)
             if (e == SimEvent.NotEnoughMoney) _flash = 1;
@@ -1525,6 +1536,7 @@ public partial class Hud : CanvasLayer
 
         if (_main.Domains.Current == Domain.Money)
         {
+            ShowGoals(d);
             _graph.Set(d.History, d.Money);
             _eventRow.Visible = d.EventTakings > 0;
             _eventTakings.Text = Fmt(d.EventTakings);
@@ -1622,6 +1634,7 @@ public partial class Hud : CanvasLayer
                 : ToolController.Circle(tools.Tool) is not null && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.roundabout"
                 : tools.Tool == Tool.Arterial && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.arterial"
                 : tools.Tool == Tool.Walkway && tools.PreviewWhy == Obstacle.NeedsCars ? "why.NeedsCars.walkway"
+                : tools.Tool is Tool.CentralPark or Tool.ConventionCenter && tools.PreviewWhy == Obstacle.Road ? "why.Road.signature"
                 : "why." + tools.PreviewWhy);
             if (tools.PreviewInWay is { } inWay) _cost.Text = string.Format(L10n.T("why.Building.named"), L10n.T(inWay));
             _cost.AddThemeColorOverride("font_color", Colors.White);
@@ -1631,13 +1644,18 @@ public partial class Hud : CanvasLayer
             _cost.Position = (tools.Pointer + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
-        else if ((tools.PreviewCost > 0 || tools.PreviewGone.Count > 0 || tools.PreviewSkipsVerge || tools.PreviewOnFoot > 0) && tools.Hover is not null && !Asking && onMap)
+        else if ((tools.PreviewCost > 0 || tools.PreviewLifted is not null || tools.PreviewMinutes is not null || tools.PreviewGone.Count > 0 || tools.PreviewSkipsVerge || tools.PreviewOnFoot > 0) && tools.Hover is not null && !Asking && onMap)
         {
             _cost.Visible = true;
             _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
             if (tools.PreviewJunctions > 0) _cost.Text = string.Format(L10n.T(tools.PreviewJunctions == 1 ? "arterial.junction" : "arterial.junctions"), tools.PreviewJunctions) + "\n" + _cost.Text;
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
             if (tools.PreviewDaily > 0) _cost.Text += $"\n−{Fmt(tools.PreviewDaily)}{L10n.T("perDay")}";
+            if (SignatureWord(tools) is { } worth)
+            {
+                _cost.Text = worth + (_cost.Text == "" ? "" : "\n") + _cost.Text;
+                _cost.AddThemeStyleboxOverride("normal", _whyBack);
+            }
             if (tools.PreviewGone.Count > 0)
             {
                 _cost.Text += (_cost.Text == "" ? "" : "\n") + Replaces(tools.PreviewGone);
@@ -1733,6 +1751,7 @@ public partial class Hud : CanvasLayer
         _ask.Position = center - _ask.Size / 2;
         _pay.Position = center - _pay.Size / 2;
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, t);
+        PlaceMilestone(center.X, t + _stats.Size.Y + 8, r);
     }
 
     public void SetSpeedButton(GameSpeed s)

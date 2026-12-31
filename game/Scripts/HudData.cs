@@ -33,6 +33,14 @@ public sealed class HudData
     public long BondDaily, BondOwed;
     public int BondDays;
     public readonly List<long> History = new();
+    /// <summary>What a day has left over and the share of people who got to work (below 0 when nobody was due), going by the last week, and whether that week is whole.</summary>
+    public long WeekNet;
+    public float WeekAtWork = -1;
+    public bool WeekWhole;
+    /// <summary>A landmark has been earned and is yet to be chosen.</summary>
+    public bool MayChooseSignature;
+    /// <summary>The day each milestone was reached on, 0 for those still ahead.</summary>
+    public readonly int[] Reached = new int[Milestones.Goals.Length];
     public readonly List<SimEvent> Events = new();
     /// <summary>The events to come and those held, the one under way and how many have got in, and the lot it is held on (none for an election).</summary>
     public readonly List<Booking> Booked = new();
@@ -87,6 +95,12 @@ public sealed class HudData
         public UpgradeNeed Needs;
         /// <summary>People who came to work or shop around it over the last 24 hours, and how many the third level takes.</summary>
         public int Bustle, BustleNeeded;
+        /// <summary>How happy the people of a home have to be to do without that; above 1 when nothing makes up for it.</summary>
+        public float GladNeeded = 2;
+        /// <summary>The central park: people in it now, and the apartments at the last level next to it.</summary>
+        public (int Now, int Room, int Towers)? Landmark;
+        /// <summary>The convention center: the last fair, the next one (the day as shown), the one under way, and how far it is from outside.</summary>
+        public (FairDay? Last, int Next, (int In, int Of)? On, float Minutes)? Fair;
         /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
         public int GoodDaysToGo = -1;
         public ExitReason Exit;
@@ -266,6 +280,9 @@ public sealed class HudData
         foreach (var bond in w.Budget.Bonds) BondDays = Math.Max(BondDays, bond.DaysLeft);
         History.Clear();
         History.AddRange(w.Budget.DailyHistory);
+        (WeekNet, WeekAtWork, WeekWhole) = (w.Milestones.Net, (float)(w.Milestones.AtWork ?? -1), w.Milestones.Counts);
+        w.Milestones.Reached.CopyTo(Reached, 0);
+        MayChooseSignature = w.MayChooseSignature;
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();
@@ -335,7 +352,7 @@ public sealed class HudData
             Selected = new BuildingInfo
             {
                 HasYesterday = b.HasYesterday(w.Clock.Day), HasFullDay = b.HasFullDay(w.Clock.Day),
-                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), Bustle = w.BustleAt(b.Cell), BustleNeeded = w.Tuning.BustleNeeded, GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
+                Id = b.Id, Zone = b.Zone, Kind = b.Kind, Industry = b.Industry, Low = b.Low, Exit = b.Exit, FreightRatio = b.LastDay.FreightRatio ?? -1, Unshipped = b.LastDay.Unshipped, Level = b.Level, Needs = w.UpgradeNeeds(b), Bustle = w.BustleAt(b.Cell), BustleNeeded = w.Tuning.BustleNeeded, GladNeeded = b.Zone == ZoneType.Residential ? w.Tuning.HappyEnough : 2, GoodDaysToGo = w.CanGrow(b) ? GrowthClock.DaysToGo(b.LandState) : -1, Occupants = b.Occupants, Capacity = b.Capacity,
                 Attendance = b.LastDay.Attendance ?? -1, Powered = b.Powered, Watered = b.Watered, Sewered = b.Sewered, TrashPile = b.TrashPile, Abandoned = b.Abandoned, MendedDays = b.LandState.MendedDays,
                 Views = SimWorld.ViewsOf(b), Past = b.Abandoned ? [.. b.Past] : [],
                 Cell = b.Cell, Size = b.Size, Commute = b.LastDay.Commute, Park = w.ParkBonusAt(b.Cell),
@@ -348,6 +365,9 @@ public sealed class HudData
                 Schooled = _schooled,
                 Wanted = Shared.SchoolingNeeded(b.Industry), Coaches = w.CoachesOf(b.Id),
             };
+            if (b.Kind == BuildingKind.CentralPark) Selected.Landmark = (b.VisitorsNow, Specs.ParkCapacity(b.Kind), w.TowersByCentralPark);
+            if (b.Kind == BuildingKind.ConventionCenter)
+                Selected.Fair = (w.LastFair, w.NextFairDay() + 1, w.Fair.Running is not null ? (w.Fair.Admitted, w.Fair.Planned) : null, w.FairMinutes);
             var carPark = Specs.IsCarPark(b.Kind);
             if (carPark || w.NeedsParking && (w.SpacesOf(b.Id).All > 0 || SimWorld.UsesCarParks(b))) (Selected.Parking, Selected.OnWalkway) = (w.ParkingOf(b.Id), SimWorld.UsesCarParks(b));
             if (Selected.Parking is not null) Selected.HomeCars = carPark ? w.HomeCarsAt(b.Id) : w.HaveCarsNear(b.Id);

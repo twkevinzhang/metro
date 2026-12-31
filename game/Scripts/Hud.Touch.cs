@@ -427,6 +427,7 @@ public partial class Hud
         float under = _stats.Position.Y + _stats.Size.Y - StripInset + gap, over = _time.Position.Y + TimeInset - gap, corner = _topRight.Position.Y + _topRight.Size.Y - CornerInset + gap;
         _eventsSoon.Position = new Vector2(r - _eventsSoon.Size.X, corner);
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, under);
+        PlaceMilestone(center.X, under, r);
         var left = new Vector2(free.Size.X, over - under);
 
         foreach (var p in new[] { _card, _line, _wants, _jump }) FitFold(p, left);

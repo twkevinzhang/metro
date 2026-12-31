@@ -36,7 +36,7 @@ public sealed partial class SimWorld
 
     /// <summary>Before the day's counts are cleared.</summary>
     private void CloseHappiness(Building home) =>
-        _mood.Count(home.Happiness, new(Happiness.FeltCommute(home.CommuteYesterday, home.CommuteCountToday, home.IdleToday), home.Health, home.Leisure, _atWork[home.Id]), home.Occupants);
+        _mood.Count(home.Happiness, new(Happiness.FeltCommute(home.CommuteYesterday, home.CommuteCountToday, home.IdleToday), home.Health, home.Leisure, _atWork[home.Id]), home.Occupants, _parkTonight is { } park && LivesBeside(park, home) ? Happiness.FromCentralPark : 0);
 
     /// <summary>A save keeps how happy a home was, but not the day behind it: that is read off how its people live now.</summary>
     private void RestoreHappyDays()

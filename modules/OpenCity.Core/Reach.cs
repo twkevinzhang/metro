@@ -34,6 +34,10 @@ public static class Reach
             && dx * dx + dy * dy <= (radius + 1) * (radius + 1);
     }
 
+    /// <summary>Whether a cell is at most so many steps, sideways and up or down, from the nearest cell of a lot. That lot itself is not.</summary>
+    public static bool Within(Int2 lot, int size, Int2 cell, int steps) =>
+        Math.Max(0, Math.Max(lot.X - cell.X, cell.X - lot.X - size + 1)) + Math.Max(0, Math.Max(lot.Y - cell.Y, cell.Y - lot.Y - size + 1)) is > 0 and var away && away <= steps;
+
     public static void Mark(Int2 lot, int size, int radius, bool[] near)
     {
         var mid = size / 2f - 0.5f;

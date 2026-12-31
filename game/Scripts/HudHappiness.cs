@@ -74,7 +74,7 @@ public partial class Hud
         _moodHead.Texture = Icons.Texture(known ? Face(mood.Now!.Value) : "meh", 48, known ? MoodTone(mood.Now!.Value) : new Color(1, 1, 1, 0.5f));
         _figure.Text = known ? $"{now}%" : "—";
         _figure.AddThemeColorOverride("font_color", known ? MoodTone(mood.Now!.Value) : Colors.White);
-        _moodScale.Set(known ? now : -1, lost, mood.Protest);
+        _moodScale.Set(known ? now : -1, lost, mood.Protest, known ? Math.Max(0, now - MoodPercent(WithoutPark(mood.Parts))) : 0);
         _moodNote.Visible = !known || mood.Protest;
         _moodNote.Text = known ? mood.Cut ? L10n.T("mood.crowd.cut") : string.Format(L10n.T("mood.crowd"), $"{Happiness.EndsAt * 100:0}%") : L10n.T(mood.Population > 0 ? "mood.tomorrow" : "mood.nobody");
         _moodNote.AddThemeColorOverride("font_color", known ? Palette.Bad.Lightened(0.25f) : Colors.White);
@@ -105,11 +105,29 @@ public partial class Hud
         if (change != 0) _moodArrow.Texture = Icons.Texture(change > 0 ? "arrowUp" : "arrowDown", 28, change > 0 ? Palette.Good : Palette.Bad);
     }
 
+    /// <summary>The part of happiness that costs the city most; null while nothing is known or missing.</summary>
+    private static string? WorstForMood(HudData d)
+    {
+        if (d.Happiness is not { } now) return null;
+        var lost = MoodLosses(d.HappinessParts, 100 - MoodPercent(now));
+        return lost.Max() > 0 ? MoodRows[Array.IndexOf(lost, lost.Max())].Key : null;
+    }
+
+    /// <summary>What the four parts come to by themselves: the rest is what the central park adds.</summary>
+    private static float WithoutPark(float[] parts)
+    {
+        var sum = 0f;
+        for (var i = 0; i < parts.Length; i++) sum += parts[i] * MoodRows[i].Weight;
+        return sum;
+    }
+
     /// <summary>How many of the hundred each part takes away, in whole numbers that come to <paramref name="all"/> together.</summary>
     internal static int[] MoodLosses(float[] parts, int all)
     {
         var exact = new float[parts.Length];
         for (var i = 0; i < parts.Length; i++) exact[i] = (1 - Mathf.Clamp(parts[i], 0, 1)) * MoodRows[i].Weight * 100;
+        // the central park has made up for a part of it
+        if (System.Linq.Enumerable.Sum(exact) is var sum && sum > all + 1) exact = System.Array.ConvertAll(exact, x => x * all / sum);
         var lost = System.Array.ConvertAll(exact, x => Mathf.FloorToInt(x + 0.001f));
         // what rounding left over goes to whoever lost most by it
         for (var left = all - System.Linq.Enumerable.Sum(lost); left > 0; left--)

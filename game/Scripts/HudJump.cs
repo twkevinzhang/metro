@@ -79,6 +79,7 @@ public partial class Hud
     internal void ShowJump(bool on = true) => _jump.Visible = on;
     internal bool JumpOpen => _jump.Visible;
     internal bool Jumping => _curtain.Visible;
+    internal void JumpTo(long now, long goal) => _curtain.Jump(now, goal);
     internal Vector2 JumpGoPoint => _jumpGo.GetGlobalRect().GetCenter();
     internal Vector2 AllowJumpPoint => _allowJump.GetGlobalRect().GetCenter();
     internal Vector2 JumpSliderPoint(float t) => _jumpTo.GetGlobalRect() is var r ? new Vector2(r.Position.X + r.Size.X * t, r.Position.Y + r.Size.Y / 2) : default;
