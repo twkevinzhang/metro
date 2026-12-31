@@ -39,7 +39,7 @@ internal static partial class Bots
         new("Bob", true, true, false, false, false, 1, Means: Means.Parking),
         new("Carol", true, false, false, true, false, 0),
         new("Dave", true, false, true, false, false, 0, Blocks: 6),
-        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks | Means.MoreLines | Means.EarlyMetro | Means.Stationside),
+        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks | Means.MoreLines | Means.EarlyMetro | Means.Stationside | Means.Hold),
         new("Frank", true, true, true, false, true, 3, Highways: true, Means: Means.All),
     ];
 
@@ -298,6 +298,7 @@ internal static partial class Bots
             SettlePair();
             Ring();
             Rest();
+            Hold();
             if (_style.Services) Clear();
             if (Blocks >= _style.Blocks) return;
             Stroll();
@@ -314,6 +315,7 @@ internal static partial class Bots
                 if (_style.Roads && Relieve() is var relief and not Did.Nothing) { if (relief == Did.Waits) return; continue; }
                 if (Strained) { Say($"no new block: net {Net}"); return; }
                 if (SavesForMetro) { Say($"no new block: saving for the metro, net {Net}"); return; }
+                if (_holding) return;
                 if (!Grow() || Blocks >= _style.Blocks) return;
             }
         }
@@ -413,7 +415,7 @@ internal static partial class Bots
         /// <summary>People do not get to work: the main street wider first, then another way to the highway every few days.</summary>
         private Did Relieve()
         {
-            if (W.Clock.Day < _roadDay + (Rich(Means.Haste) ? 1 : RoadDays)) return Did.Nothing;
+            if (W.Clock.Day < _roadDay + (Rich(Means.Haste) || _holding ? 1 : RoadDays)) return Did.Nothing;
             // a metro that is full gets more whether or not anybody is late yet
             if (_style.Transit && AheadOfTime())
             {

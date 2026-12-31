@@ -138,6 +138,21 @@ internal static partial class Bots
         /// </summary>
         private bool SavesForMetro => _style.Transit && !W.MetroOpen && W.MayChooseLast && Net > 0;
 
+        /// <summary>Of a hundred due, how many have to get to work for a town to go on growing, and for one that had stopped to begin again.</summary>
+        private const int HoldBelow = 81, HoldUntil = 84;
+        private const int HoldFrom = 5_000;
+        private bool _holding;
+
+        /// <summary>Whether to see to the traffic first and lay out nothing new: every block sends more people into the same jam.</summary>
+        private void Hold()
+        {
+            if (!Has(Means.Hold)) return;
+            var came = _cameByDay.Count == 0 ? 100 : (int)Math.Round(_cameByDay.TakeLast(LookBack).Average());
+            var holding = W.Population > HoldFrom && came < (_holding ? HoldUntil : HoldBelow);
+            if (holding != _holding) Say(holding ? $"no new blocks for now: {came}% at work" : $"new blocks again: {came}% at work");
+            _holding = holding;
+        }
+
         /// <summary>For works on the metro: what the price of it covers takes nothing out of the treasury, and needs nothing left in it.</summary>
         private bool PayMetro(long cost, Func<bool> act) => W.MetroBill(cost) == 0 ? act() : Pay(W.MetroBill(cost), act);
 

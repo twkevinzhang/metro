@@ -5,7 +5,7 @@ internal static partial class Bots
 {
     /// <summary>What a player has besides wider streets: lights that favour the main street, coach terminals, an elevated road off the highway, car parks, and streets for people on foot; more metro lines, built before they are missed, and blocks beside their stations. <see cref="Means.All"/> is all there is for who has no metro.</summary>
     [Flags]
-    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, StreetParks = 128, Roundabouts = 256, MoreLines = 512, EarlyMetro = 1024, Stationside = 2048, RushCoaches = 4096, Shuttle = 8192, OneWay = 16384, Junction = 32768, EdgeRoads = 65536, Spend = 131072, Haste = 262144, All = Priority | Coaches | Deck | Parking | Walkways | StreetParks | Pause | MoreDecks | Roundabouts | Shuttle | Junction | EdgeRoads | Spend | Haste }
+    public enum Means { None, Priority = 1, Coaches = 2, Deck = 4, Parking = 8, Walkways = 16, Pause = 32, MoreDecks = 64, StreetParks = 128, Roundabouts = 256, MoreLines = 512, EarlyMetro = 1024, Stationside = 2048, RushCoaches = 4096, Shuttle = 8192, OneWay = 16384, Junction = 32768, EdgeRoads = 65536, Spend = 131072, Haste = 262144, Hold = 524288, All = Priority | Coaches | Deck | Parking | Walkways | StreetParks | Pause | MoreDecks | Roundabouts | Shuttle | Junction | EdgeRoads | Spend | Haste }
 
     /// <summary>What the highway does for a city in one day, or the average of several.</summary>
     /// <param name="Exports">Lorries of the logistics parks that left the map.</param>
