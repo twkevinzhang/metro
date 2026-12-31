@@ -42,6 +42,8 @@ internal static partial class Bots
         private Dictionary<int, int> _jamsAt = [], _jamsAtYesterday = [];
         private int _jamsInTown, _jamsInTownYesterday;
         private readonly List<(int Doors, int Town)> _jamsByDay = [];
+        /// <summary>Jams in town since the last morning, by cell.</summary>
+        private readonly Dictionary<int, int> _townAt = [];
 
         private int CameByRoad => _byRoad.Count == 0 ? 100 : (int)Math.Round(_byRoad.TakeLast(LookBack).Average());
 
@@ -71,7 +73,7 @@ internal static partial class Bots
                 {
                     if (W.Traffic.Congestion(RoadNetwork.LinkId(cell, d)) < Jammed) continue;
                     var at = Grid.FromIndex(cell % Grid.CellCount);
-                    if (at.X >= X0) _jamsInTown++;
+                    if (at.X >= X0) (_jamsInTown, _townAt[cell % Grid.CellCount]) = (_jamsInTown + 1, _townAt.GetValueOrDefault(cell % Grid.CellCount) + 1);
                     else if (doors.Count > 0 && doors.MinBy(y => Math.Abs(y - at.Y)) is var door) _jamsAt[door] = _jamsAt.GetValueOrDefault(door) + 1;
                 }
             }
@@ -83,6 +85,31 @@ internal static partial class Bots
             _jamsByDay.Add((_jamsAt.Values.Sum(), _jamsInTown));
             (_jamsAtYesterday, _jamsInTownYesterday, _jamsAt, _jamsInTown) = (_jamsAt, _jamsInTown, [], 0);
         }
+
+        /// <summary>
+        /// A roundabout a day, at the lit junction in town with the most jams on and right beside it that has room for one. An elevated
+        /// road comes down onto a street as far in as <see cref="DeckTown"/>: up to there none is laid while more of them may be built.
+        /// </summary>
+        private void Ring()
+        {
+            if (!Has(Means.Roundabouts)) return;
+            var at = _townAt.ToDictionary();
+            _townAt.Clear();
+            var found = Enumerable.Range(0, Grid.CellCount).Where(W.Roads.HasLights).Select(Grid.FromIndex)
+                .Where(c => c.X >= X0 && (_noMoreDecks || c.X > DeckTown + 2))
+                .Select(c => (Cell: c, Jams: at.Where(j => Grid.FromIndex(j.Key).ManhattanTo(c) <= 2).Sum(j => j.Value)))
+                .Where(x => x.Jams >= RingFrom).OrderByDescending(x => x.Jams);
+            foreach (var (cell, jams) in found)
+                foreach (var size in new[] { RoundaboutSize.Large, RoundaboutSize.Small })
+                {
+                    if (W.WhyNoRoundabout(cell, size) != Obstacle.None) continue;
+                    if (Pay(W.QuoteRoundabout(cell, size), () => W.PlaceRoundabout(cell, size))) Say($"roundabout at {cell.X},{cell.Y}: {jams} jams");
+                    return;
+                }
+        }
+
+        /// <summary>Jams around a junction in a day from which it is worth turning round.</summary>
+        private const int RingFrom = 6;
 
         /// <summary>Another elevated road, near the way in that was jammed most yesterday, until two in a row have been no help.</summary>
         private Did Another()

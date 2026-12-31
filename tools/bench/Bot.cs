@@ -5,7 +5,7 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks,morelines,earlymetro,stationside] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks,roundabouts,morelines,earlymetro,stationside] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
 ///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, morelines, earlymetro and stationside are Eve's, and all else but parking is Frank's alone
@@ -289,6 +289,7 @@ internal static partial class Bots
             if (_style.Highways) Upkeep();
             JamsOfYesterday();
             Settle();
+            Ring();
             Rest();
             if (_style.Services) Clear();
             if (Blocks >= _style.Blocks) return;
