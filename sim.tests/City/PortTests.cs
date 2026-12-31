@@ -59,8 +59,9 @@ public class PortTests
         Assert.Equal(chosen, w.LandmarkOf(2)?.Kind);
         Assert.False(w.MayChoose(2));
         Assert.False(w.PlaceUtility(LotOf(other), other));
-        // the second stage may be skipped, and the fourth has nothing to do with it
+        // the second stage may be skipped, and the fourth opens along with this one and is no part of it
         Assert.Null(w.Signature);
+        Assert.True(w.MayChooseLast);
         var id = w.LandmarkOf(2)!.Id;
         money = w.Budget.Money;
         var to = LotOf(chosen) + (chosen == Station ? new Int2(0, 1) : new Int2(3, 0));

@@ -155,7 +155,7 @@ public static class L10n
         ["OwnHighway.brings"] = ("出入口 +1", "Way in +1"),
         ["highway.loose"] = ("盡頭還沒有接到道路", "No street goes on at its end yet"),
         ["Metro"] = ("捷運", "Metro"),
-        ["Metro.locked"] = ("第 4 階開放", "Opens at stage 4"),
+        ["Metro.locked"] = ("每日淨收入 ${0} 開放", "Opens at a net income of ${0} a day"),
         ["MetroLine"] = ("捷運路線", "Metro line"),
         ["MetroLine.d"] = ("依序點車站連成路線；從路線的端點站接著畫就是延伸，只付新隧道，在起點站再點一下改畫新線；按住路線拖到車站，就加進那兩站之間；點地圖邊緣通往外地，再點第一站成環狀線，右鍵或 Enter 結束。隧道每格 $1,200，每天 $40；列車每輛 $10,000；對外接口 $50,000，每天 $1,800", "Click stations in order; start at the end of a line to extend it for the price of the new tunnel alone, or click that station again for a new line; drag a line onto a station to add it between those two stops; click the map edge to run outside or the first station again for a loop, right-click or Enter to finish. Tunnels cost $1,200 a cell plus $40 a day; trains are $10,000 each; a portal outside is $50,000 plus $1,800 a day"),
         ["Bus"] = ("公車", "Buses"),

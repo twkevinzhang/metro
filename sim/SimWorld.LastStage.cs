@@ -55,8 +55,11 @@ public sealed partial class SimWorld
         _ => LandmarkOf(stage) is { } b ? Specs.LandmarksOf(stage).IndexOf(b.Kind) : -1,
     };
 
+    /// <summary>The milestone that opens a stage. The last opens along with the third: a city meant to live on its metro hardly earns more than that before it has one.</summary>
+    public static int OpensWith(int stage) => Math.Min(stage, LastStage - 1);
+
     /// <summary>Whether a stage has been earned and is yet to be used.</summary>
-    public bool MayChoose(int stage) => Milestones.Reached[stage] > 0 && Chosen(stage) < 0;
+    public bool MayChoose(int stage) => Milestones.Reached[OpensWith(stage)] > 0 && Chosen(stage) < 0;
 
     /// <summary>What metro works still cost once the credit is used up.</summary>
     public long MetroBill(long cost) => Math.Max(0, cost - MetroCredit);

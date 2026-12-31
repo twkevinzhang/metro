@@ -182,7 +182,7 @@ internal static class Scenarios
     public static void BuildOwnHighway(SimWorld w)
     {
         w.Budget.Money = Math.Max(w.Budget.Money, 2 * SimWorld.LastStageCost);
-        w.Milestones.Reached[^1] = w.Clock.Day + 1;
+        Array.Fill(w.Milestones.Reached, w.Clock.Day + 1);
         Int2 edge = new(80, Grid.Size - 1), end = new(80, Grid.Size / 2 + 11);
         if (!w.PlaceHighway(edge, end)) throw new InvalidOperationException($"highway refused: {w.WhyNoHighway(edge, end)}");
     }

@@ -80,7 +80,7 @@ public partial class Hud
             col.AddChild(row.Cards = cards);
             Localized(() =>
             {
-                goal.Text = GoalBar.Said(Milestones.Goals[stage.At]);
+                goal.Text = GoalBar.Said(Milestones.Goals[SimWorld.OpensWith(stage.At)]);
                 for (var k = 0; k < 2; k++) row.Names[k].Text = L10n.T(stage[k].Key);
                 line.TooltipText = $"{L10n.Tip(stage.First.Key)}\n\n{L10n.Tip(stage.Second.Key)}";
             });
@@ -169,7 +169,7 @@ public partial class Hud
         var changed = false;
         for (var i = 0; i < _stages.Length; i++)
         {
-            var (row, chosen, earned) = (_stages[i], d.Chosen[Stages[i].At], d.Reached[Stages[i].At] > 0);
+            var (row, chosen, earned) = (_stages[i], d.Chosen[Stages[i].At], d.Reached[SimWorld.OpensWith(Stages[i].At)] > 0);
             if (row.Chosen == chosen && row.Earned == earned) continue;
             (row.Chosen, row.Earned, changed) = (chosen, earned, true);
             row.Mark.Texture = Icons.Texture(chosen >= 0 ? "check" : earned ? "signature" : "lock", 32, chosen >= 0 ? Palette.Good : earned ? SignatureTint : new Color(0.7f, 0.74f, 0.8f));
@@ -206,7 +206,7 @@ public partial class Hud
         if (_creditRow.Visible) _creditLeft.Text = Fmt(d.MetroCredit);
     }
 
-    private string MetroTip() => _metroButton.Disabled ? $"{L10n.T("Metro")}\n{L10n.T("Metro.locked")}" : L10n.Tip("Metro");
+    private string MetroTip() => _metroButton.Disabled ? $"{L10n.T("Metro")}\n{string.Format(L10n.T("Metro.locked"), Fmt(Milestones.Goals[SimWorld.OpensWith(Stages[^1].At)]))}" : L10n.Tip("Metro");
 
     /// <summary>What is left of the price of the metro, before its tools.</summary>
     private void BuildCredit(Container tray)
