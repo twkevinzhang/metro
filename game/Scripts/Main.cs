@@ -217,6 +217,8 @@ public partial class Main : Node3D
         if (goals is not null) _ = MilestoneShots(goals["--milestones=".Length..]);
         var landmark = Array.Find(args, a => a.StartsWith("--signature="));
         if (landmark is not null) _ = SignatureShots(landmark["--signature=".Length..]);
+        var towers = Array.Find(args, a => a.StartsWith("--towers="));
+        if (towers is not null) _ = TowerShots(towers["--towers=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));

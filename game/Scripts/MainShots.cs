@@ -310,7 +310,7 @@ public partial class Main
                 for (var n = 0; n < 3; n++)
                 {
                     // a seed that draws this very design
-                    var pool = zone == ZoneType.Commercial ? low ? ZonedLot.ShopDesigns : ZonedLot.MallDesigns : level == 2 ? 5 : 4;
+                    var pool = zone == ZoneType.Commercial ? low ? ZonedLot.ShopDesigns : ZonedLot.MallDesigns : level == 2 ? 5 : ZonedLot.TowerBodies;
                     var pick = zone == ZoneType.Residential && level == 2 ? n + 1 : n;
                     var seed = 40 + n * 60;
                     while ((int)(BuildingRenderer.Rand(seed, 17) * pool) != pick) seed++;
