@@ -73,6 +73,7 @@ internal static partial class Bots
                 {
                     if (W.Traffic.Congestion(RoadNetwork.LinkId(cell, d)) < Jammed) continue;
                     var at = Grid.FromIndex(cell % Grid.CellCount);
+                    if (at.X >= X0 && cell < Grid.CellCount && Has(Means.OneWay)) _linkJams[RoadNetwork.LinkId(cell, d)] = _linkJams.GetValueOrDefault(RoadNetwork.LinkId(cell, d)) + 1;
                     if (at.X >= X0) (_jamsInTown, _townAt[cell % Grid.CellCount]) = (_jamsInTown + 1, _townAt.GetValueOrDefault(cell % Grid.CellCount) + 1);
                     else if (doors.Count > 0 && doors.MinBy(y => Math.Abs(y - at.Y)) is var door) _jamsAt[door] = _jamsAt.GetValueOrDefault(door) + 1;
                 }
@@ -81,7 +82,9 @@ internal static partial class Bots
 
         private void JamsOfYesterday()
         {
-            if (!Has(Means.MoreDecks)) return;
+            if (!Has(Means.MoreDecks) && !Has(Means.OneWay)) return;
+            (_linkJamsYesterday, _linkJams) = (_linkJams, []);
+            _linkJamsByDay.Add(_linkJamsYesterday);
             _jamsByDay.Add((_jamsAt.Values.Sum(), _jamsInTown));
             (_jamsAtYesterday, _jamsInTownYesterday, _jamsAt, _jamsInTown) = (_jamsAt, _jamsInTown, [], 0);
         }
@@ -95,6 +98,8 @@ internal static partial class Bots
             if (!Has(Means.Roundabouts)) return;
             var at = _townAt.ToDictionary();
             _townAt.Clear();
+            // what a pair of one-way streets does is not to be seen while the junctions change too
+            if (_trial is not null) return;
             var found = Enumerable.Range(0, Grid.CellCount).Where(W.Roads.HasLights).Select(Grid.FromIndex)
                 .Where(c => c.X >= X0 && (_noMoreDecks || c.X > DeckTown + 2))
                 .Select(c => (Cell: c, Jams: at.Where(j => Grid.FromIndex(j.Key).ManhattanTo(c) <= 2).Sum(j => j.Value)))
@@ -114,7 +119,7 @@ internal static partial class Bots
         /// <summary>Another elevated road, near the way in that was jammed most yesterday, until two in a row have been no help.</summary>
         private Did Another()
         {
-            if (!Has(Means.MoreDecks) || _noMoreDecks || _judged is not null) return Did.Nothing;
+            if (!Has(Means.MoreDecks) || _noMoreDecks || _judged is not null || _trial is not null) return Did.Nothing;
             if (_jamsAtYesterday.Count == 0)
             {
                 if (!_toldTown) Say($"no way in is jammed, {_jamsInTownYesterday} in town: no more elevated roads for that");

@@ -57,6 +57,7 @@ internal sealed partial class ZonedLot
         _far = far;
         _near = near;
         _s = b.Seed;
+        _look = b.Look;
         _dead = b.Abandoned;
         _dark = b.Abandoned || !b.Powered;
         _center = BuildingRenderer.Center(b.Cell);
@@ -74,14 +75,14 @@ internal sealed partial class ZonedLot
         {
             (ZoneType.Residential, 1) => Houses(),
             (ZoneType.Residential, 2) => Flats(),
-            (ZoneType.Residential, _) => ResTower(),
+            (ZoneType.Residential, _) => Tower(),
             (ZoneType.Commercial, _) when b.Low => Shops(b.Level),
             (ZoneType.Commercial, 1) => Shops(1),
             (ZoneType.Commercial, _) => Mall(b.Level > 2),
             _ => IndustryLot(b.Industry, b.Level),
         };
         var mall = b.Zone == ZoneType.Commercial;
-        Entrances(mall ? Palette.Pick(MallWalls, H(11)) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
+        Entrances(mall ? ShopWall(11) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
         return ground;
     }
 
@@ -90,7 +91,8 @@ internal sealed partial class ZonedLot
     private void Emit(PartSet set, Part p, float x, float y, float z, float w, float h, float d, Color c, Color custom, float yaw = 0, float pitch = 0)
     {
         if (set == _near && InTheWay(x, y, z, w, h, d, yaw)) return;
-        if (p == Part.Cyl && !_adding) (x, z) = BesideWays(x, z, w);
+        // what stands on a roof is in nobody's way, unless what carries it was moved
+        if (p == Part.Cyl && !_adding && (y < 3.3f || _moved.ContainsKey((x, z)))) (x, z) = BesideWays(x, z, w);
         var bs = _basis;
         if (yaw != 0) bs *= new Basis(Vector3.Up, yaw);
         if (pitch != 0) bs *= new Basis(Vector3.Back, pitch);
@@ -262,6 +264,5 @@ internal sealed partial class ZonedLot
         if (R(k) < 0.75f) D(x + 0.95f, y + 1.7f, z + 0.1f, 0.24f, 0.3f, 0.22f, White, StLamp);
     }
 
-    private int WallMat(int k) => R(k) < 0.34f ? MBrick : R(k) < 0.7f ? MPlaster : MSiding;
     private float Hue(int k) => 0.02f + 0.96f * R(k);
 }

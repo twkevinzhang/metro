@@ -37,7 +37,7 @@ internal sealed partial class ZonedLot
             var x = (i - (units - 1) / 2f) * each;
             var up = level == 1 ? 1.8f + i % 2 * 0.9f : level == 2 ? 4.2f + i % 2 * 1.2f : 6.4f + (i + sign) % 3 * 1.5f;
             var c = ShopSign(sign + i);
-            B(x, 3.7f, z, each - 0.1f, up, d, Palette.Pick(MallWalls, H(20 + i)).Lerp(c, 0.45f), StPlain, MPaint);
+            B(x, 3.7f, z, each - 0.1f, up, d, ShopWall(20 + i).Lerp(c, 0.45f), StPlain, MPaint);
             Roof(Part.Shed, false, x, 2.9f, 8.3f, each - 0.4f, 0.9f, 1.9f, c, 0, c.Darkened(0.25f));
             Glow(false, x - 0.5f, 4.2f, 7.5f, each - 2.6f, level == 1 ? 1f : 1.7f, 0.2f, c, 0.35f);
             if (level > 1) D(x - 0.5f, 6.6f, 7.45f, each - 2.6f, up - 3.6f, 0.12f, GlassDark, StPlain, MPaint);
@@ -87,7 +87,7 @@ internal sealed partial class ZonedLot
         Color c = ShopSign(sign), c2 = ShopSign(sign + 2);
         if (level == 1)
         {
-            B(0, 0, -5.5f, 15, 3.6f, 7, Palette.Pick(MallWalls, H(20)), StShop, MSiding);
+            B(0, 0, -5.5f, 15, 3.6f, 7, ShopWall(20), StShop, MSiding);
             Roof(Part.Shed, true, 0, 3.6f, -5.5f, 16.4f, 1.8f, 8.4f, c, 0, c.Darkened(0.25f));
             for (var i = 0; i < 3; i++) Stall((i - 1) * 6.6f, 2f, i % 2 == 0 ? c2 : White, i);
         }
@@ -99,7 +99,7 @@ internal sealed partial class ZonedLot
             {
                 var x = (i - (halls - 1) / 2f) * (w + 0.2f);
                 var roof = i == 0 ? c : c2;
-                B(x, 0, -2.8f, w, 5, 16, Palette.Pick(MallWalls, H(20)), StShop, MBrick);
+                B(x, 0, -2.8f, w, 5, 16, ShopWall(20), StShop, MBrick);
                 Roof(Part.Vault, true, x, 5, -2.8f, 16.8f, halls == 1 ? 4.6f : 4f, w + 0.6f, roof, Half, White);
                 Glow(true, x, 5.5f, 5.75f, w * 0.5f, 1.9f, 0.4f, ShopSign(sign + 3 + i), 0.45f);
             }
@@ -133,7 +133,7 @@ internal sealed partial class ZonedLot
     /// <summary>Malls are broad where flats are tall: blank walls with big signs on them, glass only at the entrance and along the street.</summary>
     private Color Mall(bool large)
     {
-        var wall = Palette.Pick(MallWalls, H(11));
+        var wall = ShopWall(11);
         var sign = N(15, MallSigns.Length);
         Color accent = MallSigns[sign], accent2 = MallSigns[(sign + 1 + N(16, MallSigns.Length - 1)) % MallSigns.Length];
         return N(17, MallDesigns) switch

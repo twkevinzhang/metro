@@ -186,6 +186,14 @@ internal static partial class Bots
                 if (!W.Buses.Stops.ContainsKey(Grid.Index(end)) && !Pay(BusNetwork.StopCost, () => W.ToggleBusStop(end))) return Did.Waits;
             if (!W.CreateBusLine([home, work], false)) return Did.Nothing;
             var line = W.Buses.Lines[^1];
+            StopsAlong(line, home, work);
+            Say($"bus line {line.Id} from {home.X},{home.Y} to {work.X},{work.Y}, {line.Stops.Count} stops: {Came}% at work, {Commute} minutes");
+            return Did.Done;
+        }
+
+        /// <summary>Stops along the way a line drives from its first to its last.</summary>
+        private void StopsAlong(BusLine line, Int2 home, Int2 work)
+        {
             var way = new List<int>();
             W.BusRoutePath(line, way);
             var last = home;
@@ -195,8 +203,6 @@ internal static partial class Bots
                 if (c.ManhattanTo(last) < StopEvery || c.ManhattanTo(work) < StopEvery || W.WhyNoBusStop(c) != Obstacle.None) continue;
                 if (Pay(BusNetwork.StopCost, () => W.LinkStop(c, line.Id))) last = c;
             }
-            Say($"bus line {line.Id} from {home.X},{home.Y} to {work.X},{work.Y}, {line.Stops.Count} stops: {Came}% at work, {Commute} minutes");
-            return Did.Done;
         }
 
         /// <summary>A line between the same two places as the fullest buses, or the one there is on to where most people are without. False when there is no money for it: it is not waited for.</summary>

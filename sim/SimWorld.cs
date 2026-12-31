@@ -192,6 +192,7 @@ public sealed partial class SimWorld
             b.LandState.MendedDays = bd.MendedDays;
             (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
+            b.Look = bd.Look is { } look ? Math.Clamp(look, 0, Looks.Ages * Looks.Tones - 1) : -1;
             b.ServiceState.LoadsToday = bd.ServiceLoads ?? 0;
             b.CivicState.Leisure = bd.Leisure ?? 1f;
             b.Happiness.Value = bd.Happiness ?? -1;
@@ -213,6 +214,7 @@ public sealed partial class SimWorld
         (w.ExportsToday, w.Budget.LastExports, w.Budget.LastParking, w.Budget.LastOutsideTrade) = (d.ExportsToday, d.LastExports, d.LastParking, d.LastOutsideTrade);
         w.Budget.Restore(new SavedBudget(d.Money, d.Taxes, d.IndustryTaxes, d.Loans, d.NegativeDays, d.Bankrupt, d.LastIncome, d.LastExpense, d.Bonds, d.History, d.EventsToday, d.LastEvents));
         w.Milestones.Restore((d.MilestoneWeek ?? []).Where(x => x.Length == 3).Select(x => new MilestoneDay(x[0], (int)x[1], (int)x[2])), d.MilestonesReached ?? []);
+        w.DressAll();
         // ramps of a kind there no longer is are paid back
         w.Budget.Money += (d.Ramps ?? []).Where(r => r[3] == 1).Sum(r => Ramp.Length * RoadCost((byte)r[4]) * DeckCostFactor);
         var tokens = new List<int>();

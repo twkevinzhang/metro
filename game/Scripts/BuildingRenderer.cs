@@ -403,10 +403,10 @@ public partial class BuildingRenderer : Node3D
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => Portrait(ZoneType.Industrial, false, kind, level, seed, out _);
 
     /// <param name="triangles">What it takes to draw: the silhouette, and the details that are only there from near by.</param>
-    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles, Face[]? faces = null)
+    internal Node3D Portrait(ZoneType zone, bool low, IndustryKind kind, byte level, int seed, out (int Far, int Near) triangles, Face[]? faces = null, int look = 0)
     {
         PartSet far = new(), near = new();
-        var b = new Building { Zone = zone, Low = low, Industry = kind, Level = level, Seed = seed, Powered = true, Watered = true, AccessCell = -1 };
+        var b = new Building { Zone = zone, Low = low, Industry = kind, Level = level, Seed = seed, Look = look, Powered = true, Watered = true, AccessCell = -1 };
         var pad = new ZonedLot().Build(b, far, near, faces);
         var node = new Node3D();
         void Put(Mesh mesh, List<Inst> list, bool custom)

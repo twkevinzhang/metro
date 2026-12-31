@@ -12,9 +12,9 @@ internal sealed partial class ZonedLot
     /// <summary>What stands on the land before flats replace it.</summary>
     private Color Houses()
     {
-        var wall = Palette.House(H(11));
-        var roof = Palette.Roof(H(12));
-        var mat = WallMat(13);
+        var wall = Paint(11);
+        var roof = RoofPaint(12);
+        var mat = Wall(13);
         var trim = Chance(14, 0.75f) ? White : Dark;
         var door = Palette.Accent(H(15));
         var g = Chance(16, 0.5f) ? 1f : -1f;      // which side the drive is on
@@ -89,12 +89,12 @@ internal sealed partial class ZonedLot
             {
                 for (var i = -1; i <= 1; i++)
                 {
-                    var c = Palette.House(H(40 + i));
-                    var m = WallMat(44 + i);
+                    var c = Paint(40 + i);
+                    var m = Wall(44 + i);
                     var h = Mix(48 + i, 6f, 7.4f);
                     var x = i * 6.9f;
                     B(x, 0, -1.5f, 6.9f, h, 9, c, StHouse, m);
-                    Roof(Part.Gable, true, x, h, -1.5f, 6.9f, 2.7f, 9.7f, Palette.Roof(H(52 + i / 2)), 0, c);
+                    Roof(Part.Gable, true, x, h, -1.5f, 6.9f, 2.7f, 9.7f, RoofPaint(52 + i / 2), 0, c);
                     D(x + 3.45f, h - 0.3f, -1.5f, 0.35f, 2.4f, 10f, Stone);
                     D(x - 1.6f, 0, 3.7f, 1.7f, 0.6f, 1.5f, Stone);
                     D(x - 1.6f, 0.6f, 3.04f, 1f, 2.1f, 0.1f, Palette.Accent(H(56 + i)), StPlain, MPaint);
@@ -111,7 +111,7 @@ internal sealed partial class ZonedLot
             default:  // modern cube house with a carport
             {
                 float z0 = -2.5f;
-                var accent = Palette.House(H(41));
+                var accent = Paint(41);
                 B(-g * 1f, 0, z0, 12, 3.2f, 8.5f, White, StRibbon, MPlaster);
                 B(g * 1.4f, 3.2f, z0 - 0.6f, 7.4f, 3.1f, 6.4f, accent, StHouse, MSiding);
                 D(-g * 4.2f, 3.2f, z0 + 3.9f, 5.2f, 1f, 0.08f, GlassDark, StPlain, MPaint);
@@ -161,12 +161,12 @@ internal sealed partial class ZonedLot
     {
         var floors = 4 + N(3, 4);
         var h = floors * 3.1f;
-        var wall = Palette.Tower(H(11));
-        var wall2 = Palette.House(H(12));
-        var mat = R(13) < 0.5f ? MBrick : MPlaster;
-        var trim = Chance(14, 0.7f) ? Stone : White;
+        var wall = Paint(11);
+        var wall2 = Paint(12);
+        var mat = Wall(13);
+        var trim = Style.Trim;
         var accent = Palette.Accent(H(15));
-        var roof = Palette.Roof(H(16));
+        var roof = RoofPaint(16);
 
         switch (N(17, 5))
         {
@@ -291,103 +291,5 @@ internal sealed partial class ZonedLot
     {
         D(0, 0, z + 0.05f, 3.6f, 2.7f, 0.14f, GlassDark, StPlain, MPaint);
         Canopy(0, 3f, z + 1.1f, 5, 2.2f, c, false);
-    }
-
-    private Color ResTower()
-    {
-        var h = 40 + R(3) * 46;
-        var wall = Palette.Tower(H(11));
-        var wall2 = Palette.Tower(H(12));
-        var mat = R(13) < 0.4f ? MBrick : R(13) < 0.75f ? MPlaster : MConcrete;
-        var trim = Chance(14, 0.7f) ? Stone : White;
-        var accent = Palette.Accent(H(15));
-        var glow = Chance(16, 0.35f) ? 1 + N(18, 3) + Hue(19) : 0;   // some towers wear a lit crown or lit corners
-
-        switch (N(17, 4))
-        {
-            case 0:   // slim point tower on a podium
-            {
-                var tx = Chance(1, 0.5f) ? 3f : -3f;
-                B(0, 0, 0.5f, 20.5f, 4.4f, 18.5f, trim, StPunched, MConcrete);
-                B(0, 4.4f, 0.5f, 19.8f, 3.3f, 17.8f, wall2, StRibbon, MConcrete);
-                var py = 7.7f;
-                B(tx, py, -2, 12, h, 12, wall, StFlats, mat, glow);
-                B(tx, py, 4.4f, 5.4f, h - 3.1f, 1.4f, trim, StRibbon, MConcrete);      // balcony stack
-                B(tx - 6.4f * Mathf.Sign(tx), py, -2, 1.4f, h - 3.1f, 5.4f, trim, StRibbon, MConcrete);
-                B(tx, py + h, -2, 8.6f, 3.2f, 8.6f, Dark, StPlain, MCorr);
-                B(tx, py + h + 3.2f, -2, 12.8f, 0.5f, 12.8f, wall.Lerp(Dark, 0.55f));
-                if (py + h > 62) Beacon(tx, py + h + 3.7f, -2);
-                Slab(-tx * 2.1f, 4f, 6, 9, Lawn, py + 0.02f);
-                Tree(-tx * 2.2f, 2f, 0.6f, 240, py);
-                Tree(-tx * 1.9f, 6f, 0.55f, 246, py);
-                Hedge(-tx * 2.1f, 8.8f, 6, 0.7f, 0.8f, py);
-                Lobby(9.75f, accent);
-                return Plaza;
-            }
-            case 1:   // stepped tower with planted terraces
-            {
-                float h1 = h * 0.45f, h2 = h * 0.3f, h3 = h * 0.25f;
-                var up = wall.Lerp(White, 0.35f);
-                B(0, 0, 0, 18.5f, 3.9f, 17.5f, trim, StPunched, MConcrete);
-                B(0, 3.9f, 0, 18, h1 - 3.9f, 17, wall, StFlats, mat);
-                B(-1.6f, h1, -1.4f, 14, h2, 13, up, StFlats, mat);
-                B(-3.2f, h1 + h2, -2.6f, 10, h3, 9.6f, wall, StFlats, mat, glow);
-                Cornice(0, h1, 0, 18, 17, trim);
-                Cornice(-1.6f, h1 + h2, -1.4f, 14, 13, trim);
-                B(-3.2f, h1 + h2 + h3, -2.6f, 5, 3, 5, Dark, StPlain, MCorr);
-                Hedge(7.3f, 1f, 1.2f, 13, 0.9f, h1);
-                Hedge(0, 7.4f, 12, 1.2f, 0.9f, h1);
-                Tree(7.2f, 7f, 0.5f, 240, h1);
-                Hedge(4.2f, 0, 1.2f, 10, 0.9f, h1 + h2);
-                Tree(4f, 4.6f, 0.45f, 246, h1 + h2);
-                RoofKit(-3.2f, h1 + h2 + h3, -2.6f, 10, 9.6f, 2, 200);
-                if (h > 68) Beacon(-3.2f, h1 + h2 + h3 + 3, -2.6f);
-                Lobby(8.75f, accent);
-                Tree(-10f, 10f, 0.8f, 252);
-                Tree(10f, 10f, 0.8f, 258);
-                return Plaza;
-            }
-            case 2:   // twin slabs with slanted crowns and a sky bridge
-            {
-                var hb = h * Mix(1, 0.7f, 0.88f);
-                var crown = Palette.Roof(H(2));
-                B(0, 0, 0.5f, 20, 3.8f, 16, trim, StPunched, MConcrete);
-                B(-5.4f, 3.8f, -1, 8.6f, h - 3.8f, 13, wall, StFlats, mat, glow);
-                B(5.4f, 3.8f, 1, 8.6f, hb - 3.8f, 13, wall2, StFlats, mat);
-                B(0, 3.8f, 0, 2.4f, hb - 6, 6, trim.Darkened(0.3f), StStair, MConcrete);
-                B(0, hb * 0.55f, 0, 2.6f, 3.4f, 7.5f, Palette.Glass(H(4)), StCurtain, MConcrete);
-                Roof(Part.Shed, true, -5.4f, h, -1, 8.6f, 4.5f, 13, crown, 0, wall);
-                Roof(Part.Shed, true, 5.4f, hb, 1, 8.6f, 3.6f, 13, crown, Mathf.Pi, wall2);
-                if (h > 64) Beacon(-5.4f, h + 4.3f, -7f, 1.5f);
-                for (var y = 10f; y < hb - 6; y += 6.2f)
-                {
-                    D(-5.4f, y, 5.9f, 6, 1.05f, 1.3f, trim, StPlain, MPaint);
-                    D(5.4f, y, 7.9f, 6, 1.05f, 1.3f, trim, StPlain, MPaint);
-                }
-                Lobby(8.5f, accent);
-                Tree(-9.5f, 10.2f, 0.8f, 252);
-                Tree(9.5f, 10.4f, 0.8f, 258);
-                Parking(0, -10f, 6, 3.6f, 220, 0.3f);
-                return Plaza;
-            }
-            default:  // slab on a glass foot, carried by tall fins
-            {
-                var body = Chance(1, 0.5f) ? White : wall;
-                var fin = Chance(2, 0.6f) ? trim : accent.Lerp(Dark, 0.5f);
-                B(0, 0, -1, 17, 3.8f, 8.6f, trim, StPunched, MConcrete);
-                Lobby(3.3f, accent);
-                B(0, 3.8f, -1, 19, h, 10.5f, body, StRibbon, MPlaster, glow);
-                foreach (var x in new[] { -9.75f, -3.25f, 3.25f, 9.75f })
-                    B(x, 0, -1, 0.55f, 3.8f + h + 2.6f, 12, fin, StPlain, MConcrete);
-                B(0, 3.8f + h + 2.2f, -1, 20, 0.4f, 12, fin.Lerp(Dark, 0.5f), StPlain, MConcrete);
-                RoofKit(0, 3.8f + h, -1, 19, 10.5f, 3, 200);
-                if (h > 62) Beacon(6.5f, 3.8f + h + 2.6f, -1, 2);
-                Parking(0, 8.4f, 6, 5.4f, 220);
-                Tree(-10f, 8.5f, 0.9f, 240);
-                Tree(10f, 8.5f, 0.9f, 246);
-                Hedge(0, -10.6f, 20, 0.9f);
-                return Plaza;
-            }
-        }
     }
 }

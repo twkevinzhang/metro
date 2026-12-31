@@ -16,6 +16,8 @@ public sealed class Building
     /// <summary>A corner shop rather than a mall.</summary>
     public bool Low;
     public int Seed;
+    /// <summary>Zoned buildings: the age and the main colour they share with their block, see <see cref="Looks"/>; -1 for everything else.</summary>
+    public int Look = -1;
     /// <summary>All its doors, at most one to a side, the main one first; none when it has no street.</summary>
     public Doorway[] Doors = [];
     /// <summary>The road cell at its main door, or -1: its address, wherever one is all that is asked for. Setting it leaves it no other.</summary>

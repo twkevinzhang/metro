@@ -217,6 +217,8 @@ public partial class Main : Node3D
         if (Array.Find(args, a => a.StartsWith("--markets=")) is { } markets) _ = MarketShots(markets["--markets=".Length..]);
         if (Array.Find(args, a => a.StartsWith("--ports=")) is { } ports) _ = PortShots(ports["--ports=".Length..]);
         if (landmark is not null) _ = SignatureShots(landmark["--signature=".Length..]);
+        var towers = Array.Find(args, a => a.StartsWith("--towers="));
+        if (towers is not null) _ = TowerShots(towers["--towers=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));

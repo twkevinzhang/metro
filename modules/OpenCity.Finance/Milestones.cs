@@ -4,8 +4,8 @@ namespace OpenCity.Sim;
 public readonly record struct MilestoneDay(long Net, int Due, int Came);
 
 /// <summary>
-/// The goals a city grows towards: what it earns a day, going by a week, while its people get to work. They give nothing and lock nothing,
-/// and nothing in the city goes by them.
+/// The goals a city grows towards: what it earns a day, going by a week, while its people get to work. They earn nothing and hold nothing
+/// back but the landmark; and each begins a new age of buildings, which is only for the eye (see <c>Looks</c>).
 /// </summary>
 public sealed class Milestones
 {
