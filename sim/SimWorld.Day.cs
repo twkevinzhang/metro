@@ -49,6 +49,7 @@ public sealed partial class SimWorld
         var outingsKnown = !_outingsUnknown;
         _outingsUnknown = false;
         long outPeople = 0, allPeople = 0;
+        int staffDue = 0, staffCame = 0;
         var derelicts = new List<Building>();
 
         for (var bi = 0; bi < Buildings.Count; bi++)
@@ -88,6 +89,7 @@ public sealed partial class SimWorld
             {
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = day.Commute;
+                (staffDue, staffCame) = (staffDue + day.Due, staffCame + Math.Min(day.Arrived, day.Due));
                 outsiders += b.MallState.OutsideBy.Sum();
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
@@ -164,6 +166,7 @@ public sealed partial class SimWorld
         expense += CrimeLossYesterday + UnsavedLossYesterday;
         ProtestLossYesterday = withheld;
         if (Budget.Settle(income, expense)) Emit(SimEvent.Bankrupt);
+        if (Milestones.Close(new(Budget.LastIncome - Budget.LastExpense, staffDue, staffCame), Clock.Day + 1)) Emit(SimEvent.Milestone);
         CityVersion++;
     }
 }

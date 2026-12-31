@@ -36,6 +36,19 @@ internal static partial class Bots
         }
     }
 
+    /// <summary>The day each stage was reached on, over the cities that got there, and how many did.</summary>
+    private static void TellStages(Style[] styles, Outcome[] outcomes)
+    {
+        Console.WriteLine($"milestones: the day a week's earnings and people at work were enough; median, the first and the last, and how many cities; not judged");
+        Console.WriteLine($"{"style",-10} {string.Concat(Milestones.Goals.Select(g => $"{$"${g} a day",24}"))}");
+        foreach (var s in styles)
+        {
+            var o = outcomes.Where(x => x.Style == s.Name).ToList();
+            Console.WriteLine($"{s.Name,-10} {string.Concat(Enumerable.Range(0, Milestones.Goals.Length).Select(i => $"{Said(o.Select(x => (long)x.Stages[i]).Where(d => d > 0).ToList(), o.Count),24}"))}");
+        }
+        static string Said(List<long> on, int all) => on.Count == 0 ? $"- 0/{all}" : $"{Median(on)} ({on.Min()}-{on.Max()}) {on.Count}/{all}";
+    }
+
     private static void TellPace(Style[] styles, Outcome[] outcomes)
     {
         Console.WriteLine($"the pace of money, going by the week up to each day; median, and the least and the most of all cities; not judged");

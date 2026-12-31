@@ -211,6 +211,8 @@ public partial class Main : Node3D
         if (pictures is not null) _ = StartPictures(pictures["--start-pictures=".Length..]);
         var shops = Array.Find(args, a => a.StartsWith("--shops="));
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
+        var goals = Array.Find(args, a => a.StartsWith("--milestones="));
+        if (goals is not null) _ = MilestoneShots(goals["--milestones=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
         var ramps = Array.Find(args, a => a.StartsWith("--interchange="));
@@ -670,10 +672,13 @@ public partial class Main : Node3D
         return (Mathf.Clamp(1 - nearest / reach, 0, 1), Mathf.Clamp(buildings / 90f, 0, 1));
     }
 
+    /// <summary>The city has got somewhere.</summary>
+    internal void Cheer() => _audio.Play(Sfx.Milestone);
+
     private void Sounds(float delta, float nearWater, float built)
     {
         foreach (var e in _data.Events)
-            _audio.Play(e switch
+            if (e != SimEvent.Milestone) _audio.Play(e switch
             {
                 SimEvent.Built => Sfx.Build,
                 SimEvent.NotEnoughMoney => Sfx.NoMoney,

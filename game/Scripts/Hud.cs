@@ -86,6 +86,7 @@ public partial class Hud : CanvasLayer
         BuildToolbar(_city);
         BuildDomain(_city);
         BuildPay(_city);
+        BuildMilestone(_city);
         BuildInspector(_city);
         BuildLine(_city);
         BuildBankrupt(_city);
@@ -1517,6 +1518,7 @@ public partial class Hud : CanvasLayer
         if (TouchMode.On) _undo.Visible = !_undo.Disabled && !_start.Visible;
         if (_pay.Visible) RefreshPay();
         RefreshWarning(d.NegativeDays, d.Bankrupt, delta);
+        RefreshMilestone(d, delta);
 
         foreach (var e in d.Events)
             if (e == SimEvent.NotEnoughMoney) _flash = 1;
@@ -1525,6 +1527,7 @@ public partial class Hud : CanvasLayer
 
         if (_main.Domains.Current == Domain.Money)
         {
+            ShowGoals(d);
             _graph.Set(d.History, d.Money);
             _eventRow.Visible = d.EventTakings > 0;
             _eventTakings.Text = Fmt(d.EventTakings);
@@ -1733,6 +1736,7 @@ public partial class Hud : CanvasLayer
         _ask.Position = center - _ask.Size / 2;
         _pay.Position = center - _pay.Size / 2;
         _warn.Position = new Vector2(center.X - _warn.Size.X / 2, t);
+        PlaceMilestone(center.X, t + _stats.Size.Y + 8, r);
     }
 
     public void SetSpeedButton(GameSpeed s)

@@ -33,6 +33,12 @@ public sealed class HudData
     public long BondDaily, BondOwed;
     public int BondDays;
     public readonly List<long> History = new();
+    /// <summary>What a day has left over and the share of people who got to work (below 0 when nobody was due), going by the last week, and whether that week is whole.</summary>
+    public long WeekNet;
+    public float WeekAtWork = -1;
+    public bool WeekWhole;
+    /// <summary>The day each milestone was reached on, 0 for those still ahead.</summary>
+    public readonly int[] Reached = new int[Milestones.Goals.Length];
     public readonly List<SimEvent> Events = new();
     /// <summary>The events to come and those held, the one under way and how many have got in, and the lot it is held on (none for an election).</summary>
     public readonly List<Booking> Booked = new();
@@ -266,6 +272,8 @@ public sealed class HudData
         foreach (var bond in w.Budget.Bonds) BondDays = Math.Max(BondDays, bond.DaysLeft);
         History.Clear();
         History.AddRange(w.Budget.DailyHistory);
+        (WeekNet, WeekAtWork, WeekWhole) = (w.Milestones.Net, (float)(w.Milestones.AtWork ?? -1), w.Milestones.Counts);
+        w.Milestones.Reached.CopyTo(Reached, 0);
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();

@@ -29,6 +29,9 @@ public static class SaveGame
         public int NegativeDays { get; set; }
         public bool Bankrupt { get; set; }
         public List<long> History { get; set; } = [];
+        /// <summary>What each of the last whole days left over, how many were due at work and how many got there; and by stage the day it was reached on. Null in saves from before there were milestones.</summary>
+        public List<long[]>? MilestoneWeek { get; set; }
+        public int[]? MilestonesReached { get; set; }
         public List<ResidentData> Residents { get; set; } = [];
         /// <summary>Station pairs, from saves made before metro lines had trains; new saves write <see cref="Metro"/>.</summary>
         public List<int[]> MetroLines { get; set; } = [];
@@ -358,6 +361,8 @@ public static class SaveGame
             NegativeDays = w.Budget.NegativeDays,
             Bankrupt = w.Budget.Bankrupt,
             History = [.. w.Budget.DailyHistory],
+            MilestoneWeek = [.. w.Milestones.Week.Select(d => new[] { d.Net, d.Due, d.Came })],
+            MilestonesReached = [.. w.Milestones.Reached],
             Metro = w.Transit.Metro.Capture().Select(l => new MetroLineData { Stations = l.Stops, Loop = l.Loop, Trains = l.Vehicles, Color = l.Color }).ToList(),
             BusStops = [.. w.Buses.Stops.Keys.Where(c => !w.Buses.IsOutside(c))],
             BusLines = w.Transit.Buses.Capture().Select(l => new BusLineData { Stops = l.Stops, Loop = l.Loop, Buses = l.Vehicles, RushBuses = l.Rush == l.Vehicles ? null : l.Rush, Color = l.Color }).ToList(),
