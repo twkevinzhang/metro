@@ -136,6 +136,7 @@ internal static partial class Bots
         private void Fleet()
         {
             CutLosses();
+            LookAtLines();
             foreach (var l in W.Buses.Lines.Where(l => l.PeakLoadYesterday >= Full && Pays(l) && l.Buses < BusNetwork.MaxBuses).ToList())
                 if (W.Budget.Money >= Reserve && W.SetLineBuses(l.Id, l.Buses + 2)) Say($"bus line {l.Id}: {l.Buses} buses");
             foreach (var l in W.Metro.Lines.Where(l => l.PeakLoadYesterday >= Full && Pays(l) && l.Trains < MetroNetwork.MaxTrains).ToList())
@@ -146,7 +147,9 @@ internal static partial class Bots
         private Did Ride()
         {
             if (W.Buses.Lines.Count + W.Metro.Lines.Count == 0) return BusLine();
-            if ((W.Buses.Lines.Count == 0 || W.Buses.Lines.Any(l => l.PeakLoadYesterday >= Full) || W.Metro.Lines.Any(Unfinished)) && Metro()) return Did.Done;
+            // before a bus line takes its turn
+            if (AheadOfTime()) return Did.Done;
+            if ((W.Buses.Lines.Count == 0 || W.Buses.Lines.Any(l => l.PeakLoadYesterday >= Full) || W.Metro.Lines.Any(Unfinished) || LineWanted) && Metro()) return Did.Done;
             return W.Buses.Lines.Count < BusNetwork.MaxLines ? BusLine() : Did.Nothing;
         }
 
@@ -205,8 +208,8 @@ internal static partial class Bots
             int People(Int2 c) => homes(c) + works(c);
             if (W.Metro.Lines.Count > 0)
             {
-                var line = W.Metro.Lines[^1];
-                if (!Unfinished(line) && !Pays(line)) return false;
+                if (LineWanted) return OpenLine(People);
+                if (ToExtend() is not { } line) return false;
                 if (Best(Cells.Where(W.CanPlaceStation), People) is not { } next || W.QuoteLinkStation(next, line.Id, null) is not { Why: Obstacle.None } on) return false;
                 if (!Pay(on.Cost, () => W.LinkStation(next, line.Id))) return false;
                 Say($"metro line {line.Id} on to {next.X},{next.Y}: {Came}% at work, {Commute} minutes");

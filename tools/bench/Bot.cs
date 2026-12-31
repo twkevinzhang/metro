@@ -5,10 +5,10 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks,morelines,earlymetro,stationside] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
-///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, and all else but parking is Frank's alone
+///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, morelines, earlymetro and stationside are Eve's, and all else but parking is Frank's alone
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
 ///   --bustle   people a day who have to come near a building before it grows to the third level; 0: nobody
@@ -38,13 +38,13 @@ internal static partial class Bots
         new("Bob", true, true, false, false, false, 1, Means: Means.Parking),
         new("Carol", true, false, false, true, false, 0),
         new("Dave", true, false, true, false, false, 0, Blocks: 6),
-        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks),
+        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks | Means.MoreLines | Means.EarlyMetro | Means.Stationside),
         new("Frank", true, true, true, false, true, 3, Highways: true, Means: Means.All),
     ];
 
     private static IEnumerable<Style> Judged => Styles.Where(s => !s.Transit && !s.Highways);
 
-    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, RoadWork Work, Pace Pace, string Colours, string Log, int Homes, int Towers);
+    private sealed record Outcome(string Style, int Seed, int Came, int Commute, int Population, int Peak, int Jobs, int Outsiders, long Money, long Net, int Bankrupt, int Derelict, int Blocks, int Happy, int Protests, Rides Rides, Haul Haul, Spots Spots, Strolls Strolls, Tracks Tracks, RoadWork Work, Pace Pace, string Colours, string Log, int Homes, int Towers);
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -84,6 +84,7 @@ internal static partial class Bots
         TellHaul(styles, outcomes);
         TellSpots(styles, outcomes);
         TellStrolls(styles, outcomes);
+        TellTracks(styles, outcomes);
         TellRoadWork(styles, outcomes);
         TellPace(styles, outcomes);
         if (days == JudgedDays && without == Means.None) TellEven(outcomes);
@@ -139,7 +140,7 @@ internal static partial class Bots
         }
         var w = bot.W;
         return new(style.Name, seed, bot.CameLately, bot.Commute, w.Population, peak, w.Jobs, w.ExternalWorkers, w.Budget.Money, w.Budget.LastIncome - w.Budget.LastExpense, bankrupt,
-            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, bot.WorkNow, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
+            w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Abandoned: true }), bot.Blocks, bot.HappyLately, bot.Protests, bot.RidesLately, bot.HaulLately, bot.SpotsLately, bot.StrollsNow, bot.TracksNow, bot.WorkNow, Pace.Of(bot.Purses), colours, bot.Log.ToString(),
             w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false }), w.Buildings.Count(b => b is { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false, Level: LandSpecs.MaxLevel }));
     }
 
@@ -214,6 +215,12 @@ internal static partial class Bots
         private bool Free(int x, int y)
         {
             if (Lanes(x, y) == 0 && Lanes(x + Lattice, y) == 0 && Lanes(x, y + Lattice) == 0 && Lanes(x + Lattice, y + Lattice) == 0) return false;
+            return Unplanned(x, y);
+        }
+
+        /// <summary>A block of the lattice nothing is planned on, whether or not a street gets there yet.</summary>
+        private bool Unplanned(int x, int y)
+        {
             for (var dx = 0; dx <= Lattice; dx++)
                 for (var dy = 0; dy <= Lattice; dy++)
                 {
@@ -257,7 +264,7 @@ internal static partial class Bots
         /// <summary>A block for one use, streets and all; false when there is no room or no money.</summary>
         private bool Zone(ZoneType zone, IndustryKind kind)
         {
-            if (Block(zone == ZoneType.Industrial) is not { } b) return false;
+            if ((ByStation(zone, kind) ?? Block(zone == ZoneType.Industrial)) is not { } b) return false;
             Int2 from = new(b.X + 1, b.Y + 1), to = new(b.X + 4, b.Y + 4);
             var land = zone == ZoneType.Industrial ? W.QuoteIndustry(from, to, kind) : 0;
             // the lots along a street are what gets built on; the middle of a block of homes is room for a park
@@ -398,6 +405,12 @@ internal static partial class Bots
         private Did Relieve()
         {
             if (W.Clock.Day < _roadDay + RoadDays) return Did.Nothing;
+            // a metro that is full gets more whether or not anybody is late yet
+            if (_style.Transit && AheadOfTime())
+            {
+                _roadDay = W.Clock.Day;
+                return Did.Done;
+            }
             // who has no space to drive to is not kept by the roads
             if (Came + KeptByParking >= FewAtWork * 100 && Commute <= LongCommute)
             {
