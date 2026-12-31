@@ -180,7 +180,7 @@ public sealed partial class SimWorld
     public bool PlaceUtility(Int2 cell, BuildingKind kind)
     {
         if (kind == BuildingKind.Zoned) return false;
-        if (!CanPlace(cell, kind))
+        if (!CanPlace(cell, kind) || Specs.IsSignature(kind) && !MayChooseSignature)
         {
             Emit(SimEvent.Invalid);
             return false;
@@ -202,6 +202,7 @@ public sealed partial class SimWorld
         foreach (var c in cells) Occupy(Grid.Index(c), b.Id);
         OpenDoors(b);
         if (kind == BuildingKind.CoachTerminal) OpenTerminal(b);
+        LookAtTheWayToTheFair(b);
         RecomputeUtilities();
         RecomputeCivic();
         Emit(SimEvent.Built);

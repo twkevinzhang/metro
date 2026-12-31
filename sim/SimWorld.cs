@@ -63,6 +63,7 @@ public sealed partial class SimWorld
         _garbage = NewGarbageTrucks();
         Life = NewResidentLife();
         Crowd = NewCrowd();
+        Fair = new(Clock, Residents.CarFreePercent, OnFair);
         _footCommute = new FootCommute(OnWalked);
         _carpool = new Carpool(_components, Clock, Tuning.Carpool, OnCarLeaves);
         _parks = new CarParks(SpacesOf, Tuning.Carpool);
@@ -230,6 +231,7 @@ public sealed partial class SimWorld
         w.Outsiders.Schedule(w._malls.Standing, w.Clock.Day, w.Clock.MinuteOfDay + 1);
         // before the outings: a park that holds an event today takes none
         w.RestoreEvents(d);
+        w.RestoreFair(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
         w.Trips.Restore(d.Trips);

@@ -26,6 +26,10 @@ public static class Happiness
     public const float WorstJobless = 0.5f;
     /// <summary>The city's average below which a protest begins, and at which it ends.</summary>
     public const float StartsBelow = 0.6f, EndsAt = 0.7f;
+    /// <summary>A home whose people are at least this happy grows to the last level wherever it stands, even where few people come by.</summary>
+    public const float GrowsFrom = 0.9f;
+    /// <summary>What living beside the central park adds, whatever else there is to be happy about.</summary>
+    public const float FromCentralPark = 0.15f;
     /// <summary>With this share of the residents or of the staff without power or water, people protest however happy the city is on average.</summary>
     public const float TooManyCut = 1 / 3f;
     /// <summary>A village does not take to the streets.</summary>
@@ -39,6 +43,13 @@ public static class Happiness
 
     /// <summary>The average commute with those counted in whose workplace stood still without power or water: a day as bad as one they never got there.</summary>
     public static float FeltCommute(float minutes, int commutes, int idle) => idle > 0 ? (minutes * commutes + WorstCommute * idle) / (commutes + idle) : minutes;
+
+    /// <param name="extra">See <see cref="FromCentralPark"/>.</param>
+    public static float Of(in Wellbeing home, float extra) => Math.Min(1, Of(home) + extra);
+
+    /// <summary>Whether people this happy make up for a quiet place. Goes by whole percent, the way the player reads it.</summary>
+    /// <param name="needed">See <see cref="GrowsFrom"/>.</param>
+    public static bool Grows(float happiness, float needed = GrowsFrom) => MathF.Floor(happiness * 100 + 0.001f) >= MathF.Round(needed * 100);
 
     public static float Of(in Wellbeing home) =>
         CommuteWeight * CommuteMark(home.Commute) + HealthWeight * home.Health + LeisureWeight * home.Leisure + WorkWeight * WorkMark(home.AtWork);

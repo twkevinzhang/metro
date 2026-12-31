@@ -58,7 +58,8 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
     /// taken from the homes by how many live there, as far as there are people. Of an election, a share of every home goes to its own venue.
     /// </summary>
     /// <param name="fromMinute">Whoever would have set out before is taken to have done so already.</param>
-    public void Open(in Booking b, IReadOnlyList<HomeGuests> homes, int fromMinute = 0)
+    /// <param name="asked">How many are asked to come, when that goes by more than the kind and the size.</param>
+    public void Open(in Booking b, IReadOnlyList<HomeGuests> homes, int fromMinute = 0, int? asked = null)
     {
         Clear();
         _running = b;
@@ -80,7 +81,7 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
             return;
         }
 
-        var audience = EventSpecs.Audience(b.Kind, b.Size);
+        var audience = asked ?? EventSpecs.Audience(b.Kind, b.Size);
         var outsiders = (int)Math.Round(audience * (double)EventSpecs.OutsiderShare(b.Kind));
         foreach (var (home, people) in Share(homes, audience - outsiders))
             for (var i = 0; i < people; i++) Add(home, b.Venue);
@@ -265,9 +266,9 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
         : new(Admitted, Missed, Income, [.. _wentOut.OrderBy(h => h.Key).Select(h => new[] { h.Key, h.Value })]);
 
     /// <summary>Takes up an event where a save left off: the same people as at midnight, of whom those due before now have had their turn.</summary>
-    public void Restore(SavedCrowd d, in Booking b, IReadOnlyList<HomeGuests> homes)
+    public void Restore(SavedCrowd d, in Booking b, IReadOnlyList<HomeGuests> homes, int? asked = null)
     {
-        Open(b, homes, fromMinute: clock.MinuteOfDay);
+        Open(b, homes, fromMinute: clock.MinuteOfDay, asked);
         (Admitted, Missed, Income) = (d.Admitted, d.Missed, d.Income);
         foreach (var h in d.WentOut)
             if (h is [var home, var people]) _wentOut[home] = people;

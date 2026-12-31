@@ -24,7 +24,8 @@ public static class UpgradeRules
 
     /// <summary>The same for how many people come to work and to shop around in a day. Only the last level asks for them.</summary>
     /// <param name="needed">See <see cref="LandSpecs.BustleNeeded"/>.</param>
-    public static UpgradeNeed Lacks(int level, int bustle, int needed) => level == LandSpecs.MaxLevel - 1 && bustle < needed ? UpgradeNeed.Bustle : UpgradeNeed.None;
+    /// <param name="happy">Whether the people who live there are happy enough to do without. Never so for workplaces.</param>
+    public static UpgradeNeed Lacks(int level, int bustle, int needed, bool happy = false) => level == LandSpecs.MaxLevel - 1 && bustle < needed && !happy ? UpgradeNeed.Bustle : UpgradeNeed.None;
 
     /// <summary>The same for how much the city wants of its kind; malls and corner shops go by who lives around instead.</summary>
     public static UpgradeNeed Lacks(float demand) => demand < LandSpecs.DemandNeeded ? UpgradeNeed.Demand : UpgradeNeed.None;

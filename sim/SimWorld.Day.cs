@@ -41,6 +41,7 @@ public sealed partial class SimWorld
         // those who finish a stage tonight count as schooled from tonight
         Life.SchoolDay(Clock.Day, SchoolsNow);
         RecomputeCivic();
+        _parkTonight = Signature is { Kind: BuildingKind.CentralPark, HasUtilities: true } green ? green : null;
         IndustryDaily();
         CountIdleLand();
         Life.CountOutings(ref _wentOut);
@@ -145,6 +146,8 @@ public sealed partial class SimWorld
         Outsiders.PlanDay(_malls.Standing, Clock.Day);
         PlanOutings();
         EventsDaily(trade);
+        Budget.LastFairs = FairDaily();
+        income += Budget.LastFairs;
 
         foreach (var b in Buildings) b?.LastDay.DayBegins(b);
         Trips.DayEnds();

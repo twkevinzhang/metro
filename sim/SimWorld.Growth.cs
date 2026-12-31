@@ -48,6 +48,9 @@ public sealed partial class SimWorld
     /// <summary>Whether a higher level is open to this building at all: a shop whose land was set aside for the other kind stays as it is.</summary>
     public bool CanGrow(Building b) => UpgradeRules.CanGrow(b.Lot, b.LandState, LowDensity[Grid.Index(b.Cell)]);
 
+    /// <summary>Whether the people of a home are so happy that it grows to the last level without crowds around it.</summary>
+    public bool HappyEnough(Building b) => b.Zone == ZoneType.Residential && b.Happiness.Value >= 0 && Happiness.Grows(b.Happiness.Value, Tuning.HappyEnough);
+
     /// <summary>What this building still lacks for its next level; none when it lacks nothing or cannot grow further.</summary>
     public UpgradeNeed UpgradeNeeds(Building b)
     {
@@ -65,7 +68,7 @@ public sealed partial class SimWorld
         else need |= UpgradeRules.Lacks(b.Industry != IndustryKind.None ? IndustryDemand(b.Industry) : Demand(b.Zone));
         need |= _grid.Lacks(b.UtilityState, b.LoadPerLevel);
         if (b.TrashPile) need |= UpgradeNeed.Trash;
-        need |= UpgradeRules.Lacks(b.Level, _bustle.Around(cell), Tuning.BustleNeeded);
+        need |= UpgradeRules.Lacks(b.Level, _bustle.Around(cell), Tuning.BustleNeeded, HappyEnough(b));
         return need;
     }
 

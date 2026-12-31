@@ -94,7 +94,7 @@ public static partial class Models
         }
     }
 
-    private static bool IsGreen(BuildingKind kind) => kind is BuildingKind.SmallPark or BuildingKind.LargePark or BuildingKind.Playground or BuildingKind.SportsPark or BuildingKind.AmusementPark;
+    private static bool IsGreen(BuildingKind kind) => kind is BuildingKind.SmallPark or BuildingKind.LargePark or BuildingKind.Playground or BuildingKind.SportsPark or BuildingKind.AmusementPark or BuildingKind.CentralPark;
 
     private static float DeepOf(BuildingKind kind) => kind is BuildingKind.BusDepot or BuildingKind.CoachTerminal ? BusWay : Specs.Size(kind) == 1 ? 8 : HouseBack;
 

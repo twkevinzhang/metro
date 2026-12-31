@@ -23,4 +23,17 @@ public class HappinessTests
     [Fact]
     public void Better_KeepsWhatWasGood_AndCountsWhatImproved() =>
         Assert.Equal(new Wellbeing(20, 0.9f, 0.8f, 0.9f), Happiness.Better(new(20, 0.6f, 0.8f, 0.9f), new(40, 0.9f, 0.3f, 0.4f)));
+
+    /// <summary>A home at the edge of what is happy enough, by its commute alone, with and without the central park next to it.</summary>
+    [Theory]
+    [InlineData(22, 0, true)]
+    [InlineData(23, 0, false)]
+    [InlineData(33, Happiness.FromCentralPark, true)]
+    [InlineData(34, Happiness.FromCentralPark, false)]
+    public void HappyEnough_GrowsWhereFewPeopleCome(float commute, float extra, bool grows) =>
+        Assert.Equal(grows, Happiness.Grows(Happiness.Of(new(commute, 1, 1, 1), extra)));
+
+    [Fact]
+    public void TheCentralPark_AddsNoMoreThanThereIsToHave() =>
+        Assert.Equal(1, Happiness.Of(new(20, 1, 1, 1), Happiness.FromCentralPark));
 }

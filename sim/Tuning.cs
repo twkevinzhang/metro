@@ -19,6 +19,10 @@ public sealed class Tuning
     /// <inheritdoc cref="LandSpecs.BustleNeeded"/>
     public int BustleNeeded { get; set; } = LandSpecs.BustleNeeded;
 
+    /// <inheritdoc cref="Happiness.GrowsFrom"/>
+    /// <remarks>Above 1 nobody ever is.</remarks>
+    public float HappyEnough { get; set; } = Happiness.GrowsFrom;
+
     /// <summary>Game minutes somebody would rather lose on the way than pay a dollar; at 0 they look at nothing but the time.</summary>
     public float MinutesPerDollar { get; set; } = TripPrices.MinutesPerDollar;
     /// <summary>Dollars of fuel a game minute at the wheel burns.</summary>

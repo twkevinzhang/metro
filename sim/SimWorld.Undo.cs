@@ -95,7 +95,16 @@ public sealed partial class SimWorld
             return;
         }
         var before = new Before(this);
+        var chosen = Signature is not null;
         c.Apply(this);
+        if (!chosen && Signature is not null)
+        {
+            // chosen for good, and a street that was cleared for it would come back underneath
+            _steps.Clear();
+            _setting = null;
+            UndoVersion++;
+            return;
+        }
         object? setting = c switch
         {
             Sim.SetLineBuses s => (nameof(SetLineBuses), s.Line), Sim.SetLineRushBuses s => (nameof(SetLineRushBuses), s.Line),

@@ -53,7 +53,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Whether this event can be booked now; if not, the first thing that stands in the way.</summary>
-    public BookRefusal CanBook(in Booking b) => Bookings.Check(b, Clock.Day, Budget.Money, VenueFits(b));
+    public BookRefusal CanBook(in Booking b) => (int)b.Kind >= EventSpecs.Kinds ? BookRefusal.NoVenue : Bookings.Check(b, Clock.Day, Budget.Money, VenueFits(b));
 
     private bool VenueFits(in Booking b) => b.Kind == EventKind.Election ? EventVenues(b.Kind).Any()
         : b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { AccessCell: >= 0 } venue && venue.Kind == EventSpecs.Venue(b.Kind) && GuestsGetTo(venue);
@@ -137,12 +137,15 @@ public sealed partial class SimWorld
     /// </summary>
     private void TurnBackLatecomers()
     {
-        if (Crowd.Running is not { } on) return;
-        bool Coming(int token) => token < 0 && (~token & GuestGoingHome) == 0 && ~token >> GuestBits == on.Day % GuestDays;
+        if (Crowd.Running is { } on) TurnBack(Crowd, token => token < 0 && (~token & GuestGoingHome) == 0 && ~token >> GuestBits == on.Day % GuestDays);
+    }
+
+    private void TurnBack(Crowd crowd, Predicate<int> Coming)
+    {
         var (stayed, cars) = _carpool.CallOff(Coming);
         foreach (var car in Traffic.SendBack([.. cars.Select(c => new TripOwner(TripPurpose.Party, c.Party))]))
             _carpool.Arrived(car.Id); // never got on the road: nobody will hear of it again
-        foreach (var token in stayed.Concat(cars.SelectMany(c => c.Riders))) Crowd.Dropped(~token & ((1 << GuestBits) - 1));
+        foreach (var token in stayed.Concat(cars.SelectMany(c => c.Riders))) crowd.Dropped(~token & ((1 << GuestBits) - 1));
     }
 
     private int GuestToken(int guest, bool home) => ~(guest | Clock.Day % GuestDays << GuestBits | (home ? GuestGoingHome : 0));
@@ -164,6 +167,11 @@ public sealed partial class SimWorld
             return;
         }
         var guest = ~token;
+        if (IsFairGuest(token))
+        {
+            FairTripEnded(guest & ~FairBit, failed);
+            return;
+        }
         if ((guest & GuestGoingHome) != 0 || Crowd.Running is not { } on || guest >> GuestBits != on.Day % GuestDays) return;
         Crowd.Arrived(guest & ((1 << GuestBits) - 1), failed);
     }

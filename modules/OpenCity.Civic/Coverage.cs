@@ -82,7 +82,7 @@ public sealed class Coverage
             {
                 case var k when CivicSpecs.IsPark(k) && _map.Buildings.HasUtilities(b.Id):
                     Reach.SpreadBestTwo(b.Cell, b.Size, CivicSpecs.ParkRadius(k), CivicSpecs.ParkBonus(k), _parkBonus, _parkSecond);
-                    Reach.Mark(b.Cell, b.Size, CivicSpecs.ParkRadius(k), _parkNear);
+                    MarkPark(b);
                     _parks.Add(b.Id);
                     break;
                 case BuildingKind.ElementarySchool when _map.Open(b):
@@ -117,6 +117,14 @@ public sealed class Coverage
         Police = new(_policeNear, Math.Min(1f, police / (float)pop));
         Fire = new(_fireNear, Math.Min(1f, fire / (float)pop));
         Clinic = new(_clinicNear, Math.Min(1f, clinic / (float)pop));
+    }
+
+    private void MarkPark(in Lot park)
+    {
+        var radius = CivicSpecs.ParkRadius(park.Kind);
+        for (var dy = -radius; dy < park.Size + radius; dy++)
+        for (var dx = -radius; dx < park.Size + radius; dx++)
+            if (new Int2(park.Cell.X + dx, park.Cell.Y + dy) is var c && Grid.InBounds(c) && CivicSpecs.ParkCovers(park.Kind, park.Cell, park.Size, c)) _parkNear[Grid.Index(c)] = true;
     }
 
     /// <summary>Takes down how schooled the people of every home are.</summary>

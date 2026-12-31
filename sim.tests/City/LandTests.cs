@@ -114,7 +114,8 @@ public class LandTests
         // left out of the town on purpose, as many tests and the bench are measured against it: built here instead, along a street in its east half
         var (x, y) = (DemoCity.WestX + 31, Grid.Size / 2 - 20 + 6);
         (BuildingKind Kind, Int2 At)[] leftOut = [(BuildingKind.CoachTerminal, new(x, y)), (BuildingKind.CarPark, new(x + 5, y)), (BuildingKind.ParkingGarage, new(x, y + 5))];
-        var missing = Enum.GetValues<BuildingKind>().Where(k => k is not (BuildingKind.Zoned or BuildingKind.MetroPortal) && !w.Buildings.Any(b => b?.Kind == k));
+        // a service point needs a walking street and a landmark has to be earned, see WalkwayTests and SignatureTests
+        var missing = Enum.GetValues<BuildingKind>().Where(k => k is not (BuildingKind.Zoned or BuildingKind.MetroPortal or BuildingKind.ServicePoint) && !Specs.IsSignature(k) && !w.Buildings.Any(b => b?.Kind == k));
         Assert.Equal(leftOut.Select(l => l.Kind), missing);
 
         w.Budget.Money = 1_000_000;

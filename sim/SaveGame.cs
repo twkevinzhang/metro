@@ -99,6 +99,8 @@ public static class SaveGame
         /// <summary>The takings of the event under way. Its guests on the road or inside are not saved: they are taken not to have come.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SavedCrowd? Crowd { get; set; }
+        /// <summary>The convention center; null in a city without one.</summary>
+        public SavedFair? Fair { get; set; }
         /// <summary>How happy the city is, and the protest under way; null before the first midnight with people, and in saves made before there was happiness.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MoodData? Mood { get; set; }
@@ -396,6 +398,7 @@ public static class SaveGame
             LastEvents = w.Budget.LastEvents,
             Events = w.Bookings.Capture(),
             Crowd = w.Crowd.Capture(),
+            Fair = w.CaptureFair(),
             Mood = w.CaptureMood(),
             Trips = w.Trips.Capture(),
             Jams = w.Jams.Capture(),

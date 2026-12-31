@@ -50,6 +50,8 @@ public static partial class Models
             case BuildingKind.Playground: Playground(); break;
             case BuildingKind.AmusementPark: AmusementPark(); break;
             case BuildingKind.SportsPark: SportsPark(); break;
+            case BuildingKind.CentralPark: CentralPark(); break;
+            case BuildingKind.ConventionCenter: ConventionCenter(); break;
             default:
                 var half = Specs.Size(kind) * Grid.CellMeters / 2f - 1;
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));
