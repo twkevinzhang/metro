@@ -18,12 +18,12 @@ internal sealed partial class ZonedLot
     {
         var h = 40 + R(3) * 46;
         // brick and stone with cornices and pointed tops, or plaster and concrete with flat and slanted ones
-        var classic = Chance(20, 0.42f);
-        var wall = Palette.Tower(H(11));
+        var classic = Style.Classic;
+        var wall = Paint(11);
         var wall2 = wall.Lerp(Chance(12, 0.5f) ? White : Dark, 0.3f);
-        var mat = classic ? Chance(13, 0.7f) ? MBrick : MPlaster : Chance(13, 0.55f) ? MPlaster : MConcrete;
+        var mat = Wall(13);
         var style = classic && Chance(23, 0.45f) ? StPunched : StFlats;
-        var trim = Chance(14, 0.7f) ? Stone : White;
+        var trim = Style.Trim;
         var accent = Palette.Accent(H(15));
         var glow = Chance(16, 0.35f) ? 1 + N(18, 3) + Hue(19) : 0;
         var side = Chance(1, 0.5f) ? 1 : -1;
@@ -43,7 +43,7 @@ internal sealed partial class ZonedLot
         var front = Foot(foot, lift, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, trim, wall2, classic, side);
         Lobby(front, accent);
 
-        var walls = (Walls)(classic ? N(24, 3) : N(24, 5));
+        var walls = (Walls)(classic ? N(24, 3) : Chance(24, Style.Glass) ? 4 : N(26, 4));
         var highest = 0;
         for (var i = 1; i < blocks.Count; i++) if (blocks[i].Y1 > blocks[highest].Y1) highest = i;
         for (var i = 0; i < blocks.Count; i++)
@@ -206,12 +206,12 @@ internal sealed partial class ZonedLot
                 y += 3.7f;
                 break;
             case 2:   // one slope
-                Roof(Part.Shed, true, b.X, y, b.Z, w, small * 0.5f, d, Palette.Roof(H(2)), side > 0 ? 0 : Mathf.Pi, wall);
+                Roof(Part.Shed, true, b.X, y, b.Z, w, small * 0.5f, d, RoofPaint(2), side > 0 ? 0 : Mathf.Pi, wall);
                 return;
             case 3:   // a pointed roof on a narrower storey
                 B(b.X, y, b.Z, w * 0.8f, 3.4f, d * 0.8f, wall, StPunched, MPlaster);
                 Cornice(b.X, y + 3.6f, b.Z, w * 0.8f, d * 0.8f, trim);
-                Roof(Part.Pyramid, true, b.X, y + 3.4f, b.Z, w * 0.82f, small * Mix(33, 0.45f, 1.1f), d * 0.82f, Palette.Roof(H(2)));
+                Roof(Part.Pyramid, true, b.X, y + 3.4f, b.Z, w * 0.82f, small * Mix(33, 0.45f, 1.1f), d * 0.82f, RoofPaint(2));
                 return;
             case 4:   // an open frame
             {
@@ -238,7 +238,7 @@ internal sealed partial class ZonedLot
             case 6:   // two steps and a lantern
                 B(b.X, y, b.Z, w * 0.7f, 4.2f, d * 0.7f, wall, StPunched, MPlaster);
                 B(b.X, y + 4.2f, b.Z, w * 0.42f, 3.6f, d * 0.42f, trim, StPunched, MPlaster);
-                Roof(Part.Pyramid, true, b.X, y + 7.8f, b.Z, w * 0.46f, 3.6f, d * 0.46f, Palette.Roof(H(2)));
+                Roof(Part.Pyramid, true, b.X, y + 7.8f, b.Z, w * 0.46f, 3.6f, d * 0.46f, RoofPaint(2));
                 Cyl(true, b.X, y + 10.8f, b.Z, 0.12f, 4, Steel);
                 return;
             default:

@@ -57,6 +57,7 @@ internal sealed partial class ZonedLot
         _far = far;
         _near = near;
         _s = b.Seed;
+        _look = b.Look;
         _dead = b.Abandoned;
         _dark = b.Abandoned || !b.Powered;
         _center = BuildingRenderer.Center(b.Cell);
@@ -81,7 +82,7 @@ internal sealed partial class ZonedLot
             _ => IndustryLot(b.Industry, b.Level),
         };
         var mall = b.Zone == ZoneType.Commercial;
-        Entrances(mall ? Palette.Pick(MallWalls, H(11)) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
+        Entrances(mall ? ShopWall(11) : Stone, mall ? MallSigns[N(15, MallSigns.Length)] : Palette.Accent(H(15)), mall);
         return ground;
     }
 
@@ -263,6 +264,5 @@ internal sealed partial class ZonedLot
         if (R(k) < 0.75f) D(x + 0.95f, y + 1.7f, z + 0.1f, 0.24f, 0.3f, 0.22f, White, StLamp);
     }
 
-    private int WallMat(int k) => R(k) < 0.34f ? MBrick : R(k) < 0.7f ? MPlaster : MSiding;
     private float Hue(int k) => 0.02f + 0.96f * R(k);
 }

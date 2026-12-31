@@ -30,7 +30,7 @@ public partial class Main
         int far = 0, near = 0;
         for (var i = 0; i < across * rows; i++)
         {
-            var model = _buildings.Portrait(ZoneType.Residential, false, IndustryKind.None, 3, 100 + i, out var t);
+            var model = _buildings.Portrait(ZoneType.Residential, false, IndustryKind.None, 3, 100 + i, out var t, null, i / across * 5);
             (far, near) = (far + t.Far, near + t.Near);
             row.AddChild(model);
             model.Position = new Vector3((38 + i % across * 1.5f) * 24, 0, (70 + i / across * 2.6f) * 24);
@@ -52,6 +52,17 @@ public partial class Main
         }
         await Look("5-front", new Vector3(42.4f * 24, 26, 75 * 24), 270, 22, 18);
         await Look("6-back", new Vector3(42.4f * 24, 26, 70 * 24), 270, 22, 198);
+        foreach (var child in row.GetChildren()) child.QueueFree();
+        // a street of every age: two blocks of homes from houses to towers, with a shop and a mall
+        for (var age = 0; age < Sim.Looks.Ages; age++)
+            for (var i = 0; i < 12; i++)
+            {
+                var (zone, low, level) = (i % 6) switch { 0 => (ZoneType.Residential, false, 1), 1 => (ZoneType.Commercial, true, 2), 4 => (ZoneType.Commercial, false, 2), 2 => (ZoneType.Residential, false, 2), _ => (ZoneType.Residential, false, 3) };
+                var model = _buildings.Portrait(zone, low, IndustryKind.None, (byte)level, 300 + age * 40 + i, out _, null, Sim.Looks.Of(age, i / 6 + age % 3));
+                row.AddChild(model);
+                model.Position = new Vector3((38 + i * 1.12f + i / 6) * 24, 0, (70 + age * 9) * 24);
+            }
+        for (var age = 0; age < Sim.Looks.Ages; age++) await Look($"7-age-{age + 1}", new Vector3(44.6f * 24, 26, (70 + age * 9) * 24), 235, 22, 14);
         row.QueueFree();
         _scenery.Visible = true;
         PlayDemo(DemoSize.Transit);

@@ -40,6 +40,7 @@ public sealed partial class SimWorld
         Occupy(i, b.Id);
         if (b.Zone == ZoneType.Industrial) b.Industry = Industry[i];
         else b.Low = b.Zone == ZoneType.Commercial && LowDensity[i];
+        Dress(b, Clock.Day + 1);
         OpenDoors(b);
         _grid.Connect(b.UtilityState, b.Doors, b.LoadPerLevel);
         return b;

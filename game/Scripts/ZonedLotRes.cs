@@ -12,9 +12,9 @@ internal sealed partial class ZonedLot
     /// <summary>What stands on the land before flats replace it.</summary>
     private Color Houses()
     {
-        var wall = Palette.House(H(11));
-        var roof = Palette.Roof(H(12));
-        var mat = WallMat(13);
+        var wall = Paint(11);
+        var roof = RoofPaint(12);
+        var mat = Wall(13);
         var trim = Chance(14, 0.75f) ? White : Dark;
         var door = Palette.Accent(H(15));
         var g = Chance(16, 0.5f) ? 1f : -1f;      // which side the drive is on
@@ -89,12 +89,12 @@ internal sealed partial class ZonedLot
             {
                 for (var i = -1; i <= 1; i++)
                 {
-                    var c = Palette.House(H(40 + i));
-                    var m = WallMat(44 + i);
+                    var c = Paint(40 + i);
+                    var m = Wall(44 + i);
                     var h = Mix(48 + i, 6f, 7.4f);
                     var x = i * 6.9f;
                     B(x, 0, -1.5f, 6.9f, h, 9, c, StHouse, m);
-                    Roof(Part.Gable, true, x, h, -1.5f, 6.9f, 2.7f, 9.7f, Palette.Roof(H(52 + i / 2)), 0, c);
+                    Roof(Part.Gable, true, x, h, -1.5f, 6.9f, 2.7f, 9.7f, RoofPaint(52 + i / 2), 0, c);
                     D(x + 3.45f, h - 0.3f, -1.5f, 0.35f, 2.4f, 10f, Stone);
                     D(x - 1.6f, 0, 3.7f, 1.7f, 0.6f, 1.5f, Stone);
                     D(x - 1.6f, 0.6f, 3.04f, 1f, 2.1f, 0.1f, Palette.Accent(H(56 + i)), StPlain, MPaint);
@@ -111,7 +111,7 @@ internal sealed partial class ZonedLot
             default:  // modern cube house with a carport
             {
                 float z0 = -2.5f;
-                var accent = Palette.House(H(41));
+                var accent = Paint(41);
                 B(-g * 1f, 0, z0, 12, 3.2f, 8.5f, White, StRibbon, MPlaster);
                 B(g * 1.4f, 3.2f, z0 - 0.6f, 7.4f, 3.1f, 6.4f, accent, StHouse, MSiding);
                 D(-g * 4.2f, 3.2f, z0 + 3.9f, 5.2f, 1f, 0.08f, GlassDark, StPlain, MPaint);
@@ -161,12 +161,12 @@ internal sealed partial class ZonedLot
     {
         var floors = 4 + N(3, 4);
         var h = floors * 3.1f;
-        var wall = Palette.Tower(H(11));
-        var wall2 = Palette.House(H(12));
-        var mat = R(13) < 0.5f ? MBrick : MPlaster;
-        var trim = Chance(14, 0.7f) ? Stone : White;
+        var wall = Paint(11);
+        var wall2 = Paint(12);
+        var mat = Wall(13);
+        var trim = Style.Trim;
         var accent = Palette.Accent(H(15));
-        var roof = Palette.Roof(H(16));
+        var roof = RoofPaint(16);
 
         switch (N(17, 5))
         {
