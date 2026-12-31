@@ -45,8 +45,9 @@ public class DemoSaveTests
         Assert.Contains(roads.Roads.Arterial, a => a != 0);
         Assert.Empty(transit.Roads.Ramps);
         Assert.True(transit.Metro.Lines.Count >= 3, $"{transit.Metro.Lines.Count} metro lines");
-        static int Spaces(SimWorld w) => w.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind)).Sum(b => w.ParkingOf(b!.Id).Spaces);
-        Assert.InRange(Spaces(transit), 1, Spaces(roads) / 2);
+        // for each person living there: the one on trains is the larger of the two
+        static float Spaces(SimWorld w) => w.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind)).Sum(b => w.ParkingOf(b!.Id).Spaces) / (float)w.Population;
+        Assert.InRange(Spaces(transit), 0.001f, Spaces(roads) / 2);
         // no bus leaves without a depot
         Assert.All(new[] { roads, transit }, w => Assert.All(new[] { BuildingKind.BusDepot, BuildingKind.CoachTerminal }, k => Assert.Contains(w.Buildings, b => b?.Kind == k)));
     }

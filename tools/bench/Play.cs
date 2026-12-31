@@ -324,7 +324,7 @@ internal static class SmallTown
     }
 }
 
-/// <summary>The large city: homes ahead of jobs, schools and parks as it grows, and a way out on every side before anybody needs it.</summary>
+/// <summary>The large city: homes ahead of jobs, schools and parks as it grows, and wide streets through it before anybody needs them.</summary>
 internal sealed partial class LargeCity
 {
     private const int X0 = 28, Y0 = 50;
@@ -380,11 +380,11 @@ internal sealed partial class LargeCity
             for (var y = x == 20 ? 92 : 82; y <= 96; y += 2) { p.Site(x + 1, y); p.Site(x - 2, y); }
             for (var y = 62; y <= 76; y += 2) { p.Site(x + 1, y); p.Site(x - 2, y); }
         }
-        // ways out before the rush needs them
-        p.Plan("gate south", () => p.Road(48, 80, 48, 159, 4), () => W.Population > 6_000);
+        // the wide streets through town before the rush needs them
+        p.Plan("street south", () => p.Road(48, 80, 48, Y0 + 60, 4), () => W.Population > 6_000);
         p.Plan("trumpet at the entry", () => Trumpet(80), () => W.Population > 8_000);
-        p.Plan("gate north", () => p.Road(48, 80, 48, 0, 4), () => W.Population > 12_000);
-        p.Plan("gate east", () => p.Road(28, 80, 159, 80, 6), () => W.Population > 18_000);
+        p.Plan("street north", () => p.Road(48, 80, 48, Y0, 4), () => W.Population > 12_000);
+        p.Plan("street east", () => p.Road(28, 80, X0 + 45, 80, 6), () => W.Population > 18_000);
         if (ring) { PlanRing(); return; }
         if (!highway) return;
         p.Plan("second street to the highway", () => p.Road(11, 100, 28, 100, 4) && Trumpet(100), () => W.Population > 24_000);
@@ -479,6 +479,9 @@ internal sealed partial class LargeCity
 
     private const int MetroAt = 28_000;
 
+    /// <summary>What a city that has earned the last stage puts everything aside for.</summary>
+    private void TakeTheMetro() => p.Plan("the metro, not a highway", () => p.Pay(SimWorld.LastStageCost, W.ChooseMetro, "metro"), () => W.MayChooseLast);
+
     /// <summary>Lays a metro to the doors of the headquarters before the streets fill up, plays on until every kind of industry has grown up, and hands over on a Wednesday.</summary>
     public static SimWorld Play(int seed)
     {
@@ -497,7 +500,7 @@ internal sealed partial class LargeCity
         return city.W;
     }
 
-    /// <summary>The same city on buses and trains: one street to the highway, buses along the main streets as soon as they are there, and then everything saved up for the metro. Handed over no sooner than after so many days, and a few days after the last line opens, for people to find the trains.</summary>
+    /// <summary>The same city on buses and trains: one street to the highway, buses along the main streets as soon as they are there, and once the city has earned the choice of the last stage everything saved up for the metro. Handed over no sooner than after so many days, and a few days after the last line opens, for people to find the trains.</summary>
     public static SimWorld PlayOnTransit(int seed, int days)
     {
         var city = new LargeCity(seed, 48_000, highway: false);
@@ -515,8 +518,8 @@ internal sealed partial class LargeCity
         city.Bus("north to south", 6_000, (48, 62), (48, 67), (48, 72), (48, 77), (48, 83), (48, 88), (48, 93), (48, 98));
         city.Bus("headquarters", 9_000, (30, 70), (36, 70), (41, 70), (46, 70), (51, 70), (56, 70), (61, 70));
         city.Bus("south side", 9_000, (30, 90), (36, 90), (41, 90), (46, 90), (51, 90), (56, 90), (61, 90));
-        // any sooner and the city is too small to pay for the trains
-        bool Town() => city.W.Population > MetroAt;
+        city.TakeTheMetro();
+        bool Town() => city.W.MetroOpen;
         city.MetroWhen("west to east", Town, new(37, 64), new(37, 74), new(47, 79), new(57, 74));
         city.p.Plan("coaches at a station", city.CoachesAtStation, () => city.W.Metro.Lines.Count > 0);
         city.MetroWhen("south", Town, new(32, 99), new(37, 89), new(47, 84), new(57, 89), new(57, 74));
@@ -556,18 +559,18 @@ internal sealed partial class LargeCity
         bool Station(Int2 s) => W.BuildingOn(s) is { Kind: BuildingKind.MetroStation };
         Func<bool>? Can(Func<bool> also) => ready == null ? null : () => ready() && also();
         foreach (var s in stops)
-            p.Plan($"station {s.X},{s.Y}", () => Station(s) || p.Pay(MetroNetwork.StationCost, () => W.PlaceStation(s), $"station {s}"), Can(() => Station(s) || W.CanPlaceStation(s)));
+            p.Plan($"station {s.X},{s.Y}", () => Station(s) || p.Pay(W.MetroBill(MetroNetwork.StationCost), () => W.PlaceStation(s), $"station {s}"), Can(() => Station(s) || W.CanPlaceStation(s)));
         var line = -1;
         p.Plan($"line {name}", () =>
         {
-            if (!p.Pay(W.QuoteMetroLine(stops, false), () => W.CreateMetroLine(stops, false), $"line {name}")) return false;
+            if (!p.Pay(W.MetroBill(W.QuoteMetroLine(stops, false)), () => W.CreateMetroLine(stops, false), $"line {name}")) return false;
             line = W.Metro.Lines[^1].Id;
             return true;
         }, Can(() => stops.All(Station)));
         for (var n = MetroNetwork.DefaultTrains + 2; n <= MetroNetwork.MaxTrains; n += 2)
         {
             var trains = n;
-            p.Plan($"{name}: {trains} trains", () => p.Pay(2 * MetroNetwork.TrainCost, () => { W.SetMetroTrains(line, trains); return true; }, "trains"), Can(() => line >= 0 && W.Metro.Lines.First(l => l.Id == line).Trains == trains - 2));
+            p.Plan($"{name}: {trains} trains", () => p.Pay(W.MetroBill(2 * MetroNetwork.TrainCost), () => { W.SetMetroTrains(line, trains); return true; }, "trains"), Can(() => line >= 0 && W.Metro.Lines.First(l => l.Id == line).Trains == trains - 2));
         }
     }
 }

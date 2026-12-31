@@ -17,6 +17,7 @@ internal sealed class CarParks(Player p, Func<IEnumerable<Int2>> lots, int patie
     public bool Park()
     {
         if (_parkDay != p.Day) (_parkDay, _parksToday) = (p.Day, 0);
+        ClearShutOff();
         while (_parksToday < CarParksADay)
         {
             var needs = new Dictionary<int, int>();
@@ -39,6 +40,13 @@ internal sealed class CarParks(Player p, Func<IEnumerable<Int2>> lots, int patie
             p.Say($"{kind} at {at.At} for {at.Serves.Count} buildings{(at.Gone > 0 ? $", {at.Gone} people had to go" : "")}");
         }
         return true;
+    }
+
+    /// <summary>A ramp laid along the gate of a car park shuts it off: it comes down, for it only costs money from then on.</summary>
+    private void ClearShutOff()
+    {
+        foreach (var lot in W.Buildings.Where(b => b is not null && Specs.IsCarPark(b.Kind) && b.AccessCell < 0).Select(b => b!).ToList())
+            if (W.Budget.Money >= Specs.BulldozeCost + p.Reserve && W.Bulldoze(lot.Cell, lot.Cell, new Scope(Kinds: lot.Kind))) p.Say($"pulled down a {lot.Kind} at {lot.Cell} that nobody gets into any more");
     }
 
     private bool JustHelped(int building) => _spacesFor.TryGetValue(building, out var day) && p.Day < day + SpaceDays;

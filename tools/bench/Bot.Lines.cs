@@ -62,7 +62,7 @@ internal static partial class Bots
             var from = full.Stations.Select(id => W.Buildings[id]!).Where(b => b.Kind == BuildingKind.MetroStation).MaxBy(b => b.BoardedYesterday)!.Cell;
             if (Best(Cells.Where(W.CanPlaceStation), people) is not { } to || W.QuoteLinkStation(to, -1, from) is not { Why: Obstacle.None } on) return false;
             var before = W.Metro.Lines.Count;
-            if (!Pay(on.Cost, () => W.LinkStation(to, -1, from))) return false;
+            if (!Pay(W.MetroBill(on.Cost), () => W.LinkStation(to, -1, from))) return false;
             if (W.Metro.Lines.Count > before) Say($"metro line {W.Metro.Lines[^1].Id} from {from.X},{from.Y} to {to.X},{to.Y}, line {full.Id} is full: {Came}% at work, {Commute} minutes");
             else Say($"metro station at {to.X},{to.Y} on a line close by: {Came}% at work, {Commute} minutes");
             return true;
@@ -117,7 +117,7 @@ internal static partial class Bots
             foreach (var (at, blocks, _) in spots.OrderByDescending(s => s.Blocks).ThenBy(s => s.Far).ThenBy(s => Grid.Index(s.At)))
             {
                 if (W.QuoteLinkStation(at, line.Id, null) is not { Why: Obstacle.None } on) continue;
-                if (!Pay(on.Cost, () => W.LinkStation(at, line.Id))) return false;
+                if (!Pay(W.MetroBill(on.Cost), () => W.LinkStation(at, line.Id))) return false;
                 _edgeDay = W.Clock.Day;
                 Say($"metro line {line.Id} ahead to {at.X},{at.Y}, {blocks} free blocks there");
                 return true;

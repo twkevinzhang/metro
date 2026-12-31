@@ -10,8 +10,8 @@ using OpenCity.Sim;
 // `overbuild` builds too much of one kind of industry in a city and drives it for some days, see Overbuild.cs.
 // `bots` has players of several habits build cities from nothing, looking every morning at what is wanted, see Bot.cs.
 // `check` tells whether a change left the simulation as it was, see Check.cs.
-// the bots and the scenarios of the metro are older than the choice at the last stage
-SimWorld.MetroFromTheStart = true;
+// the scenarios of the metro are older than the choice at the last stage; whoever plays a city goes by it, unless told `--metro-from-the-start`
+SimWorld.MetroFromTheStart = args.FirstOrDefault() is not ("play" or "bots") || args.Contains("--metro-from-the-start");
 if (args.FirstOrDefault() == "sweep") return Sweep.Run(args[1..]);
 if (args.FirstOrDefault() == "check") return Check.Run(args[1..]);
 if (args.FirstOrDefault() == "play") return Play.Run(args[1..]);
