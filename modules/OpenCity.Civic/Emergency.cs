@@ -208,7 +208,7 @@ public sealed class Emergency
             for (var dx = -r; dx < b.Size + r; dx++)
             {
                 var c = new Int2(b.Cell.X + dx, b.Cell.Y + dy);
-                if (Grid.InBounds(c) && (!plant || Reach.Covers(b.Cell, b.Size, c, r))) _dirtNear[Grid.Index(c)] += dirt;
+                if (Grid.InBounds(c) && (!plant || Reach.Beside(b.Cell, b.Size, c, r))) _dirtNear[Grid.Index(c)] += dirt;
             }
         }
     }

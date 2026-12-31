@@ -56,6 +56,11 @@ public static class SaveGame
         public byte[]? LowDensity { get; set; }
         public List<int>? Highway { get; set; }
         public int? OutsideCell2 { get; set; }
+        /// <summary>What was chosen at the last stage; null in saves from before there was a choice.</summary>
+        public bool? MetroChosen { get; set; }
+        public long MetroCredit { get; set; }
+        public long TrainsOnCredit { get; set; }
+        public int? OwnHighwayEnd { get; set; }
         /// <summary>The cells where the highway passes over a street; null in saves made before there were interchanges.</summary>
         public List<int>? Interchanges { get; set; }
         /// <summary>What each of them is: kind, whether it is turned, cells of street laid with it to the west and to the east, which of its shapes a cloverleaf has (0 if it is not said), and whether it lies across. Null if they are all diamonds.</summary>
@@ -101,6 +106,22 @@ public static class SaveGame
         public SavedCrowd? Crowd { get; set; }
         /// <summary>The convention center; null in a city without one.</summary>
         public SavedFair? Fair { get; set; }
+        /// <summary>The wholesale market; null in a city without one. Then what it and the night market brought in over the last full day.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SavedWholesale? Wholesale { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastWholesale { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastNightMarket { get; set; }
+        /// <summary>The freight station and the airport; null in a city without them. Then what they brought in over the last full day.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SavedRail? Rail { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SavedAirport? Airport { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastRail { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long LastAirport { get; set; }
         /// <summary>How happy the city is, and the protest under way; null before the first midnight with people, and in saves made before there was happiness.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MoodData? Mood { get; set; }
@@ -207,7 +228,7 @@ public static class SaveGame
         public float[]? HoursRead { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public float[]? Hours { get; set; }
-        /// <summary>Malls only; null elsewhere and in saves made before malls counted their customers.</summary>
+        /// <summary>Malls, and the guests of the night market; null elsewhere and in saves made before malls counted their customers.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public MallData? Mall { get; set; }
         /// <summary>Null in saves made before buildings knew their density: what stands on low-density land and is still small was built that way.</summary>
@@ -290,6 +311,10 @@ public static class SaveGame
         public float? OutsideMinutes { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int[]? AfterWork { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Flown { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public float? FlightMinutes { get; set; }
     }
 
     public sealed class ResidentData
@@ -404,11 +429,14 @@ public static class SaveGame
             Jams = w.Jams.Capture(),
             Parking = w.NeedsParking,
         };
+        w.CaptureLastStage(d);
+        w.CaptureMarkets(d);
+        w.CapturePorts(d);
         var travelling = w.Life.OnTheWayToWork();
         foreach (var b in w.Buildings)
         {
             if (b is null) continue;
-            var (hoursRead, hours) = b.Kind == BuildingKind.Zoned ? b.LastDay.Capture() : (null!, null!);
+            var (hoursRead, hours) = b.Kind is BuildingKind.Zoned or BuildingKind.NightMarket ? b.LastDay.Capture() : (null!, null!);
             d.Buildings.Add(new BuildingData
             {
                 HoursRead = hoursRead, Hours = hours, Past = PastDay.Capture(b.Past),
@@ -434,7 +462,7 @@ public static class SaveGame
                 Packed = b.Packed < 0 ? null : b.Packed,
                 Waiting = b.FirmState.Waiting + b.FirmState.Leaving,
                 DeliveryRatio = b.LastDeliveryRatio == 1f ? null : b.LastDeliveryRatio,
-                Mall = b.IsMall && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays, Outside = m.Outside, OutsideMinutes = m.OutsideMinutes, AfterWork = m.AfterWork } : null,
+                Mall = (b.IsMall || b.Kind == BuildingKind.NightMarket) && b.MallState.Capture() is var m ? new() { Stock = m.Stock, Empty = m.Empty, Loads = m.Loads, Recent = m.Recent, Today = m.Today, Yesterday = m.Yesterday, OpenAllDay = m.OpenAllDay, Grace = m.Grace, WeakDays = m.WeakDays, Outside = m.Outside, OutsideMinutes = m.OutsideMinutes, AfterWork = m.AfterWork, Flown = m.Flown, FlightMinutes = m.FlightMinutes } : null,
             });
         }
         foreach (var r in w.Life.Capture())

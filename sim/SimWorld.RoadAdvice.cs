@@ -25,14 +25,14 @@ public sealed partial class SimWorld
 
     private RoadTip TipOnRoads((int Highway, int Streets) jams)
     {
-        if (jams is (0, 0)) return RoadTip.Transit;
-        if (jams.Highway <= jams.Streets) return RoadTip.Widen;
+        if (jams is (0, 0)) return MetroOpen ? RoadTip.Transit : RoadTip.Buses;
+        if (jams.Highway <= jams.Streets) return MetroOpen ? RoadTip.Widen : RoadTip.WidenOrBuses;
         int lights = 0, doors = 0;
         for (var cell = 0; cell < Grid.CellCount; cell++)
             if (Roads.Highway[cell] && Roads.HasLights(cell)) lights++;
         foreach (var i in Roads.Interchanges)
             if (Roads.Highway[Grid.Index(i.Centre)]) doors++;
-        return lights == 0 ? RoadTip.AnotherDoor : lights == 1 && doors == 0 && Gates.All(IsFixedGate) ? RoadTip.OnlyDoor : RoadTip.Interchange;
+        return lights == 0 ? RoadTip.AnotherDoor : lights == 1 && doors == 0 ? RoadTip.OnlyDoor : RoadTip.Interchange;
     }
 
     /// <summary>Cells of road that are jammed in at least one direction.</summary>

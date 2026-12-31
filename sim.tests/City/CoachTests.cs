@@ -13,7 +13,8 @@ public class CoachTests
         var w = SimWorld.CreateNew(11);
         Array.Clear(w.Water);
         w.Budget.Money = 5_000_000;
-        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(ownGate ? East : 100, Y), 4);
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(100, Y), 4);
+        if (ownGate) w.OpenEdgeForTests(new(101, Y), new(East, Y), 4);
         w.PlaceUtility(new(60, Y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(62, Y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(64, Y + 1), BuildingKind.SewagePlant);

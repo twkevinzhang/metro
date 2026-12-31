@@ -170,14 +170,14 @@ internal static class Check
         return Drive(w, 1, log);
     }
 
-    /// <summary>Streets that go, turn one-way and lead out of the map while people drive on them.</summary>
+    /// <summary>Streets that go, turn one-way and cross the highway while people drive on them.</summary>
     private static List<string> RoadWorks(SimWorld w)
     {
         var log = Drive(w, 2);
         int x0 = DemoCity.WestX, y0 = Grid.Size / 2 - 20;
         w.Bulldoze(new(x0 + 15, y0 + 6), new(x0 + 15, y0 + 9));
         w.ToggleOneWay(new(x0 + 25, y0 + 12));
-        w.PlaceRoad(new(x0, y0 + 40), new(0, y0 + 40), 2);
+        w.PlaceRoad(new(x0, y0 + 40), new(1, y0 + 40), 2);
         return Drive(w, 2, log);
     }
 
@@ -200,7 +200,7 @@ internal static class Check
         var figures = FormattableString.Invariant($"""
             {w.DemandR:R} {w.DemandC:R} {w.DemandI:R} {w.Jobs} {w.Employed} {w.Unemployed} {w.OutsideJobs} {w.PowerSpare} {w.WaterSpare} {w.SewerSpare}
             {w.BusesOut} {w.BusTripsInProgress} {w.BusRidersGaveUp} {w.MetroTripsInProgress} {w.MetroRidersGaveUp} {w.TransfersToday} {w.WaitingForCompany} {w.PeopleInCars}
-            {w.CrimeRate:R} {w.CaughtToday} {w.PatrolCarsOut} {w.HealthRate:R} {w.FiresOutToday} {w.BurnedToday} {w.TreatedToday} {w.MissedToday} {w.Education:R} {w.ThroughToday} {w.QueuedOutside}
+            {w.CrimeRate:R} {w.CaughtToday} {w.PatrolCarsOut} {w.HealthRate:R} {w.FiresOutToday} {w.BurnedToday} {w.TreatedToday} {w.MissedToday} {w.Education:R} {w.ThroughToday}
             """);
         var seen = FormattableString.Invariant($"day {w.Clock.Day} {w.Clock.MinuteOfDay / 60:00}h people={w.Population} cars={w.Traffic.Count} derelict={w.Buildings.Count(b => b is { Abandoned: true })} lots={w.Buildings.Count(b => b is not null)} ")
             + $"bus={w.BusRidersWaiting} metro={w.Metro.RidersToday} trucks={w.GarbageTrucksOut} deliveries={w.DeliveriesOut} visitors={w.VisitorCarsOut} crimes={w.CrimesToday} fires={w.FiresToday} calls={w.CallsToday}";

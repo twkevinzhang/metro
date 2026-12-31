@@ -6,7 +6,7 @@ using OpenCity.Sim;
 
 namespace OpenCity.Game;
 
-public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage, Walkway, Footbridge, ServicePoint, CentralPark, ConventionCenter }
+public enum Tool { Inspect, Road2, Road4, Road6, Ramp, OneWay, Diamond, Trumpet, Cloverleaf, Bulldoze, ZoneR, ZoneC, IndM, IndL, IndE, IndH, Power, Water, Sewage, Dump, Station, MetroLine, BusStop, BusLine, BusLane, School1, School2, University, ParkS, ParkL, Police, Fire, Clinic, Playground, Sports, Amusement, Move, BusDepot, CopyZones, Roundabout, Event, SmallRoundabout, LargeRoundabout, Crosswalk, Arterial, CoachTerminal, CarPark, ParkingGarage, Walkway, Footbridge, ServicePoint, CentralPark, ConventionCenter, OwnHighway, TakeMetro, NightMarket, WholesaleMarket, FreightStation, Airport }
 
 /// <summary>Turns mouse gestures into sim commands, with a ghost preview and a live cost.</summary>
 public partial class ToolController : Node3D
@@ -70,6 +70,10 @@ public partial class ToolController : Node3D
         Tool.Amusement => BuildingKind.AmusementPark,
         Tool.CentralPark => BuildingKind.CentralPark,
         Tool.ConventionCenter => BuildingKind.ConventionCenter,
+        Tool.NightMarket => BuildingKind.NightMarket,
+        Tool.WholesaleMarket => BuildingKind.WholesaleMarket,
+        Tool.FreightStation => BuildingKind.FreightStation,
+        Tool.Airport => BuildingKind.Airport,
         _ => null,
     };
 
@@ -81,7 +85,7 @@ public partial class ToolController : Node3D
         // its students come from the whole city, so the whole map lights up
         BuildingKind.University => Grid.Size * 3 / 2,
         // it goes by blocks, not as the crow flies: the preview lights up the cells
-        BuildingKind.CentralPark => 0,
+        BuildingKind.CentralPark or BuildingKind.Airport => 0,
         var park when Specs.IsPark(park) => Specs.ParkRadius(park),
         BuildingKind.PoliceStation or BuildingKind.FireStation or BuildingKind.Clinic => Specs.ServiceRadius,
         // what counts is who walks there and who lacks spaces, and that has its own colours
@@ -108,10 +112,18 @@ public partial class ToolController : Node3D
     /// <summary>How many buildings no car would get to any more, and how many of them no service point reaches.</summary>
     public int PreviewOnFoot { get; private set; }
     public int PreviewUnserved { get; private set; }
-    /// <summary>How many apartments the central park in hand would make happy enough for the last level; null without one, and where it cannot stand.</summary>
+    /// <summary>How many apartments the landmark in hand would let grow to the last level; null without one that does, and where it cannot stand.</summary>
     public int? PreviewLifted { get; private set; }
     /// <summary>Game minutes from outside to the convention center in hand; null without one, and where it cannot stand.</summary>
     public float? PreviewMinutes { get; private set; }
+    /// <summary>People a night at the night market in hand; null without one, and where it cannot stand.</summary>
+    public int? PreviewGuests { get; private set; }
+    /// <summary>Malls the lorries of the wholesale market in hand would get to, and the game minutes there; null without one, and where it cannot stand.</summary>
+    public (int Count, float Minutes)? PreviewMalls { get; private set; }
+    /// <summary>The same for the logistics parks that could use the freight station in hand, and how many would, the highway being further for them.</summary>
+    public (int Count, float Minutes, int Sooner)? PreviewParks { get; private set; }
+    /// <summary>People a day who would fly in to shop at the airport in hand, and the apartments it would make unhealthy; null without one, and where it cannot stand.</summary>
+    public (int Guests, int Homes)? PreviewFlights { get; private set; }
     /// <summary>The buildings that make way for the thing in hand, by the key of their name; the most frequent first.</summary>
     public IReadOnlyList<(string Name, int Count)> PreviewGone { get; private set; } = [];
     /// <summary>The name of the building it may not take the place of, when that is <see cref="PreviewWhy"/>.</summary>
@@ -528,12 +540,8 @@ public partial class ToolController : Node3D
             CommitMove(h);
             return;
         }
-        if (Tool == Tool.Event)
-        {
-            // an event is held at a place that stands already: the click says which
-            _main.PickEventVenue(h);
-            return;
-        }
+        // an event is held at a place that stands already
+        if (Tool == Tool.Event) return;
         if (Links(Tool))
         {
             CommitLink(h);
@@ -561,6 +569,11 @@ public partial class ToolController : Node3D
             RoadLegs(a, h, _legs);
             _main.Host.Enqueue(new Together([.. _legs.Select(l => (ISimCommand)(Tool == Tool.OneWay ? new PlaceOneWay(l.Item1, l.Item2, Raised) : Raised ? new PlaceDeck(l.Item1, l.Item2, Lanes(Tool)) : new PlaceRoad(l.Item1, l.Item2, Lanes(Tool))))]));
             _lastPreviewEnd = null;
+            return;
+        }
+        if (Tool == Tool.OwnHighway)
+        {
+            CommitHighway(a, h);
             return;
         }
         if (Tool == Tool.Walkway)
@@ -603,13 +616,14 @@ public partial class ToolController : Node3D
         if (cmd is PlaceUtility { Kind: var landmark } && Specs.IsSignature(landmark))
         {
             var ready = false;
-            _main.Host.ReadLocked(w => ready = w.MayChooseSignature && w.CanPlace(h, landmark) && w.Budget.Money >= Specs.UtilityCost(landmark));
+            _main.Host.ReadLocked(w => ready = w.MayChoose(Specs.StageOf(landmark)) && w.CanPlace(h, landmark) && w.Budget.Money >= Specs.UtilityCost(landmark));
             if (ready)
             {
                 // there is no way back from this one
                 var build = cmd;
                 cmd = null;
-                var other = landmark == BuildingKind.CentralPark ? BuildingKind.ConventionCenter : BuildingKind.CentralPark;
+                var both = Specs.LandmarksOf(Specs.StageOf(landmark));
+                var other = both[0] == landmark ? both[1] : both[0];
                 _main.Ask($"ask.{landmark}", $"${Specs.UtilityCost(landmark):#,0}\n{string.Format(L10n.T("ask.signature.d"), L10n.T(other.ToString()))}", () =>
                 {
                     _main.Host.Enqueue(build);
@@ -721,7 +735,7 @@ public partial class ToolController : Node3D
         {
             if (!w.CanMove(id, to)) return;
             var cost = w.QuoteMove(id, to);
-            if (w.Buildings[id]!.Kind == BuildingKind.MetroStation) quote = new MetroQuote("pay.move", cost, w.QuoteMoveDaily(id, to));
+            if (w.Buildings[id]!.Kind == BuildingKind.MetroStation) quote = new MetroQuote("pay.move", cost, w.QuoteMoveDaily(id, to), InCash: true);
             else ready = cost <= w.Budget.Money;
         });
         void Put(bool bond)
@@ -804,7 +818,7 @@ public partial class ToolController : Node3D
             NextStop = null;
             PendingVersion++;
         }
-        PreviewDaily = 0;
+        (PreviewDaily, PreviewLoose) = (0, false);
         if (Hover is null || !Links(Tool)) SetLink(null);
         if (Hover is not { } h || Tool == Tool.Inspect)
         {
@@ -813,7 +827,7 @@ public partial class ToolController : Node3D
             HideReach();
             PreviewCost = 0;
             PreviewJunctions = 0;
-            (PreviewLifted, PreviewMinutes) = (null, null);
+            (PreviewLifted, PreviewMinutes, PreviewGuests, PreviewMalls, PreviewParks, PreviewFlights) = (null, null, null, null, null, null);
             PreviewWhy = Obstacle.None;
             PreviewGone = [];
             PreviewInWay = null;
@@ -831,7 +845,7 @@ public partial class ToolController : Node3D
                 return;
             }
         }
-        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk or Tool.Arterial or Tool.Walkway or Tool.Footbridge)
+        if (Placed(Tool) is not null || Tool == Tool.Move || Shape(Tool) is not null || Circle(Tool) is not null || IsRoad(Tool) || Tool is Tool.ZoneR or Tool.ZoneC or Tool.IndM or Tool.IndL or Tool.IndE or Tool.IndH or Tool.CopyZones or Tool.Ramp or Tool.Bulldoze or Tool.BusStop or Tool.Crosswalk or Tool.Arterial or Tool.Walkway or Tool.Footbridge or Tool.OwnHighway)
         {
             // whether a lot is free changes as the city does, not only as the mouse moves
             var version = 0;
@@ -839,6 +853,7 @@ public partial class ToolController : Node3D
             if (version != _lastCityVersion) _lastPreviewEnd = null;
             _lastCityVersion = version;
         }
+        if (_asked is not null && !_main.Asking) (_asked, _lastPreviewEnd) = (null, null);
         if (_lastDomain != _main.Domains.Current) _lastPreviewEnd = null;
         _lastDomain = _main.Domains.Current;
         if (_lastPreviewEnd == h && _lastPreviewStart == _dragStart && _lastPreviewTool == Tool)
@@ -871,7 +886,7 @@ public partial class ToolController : Node3D
         PreviewOnFoot = PreviewUnserved = 0;
         PreviewAloft = false;
         PreviewJunctions = 0;
-        (PreviewLifted, PreviewMinutes) = (null, null);
+        (PreviewLifted, PreviewMinutes, PreviewGuests, PreviewMalls, PreviewParks, PreviewFlights) = (null, null, null, null, null, null);
         switch (Tool)
         {
             case Tool.Road2 or Tool.Road4 or Tool.Road6:
@@ -1000,6 +1015,12 @@ public partial class ToolController : Node3D
                 });
                 break;
             }
+            case Tool.OwnHighway:
+                PreviewHighway(a, h, cells, tints = [], out cost);
+                blocked = PreviewWhy != Obstacle.None;
+                col = new Color(0.4f, 1f, 0.5f, 0.6f);
+                height = 0.6f;
+                break;
             case Tool.Bulldoze:
             {
                 Rect(a, h, cells);
@@ -1083,30 +1104,54 @@ public partial class ToolController : Node3D
                             tints.Add(new Color(0.3f, 0.95f, 0.45f, 0.65f));
                         }
                     });
-                if (kind == BuildingKind.CentralPark && !blocked)
+                if (kind is BuildingKind.CentralPark or BuildingKind.NightMarket && !blocked)
                     // how far it reaches, and the apartments that would grow for it
                     _main.Host.ReadLocked(w =>
                     {
                         tints = cells.ConvertAll(_ => new Color(0.5f, 0.85f, 1f, 0.3f));
-                        var reach = CivicSpecs.CentralParkRadius;
+                        var park = kind == BuildingKind.CentralPark;
+                        var reach = park ? CivicSpecs.CentralParkRadius : LandSpecs.BustleRadius;
                         for (var y = h.Y - reach; y < h.Y + size + reach; y++)
                         for (var x = h.X - reach; x < h.X + size + reach; x++)
                         {
                             var c = new Int2(x, y);
-                            if (!Grid.InBounds(c) || !CivicSpecs.ParkCovers(kind, h, size, c) || x >= h.X && x < h.X + size && y >= h.Y && y < h.Y + size) continue;
+                            if (!Grid.InBounds(c) || !(park ? CivicSpecs.ParkCovers(kind, h, size, c) : Bustle.Reaches(h, size, c)) || x >= h.X && x < h.X + size && y >= h.Y && y < h.Y + size) continue;
                             cells.Add(c);
                             tints.Add(new Color(0.35f, 0.95f, 0.45f, 0.22f));
                         }
                         walls = cells.Count;
-                        var lifted = w.LiftedByPark(h);
+                        var lifted = park ? w.LiftedByPark(h) : w.LiftedByNightMarket(h);
+                        if (!park) PreviewGuests = w.NightGuestsAt(h);
                         foreach (var b in lifted) Rect(b.Cell, b.Cell + new Int2(b.Size - 1, b.Size - 1), cells);
                         while (tints.Count < cells.Count) tints.Add(new Color(0.25f, 1f, 0.4f, 0.75f));
                         PreviewLifted = lifted.Count;
                     });
                 if (kind == BuildingKind.ConventionCenter && !blocked) _main.Host.ReadLocked(w => PreviewMinutes = w.FairMinutesAt(h));
+                if (kind == BuildingKind.FreightStation && !blocked) _main.Host.ReadLocked(w => PreviewParks = w.StationReach(h));
+                if (kind == BuildingKind.Airport && !blocked)
+                    // where nobody would want to live, and who does
+                    _main.Host.ReadLocked(w =>
+                    {
+                        tints = cells.ConvertAll(_ => new Color(0.5f, 0.85f, 1f, 0.3f));
+                        const int reach = CivicSpecs.DirtRadius;
+                        for (var y = h.Y - reach; y < h.Y + size + reach; y++)
+                        for (var x = h.X - reach; x < h.X + size + reach; x++)
+                        {
+                            var c = new Int2(x, y);
+                            if (!Grid.InBounds(c) || !OpenCity.Sim.Reach.Beside(h, size, c, reach) || x >= h.X && x < h.X + size && y >= h.Y && y < h.Y + size) continue;
+                            cells.Add(c);
+                            tints.Add(new Color(1f, 0.55f, 0.2f, 0.25f));
+                        }
+                        walls = cells.Count;
+                        var ill = w.DirtiedByAirport(h);
+                        foreach (var b in ill) Rect(b.Cell, b.Cell + new Int2(b.Size - 1, b.Size - 1), cells);
+                        while (tints.Count < cells.Count) tints.Add(new Color(1f, 0.3f, 0.15f, 0.7f));
+                        PreviewFlights = (w.FlightGuestsAt(h), ill.Count);
+                    });
+                if (kind == BuildingKind.WholesaleMarket && !blocked) _main.Host.ReadLocked(w => PreviewMalls = w.WholesaleReach(h));
                 // a station on a track wears the colour of the line it becomes a stop of
                 col = joins >= 0 ? new Color(Palette.MetroLine(joins), 0.85f) : new Color(0.5f, 0.85f, 1f, 0.3f);
-                height = kind is BuildingKind.ServicePoint or BuildingKind.CentralPark ? 0.4f : 0.15f;
+                height = kind is BuildingKind.ServicePoint or BuildingKind.CentralPark or BuildingKind.NightMarket or BuildingKind.Airport ? 0.4f : 0.15f;
                 var centre = CivicRenderer.Center(h, size);
                 var drawn = Models.Has(kind, faces);
                 _model.Mesh = Models.Build(kind, drawn ? faces : null);
@@ -1330,7 +1375,8 @@ public partial class ToolController : Node3D
         long money = 0;
         var bond = false;
         // metro works can go on a bond, so a lack of cash alone does not rule them out
-        _main.Host.ReadLocked(w => (money, bond) = (w.Budget.Money, (Tool is Tool.Station or Tool.MetroLine || carried == BuildingKind.MetroStation) && w.Budget.CanIssueBond(cost)));
+        _main.Host.ReadLocked(w => (money, bond) = (w.Budget.Money, (Tool is Tool.Station or Tool.MetroLine || carried == BuildingKind.MetroStation) && w.Budget.CanIssueBond(w.MetroBill(cost))));
+        if (Tool is Tool.Station or Tool.MetroLine) _main.Host.ReadLocked(w => money += w.MetroCredit);
         PreviewAffordable = cost <= money || bond;
         if (!PreviewAffordable || blocked) col = new Color(1f, 0.2f, 0.2f, 0.55f);
         var ghostTint = !PreviewAffordable || blocked ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.55f, 0.85f, 1f);
@@ -1386,6 +1432,7 @@ public partial class ToolController : Node3D
                 case Tool.Road2 or Tool.Road4 or Tool.Road6:
                     foreach (var (la, lb) in _legs) gone.UnionWith(Raised ? w.DisplacedByDeck(la, lb) : w.DisplacedByRoad(la, lb, Lanes(Tool)));
                     break;
+                case Tool.OwnHighway when (_asked ?? Straight(a, h)) is var line: gone = w.DisplacedByHighway(line.Edge, line.End); break;
                 case Tool.Walkway:
                     foreach (var (la, lb) in _legs) gone.UnionWith(w.DisplacedByRoad(la, lb, 2));
                     break;

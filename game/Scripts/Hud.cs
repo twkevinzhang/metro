@@ -461,22 +461,32 @@ public partial class Hud : CanvasLayer
         // one toolbar button that opens a tray of things to choose from: a picture of each, its name and price
         Container Tray(string icon, Color tint, string key, params Pick[] items)
         {
+            Container frow = TouchMode.On ? Columns(items.Length > 3 ? 2 : 1, 0) : new HBoxContainer();
+            if (!TouchMode.On) frow.AddThemeConstantOverride("separation", 8);
+            TrayOf(icon, tint, key, frow, _ => frow, items);
+            return frow;
+        }
+        void TrayOf(string icon, Color tint, string key, Container frow, Func<Pick, Container> holder, Pick[] items)
+        {
             var g = NewButton(row, icon, tint, 28, toggle: true);
             g.ButtonGroup = group;
             Tip(g, key);
             var fly = NewPanel(root);
             fly.Visible = false;
-            Container frow = TouchMode.On ? Columns(items.Length > 3 ? 2 : 1, 0) : new HBoxContainer();
-            if (!TouchMode.On) frow.AddThemeConstantOverride("separation", 8);
             fly.AddChild(frow);
             fly.AddThemeStyleboxOverride("panel", Tight());
             var cards = new ButtonGroup();
             foreach (var item in items)
             {
-                var card = NewCard(frow, item, tint);
+                var card = NewCard(holder(item), item, tint);
                 card.ButtonGroup = cards;
                 card.Pressed += () =>
                 {
+                    if (item.Tool == Tool.TakeMetro)
+                    {
+                        _main.Tools.AskMetro();
+                        return;
+                    }
                     if (item.Low is { } low && _main.Tools.LowDensity != low) _main.Tools.SetLowDensity(low);
                     if (item.Raised is { } raised) _main.Tools.SetRaised(raised);
                     _main.Tools.SetTool(item.Tool);
@@ -499,7 +509,6 @@ public partial class Hud : CanvasLayer
             _flyouts.Add((g, fly));
             Fold(fly);
             _trayDomains[fly] = Domains.Of(items[0].Tool);
-            return frow;
         }
         Pick P(Tool t) => new(t, (ToolController.Placed(t)?.ToString()) ?? t.ToString());
         var learn = new Color(0.72f, 0.6f, 1f);
@@ -563,13 +572,13 @@ public partial class Hud : CanvasLayer
         var bus = Tray("bus", Palette.Bus, "Bus", P(Tool.BusDepot), P(Tool.CoachTerminal), P(Tool.BusStop), new(Tool.BusLine, "BusLine", "busLine"), new(Tool.BusLane, "BusLane", "busLane", BusNetwork.LaneCostPerCell, PerCell: true));
         (_lineChoice ?? metro).AddChild(_metroLink = new LinkRow(_main.Tools, bus: false, id => _main.DeleteLine(id, metro: true)));
         (_lineChoice ?? bus).AddChild(_busLink = new LinkRow(_main.Tools, bus: true, id => _main.DeleteLine(id)));
+        _metroButton = _toolButtons[(Tool.Station, false)];
+        _metroTray = metro;
+        BuildCredit(metro);
         Localized(LinkTips);
         Gap();
         Events(row, root, group);
-        Tray("signature", SignatureTint, "Signature", P(Tool.CentralPark), P(Tool.ConventionCenter));
-        _signature = _toolButtons[(Tool.CentralPark, false)];
-        _signature.Visible = false;
-        _signature.Pressed += CountSignatures;
+        BuildStages((holder, frow, items) => TrayOf("signature", SignatureTint, "Signature", frow, holder, items));
         Gap();
         Add(Tool.Bulldoze, "bulldoze", new Color(1f, 0.55f, 0.45f));
         Add(Tool.CopyZones, "copy", new Color(0.6f, 0.85f, 1f));
@@ -584,7 +593,6 @@ public partial class Hud : CanvasLayer
     private PanelContainer _eventTray = null!;
     internal EventPanel EventTray => _events;
     private EventPins _eventPins = null!;
-    internal EventPins EventPins => _eventPins;
     private PanelContainer _eventsSoon = null!;
     private HBoxContainer _eventsSoonRow = null!;
     private string _soon = "";
@@ -605,9 +613,8 @@ public partial class Hud : CanvasLayer
             picked: () => _main.Tools.SetTool(Tool.Event),
             dropped: () => _main.Tools.Browse(Domain.Events),
             send: command => _main.Host.Enqueue(command),
-            look: LookAtVenue,
-            survey: LookAtAll);
-        _eventPins = new EventPins(venue => _events.PickVenue(venue));
+            look: LookAtVenue);
+        _eventPins = new EventPins();
         root.AddChild(_eventPins);
         // on the map: every panel goes over it
         root.MoveChild(_eventPins, 0);
@@ -643,28 +650,10 @@ public partial class Hud : CanvasLayer
         _eventChipText = NewLabel(chip, 15);
     }
 
-    /// <summary>A building was clicked while an event is in hand.</summary>
-    internal void PickEventVenue(int building, BuildingKind kind, bool road) => _events.PickVenue(building, kind, road);
-
     private void LookAtVenue(Int2 cell, int size)
     {
         _main.Rig.Target = CivicRenderer.Center(cell, size) with { Y = 0 };
         _main.Rig.Distance = Math.Min(_main.Rig.Distance, 700);
-    }
-
-    /// <summary>Moves back until every one of these places is on the screen and clear of the tray, if they are not already.</summary>
-    private void LookAtAll(List<Vector3> places)
-    {
-        var cam = _main.Rig.Camera;
-        var screen = GetViewport().GetVisibleRect().Size;
-        var clear = new Rect2(240, 120, screen.X - 300, screen.Y * 0.5f - 120);
-        if (places.Count == 0 || places.TrueForAll(p => !cam.IsPositionBehind(p) && clear.HasPoint(cam.UnprojectPosition(p)))) return;
-        Vector3 low = places[0], high = places[0];
-        foreach (var p in places) (low, high) = (low.Min(p), high.Max(p));
-        var back = Mathf.Clamp((high - low).Length() * 1.7f, 700, 3200);
-        // looking a little short of them leaves them in the upper half, above the tray
-        _main.Rig.Target = ((low + high) / 2) with { Y = 0 } + new Vector3(Mathf.Sin(_main.Rig.Yaw), 0, Mathf.Cos(_main.Rig.Yaw)) * (back * 0.1f);
-        _main.Rig.Distance = back;
     }
 
     /// <summary>What came of the order: an event that was booked is paid for in plain sight and shines wherever it is listed.</summary>
@@ -712,31 +701,28 @@ public partial class Hud : CanvasLayer
             _eventsSoonRow.RemoveChild(c);
             c.QueueFree();
         }
-        foreach (var b in d.Booked)
+        for (var i = 0; i < d.Booked.Count; i++)
         {
+            var (b, at) = (d.Booked[i], i);
             var chip = NewButton(_eventsSoonRow, EventPanel.Icon(b.Kind), EventPanel.Tint, 18);
             (chip.ExpandIcon, chip.IconAlignment, chip.Text, chip.TooltipText) = (false, HorizontalAlignment.Left, EventPanel.Until(b, d.Day), $"{EventPanel.Name(b.Kind, b.Size)}  {L10n.Date(b.Day + 1)} {L10n.Weekday(b.Day + 1)}");
             chip.AddThemeFontSizeOverride("font_size", 15);
             chip.AddThemeConstantOverride("icon_max_width", 18);
             chip.Pressed += () =>
             {
-                if (_eventPlaces.Find(p => p.Id == b.Venue && p.Kind == b.Kind) is { Size: > 0 } at) LookAtVenue(at.Cell, at.Size);
+                if (at < d.BookedAt.Count && d.BookedAt[at] is { } lot) LookAtVenue(lot.Cell, lot.Size);
                 else _main.Tools.Browse(Domain.Events);
             };
         }
     }
 
-    private List<(EventKind Kind, int Id, Int2 Cell, int Size)> _eventPlaces = [];
-
     private void ShowEvents(HudData d)
     {
-        _eventPlaces = d.EventPlaces;
         AnswerBooking(d);
         _events.Show(d);
         ShowSoon(d);
-        _eventPins.Show(d, _events.InHand is EventKind.Election ? null : _events.InHand, _events.Venue, _main.Rig.Camera, _events.GetParent<Control>().GetGlobalRect());
-        _main.Domains.EventInHand = _events.InHand;
-        _main.Domains.EventVenue = _events.Venue;
+        _eventPins.Show(d, _main.Rig.Camera);
+        LockEvents(d);
         _eventChip.Visible = d.EventOn is not null && d.EventAt is not null;
         if (d.EventOn is not { } on || d.EventAt is not { } at) return;
         _eventChipIcon.Texture = Icons.Texture(EventPanel.Icon(on.Kind), 36, EventPanel.Tint);
@@ -747,6 +733,20 @@ public partial class Hud : CanvasLayer
         _eventChip.Visible = !cam.IsPositionBehind(world);
         _eventChip.Position = cam.UnprojectPosition(world) - new Vector2(_eventChip.Size.X / 2, _eventChip.Size.Y);
     }
+
+    /// <summary>Events are grey until the city has a place to hold them at; what an older city has booked can still be looked up.</summary>
+    private void LockEvents(HudData d)
+    {
+        var button = _toolButtons[(Tool.Event, false)];
+        var shut = d.EventVenue is null && !d.EventVenueCutOff && d.Booked.Count == 0;
+        if (button.Disabled == shut) return;
+        button.Disabled = shut;
+        button.Modulate = new Color(1, 1, 1, shut ? 0.35f : 1);
+        button.TooltipText = EventsTip(shut);
+        if (shut && _eventTray.Visible) _main.Tools.PutAway();
+    }
+
+    private static string EventsTip(bool shut) => shut ? $"{L10n.T("Events")}\n{L10n.T("Events.locked")}" : L10n.Tip("Events");
 
     /// <summary>A toolbar button that shows a red dot while too many people are out of reach of its service.</summary>
     private sealed record Call(BuildingKind Service, string Key, Button Button, Control Dot);
@@ -799,7 +799,9 @@ public partial class Hud : CanvasLayer
             : kind is { } m ? Thumbs.Of(this, Models.Build(m), Specs.Size(m) * Grid.CellMeters, new Vector2I(296, 216))
             : industry != IndustryKind.None ? Thumbs.Of(this, _main.Portrait(industry, (byte)(industry == IndustryKind.Headquarters ? 1 : 2), 22), 30, new Vector2I(296, 216))
             : Thumbs.Of(this, BusRenderer.Shelter(), 6.4f, new Vector2I(296, 216));
-        var small = pick.Icon is not null;
+        // the choices of a stage are all alike in size
+        var staged = kind is { } mark && Specs.IsSignature(mark) || tool is Tool.TakeMetro or Tool.OwnHighway;
+        var small = pick.Icon is not null && !staged;
 
         var b = new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = CardSize(small) };
         TouchMode.Fit(b);
@@ -842,7 +844,7 @@ public partial class Hud : CanvasLayer
         // on a phone it is told beside the tool in hand
         run.Visible = !TouchMode.On;
         _runTexts[(tool, pick.Variant)] = run;
-        if (kind is { } landmark && Specs.IsSignature(landmark)) SignatureCard(col, landmark, money);
+        if (staged) SignatureCard(col, tool, money);
         Localized(() =>
         {
             name.Text = L10n.T(key);
@@ -1634,7 +1636,8 @@ public partial class Hud : CanvasLayer
                 : ToolController.Circle(tools.Tool) is not null && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.roundabout"
                 : tools.Tool == Tool.Arterial && tools.PreviewWhy == Obstacle.NoLights ? "why.NoLights.arterial"
                 : tools.Tool == Tool.Walkway && tools.PreviewWhy == Obstacle.NeedsCars ? "why.NeedsCars.walkway"
-                : tools.Tool is Tool.CentralPark or Tool.ConventionCenter && tools.PreviewWhy == Obstacle.Road ? "why.Road.signature"
+                : ToolController.Placed(tools.Tool) is { } mark && Specs.IsSignature(mark) && tools.PreviewWhy == Obstacle.Road ? "why.Road.signature"
+                : tools.Tool == Tool.OwnHighway && tools.PreviewWhy is (Obstacle.Highway or Obstacle.BusStop or Obstacle.Walkway) ? $"why.{tools.PreviewWhy}.own"
                 : "why." + tools.PreviewWhy);
             if (tools.PreviewInWay is { } inWay) _cost.Text = string.Format(L10n.T("why.Building.named"), L10n.T(inWay));
             _cost.AddThemeColorOverride("font_color", Colors.White);
@@ -1644,13 +1647,18 @@ public partial class Hud : CanvasLayer
             _cost.Position = (tools.Pointer + new Vector2(18, 12)).Min(GetViewport().GetVisibleRect().Size - _cost.Size);
         }
         // a bill on screen already says the price
-        else if ((tools.PreviewCost > 0 || tools.PreviewLifted is not null || tools.PreviewMinutes is not null || tools.PreviewGone.Count > 0 || tools.PreviewSkipsVerge || tools.PreviewOnFoot > 0) && tools.Hover is not null && !Asking && onMap)
+        else if ((tools.PreviewCost > 0 || tools.PreviewLifted is not null || tools.PreviewMinutes is not null || tools.PreviewMalls is not null || tools.PreviewParks is not null || tools.PreviewFlights is not null || tools.PreviewGone.Count > 0 || tools.PreviewSkipsVerge || tools.PreviewOnFoot > 0) && tools.Hover is not null && !Asking && onMap)
         {
             _cost.Visible = true;
             _cost.Text = tools.PreviewCost > 0 ? "-" + Fmt(tools.PreviewCost) : "";
             if (tools.PreviewJunctions > 0) _cost.Text = string.Format(L10n.T(tools.PreviewJunctions == 1 ? "arterial.junction" : "arterial.junctions"), tools.PreviewJunctions) + "\n" + _cost.Text;
             _cost.AddThemeColorOverride("font_color", tools.PreviewAffordable ? Colors.White : Palette.Bad);
             if (tools.PreviewDaily > 0) _cost.Text += $"\n−{Fmt(tools.PreviewDaily)}{L10n.T("perDay")}";
+            if (tools.PreviewLoose)
+            {
+                _cost.Text += "\n" + L10n.T("highway.loose");
+                _cost.AddThemeStyleboxOverride("normal", _whyBack);
+            }
             if (SignatureWord(tools) is { } worth)
             {
                 _cost.Text = worth + (_cost.Text == "" ? "" : "\n") + _cost.Text;

@@ -51,7 +51,12 @@ public static partial class Models
             case BuildingKind.AmusementPark: AmusementPark(); break;
             case BuildingKind.SportsPark: SportsPark(); break;
             case BuildingKind.CentralPark: CentralPark(); break;
+            // a picture of it shows it at its best hour; the one that stands in the city is dressed by the clock, see MarketRenderer
+            case BuildingKind.NightMarket: NightMarket(); if (faces is null) NightStalls(); break;
+            case BuildingKind.WholesaleMarket: WholesaleMarket(); if (faces is null) WholesaleNight(); break;
             case BuildingKind.ConventionCenter: ConventionCenter(); break;
+            case BuildingKind.FreightStation: FreightStation(); break;
+            case BuildingKind.Airport: Airport(); break;
             default:
                 var half = Specs.Size(kind) * Grid.CellMeters / 2f - 1;
                 Box(-half, 0, -half, half, 6, half, C(0xc9a27a));

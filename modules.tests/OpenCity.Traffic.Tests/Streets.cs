@@ -86,7 +86,7 @@ internal sealed class Streets
         {
             Tick++;
             Traffic.Step(Now, (float)SimClock.PhysicsPerTick);
-            Traffic.AdmitFromOutside(Tick, Now);
+            Traffic.AdmitFromOutside(Now);
             if (Tick % 1500 == 0) Traffic.RefreshCongestion();
         }
     }

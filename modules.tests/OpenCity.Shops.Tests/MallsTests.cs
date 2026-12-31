@@ -240,8 +240,9 @@ public class MallsTests
         Assert.Equal([10, 11], back.RecentCustomers);
         Assert.Equal([4, 5, 6, 0], back.ArrivedByYesterday);
         Assert.Equal([5, 6, 0], back.RecentOutsideLoads);
+        // no more than the shelves hold in a city with a wholesale market
         back.Restore(saved, level: 1);
-        Assert.Equal(15, back.Stock);
+        Assert.Equal(30, back.Stock);
     }
 
     [Fact]

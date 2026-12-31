@@ -59,10 +59,12 @@ public sealed partial class SimWorld
         }
         if (quote is { Loop: true, Builds: false } && !closes) return false;
         var (plan, near) = PlanStation(cell, line, from);
-        if (!Pay(quote.Cost, bond)) return false;
-        if (quote.Builds) Transit.Metro.AddStation(PutStop(cell, BuildingKind.MetroStation).Id, Clock.PhysicsSeconds);
-        foreach (var (id, joined) in near) Transit.Metro.Link(id, joined, i => BuildingAt[i], Clock.PhysicsSeconds);
-        if (line < 0 || near.Count == 0) Transit.Metro.Link(line, plan, i => BuildingAt[i], Clock.PhysicsSeconds);
+        if (!BuildMetro(quote.Cost, bond, () =>
+        {
+            if (quote.Builds) Transit.Metro.AddStation(PutStop(cell, BuildingKind.MetroStation).Id, Clock.PhysicsSeconds);
+            foreach (var (id, joined) in near) Transit.Metro.Link(id, joined, i => BuildingAt[i], Clock.PhysicsSeconds);
+            if (line < 0 || near.Count == 0) Transit.Metro.Link(line, plan, i => BuildingAt[i], Clock.PhysicsSeconds);
+        })) return false;
         Emit(SimEvent.Built);
         return true;
     }
@@ -84,8 +86,7 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Pay(plan.Works.Cost, bond)) return false;
-        Transit.Metro.Link(line, plan, i => BuildingAt[i], Clock.PhysicsSeconds);
+        if (!BuildMetro(plan.Works.Cost, bond, () => Transit.Metro.Link(line, plan, i => BuildingAt[i], Clock.PhysicsSeconds))) return false;
         Emit(SimEvent.Built);
         return true;
     }

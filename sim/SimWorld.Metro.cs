@@ -22,7 +22,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a station may stand here, money aside.</summary>
     public bool CanPlaceStation(Int2 cell) =>
-        CanPlace(cell, BuildingKind.MetroStation);
+        MetroOpen && CanPlace(cell, BuildingKind.MetroStation);
 
     /// <summary>Lines whose track passes under this cell.</summary>
     public List<int> MetroLinesUnder(Int2 cell) => Transit.Metro.LinesUnder(cell);
@@ -34,8 +34,7 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Pay(MetroNetwork.StationCost, bond)) return false;
-        Transit.Metro.AddStation(PutStop(cell, BuildingKind.MetroStation).Id, Clock.PhysicsSeconds);
+        if (!BuildMetro(MetroNetwork.StationCost, bond, () => Transit.Metro.AddStation(PutStop(cell, BuildingKind.MetroStation).Id, Clock.PhysicsSeconds))) return false;
         Emit(SimEvent.Built);
         return true;
     }
@@ -54,7 +53,7 @@ public sealed partial class SimWorld
         return b;
     }
 
-    private MetroPlan? PlanLine(Int2[] stations, bool loop) => StopsUnder(stations) is { } ids ? Transit.Metro.Plan(ids, loop) : null;
+    private MetroPlan? PlanLine(Int2[] stations, bool loop) => MetroOpen && StopsUnder(stations) is { } ids ? Transit.Metro.Plan(ids, loop) : null;
 
     private MetroPlan? PlanExtension(int lineId, Int2[] way) => StopsUnder(way) is { } ids ? Transit.Metro.PlanExtension(lineId, ids) : null;
 
@@ -75,9 +74,11 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Pay(plan.Works.Cost, bond)) return false;
-        BuildPortals(plan.Stops);
-        Transit.Metro.Open(plan, Clock.PhysicsSeconds);
+        if (!BuildMetro(plan.Works.Cost, bond, () =>
+        {
+            BuildPortals(plan.Stops);
+            Transit.Metro.Open(plan, Clock.PhysicsSeconds);
+        })) return false;
         Emit(SimEvent.Built);
         return true;
     }
@@ -96,9 +97,11 @@ public sealed partial class SimWorld
             Emit(SimEvent.Invalid);
             return false;
         }
-        if (!Pay(plan.Works.Cost, bond)) return false;
-        BuildPortals(plan.Stops);
-        Transit.Metro.Extend(lineId, plan, Clock.PhysicsSeconds);
+        if (!BuildMetro(plan.Works.Cost, bond, () =>
+        {
+            BuildPortals(plan.Stops);
+            Transit.Metro.Extend(lineId, plan, Clock.PhysicsSeconds);
+        })) return false;
         Emit(SimEvent.Built);
         return true;
     }
@@ -109,8 +112,8 @@ public sealed partial class SimWorld
         if (Metro.Line(lineId) is not { } line) return;
         count = Math.Clamp(count, MetroNetwork.MinTrains, MetroNetwork.MaxTrains);
         var more = count - line.Trains;
-        if (more < 0) Budget.Money -= (long)more * MetroNetwork.TrainResale;
-        if (Pay((long)more * MetroNetwork.TrainCost, bond)) Transit.Metro.SetTrains(lineId, count, Clock.PhysicsSeconds);
+        if (more < 0) SellTrains(-more);
+        BuildMetro((long)more * MetroNetwork.TrainCost, bond, () => Transit.Metro.SetTrains(lineId, count, Clock.PhysicsSeconds));
     }
 
     /// <summary>What is lost when the line is deleted. 0 when there is no such line.</summary>

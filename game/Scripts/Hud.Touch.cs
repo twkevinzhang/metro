@@ -450,7 +450,7 @@ public partial class Hud
         // the tools, the choices beside them, and in the corner the way out
         PanelContainer? tray = null;
         foreach (var (_, panel) in _flyouts)
-            if (panel.Visible && _front is null && !_looking && !(panel == _eventTray && _events.Searching)) tray = panel;
+            if (panel.Visible && _front is null && !_looking) tray = panel;
             else Away(panel);
         var held = tools.Tool != Tool.Inspect;
         var choosing = _front is null && !_looking && (tray is not null || !held && (_toolsOpen || tools.Choosing));
@@ -613,7 +613,6 @@ public partial class Hud
     internal Vector2 LevelPoint => _level.GetGlobalRect().GetCenter();
     internal void PickEvent(Sim.EventKind kind) => _events.Take(kind);
     internal bool EventsShown => _eventTray.IsVisibleInTree() && _eventTray.Position.X > 0;
-    internal int EventVenue => _events.Venue;
     internal Vector2 SpeedPoint(Sim.GameSpeed s) => _speed[(int)s].GetGlobalRect().GetCenter();
     internal Vector2 SaveListed => ((Control)_saveCards.GetChild(0)).GlobalPosition;
     internal bool SavesOpen => _saves.Visible;

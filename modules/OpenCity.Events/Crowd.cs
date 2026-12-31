@@ -48,6 +48,8 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
     public Booking? Running => _running;
     /// <summary>People who were to come, those who got in, and those known not to have.</summary>
     public int Planned { get; private set; }
+    /// <summary>Those among <see cref="Planned"/> who come from outside the map.</summary>
+    public int FromOutside { get; private set; }
     public int Admitted { get; private set; }
     public int Missed { get; private set; }
     /// <summary>What those who got in have paid.</summary>
@@ -62,6 +64,7 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
     public void Open(in Booking b, IReadOnlyList<HomeGuests> homes, int fromMinute = 0, int? asked = null)
     {
         Clear();
+        FromOutside = 0;
         _running = b;
         var (doorsFrom, doorsTo) = EventSpecs.Doors(b.Kind);
         if (b.Kind == EventKind.Election)
@@ -86,6 +89,7 @@ public sealed class Crowd(SimClock clock, int carFreePercent, Action<EventEvent>
         foreach (var (home, people) in Share(homes, audience - outsiders))
             for (var i = 0; i < people; i++) Add(home, b.Venue);
         for (var i = 0; i < outsiders; i++) Add(-1, b.Venue);
+        FromOutside = outsiders;
         Planned = _guests;
         Schedule(b.Day, doorsFrom - EarlyMinutes, doorsTo - LastMinutes, fromMinute);
     }

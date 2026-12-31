@@ -57,13 +57,13 @@ public sealed partial class SimWorld
         if (Doors.OnlyOnFoot(b.Doors)) return default;
         if (b.IsMall) return new(Specs.OwnSpaces + Specs.MallCustomerSpaces, Specs.OwnSpaces);
         return b.Kind == BuildingKind.Zoned ? b.Zone == ZoneType.Residential ? default : new(Specs.OwnSpaces, Specs.OwnSpaces)
-            : Specs.IsPark(b.Kind) ? new(Specs.OwnSpaces, Specs.OwnSpaces) : default;
+            : Specs.IsPark(b.Kind) || b.Kind == BuildingKind.NightMarket ? new(Specs.OwnSpaces, Specs.OwnSpaces) : default;
     }
 
     public ParkingReport ParkingOf(int id) => _parks.Report(id);
 
     /// <summary>Whether people need a space to drive to a place: everywhere but home and out of town.</summary>
-    private bool HasSpaces(int place) => place >= 0 && place < Buildings.Count && Buildings[place] is { } b && (b.Kind != BuildingKind.Zoned || b.Zone != ZoneType.Residential);
+    private bool HasSpaces(int place) => place >= 0 && place < Buildings.Count && Buildings[place] is { Kind: not BuildingKind.Airport } b && (b.Kind != BuildingKind.Zoned || b.Zone != ZoneType.Residential);
 
     /// <summary>Notes where the car parks and stations are, once for every change to the city.</summary>
     private void LookAround()

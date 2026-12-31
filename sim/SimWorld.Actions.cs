@@ -179,8 +179,9 @@ public sealed partial class SimWorld
 
     public bool PlaceUtility(Int2 cell, BuildingKind kind)
     {
-        if (kind == BuildingKind.Zoned) return false;
-        if (!CanPlace(cell, kind) || Specs.IsSignature(kind) && !MayChooseSignature)
+        // stations and portals are put up with their lines
+        if (kind is BuildingKind.Zoned or BuildingKind.MetroStation or BuildingKind.MetroPortal) return false;
+        if (!CanPlace(cell, kind) || Specs.StageOf(kind) is >= 0 and var stage && !MayChoose(stage))
         {
             Emit(SimEvent.Invalid);
             return false;

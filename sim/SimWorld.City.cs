@@ -37,6 +37,7 @@ public sealed partial class SimWorld
         Grow();
         MoveIn();
         Transit.AtOnce(MatchJobs);
+        _restocking.Bulk = OpenWholesale is not null;
         // malls first: a park with goods in its yard serves them before a factory does, and what goes out of town takes the lorries that are left
         RestockMalls();
         SendFactoryFreight();
@@ -60,10 +61,14 @@ public sealed partial class SimWorld
         BusMinute(minute);
         MetroMinute();
         Transit.AtOnce(() => Life.ShoppingMinute(minute));
+        AirportMinute(minute);
         OutsidersMinute(minute);
         Life.OutingMinute(minute);
+        EventMinute(minute);
         Crowd.Minute(minute);
         FairMinute(minute);
+        NightMarketMinute(minute);
+        WholesaleMinute(minute);
         _carpool.Minute();
     }
 }

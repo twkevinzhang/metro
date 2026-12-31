@@ -9,11 +9,17 @@ public sealed partial class SimWorld
     /// <summary>The stage of <see cref="Milestones"/> that opens the choice.</summary>
     private const int SignatureStage = 1;
 
-    /// <summary>The landmark that was chosen, or null.</summary>
-    public Building? Signature => Buildings.Find(b => b is not null && Specs.IsSignature(b.Kind));
+    /// <summary>The landmark that was chosen at a stage, or null.</summary>
+    public Building? LandmarkOf(int stage) => Buildings.Find(b => b is not null && Specs.StageOf(b.Kind) == stage);
 
-    /// <summary>Whether the city has earned a landmark and is yet to choose which.</summary>
-    public bool MayChooseSignature => Milestones.Reached[SignatureStage] > 0 && Signature is null;
+    /// <summary>The park or the hall that was chosen, or null.</summary>
+    public Building? Signature => LandmarkOf(SignatureStage);
+
+    /// <summary>Whether the city has earned the park or the hall and is yet to choose which.</summary>
+    public bool MayChooseSignature => MayChoose(SignatureStage);
+
+    /// <summary>How many of the choices that are for good have been made.</summary>
+    private int ChoicesMade => Enumerable.Range(0, Milestones.Reached.Length).Count(stage => Chosen(stage) >= 0);
 
     /// <summary>The central park while midnight goes through the homes, as long as it is open.</summary>
     private Building? _parkTonight;

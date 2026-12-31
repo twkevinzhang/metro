@@ -132,6 +132,7 @@ public partial class Scenery : Node3D
         var pines = new System.Collections.Generic.List<(Transform3D, Color)>[_pines.Length];
         var broads = new System.Collections.Generic.List<(Transform3D, Color)>[_broad.Length];
         for (var i = 0; i < pines.Length; i++) { pines[i] = new(); broads[i] = new(); }
+        var tracks = PortRenderer.TracksBeyond(w);
         for (var y = -Ring; y < Grid.Size + Ring; y++)
         for (var x = -Ring; x < Grid.Size + Ring; x++)
         {
@@ -140,6 +141,8 @@ public partial class Scenery : Node3D
             // the road out of a gate runs straight on through the woods
             int ex = Mathf.Clamp(x, 0, Grid.Size - 1), ey = Mathf.Clamp(y, 0, Grid.Size - 1);
             if (!inside && (ex == x || ey == y) && w.IsGate(Grid.Index(ex, ey))) continue;
+            // and so do the tracks of the freight station
+            if (!inside && tracks?.Invoke(x, y) == true) continue;
             if (inside)
             {
                 var i = Grid.Index(x, y);

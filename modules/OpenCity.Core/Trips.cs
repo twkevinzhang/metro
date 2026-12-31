@@ -10,6 +10,8 @@ public enum TripPurpose : byte
     Garbage,
     /// <summary>Restocks a mall.</summary>
     Delivery,
+    /// <summary>To the wholesale market, or from there to a mall.</summary>
+    Wholesale,
     /// <summary>A firm's own lorry.</summary>
     Freight,
     Patrol, Fire, Ambulance,
@@ -24,7 +26,7 @@ public enum TripPurpose : byte
 public readonly record struct TripOwner(TripPurpose Purpose, int Id)
 {
     // each purpose counts down from its base; the ids stay small enough to keep clear of the next one
-    private const int GarbageBase = -1000, DeliveryBase = -400_000_000, FreightBase = -500_000_000, PatrolBase = -600_000_000, FireBase = -700_000_000,
+    private const int GarbageBase = -1000, WholesaleBase = -200_000_000, DeliveryBase = -400_000_000, FreightBase = -500_000_000, PatrolBase = -600_000_000, FireBase = -700_000_000,
         AmbulanceBase = -750_000_000, VisitorBase = -800_000_000, BusBase = -1_000_000_000, PartyBase = -1_500_000_000;
 
     /// <summary>The owner as one number. Gates that are equally near share their traffic out by it, so another number means another way out of town.</summary>
@@ -32,6 +34,7 @@ public readonly record struct TripOwner(TripPurpose Purpose, int Id)
     {
         TripPurpose.Person => Id,
         TripPurpose.Garbage => GarbageBase - Id,
+        TripPurpose.Wholesale => WholesaleBase - Id,
         TripPurpose.Delivery => DeliveryBase - Id,
         TripPurpose.Freight => FreightBase - Id,
         TripPurpose.Patrol => PatrolBase - Id,
@@ -54,6 +57,7 @@ public readonly record struct TripOwner(TripPurpose Purpose, int Id)
         <= PatrolBase => new(TripPurpose.Patrol, PatrolBase - number),
         <= FreightBase => new(TripPurpose.Freight, FreightBase - number),
         <= DeliveryBase => new(TripPurpose.Delivery, DeliveryBase - number),
+        <= WholesaleBase => new(TripPurpose.Wholesale, WholesaleBase - number),
         <= GarbageBase => new(TripPurpose.Garbage, GarbageBase - number),
         < 0 => new(TripPurpose.Passing, 0),
         _ => new(TripPurpose.Person, number),
@@ -71,7 +75,7 @@ public readonly record struct TripOwner(TripPurpose Purpose, int Id)
 public readonly record struct TripRequest(TripOwner Owner, byte Kind, int From, int To, bool FromOutside = false, bool ToOutside = false,
     int FromLot = -1, int ToLot = -1, int FromSide = -1, int ToSide = -1);
 
-public enum TripOutcome : byte { Arrived, NoRoute, RoadGone, TurnedBack, GaveUp, GateClosed }
+public enum TripOutcome : byte { Arrived, NoRoute, RoadGone, TurnedBack, GaveUp }
 
 /// <summary>How a trip ended, and the physics seconds it took.</summary>
 /// <param name="At">The road cell it was bound for by then, or -1.</param>

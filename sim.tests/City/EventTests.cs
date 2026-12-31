@@ -6,11 +6,14 @@ public class EventTests
 {
     private static readonly int Y = MallTown.Y;
 
-    /// <summary>The town of <see cref="MallTown"/> with an amusement park east of its homes.</summary>
-    private static (SimWorld w, Building park) ParkTown(int homes = 32, params (int X, int Level)[] malls)
+    /// <summary>The town of <see cref="MallTown"/> with the central park east of its homes.</summary>
+    private static (SimWorld w, Building park) ParkTown(int homes = 32, params (int X, int Level)[] malls) => TownWith(BuildingKind.CentralPark, homes, malls);
+
+    private static (SimWorld w, Building venue) TownWith(BuildingKind venue, int homes = 32, params (int X, int Level)[] malls)
     {
         var w = MallTown.Create(homes, factories: 8, malls: malls);
-        Assert.True(w.PlaceUtility(new(50, Y + 1), BuildingKind.AmusementPark));
+        w.Milestones.Reached[1] = 1;
+        Assert.True(w.PlaceUtility(new(50, Y + 1), venue));
         var park = w.BuildingOn(new(50, Y + 1))!;
         Assert.True(park.AccessCell >= 0);
         w.Events.Clear();
@@ -35,59 +38,116 @@ public class EventTests
     {
         var w = MallTown.Create(homes: 8, factories: 4);
         var today = w.Clock.Day;
-        Assert.Empty(w.EventVenues(EventKind.Concert));
-        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Concert, EventSize.Small, 0, today + 2))); // building 0 is no amusement park
-        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Concert, EventSize.Small, 9_999, today + 2)));
-        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Election, EventSize.Small, -1, today + 2)));
-
-        Assert.True(w.PlaceUtility(new(50, Y + 1), BuildingKind.AmusementPark));
+        // what used to do is no place for it any more
+        Assert.True(w.PlaceUtility(new(56, Y + 1), BuildingKind.AmusementPark));
         Assert.True(w.PlaceUtility(new(46, Y + 1), BuildingKind.ElementarySchool));
+        Assert.Null(w.EventVenue);
+        Assert.Equal(BookRefusal.NoVenue, w.CanBook(EventKind.Concert, EventSize.Small, today + 2));
+        Assert.Equal(BookRefusal.NoVenue, w.CanBook(EventKind.Election, EventSize.Small, today + 2));
+
+        w.Milestones.Reached[1] = 1;
+        Assert.True(w.PlaceUtility(new(50, Y + 1), BuildingKind.CentralPark));
         var park = w.BuildingOn(new(50, Y + 1))!.Id;
-        Assert.Equal([park], w.EventVenues(EventKind.Concert).Select(b => b.Id));
-        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Sports, EventSize.Small, park, today + 5))); // a match wants a sports park
-        Assert.Equal(BookRefusal.TooSoon, w.CanBook(new(EventKind.Concert, EventSize.Small, park, today + 1)));
-        Assert.Equal(BookRefusal.None, w.CanBook(new(EventKind.Concert, EventSize.Small, park, today + 2)));
-        Assert.Equal(BookRefusal.None, w.CanBook(new(EventKind.Election, EventSize.Small, -1, today + 3)));
+        Assert.Equal(park, w.EventVenue?.Id);
+        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new Booking(EventKind.Concert, EventSize.Small, w.BuildingOn(new(56, Y + 1))!.Id, today + 2)));
+        Assert.Equal(BookRefusal.TooSoon, w.CanBook(EventKind.Concert, EventSize.Small, today + 1));
+        // the park has no fairs: any day will do
+        Assert.All(Enumerable.Range(today + 2, 13), day => Assert.Equal(BookRefusal.None, w.CanBook(EventKind.Concert, EventSize.Small, day)));
+        Assert.Equal(BookRefusal.None, w.CanBook(EventKind.Election, EventSize.Small, today + 3));
 
         w.Events.Clear();
         w.Budget.Money = 37_499;
-        Assert.Equal(BookRefusal.NoMoney, w.CanBook(new(EventKind.Concert, EventSize.Small, park, today + 2)));
-        new BookEvent(EventKind.Concert, EventSize.Small, park, today + 2).Apply(w);
+        Assert.Equal(BookRefusal.NoMoney, w.CanBook(EventKind.Concert, EventSize.Small, today + 2));
+        new BookEvent(EventKind.Concert, EventSize.Small, today + 2).Apply(w);
         Assert.Equal([SimEvent.NotEnoughMoney], w.Events);
         Assert.Equal(37_499, w.Budget.Money);
         Assert.Empty(w.Bookings.Booked);
 
         w.Events.Clear();
         w.Budget.Money = 42_500;
-        new BookEvent(EventKind.Concert, EventSize.Small, park, today + 2).Apply(w);
+        new BookEvent(EventKind.Concert, EventSize.Small, today + 2).Apply(w);
         Assert.Equal([SimEvent.EventBooked], w.Events);
         Assert.Equal(5_000, w.Budget.Money);
         Assert.Equal([new Booking(EventKind.Concert, EventSize.Small, park, today + 2)], w.Bookings.Booked);
 
         w.Events.Clear();
         w.Budget.Money = 1_000_000;
-        new BookEvent(EventKind.Election, EventSize.Large, 123, today + 2).Apply(w); // the same day
-        new BookEvent(EventKind.Concert, EventSize.Large, park, today + 5).Apply(w); // too soon after the other concert
+        new BookEvent(EventKind.Election, EventSize.Large, today + 2).Apply(w); // the same day
+        new BookEvent(EventKind.Concert, EventSize.Large, today + 5).Apply(w); // too soon after the other concert
         Assert.Equal([SimEvent.Invalid, SimEvent.Invalid], w.Events);
         Assert.Equal(1_000_000, w.Budget.Money);
-        // an election has neither a size nor a place of its own, whatever is asked for
-        new BookEvent(EventKind.Election, EventSize.Large, 123, today + 3).Apply(w);
-        Assert.Equal(new Booking(EventKind.Election, EventSize.Small, -1, today + 3), w.Bookings.On(today + 3));
+        // an election has no size, whatever is asked for
+        new BookEvent(EventKind.Election, EventSize.Large, today + 3).Apply(w);
+        Assert.Equal(new Booking(EventKind.Election, EventSize.Small, park, today + 3), w.Bookings.On(today + 3));
         Assert.Equal(998_000, w.Budget.Money);
     }
 
     [Fact]
-    public void VenueDemolishedBeforeTheDay_CancelsWithoutRefund()
+    public void AHallWithFairs_IsTakenTuesdayToThursday()
+    {
+        var (w, hall) = TownWith(BuildingKind.ConventionCenter, homes: 8);
+        Assert.Equal(hall.Id, w.EventVenue?.Id);
+        foreach (var day in Enumerable.Range(w.Clock.Day + 2, 13))
+            Assert.Equal(day % 7 is >= 1 and <= 3 ? BookRefusal.FairDay : BookRefusal.None, w.CanBook(EventKind.Concert, EventSize.Small, day));
+        Assert.Equal(BookRefusal.FairDay, w.CanBook(EventKind.Election, EventSize.Small, 8));
+        // a match is for weekends, when there is no fair
+        Assert.Equal(BookRefusal.NotWeekend, w.CanBook(EventKind.Sports, EventSize.Small, 8));
+    }
+
+    [Fact]
+    public void WhatIsBooked_MovesWithTheVenue()
     {
         var (w, park) = ParkTown(homes: 8);
-        w.Budget.Money = 122_500;
-        Assert.True(w.BookEvent(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2));
-        Assert.Equal(85_000, w.Budget.Money);
-        Assert.True(w.Bulldoze(park.Cell, park.Cell));
+        var day = w.Clock.Day + 2;
+        Assert.True(w.BookEvent(EventKind.Concert, EventSize.Small, day));
+        var booked = w.Bookings.Booked.ToList();
+        Assert.True(w.MoveBuilding(park.Id, new(104, Y + 1)));
+        Assert.Equal(booked, w.Bookings.Booked);
+        Assert.Equal(new(104, Y + 1), w.EventVenue?.Cell);
+    }
+
+    [Fact]
+    public void AVenueNoCarGetsTo_HoldsNothing()
+    {
+        var w = MallTown.Create(homes: 8, factories: 4);
+        w.Milestones.Reached[1] = 1;
+        // the central park needs no street, events do
+        Assert.True(w.PlaceUtility(new(60, Y + 20), BuildingKind.CentralPark));
+        Assert.Null(w.EventVenue);
+        Assert.Equal(BookRefusal.NoVenue, w.CanBook(EventKind.Concert, EventSize.Small, w.Clock.Day + 2));
+    }
+
+    [Fact]
+    public void LightsOutDuringTheShow_EverybodyGoesHome()
+    {
+        var (w, park) = ParkTown(homes: 16);
+        var day = w.Clock.Day + 1;
+        w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day));
+        RunTo(w, day, 18);
+        var inside = w.Crowd.Admitted;
+        Assert.True(inside > 0);
+        park.Powered = false;
+        var dark = w.Clock.MinuteOfDay;
+        while (w.Clock.MinuteOfDay == dark) w.Step();
+        w.Step();
+        Assert.True(w.GuestsSentHome >= inside, $"{w.GuestsSentHome} of {inside}");
+        RunTo(w, day, 19);
+        Assert.InRange(w.Crowd.Admitted, inside, inside + 40);
+    }
+
+    [Fact]
+    public void AnEventFromAnOlderSave_IsHeldWhereItWasBooked_AndLostWithThatPlace()
+    {
+        var (w, old) = TownWith(BuildingKind.AmusementPark, homes: 8);
+        w.Bookings.Book(new(EventKind.Concert, EventSize.Small, old.Id, w.Clock.Day + 1));
+        w.Bookings.Book(new(EventKind.Concert, EventSize.Small, old.Id, w.Clock.Day + 9));
+        w = SimWorld.Restore(SaveGame.Capture(w));
+        Assert.Equal(2, w.Bookings.Booked.Count);
+        RunTo(w, w.Clock.Day + 1, 18);
+        Assert.Equal(old.Id, w.Crowd.Running?.Venue);
+        Assert.True(w.Crowd.Admitted > 0);
+        Assert.True(w.Bulldoze(old.Cell, old.Cell));
         Assert.Empty(w.Bookings.Booked);
-        // the fee of 37,500 does not come back: pulling the park down costs, if anything
-        Assert.InRange(w.Budget.Money, 70_001, 85_000);
-        Assert.Equal(BookRefusal.NoVenue, w.CanBook(new(EventKind.Concert, EventSize.Small, park.Id, w.Clock.Day + 2)));
     }
 
     [Fact]
@@ -97,7 +157,7 @@ public class EventTests
         Assert.True(w.Population >= 2_000 / 5, $"population {w.Population}");
         // smooth means the park has a road of its own to the edge of the map: by the highway alone, four hundred cars of guests
         // meet the evening traffic at the town's only junction and the last of them are late
-        w.PlaceRoad(new(46, MallTown.Y - 1), new(46, 0), 4);
+        w.OpenEdgeForTests(new(46, MallTown.Y - 1), new(46, 0), 4);
         var day = w.Clock.Day + 1;
         w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day)); // without the two days' notice, to save the test a day
 
@@ -141,7 +201,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Election_HomesBesideASchool_VoteWithoutACarOnTheRoad()
+    public void ElectionFromAnOlderSave_HomesBesideASchool_VoteWithoutACarOnTheRoad()
     {
         var w = MallTown.Create(homes: 16, factories: 8);
         Assert.True(w.PlaceUtility(new(38, Y + 1), BuildingKind.ElementarySchool));
@@ -163,6 +223,34 @@ public class EventTests
         Assert.Equal((voters, voters * 2L), (w.Crowd.Admitted, w.Budget.EventsToday));
         RunTo(w, day + 1, 0.1);
         Assert.Equal(new EventReport(EventKind.Election, EventSize.Small, day, voters, voters, 0, voters * 2L, 2_000), w.Bookings.Recent[0]);
+    }
+
+    [Theory]
+    [InlineData(BuildingKind.CentralPark)]
+    [InlineData(BuildingKind.ConventionCenter)]
+    public void Election_AllVoteInOnePlace_WhoeverLivesCloseWalks(BuildingKind kind)
+    {
+        var (w, hall) = TownWith(kind, homes: 32);
+        var homes = w.Buildings.Where(b => b is { Zone: ZoneType.Residential, Abandoned: false, Occupants: > 0 }).Select(b => b!).ToList();
+        int Votes(Building b) => b.Occupants * 6 / 10;
+        var close = homes.Where(b => Reach.Covers(hall.Cell, hall.Size, b.Cell, EventSpecs.ElectionWalkRadius)).ToList();
+        Assert.InRange(close.Count, 1, homes.Count - 1);
+        var day = w.Clock.Day + 1;
+        while (EventSpecs.IsFairDay(day)) day++;
+        w.Bookings.Book(new(EventKind.Election, EventSize.Small, hall.Id, day));
+
+        RunTo(w, day, 7.9);
+        Assert.Equal(homes.Sum(Votes), w.Crowd.Planned);
+        var cars = 0;
+        while (w.Clock.HourOfDay < 16.1)
+        {
+            w.Run(500);
+            cars = Math.Max(cars, VisitorCars(w));
+        }
+        Assert.True(cars > 0, "those from farther away drive");
+        Assert.All(close, b => Assert.Equal(Votes(b), w.Crowd.WentOutFrom(b.Id)));
+        Assert.True(w.Crowd.Admitted > close.Sum(Votes));
+        Assert.Equal(w.Crowd.Admitted * 2L, w.Budget.EventsToday);
     }
 
     [Fact]
@@ -223,7 +311,7 @@ public class EventTests
     [Fact]
     public void VenueDemolishedDuringTheShow_EverybodyGoesHome_AndNothingBreaks()
     {
-        var (w, park) = ParkTown(homes: 16);
+        var (w, park) = TownWith(BuildingKind.AmusementPark, homes: 16); // from an older save: a landmark cannot be pulled down
         var day = w.Clock.Day + 1;
         w.Bookings.Book(new(EventKind.Concert, EventSize.Small, park.Id, day));
         RunTo(w, day, 18);
@@ -276,13 +364,14 @@ public class EventTests
 
     // ---- beside the outings of design section 28 ----
 
-    /// <summary>A town with neither mall nor park but an amusement park far from its homes, which holds a small concert on Saturday. Run once, to Sunday.</summary>
+    /// <summary>A town with neither mall nor park but the central park far from its homes, which holds a small concert on Saturday. Run once, to Sunday.</summary>
     private static readonly Lazy<(SimWorld w, Building park, Dictionary<int, int> wentIn)> ConcertSaturday = new(() =>
     {
         var w = MallTown.Create(homes: 16, factories: 8);
-        Assert.True(w.PlaceUtility(new(104, Y + 1), BuildingKind.AmusementPark));
+        w.Milestones.Reached[1] = 1;
+        Assert.True(w.PlaceUtility(new(104, Y + 1), BuildingKind.CentralPark));
         var park = w.BuildingOn(new(104, Y + 1))!;
-        new BookEvent(EventKind.Concert, EventSize.Small, park.Id, 5).Apply(w);
+        new BookEvent(EventKind.Concert, EventSize.Small, 5).Apply(w);
         Assert.Equal(park.Id, w.Bookings.On(5)?.Venue);
         RunTo(w, 5, 23.9);
         var wentIn = w.Buildings.Where(b => b is { Zone: ZoneType.Residential }).ToDictionary(b => b!.Id, b => w.Crowd.WentOutFrom(b!.Id));

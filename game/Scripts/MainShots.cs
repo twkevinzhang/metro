@@ -92,7 +92,7 @@ public partial class Main
             w.PlaceRoad(new(64, 70), new(Grid.Size - 1, 70), 2);
             w.PlaceRoad(new(64, 80), new(Grid.Size - 1, 80), 4);
             while (w.Clock.MinuteOfDay != 8 * 60) w.Step();
-            GD.Print($"maps gates={w.Gates.Count} queued={w.QueuedOutside} outsiders={w.ExternalWorkers}");
+            GD.Print($"maps gates={w.Gates.Count} outsiders={w.ExternalWorkers}");
         });
         await Look("gate-far", new(Grid.Size + 4, 75), 900, 35);
         await Look("gate-near", new(Grid.Size - 1, 70), 200, 35);

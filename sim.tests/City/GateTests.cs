@@ -1,6 +1,6 @@
 namespace OpenCity.Sim.Tests.City;
 
-/// <summary>Roads that reach the edge of the map lead outside: people, jobs and goods come and go through them.</summary>
+/// <summary>Highways lead outside, and no other road: people, jobs and goods come and go through their ends.</summary>
 public class GateTests
 {
     private const int Y = 80, East = Grid.Size - 1, Minute = SimClock.TicksPerGameMinute;
@@ -20,58 +20,37 @@ public class GateTests
     }
 
     [Fact]
-    public void ARoadToTheEdge_IsAGate()
+    public void NoStreet_AndNoElevatedRoad_ReachesTheEdge()
     {
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 50_000_000;
         Assert.Equal([w.OutsideCell, w.OutsideCell2], w.Gates);
-        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(East, Y), 4);
-        Assert.Contains(At(East, Y), w.Gates);
-        Assert.True(w.IsGate(At(East, Y)));
-        Assert.Equal(3, w.Gates.Count);
-        w.Bulldoze(new(East, Y), new(East, Y));
-        Assert.False(w.IsGate(At(East, Y)));
-        Assert.False(w.Roads.IsRoad(new Int2(East, Y)));
+        Assert.Equal(Obstacle.OnlyHighway, w.WhyNoRoad(new(SimWorld.StreetEndX, Y), new(East, Y), 4));
+        Assert.False(w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(East, Y), 4));
+        Assert.True(w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(East - 1, Y), 4));
+        Assert.False(w.PlaceRoad(new(20, 0), new(40, 0), 2));
+        Assert.Equal(Obstacle.OnlyHighway, w.WhyNoDeck(new(120, 40), new(East, 40), 4));
+        Assert.False(w.PlaceDeck(new(120, 40), new(East, 40), 4));
+        Assert.Equal([w.OutsideCell, w.OutsideCell2], w.Gates);
     }
 
+    /// <summary>A save from when any street could lead outside keeps the street, and nobody drives out by it.</summary>
     [Fact]
-    public void OneWayRoads_AndRoadsAlongTheEdge_AreNotGates()
+    public void AnOldStreetToTheEdge_LeadsNowhere()
     {
-        var w = Empty();
-        w.PlaceRoad(new(140, 20), new(East, 20), 2);
-        Assert.Single(w.Gates);
-        w.ToggleOneWay(new(150, 20));
-        Assert.Empty(w.Gates);
-        w.PlaceRoad(new(East, 40), new(East, 60), 2);
-        w.PlaceRoad(new(0, 0), new(30, 0), 2);
-        Assert.Empty(w.Gates);
-        // two streets side by side along the edge are one way out, not twenty
-        w.PlaceRoad(new(East - 1, 40), new(East - 1, 60), 2);
-        Assert.Single(w.Gates);
-    }
-
-    [Theory]
-    [InlineData(2)]
-    [InlineData(4)]
-    public void TwoCarsPerLaneAMinuteGetIn_AndTheWaitCounts(byte lanes)
-    {
-        var w = Empty();
-        w.PlaceRoad(new(100, Y), new(East, Y), lanes);
-        var travel = new List<float>();
-        w.Traffic.OnArrive = (_, failed, t) => { Assert.False(failed); travel.Add(t); };
-        for (var i = 0; i < 60; i++) w.EnterCity(At(East, Y), At(140, Y), -1, SimWorld.KindCommuter);
-        Assert.Equal(0, w.QueuedOutside); // still driving up
-        Run(w, (int)(SimWorld.ApproachSeconds / SimClock.PhysicsPerTick) + 1);
-        Assert.InRange(w.QueuedOutside, 60 - lanes, 60);
-        var before = w.QueuedOutside;
-        Run(w, 5 * Minute);
-        Assert.Equal(before - 5 * SimWorld.GateCarsPerLaneMinute * lanes / 2, w.QueuedOutside);
-        Run(w, 60 * Minute);
-        Assert.Equal(60, travel.Count);
-        // the last one stood outside for the sixty ahead of it; the drive up to the edge is nobody's commute
-        var wait = 60f / (SimWorld.GateCarsPerLaneMinute * lanes / 2) * 10;
-        Assert.InRange(travel[^1] - travel[0], wait * 0.8f, wait * 1.2f);
-        Assert.True(travel[0] < 60, $"first {travel[0]}");
+        var w = SimWorld.CreateNew(3);
+        w.Budget.Money = 50_000_000;
+        w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(East - 1, Y), 4);
+        var save = SaveGame.Capture(w);
+        save.Lanes[At(East, Y)] = 4;
+        w = SimWorld.Restore(save);
+        Assert.True(w.Roads.IsRoad(new Int2(East, Y)));
+        Assert.Equal([w.OutsideCell, w.OutsideCell2], w.Gates);
+        Assert.Contains(w.GateFor(At(East - 1, Y), 0, inbound: false), new[] { w.OutsideCell, w.OutsideCell2 });
+        // it can be widened and torn down like any other
+        Assert.Equal(Obstacle.None, w.WhyNoRoad(new(East - 5, Y), new(East, Y), 6));
+        Assert.True(w.Bulldoze(new(East, Y), new(East, Y)));
+        Assert.False(w.Roads.IsRoad(new Int2(East, Y)));
     }
 
     [Fact]
@@ -80,29 +59,7 @@ public class GateTests
         var w = SimWorld.CreateNew(3);
         for (var i = 0; i < 60; i++) w.EnterCity(w.OutsideCell, At(SimWorld.StreetEndX, Y), -1, SimWorld.KindCommuter);
         Run(w, (int)(SimWorld.ApproachSeconds / SimClock.PhysicsPerTick) + 1);
-        Assert.Equal(0, w.QueuedOutside);
         Assert.True(w.Traffic.Count + w.Traffic.PendingCount >= 60);
-    }
-
-    [Fact]
-    public void ClosingAGate_SendsTheQueueAndTheCarsToAnother_OrEndsTheTrip()
-    {
-        var w = Empty();
-        w.PlaceRoad(new(0, Y), new(East, Y), 4);
-        var done = 0;
-        var failures = 0;
-        w.Traffic.OnArrive = (_, failed, _) => { done++; if (failed) failures++; };
-        for (var i = 0; i < 20; i++) w.EnterCity(At(East, Y), At(80, Y), -1, SimWorld.KindCar);
-        for (var i = 0; i < 3; i++) w.Traffic.Spawn(At(90, Y), At(East, Y), -1, SimWorld.KindCar, w.Clock.PhysicsSeconds);
-        Run(w, 50);
-        w.Bulldoze(new(East, Y), new(East, Y));
-        Run(w, 72000 / 2);
-        Assert.Equal((23, 0), (done, failures));
-
-        for (var i = 0; i < 20; i++) w.EnterCity(At(0, Y), At(80, Y), -1, SimWorld.KindCar);
-        w.Bulldoze(new(0, Y), new(0, Y));
-        Assert.Equal((43, 20), (done, failures));
-        Assert.Equal(0, w.QueuedOutside);
     }
 
     /// <summary>Factories in the far east on a road of their own that never meets the highway.</summary>
@@ -111,7 +68,7 @@ public class GateTests
         var w = SimWorld.CreateNew(3);
         w.Budget.Money = 50_000_000;
         const int y = 30;
-        w.PlaceRoad(new(110, y), new(East, y), 4);
+        w.OpenEdgeForTests(new(110, y), new(East, y), 4);
         w.PlaceUtility(new(112, y + 1), BuildingKind.PowerPlant);
         w.PlaceUtility(new(114, y + 1), BuildingKind.WaterPump);
         w.PlaceUtility(new(116, y + 1), BuildingKind.SewagePlant);
@@ -211,7 +168,7 @@ public class GateTests
     public void CarsAreSeen_OnTheRoadBeyondTheEdge_BothWays()
     {
         var w = Empty();
-        w.PlaceRoad(new(100, Y), new(East, Y), 2);
+        w.OpenEdgeForTests(new(100, Y), new(East, Y), 2);
         var views = new List<VehicleView>();
         w.EnterCity(At(East, Y), At(110, Y), -1, SimWorld.KindCar);
         Run(w, 20);

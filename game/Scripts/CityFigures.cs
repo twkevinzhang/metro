@@ -47,6 +47,10 @@ public sealed record CityBooks(List<Slice> In, List<Slice> Out, long Income, lon
             new("stat.exports", "truck", Palette.Industry(IndustryKind.Logistics).Darkened(0.2f), budget.LastExports),
             new("stat.parkingFees", "parking", Palette.Parking, budget.LastParking),
             new("stat.fairs", "signature", new Color(0.95f, 0.7f, 0.25f), budget.LastFairs),
+            new("stat.nightMarket", "moon", new Color(0.93f, 0.42f, 0.5f), budget.LastNightMarket),
+            new("stat.wholesale", "bag", new Color(0.3f, 0.68f, 0.62f), budget.LastWholesale),
+            new("stat.rail", "truck", new Color(0.35f, 0.55f, 0.85f), budget.LastRail),
+            new("stat.airport", "people", new Color(0.4f, 0.75f, 0.95f), budget.LastAirport),
             new("stat.outsideTrade", "bag", new Color(0.62f, 0.5f, 0.95f), budget.LastOutsideTrade),
         ];
         List<Slice> spent = [.. places.Select(p => new Slice("domain." + p.Key, Domains.Look(p.Key).icon, Domains.CostTint(p.Key), p.Value)).OrderByDescending(s => s.Amount)];

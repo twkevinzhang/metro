@@ -7,7 +7,7 @@ using OpenCity.Sim;
 namespace OpenCity.Game;
 
 /// <summary>
-/// The tray of events. What is booked stands at the top. Below it a kind is picked, then how large, where and on which day, in any order;
+/// The tray of events. What is booked stands at the top. Below it a kind is picked, then how large and on which day, in any order;
 /// nothing is paid before the button at the bottom is pressed. What the last ones brought is listed while nothing is in hand.
 /// </summary>
 public partial class EventPanel : VBoxContainer
@@ -20,14 +20,12 @@ public partial class EventPanel : VBoxContainer
     private const float Wide = 620;
 
     private readonly Button[] _kinds = new Button[EventSpecs.Kinds];
-    private readonly Label[] _why = new Label[EventSpecs.Kinds];
     private readonly EventSize[] _sizes = new EventSize[EventSpecs.Kinds];
     private readonly Button[] _sizeButtons = new Button[Sizes.Length];
     private readonly VBoxContainer _plan, _list, _past;
     private readonly HBoxContainer _sizeRow, _now;
-    private readonly Ask _where, _when;
-    private readonly HFlowContainer _places;
-    private readonly Label _note, _nowText, _hours, _people, _takings, _boost;
+    private readonly Ask _when;
+    private readonly Label _why, _nowText, _hours, _people, _takings, _boost;
     private readonly Control _boostBox;
     private readonly TextureRect _nowIcon;
     private readonly Button[] _dayButtons = new Button[Days];
@@ -35,23 +33,17 @@ public partial class EventPanel : VBoxContainer
     private readonly Action _picked, _dropped;
     private readonly Action<ISimCommand> _send;
     private readonly Action<Int2, int> _look;
-    private readonly Action<List<Vector3>> _survey;
 
     private EventKind? _kind;
-    private int _venue = -1, _day = -1;
-    /// <summary>Why the last click on the map did not give a venue, to be read beside the places that would.</summary>
-    private string? _venueNote;
+    private int _day = -1;
     /// <summary>The order has gone out and the city has yet to answer.</summary>
     private bool _sent;
-    private string _placed = "", _listed = "";
+    private string _listed = "";
     private int _language = -1;
     private Booking? _new;
 
-    /// <summary>The kind of event in hand, if any, and the building picked to hold it at, -1 for none.</summary>
+    /// <summary>The kind of event in hand, if any.</summary>
     public EventKind? InHand => _kind;
-    public int Venue => _venue;
-    /// <summary>The map is wanted: an event is in hand and nothing has been clicked yet to hold it at.</summary>
-    public bool Searching => _kind is not (null or EventKind.Election) && _venue < 0 && _venueNote is null;
     /// <summary>The first day that can be booked, as the clock counts them.</summary>
     private int _firstDay;
 
@@ -96,13 +88,12 @@ public partial class EventPanel : VBoxContainer
         }
     }
 
-    /// <param name="picked">A kind of event is in hand: the places to hold it at light up on the map.</param>
+    /// <param name="picked">A kind of event is in hand: the place it is held at lights up on the map.</param>
     /// <param name="dropped">Nothing is in hand any more.</param>
     /// <param name="look">Shows a building of so many cells on the map.</param>
-    /// <param name="survey">Has all of these places in view.</param>
-    public EventPanel(Action picked, Action dropped, Action<ISimCommand> send, Action<Int2, int> look, Action<List<Vector3>> survey)
+    public EventPanel(Action picked, Action dropped, Action<ISimCommand> send, Action<Int2, int> look)
     {
-        (_picked, _dropped, _send, _look, _survey) = (picked, dropped, send, look, survey);
+        (_picked, _dropped, _send, _look) = (picked, dropped, send, look);
         AddThemeConstantOverride("separation", 8);
         CustomMinimumSize = new Vector2(Wide, 0);
 
@@ -121,10 +112,8 @@ public partial class EventPanel : VBoxContainer
         var group = new ButtonGroup { AllowUnpress = true };
         foreach (var k in Kinds)
         {
-            var col = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            col.AddThemeConstantOverride("separation", 2);
-            kinds.AddChild(col);
-            var b = _kinds[(int)k] = Hud.NewButton(col, Icon(k), Tint, 22, toggle: true);
+            var b = _kinds[(int)k] = Hud.NewButton(kinds, Icon(k), Tint, 22, toggle: true);
+            b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             b.ButtonGroup = group;
             b.CustomMinimumSize = TouchMode.AtLeast(0, 42);
             (b.ExpandIcon, b.IconAlignment) = (false, HorizontalAlignment.Left);
@@ -135,9 +124,8 @@ public partial class EventPanel : VBoxContainer
                 if (b.ButtonPressed) Pick(k);
                 else Drop(tell: true);
             };
-            _why[(int)k] = Hud.NewLabel(col, 13, Soft);
-            _why[(int)k].HorizontalAlignment = HorizontalAlignment.Center;
         }
+        _why = Hud.NewLabel(this, 14, Soft);
 
         _plan = new VBoxContainer { Visible = false };
         _plan.AddThemeConstantOverride("separation", 8);
@@ -157,10 +145,6 @@ public partial class EventPanel : VBoxContainer
                 if (_kind is { } k) _sizes[(int)k] = s;
             };
         }
-        _where = new Ask(_plan, "pin");
-        _places = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _where.Row.AddChild(_places);
-        _note = Hud.NewLabel(_where.Row, 14, Soft);
         _when = new Ask(_plan, "clock");
         var days = new HBoxContainer();
         days.AddThemeConstantOverride("separation", 2);
@@ -218,11 +202,11 @@ public partial class EventPanel : VBoxContainer
 
     private void Pick(EventKind k)
     {
-        if (_kind != k || TouchMode.On && _venue < 0) (_venue, _venueNote, _sent) = (-1, null, false);
-        _kind = k;
-        (_placed, _seeAll) = ("", true);
+        (_kind, _sent, _goThere) = (k, false, true);
         _picked();
     }
+
+    private bool _goThere;
 
     /// <summary>Lets go of whatever was about to be booked.</summary>
     public void Drop() => Drop(tell: false);
@@ -232,29 +216,15 @@ public partial class EventPanel : VBoxContainer
         if (_kind is null) return;
         _kinds[(int)_kind.Value].SetPressedNoSignal(false);
         _kind = null;
-        (_venue, _day, _venueNote, _sent) = (-1, -1, null, false);
+        (_day, _sent) = (-1, false);
         if (tell) _dropped();
     }
 
-    /// <summary>A building was clicked on the map while an event is in hand: it is the venue if it is of the right kind and on a road; if not, the tray says which it is.</summary>
-    public void PickVenue(int building, BuildingKind kind, bool road)
-    {
-        if (_kind is not { } k || k == EventKind.Election) return;
-        var wanted = EventSpecs.Venue(k);
-        if (kind == wanted && road) PickVenue(building);
-        else _venueNote = kind == wanted ? L10n.T("event.refuse.NoVenue") : string.Format(L10n.T("event.needs"), L10n.T(wanted.ToString()));
-    }
-
-    /// <summary>One of the places offered was picked, on the map or in the tray.</summary>
-    public void PickVenue(int building) => (_venue, _venueNote, _placed, _goThere) = (building, null, "", true);
-
-    private bool _goThere, _seeAll;
-
     private void Hold()
     {
-        if (_kind is not { } k || _day < 0 || k != EventKind.Election && _venue < 0) return;
+        if (_kind is not { } k || _day < 0) return;
         _sent = true;
-        _send(new BookEvent(k, _sizes[(int)k], _venue, _day));
+        _send(new BookEvent(k, _sizes[(int)k], _day));
     }
 
     /// <summary>The city took the order: nothing is in hand any more, and the event shines in the list for a while.</summary>
@@ -278,16 +248,15 @@ public partial class EventPanel : VBoxContainer
     {
         var relabel = _language != Settings.Language;
         _language = Settings.Language;
+        var can = d.EventVenue is not null;
+        if (!can) Drop(tell: true);
+        _why.Visible = !can;
+        if (!can) _why.Text = L10n.T(d.EventVenueCutOff ? "event.refuse.NoVenue" : "Events.locked");
         foreach (var k in Kinds)
         {
-            var can = d.EventVenue[(int)k];
-            if (!can && _kind == k) Drop(tell: true);
             var b = _kinds[(int)k];
             b.Disabled = !can;
             b.Modulate = new Color(1, 1, 1, can ? 1 : 0.45f);
-            var why = _why[(int)k];
-            why.Visible = !can;
-            why.Text = can ? "" : d.EventVenueCutOff[(int)k] ? L10n.T("event.refuse.NoVenue") : string.Format(L10n.T("event.needs"), L10n.T(EventSpecs.Venue(k).ToString()));
             if (!relabel) continue;
             b.Text = L10n.T("event." + k);
             b.TooltipText = L10n.Tip("event." + k);
@@ -300,15 +269,14 @@ public partial class EventPanel : VBoxContainer
             _peopleBox.TooltipText = L10n.T("event.crowd");
             _now.MouseFilter = MouseFilterEnum.Stop;
             _now.TooltipText = L10n.T("event.now");
-            _where.Row.MouseFilter = _when.Row.MouseFilter = MouseFilterEnum.Stop;
-            _where.Row.TooltipText = L10n.T("event.where");
+            _when.Row.MouseFilter = MouseFilterEnum.Stop;
             _when.Row.TooltipText = L10n.T("event.day");
             foreach (var s in Sizes) _sizeButtons[(int)s].TooltipText = L10n.T("event.sizes");
         }
         _firstDay = d.Day - 1 + EventSpecs.BookFromDays;
         _plan.Visible = _kind is not null;
         _past.Visible = _kind is null;
-        if (_kind is { } inHand) Plan(d, inHand, relabel);
+        if (_kind is { } inHand) Plan(d, inHand);
         else d.EventPick = null;
 
         _now.Visible = d.EventOn is not null;
@@ -320,7 +288,7 @@ public partial class EventPanel : VBoxContainer
         List(d, relabel);
     }
 
-    private void Plan(HudData d, EventKind k, bool relabel)
+    private void Plan(HudData d, EventKind k)
     {
         var election = k == EventKind.Election;
         var size = _sizes[(int)k];
@@ -331,11 +299,11 @@ public partial class EventPanel : VBoxContainer
             _sizeButtons[(int)s].SetPressedNoSignal(s == size);
         }
 
-        _where.Box.Visible = !election;
-        if (!election) Places(d, k, relabel);
+        if (_goThere && d.EventVenue is { } hall) _look(hall.Cell, hall.Size);
+        _goThere = false;
 
-        // the answers on screen are for what was asked last time round; without a place they are those of any
-        var wanted = (k, size, election ? -1 : _venue);
+        // the answers on screen are for what was asked last time round
+        var wanted = (k, size);
         var fresh = d.EventPick == wanted;
         d.EventPick = wanted;
         var refusal = BookRefusal.None;
@@ -364,36 +332,11 @@ public partial class EventPanel : VBoxContainer
         _boostBox.Visible = !election;
         _boost.Text = $"×{EventSpecs.ShopBoost(k, size)}";
 
-        _where.Missing = _venue < 0;
         _when.Missing = _day < 0;
         var fee = EventSpecs.Fee(k, size);
         var poor = d.Money < fee;
         _hold.Text = $"{L10n.T(poor ? "event.refuse.NoMoney" : "event.hold")}   −{fee:#,0}";
-        _hold.Disabled = _sent || poor || _day < 0 || !election && _venue < 0 || !fresh || refusal != BookRefusal.None;
-    }
-
-    /// <summary>The places it can be held at, made anew when they change. The only one there is needs no picking.</summary>
-    private void Places(HudData d, EventKind k, bool relabel)
-    {
-        var places = d.EventPlaces.FindAll(p => p.Kind == k);
-        if (_venue >= 0 && !places.Exists(p => p.Id == _venue)) (_venue, _placed) = (-1, "");
-        if (_venue < 0 && places.Count == 1) PickVenue(places[0].Id);
-        if (_goThere && places.Find(p => p.Id == _venue) is { Size: > 0 } there) _look(there.Cell, there.Size);
-        else if (_seeAll && _venue < 0) _survey(places.ConvertAll(p => CivicRenderer.Center(p.Cell, p.Size)));
-        (_goThere, _seeAll) = (false, false);
-        _note.Text = _venueNote ?? "";
-        var key = string.Join(',', places);
-        if (!relabel && key == _placed) return;
-        _placed = key;
-        foreach (var c in _places.GetChildren()) c.QueueFree();
-        for (var i = 0; i < places.Count; i++)
-        {
-            var id = places[i].Id;
-            var b = Hud.NewTextButton(_places, 15, toggle: true);
-            b.Text = L10n.T(EventSpecs.Venue(k).ToString()) + (places.Count > 1 ? $" {i + 1}" : "");
-            b.SetPressedNoSignal(id == _venue);
-            b.Pressed += () => PickVenue(id);
-        }
+        _hold.Disabled = _sent || poor || _day < 0 || !fresh || refusal != BookRefusal.None;
     }
 
     /// <summary>The events booked and those held, rebuilt only when they change.</summary>

@@ -2,13 +2,13 @@ using OpenCity.Sim;
 
 namespace OpenCity.Touch;
 
-/// <summary>How a tool is used with a finger: look at things, pull out a range, point at a place, add stops one by one, pick up zones, choose a venue.</summary>
-public enum Way { Look, Span, Spot, Stops, Lift, Venue }
+/// <summary>How a tool is used with a finger: look at things, pull out a range, point at a place, add stops one by one, pick up zones.</summary>
+public enum Way { Look, Span, Spot, Stops, Lift }
 
 /// <summary>What a finger that begins to drag has hold of: the map, land for something new, or an end of what is laid out.</summary>
 public enum Grip { Map, Land, Start, End }
 
-public enum Act { None, Look, Commit, AddStop, FinishLine, DropStop, LiftZones, DropZones, PickVenue, PutDown }
+public enum Act { None, Look, Commit, AddStop, FinishLine, DropStop, LiftZones, DropZones, PutDown }
 
 /// <summary>What is laid out on the map and waits for a yes. It only says what to do; whoever does it clears the draft once it worked.</summary>
 public sealed class Draft
@@ -23,7 +23,7 @@ public sealed class Draft
     public Int2? Start { get; private set; }
     public Int2? End { get; private set; }
     /// <summary>Taps do it all: nothing is laid out to be taken hold of.</summary>
-    public bool TapsOnly => Way is Way.Look or Way.Stops or Way.Venue;
+    public bool TapsOnly => Way is Way.Look or Way.Stops;
     /// <summary>The drag under way moves what is laid out; any other drag moves the map.</summary>
     public bool Held { get; private set; }
 
@@ -49,7 +49,6 @@ public sealed class Draft
         {
             Way.Look => Act.Look,
             Way.Stops => Act.AddStop,
-            Way.Venue => Act.PickVenue,
             _ => Act.None,
         };
     }

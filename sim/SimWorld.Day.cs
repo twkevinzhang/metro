@@ -29,7 +29,7 @@ public sealed partial class SimWorld
 
     private void DailyStep()
     {
-        long income = 0, expense = 0, tickets = 0, outsiders = 0, stolen = 0, unsaved = 0, trade = 0, withheld = 0, upkeep = 0;
+        long income = 0, expense = 0, tickets = 0, outsiders = 0, flown = 0, stolen = 0, unsaved = 0, trade = 0, withheld = 0, upkeep = 0;
         ParkingDaily();
         _wants.CloseDay();
         // the clock says tomorrow already: the day that ends now is paid for at its own prices
@@ -65,6 +65,7 @@ public sealed partial class SimWorld
                 expense += Specs.UtilityUpkeep(b.Kind, factor);
                 b.ServiceState.LoadsToday = 0;
                 if (Specs.IsPark(b.Kind)) tickets += CloseParkDay(b);
+                if (b.Kind == BuildingKind.NightMarket) income += Budget.LastNightMarket = CloseNight(b);
                 continue;
             }
             if (b.Abandoned)
@@ -91,7 +92,8 @@ public sealed partial class SimWorld
                 // people hired after the morning were never due, so they are not absent
                 b.CommuteYesterday = day.Commute;
                 (staffDue, staffCame) = (staffDue + day.Due, staffCame + Math.Min(day.Arrived, day.Due));
-                outsiders += b.MallState.OutsideBy.Sum();
+                outsiders += b.MallState.OutsideBy.Sum() - b.MallState.Flown;
+                flown += b.MallState.Flown;
                 fullDay = b.IsMall && _malls.CloseDay(b.Id);
                 b.Attendance = day.Attendance;
                 var usual = TaxOf(b);
@@ -126,7 +128,7 @@ public sealed partial class SimWorld
         CollectTrips();
 
         for (var c = 0; c < Grid.CellCount; c++)
-            if (Roads.Lanes[c] > 0 && !IsFixedGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
+            if (Roads.Lanes[c] > 0 && !IsGate(c) && !Roads.Highway[c] && !Roads.IsRing(c))
                 upkeep += Specs.RoadUpkeepPer2Lanes * (Roads.Lanes[c] / 2) * (Water[c] ? BridgeUpkeepFactor : 1);
 
         upkeep += DeckUpkeep();
@@ -137,17 +139,20 @@ public sealed partial class SimWorld
         for (var c = 0; c < Grid.CellCount; c++)
             if (Industry[c] != IndustryKind.None) upkeep += IndustrySpecs.CellUpkeep(Industry[c]);
         expense += (long)Math.Round(upkeep * factor);
+        if (HasOwnHighway) expense += OwnHighwayUpkeep;
 
         HappinessDaily();
         if (outingsKnown) OutShare = allPeople > 0 ? outPeople / (float)allPeople : 1;
         Life.JoblessLeave();
         DerelictsDaily(derelicts);
         PlanShopping();
-        Outsiders.PlanDay(_malls.Standing, Clock.Day);
         PlanOutings();
         EventsDaily(trade);
         Budget.LastFairs = FairDaily();
+        Flights.CloseDay();
+        Outsiders.PlanDay(_malls.Standing, Clock.Day, SeatsForShoppers);
         income += Budget.LastFairs;
+        income += Budget.LastWholesale = WholesaleGoods.CloseDay();
 
         foreach (var b in Buildings) b?.LastDay.DayBegins(b);
         Trips.DayEnds();
@@ -158,12 +163,15 @@ public sealed partial class SimWorld
         BusDaily(ref income, ref expense);
         income += tickets;
         Budget.LastTickets = tickets;
-        Budget.LastExports = (long)_freight.CloseExports() * FirmSpecs.ExportPay;
-        income += Budget.LastExports;
+        var byRail = Rail.CloseDay();
+        Budget.LastExports = (long)(_freight.CloseExports() - byRail) * FirmSpecs.ExportPay;
+        Budget.LastRail = (long)byRail * PortSpecs.ExportPay;
+        income += Budget.LastExports + Budget.LastRail;
         Budget.LastParking = ParkingFees();
         income += Budget.LastParking;
         Budget.LastOutsideTrade = outsiders * CommerceSpecs.OutsiderPays;
-        income += Budget.LastOutsideTrade;
+        Budget.LastAirport = flown * CommerceSpecs.OutsiderPays;
+        income += Budget.LastOutsideTrade + Budget.LastAirport;
         CrimeLossYesterday = (long)Math.Round(stolen * CivicSpecs.CrimeCost * factor);
         UnsavedLossYesterday = (long)Math.Round(unsaved * CivicSpecs.UnsavedCost * factor);
         expense += CrimeLossYesterday + UnsavedLossYesterday;

@@ -10,7 +10,7 @@ public sealed partial class SimWorld
     private const int OffMap = RidePlan.OffMap;
 
     /// <summary>Whether a line may leave the map here, money aside: anywhere along the edge where a station could stand.</summary>
-    public bool CanPlacePortal(Int2 cell) => OnEdge(cell) && CanPlace(cell, BuildingKind.MetroPortal);
+    public bool CanPlacePortal(Int2 cell) => MetroOpen && OnEdge(cell) && CanPlace(cell, BuildingKind.MetroPortal);
 
     public static bool OnEdge(Int2 c) => Grid.InBounds(c) && (c.X == 0 || c.Y == 0 || c.X == Grid.Size - 1 || c.Y == Grid.Size - 1);
 

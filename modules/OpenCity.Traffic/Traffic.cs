@@ -193,14 +193,13 @@ public sealed partial class Traffic
         SpeedsChanged();
     }
 
-    /// <summary>Call after roads change: whoever makes for a gate that is gone takes another, and vehicles on vanished links are lost, with their trip.</summary>
+    /// <summary>Call after roads change: vehicles on vanished links are lost, with their trip.</summary>
     /// <param name="doors">Asked once the gates are known: the doors that are gone, with those the same building has now.</param>
     public void OnRoadsChanged(Func<IReadOnlyDictionary<Footing, Doorway[]>>? doors = null)
     {
-        var gates = _gates.ToArray();
         FindGates();
         if (doors?.Invoke() is { Count: > 0 } moved) TakeOtherDoors(moved);
-        GatesAfterRoadsChanged(gates);
+        GatesAfterRoadsChanged();
         EndLeap();
         _streets.Rebuild();
     }

@@ -12,11 +12,10 @@ public partial class ToolController
     /// <summary>How a tool is used with a finger. Copying starts by picking zones up; once they are in hand it is a <see cref="Way.Spot"/>.</summary>
     public static Way WayOf(Tool t) => t switch
     {
-        Tool.Inspect => Way.Look,
-        Tool.Bulldoze or Tool.BusLane or Tool.Walkway or Tool.ZoneR or Tool.ZoneC => Way.Span,
+        Tool.Inspect or Tool.Event => Way.Look,
+        Tool.Bulldoze or Tool.BusLane or Tool.Walkway or Tool.OwnHighway or Tool.ZoneR or Tool.ZoneC => Way.Span,
         Tool.MetroLine or Tool.BusLine => Way.Stops,
         Tool.CopyZones => Way.Lift,
-        Tool.Event => Way.Venue,
         _ => IsRoad(t) || Kind(t) != IndustryKind.None ? Way.Span : Way.Spot,
     };
 
@@ -75,7 +74,7 @@ public partial class ToolController
         Follow();
         switch (act)
         {
-            case Act.Look or Act.Commit or Act.PickVenue:
+            case Act.Look or Act.Commit:
                 Commit();
                 break;
             case Act.LiftZones:

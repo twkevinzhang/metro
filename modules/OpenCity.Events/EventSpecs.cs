@@ -74,8 +74,8 @@ public static class EventSpecs
     /// <summary>The minute of the day it is over and everybody starts for home; an election is over when the doors close.</summary>
     public static int EndsAt(EventKind k) => k switch { EventKind.Concert => 22 * 60, EventKind.Sports or EventKind.Fair => 17 * 60, _ => Doors(k).To };
 
-    /// <summary>The kind of building it is held at; an election at every one of them.</summary>
-    public static BuildingKind Venue(EventKind k) => k switch { EventKind.Concert => BuildingKind.AmusementPark, EventKind.Sports => BuildingKind.SportsPark, EventKind.Fair => BuildingKind.ConventionCenter, _ => BuildingKind.ElementarySchool };
+    /// <summary>Voters this many cells from where they vote walk there.</summary>
+    public const int ElectionWalkRadius = 12;
 
     /// <summary>Whether a day of the calendar is a Saturday or Sunday; a city starts on a Monday.</summary>
     public static bool IsWeekend(int day) => day % 7 >= 5;

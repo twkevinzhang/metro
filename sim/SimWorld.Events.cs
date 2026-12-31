@@ -37,34 +37,33 @@ public sealed partial class SimWorld
     private void OpenVenues(in Booking b)
     {
         _venues.Clear();
-        if (b.Kind == EventKind.Election)
-            foreach (var school in EventVenues(b.Kind)) _venues[school.Id] = (school.Doors, school.Seed);
+        if (b.Venue < 0)
+            foreach (var school in PollingSchools()) _venues[school.Id] = (school.Doors, school.Seed);
         else if (b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { } venue) _venues[b.Venue] = (venue.Doors, venue.Seed);
     }
 
     private Crowd NewCrowd() => new(Clock, Residents.CarFreePercent, OnEvent);
 
-    /// <summary>The buildings an event of this kind can be held at: of the right kind, and on a road.</summary>
-    public IEnumerable<Building> EventVenues(EventKind kind)
-    {
-        var wanted = EventSpecs.Venue(kind);
-        foreach (var b in Buildings)
-            if (b is { AccessCell: >= 0 } && b.Kind == wanted && GuestsGetTo(b)) yield return b;
-    }
+    /// <summary>Where events are held: the landmark of the city, once cars get to it; null as long as there is none.</summary>
+    public Building? EventVenue => Signature is { AccessCell: >= 0 } hall && !Doors.OnlyOnFoot(hall.Doors) ? hall : null;
+
+    /// <summary>Where people vote in an election booked before there were landmarks to hold it at.</summary>
+    private IEnumerable<Building> PollingSchools() => Buildings.Where(b => b is { Kind: BuildingKind.ElementarySchool, AccessCell: >= 0 }).Select(b => b!);
 
     /// <summary>Whether this event can be booked now; if not, the first thing that stands in the way.</summary>
-    public BookRefusal CanBook(in Booking b) => (int)b.Kind >= EventSpecs.Kinds ? BookRefusal.NoVenue : Bookings.Check(b, Clock.Day, Budget.Money, VenueFits(b));
+    public BookRefusal CanBook(in Booking b) => (int)b.Kind >= EventSpecs.Kinds ? BookRefusal.NoVenue
+        : Bookings.Check(b, Clock.Day, Budget.Money, EventVenue is { } hall && hall.Id == b.Venue, EventVenue?.Kind == BuildingKind.ConventionCenter);
 
-    private bool VenueFits(in Booking b) => b.Kind == EventKind.Election ? EventVenues(b.Kind).Any()
-        : b.Venue >= 0 && b.Venue < Buildings.Count && Buildings[b.Venue] is { AccessCell: >= 0 } venue && venue.Kind == EventSpecs.Venue(b.Kind) && GuestsGetTo(venue);
+    /// <summary>Whether this event can be booked at the city's landmark.</summary>
+    public BookRefusal CanBook(EventKind kind, EventSize size, int day) => CanBook(AtVenue(kind, size, day));
 
-    /// <summary>Most guests of a show come by car: it cannot be held where none gets to. To a school people walk.</summary>
-    private static bool GuestsGetTo(Building venue) => !Specs.IsPark(venue.Kind) || !Doors.OnlyOnFoot(venue.Doors);
+    /// <summary>An election has no size.</summary>
+    private Booking AtVenue(EventKind kind, EventSize size, int day) => new(kind, kind == EventKind.Election ? EventSize.Small : size, EventVenue?.Id ?? -1, day);
 
-    /// <summary>Books an event and pays for it. An election has neither a size nor a place of its own.</summary>
-    public bool BookEvent(EventKind kind, EventSize size, int venue, int day)
+    /// <summary>Books an event at the city's landmark and pays for it.</summary>
+    public bool BookEvent(EventKind kind, EventSize size, int day)
     {
-        var b = kind == EventKind.Election ? new Booking(kind, EventSize.Small, -1, day) : new Booking(kind, size, venue, day);
+        var b = AtVenue(kind, size, day);
         var why = CanBook(b);
         if (why != BookRefusal.None)
         {
@@ -86,20 +85,38 @@ public sealed partial class SimWorld
             Emit(SimEvent.EventOver);
         }
         GuestsSentHome = 0;
+        _flew.Clear();
         _venues.Clear();
         if (Bookings.On(Clock.Day) is not { } today) return;
         OpenVenues(today);
         Crowd.Open(today, GuestHomes(today));
     }
 
-    /// <summary>Every lived-in home, and where its people would go: to the venue, or on election day to the nearest school they can get to.</summary>
+    /// <summary>
+    /// Between the doors opening and the end, once a minute: a landmark without power or water closes, and whoever is inside goes home.
+    /// </summary>
+    private void EventMinute(int minute)
+    {
+        if (Crowd.Running is { } on && minute >= EventSpecs.Doors(on.Kind).From && minute < EventSpecs.EndsAt(on.Kind)
+            && Signature is { HasUtilities: false } dark && dark.Id == on.Venue) Crowd.VenueGone(dark.Id);
+    }
+
+    /// <summary>Every lived-in home, and where its people would go: to the venue, or in an election without one to the nearest school they can get to.</summary>
     private List<HomeGuests> GuestHomes(in Booking b)
     {
         var homes = new List<HomeGuests>();
-        List<Building>? schools = b.Kind == EventKind.Election ? [.. EventVenues(b.Kind)] : null;
+        List<Building>? schools = b.Venue < 0 ? [.. PollingSchools()] : null;
+        var hall = b.Kind == EventKind.Election && b.Venue >= 0 && b.Venue < Buildings.Count ? Buildings[b.Venue] : null;
         foreach (var h in Buildings)
         {
             if (h is not { Kind: BuildingKind.Zoned, Zone: ZoneType.Residential, Abandoned: false, Occupants: > 0 }) continue;
+            if (hall is not null)
+            {
+                // whoever lives close by walks, the others drive if their street leads there
+                var near = Reach.Covers(hall.Cell, hall.Size, h.Cell, EventSpecs.ElectionWalkRadius);
+                homes.Add(new(h.Id, h.Occupants, near || _components.Meet(h.Doors, hall.Doors) ? hall.Id : -1, near));
+                continue;
+            }
             if (schools is null)
             {
                 homes.Add(new(h.Id, h.Occupants, h.AccessCell >= 0 ? b.Venue : -1, Walks: false));
@@ -183,25 +200,39 @@ public sealed partial class SimWorld
     /// <returns>Whether they got under way.</returns>
     private bool SendGuest(int token, GuestEnd leaves, GuestEnd goes, bool carFree)
     {
-        bool comingIn = leaves.Doors is null, goingOut = goes.Doors is null;
-        // by road, an end outside is a gate; by transit it is any portal
-        Doorway[] from = Doors.ForCars(leaves.Doors ?? []), to = Doors.ForCars(goes.Doors ?? []);
-        if (comingIn) from = Doors.Street(GateFor(to, token, inbound: true));
-        if (goingOut) to = Doors.Street(GateFor(from, token, inbound: false));
         if (leaves.Doors is { Length: 0 } || goes.Doors is { Length: 0 })
         {
             PersonTripEnded(token, true, 0);
             return false;
         }
-        Doorsteps start = comingIn ? OffMap : leaves.Doors!, end = goingOut ? OffMap : goes.Doors!;
-        var road = from.Length > 0 && to.Length > 0;
-        var way = Traffic.Paths.Quickest(from, to);
-        var drive = road ? way.Seconds + (comingIn ? GateWait(way.From.Cell) : 0) : float.PositiveInfinity;
-        var trip = ChooseTrip(start, end, way.From.Cell, way.To.Cell, carFree, drive, TripChooser.ShopParkingSeconds);
+        // whoever flew in flies home
+        if (goes.Doors is null && _flew.Remove(GuestOf(token)) && LandmarkOf(PortStage) is { Doors.Length: > 0 } airport) goes = new(airport.Doors, airport.Id);
+        var (start, end, road, way, trip) = WayOf(token, leaves, goes, carFree);
+        if (leaves.Doors is null && HasSeat && OpenAirport is { } port && WayOf(token, new(port.Doors, port.Id), goes, carFree) is var flight && flight.Trip.Beats(trip))
+        {
+            (leaves, (start, end, road, way, trip)) = (new(port.Doors, port.Id), flight);
+            Flights.Lands();
+            Flights.WentBy(trip.Mode);
+            _flew.Add(GuestOf(token));
+        }
         if (trip.Mode != ShopMode.Car) Transit.Board(token, start, end, trip.Ride, Clock.PhysicsSeconds);
-        else if (road) _carpool.Join(way.From.Cell, way.To.Cell, new(token, Lost: 0), KindVisitor, comingIn, fromLot: leaves.Lot, toLot: goes.Lot);
+        else if (road) _carpool.Join(way.From.Cell, way.To.Cell, new(token, Lost: 0), KindVisitor, comesIn: leaves.Doors is null, fromLot: leaves.Lot, toLot: goes.Lot);
         else PersonTripEnded(token, true, 0);
         return trip.Mode != ShopMode.Car || road;
+    }
+
+    /// <summary>The way a guest would choose from one place to another just now.</summary>
+    /// <returns>Where a ride would start and end, whether there is a road, the drive, and what they choose.</returns>
+    private (Doorsteps Start, Doorsteps End, bool Road, (Doorway From, Doorway To, float Seconds) Way, TripChoice Trip) WayOf(int token, GuestEnd leaves, GuestEnd goes, bool carFree)
+    {
+        // by road, an end outside is a gate; by transit it is any portal
+        Doorway[] from = Doors.ForCars(leaves.Doors ?? []), to = Doors.ForCars(goes.Doors ?? []);
+        if (leaves.Doors is null) from = Doors.Street(GateFor(to, token, inbound: true));
+        if (goes.Doors is null) to = Doors.Street(GateFor(from, token, inbound: false));
+        Doorsteps start = leaves.Doors is null ? OffMap : leaves.Doors, end = goes.Doors is null ? OffMap : goes.Doors;
+        var road = from.Length > 0 && to.Length > 0;
+        var way = Traffic.Paths.Quickest(from, to);
+        return (start, end, road, way, ChooseTrip(start, end, way.From.Cell, way.To.Cell, carFree, road ? way.Seconds : float.PositiveInfinity, TripChooser.ShopParkingSeconds));
     }
 
     /// <summary>A building has gone: nothing is held there any more, and whoever came for it goes home.</summary>

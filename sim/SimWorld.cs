@@ -74,6 +74,8 @@ public sealed partial class SimWorld
         _malls = new Malls(View, mallStates, MapOf(_shopTimes), Residents.CarFreePercent);
         Outsiders = new(View, mallStates, Clock, (from, to, share) => ResidentLife.BusyMinute(from, to, Clock.Weekday, share), OnOutsider);
         _restocking = new Restocking(View, mallStates, OnHaulEnded);
+        Rail = new(Clock);
+        WholesaleGoods = new Wholesale(View, mallStates, _restocking, Clock);
         _points = NewServicePoints();
         _cornerShops = new CornerShops(View, BuildingAt);
         _freight = new FreightDesk(View, FirmStates, Traffic.Paths, Clock, Tuning.Fleet, trip => Dispatch(trip), OnHaulEnded);
@@ -98,6 +100,7 @@ public sealed partial class SimWorld
         w._lastDay = w.Clock.Day;
         w.OutsideCell = d.OutsideCell;
         w.OutsideCell2 = d.OutsideCell2 ?? -1;
+        w.OwnHighwayEnd = d.OwnHighwayEnd ?? -1;
         for (var i = 0; i < Grid.CellCount; i++)
         {
             if (d.Lanes[i] > 0) w.Roads.Set(i, d.Lanes[i]);
@@ -185,6 +188,7 @@ public sealed partial class SimWorld
                 b.Stock = CommerceSpecs.StockCap(b.Level); // old saves have no shelves: such a mall loads full
                 if (bd.Mall is { } mall) RestoreMall(b, mall);
             }
+            else if (b.Kind == BuildingKind.NightMarket && bd.Mall is { } night) RestoreMall(b, night);
             b.LandState.MendedDays = bd.MendedDays;
             (b.CivicState.GotAway, b.CivicState.Unsaved) = (bd.Thefts, bd.Unsaved);
             b.OpenedDay = bd.OpenedDay ?? b.OpenedDay;
@@ -220,6 +224,8 @@ public sealed partial class SimWorld
         w.RestoreParking(d, tokens);
         w.RestoreCrosswalks(d);
         if (d.Mood is { } mood) w.RestoreMood(mood);
+        w.RestoreMarkets(d);
+        w.RestorePorts(d);
         w.KeepShopTimes();
         w.UpdateDemand();
         // crime needs the head count, which only now is known
@@ -232,6 +238,7 @@ public sealed partial class SimWorld
         // before the outings: a park that holds an event today takes none
         w.RestoreEvents(d);
         w.RestoreFair(d);
+        w.RestoreLastStage(d);
         w.PlanOutings(w.Clock.MinuteOfDay + 1);
         w._outingsUnknown = true;
         w.Trips.Restore(d.Trips);
@@ -257,7 +264,7 @@ public sealed partial class SimWorld
         StepBuses();
         _footCommute.Step(Clock.PhysicsSeconds);
         StepHandcarts();
-        Traffic.AdmitFromOutside(Clock.Tick, Clock.PhysicsSeconds);
+        Traffic.AdmitFromOutside(Clock.PhysicsSeconds);
         if (Clock.Tick % PatrolSampleTicks == 0) StepPatrols();
         if (Clock.Tick % SimClock.TicksPerGameMinute == 0) OnMinute(Clock.MinuteOfDay);
         if (Clock.Tick % CongestionRefreshTicks == 0) Traffic.RefreshCongestion();

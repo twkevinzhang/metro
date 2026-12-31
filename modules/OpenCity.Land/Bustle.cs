@@ -11,14 +11,20 @@ public sealed class Bustle
     public void Clear() => Array.Clear(_around);
 
     /// <summary>Counts the people who came to one place, everywhere it is near enough to.</summary>
-    public void Add(Int2 place, int came)
+    /// <param name="size">Side of its square lot, in cells.</param>
+    public void Add(Int2 place, int came, int size = 1)
     {
         if (came <= 0) return;
         const int radius = LandSpecs.BustleRadius;
-        for (var y = Math.Max(0, place.Y - radius); y <= Math.Min(Grid.Size - 1, place.Y + radius); y++)
+        for (var y = Math.Max(0, place.Y - radius); y <= Math.Min(Grid.Size - 1, place.Y + size - 1 + radius); y++)
         {
-            var reach = radius - Math.Abs(y - place.Y);
-            for (var x = Math.Max(0, place.X - reach); x <= Math.Min(Grid.Size - 1, place.X + reach); x++) _around[Grid.Index(x, y)] += came;
+            var reach = radius - Off(y, place.Y, size);
+            for (var x = Math.Max(0, place.X - reach); x <= Math.Min(Grid.Size - 1, place.X + size - 1 + reach); x++) _around[Grid.Index(x, y)] += came;
         }
     }
+
+    /// <summary>Whether people who come to a lot count around a cell.</summary>
+    public static bool Reaches(Int2 lot, int size, Int2 cell) => Off(cell.X, lot.X, size) + Off(cell.Y, lot.Y, size) <= LandSpecs.BustleRadius;
+
+    private static int Off(int at, int from, int size) => Math.Max(0, Math.Max(from - at, at - from - size + 1));
 }

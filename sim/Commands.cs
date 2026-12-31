@@ -12,6 +12,18 @@ public sealed record PlaceRoad(Int2 A, Int2 B, byte Lanes) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceRoad(A, B, Lanes);
 }
 
+/// <summary>The highway a city may take at the last stage, in from the edge of the map.</summary>
+public sealed record PlaceHighway(Int2 Edge, Int2 End) : ISimCommand
+{
+    public void Apply(SimWorld w) => w.PlaceHighway(Edge, End);
+}
+
+/// <summary>The metro, taken at the last stage instead of a highway.</summary>
+public sealed record ChooseMetro : ISimCommand
+{
+    public void Apply(SimWorld w) => w.ChooseMetro();
+}
+
 /// <summary>An elevated road.</summary>
 public sealed record PlaceDeck(Int2 A, Int2 B, byte Lanes) : ISimCommand
 {
@@ -70,11 +82,11 @@ public sealed record PlaceUtility(Int2 Cell, BuildingKind Kind) : ISimCommand
     public void Apply(SimWorld w) => w.PlaceUtility(Cell, Kind);
 }
 
-/// <param name="Venue">The building it is held at; of no matter for an election, like <paramref name="Size"/>.</param>
+/// <param name="Size">Of no matter for an election.</param>
 /// <param name="Day">Of the calendar, as <see cref="SimClock.Day"/> counts them.</param>
-public sealed record BookEvent(EventKind Kind, EventSize Size, int Venue, int Day) : ISimCommand
+public sealed record BookEvent(EventKind Kind, EventSize Size, int Day) : ISimCommand
 {
-    public void Apply(SimWorld w) => w.BookEvent(Kind, Size, Venue, Day);
+    public void Apply(SimWorld w) => w.BookEvent(Kind, Size, Day);
 }
 
 public sealed record RepayLoan : ISimCommand

@@ -10,6 +10,22 @@ public class ReachTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Beside_IsTheSameAsCovers_ForASmallLot(int size)
+    {
+        for (var i = 0; i < Grid.CellCount; i++) Assert.Equal(Reach.Covers(new(40, 40), size, Grid.FromIndex(i), 3), Reach.Beside(new(40, 40), size, Grid.FromIndex(i), 3));
+    }
+
+    [Theory]
+    [InlineData(37, 40, true)]
+    [InlineData(37, 49, true)]
+    [InlineData(52, 45, true)]
+    [InlineData(36, 45, false)]
+    [InlineData(37, 37, false)]
+    public void Beside_ReachesAsFarFromEveryPartOfALargeLot(int x, int y, bool near) => Assert.Equal(near, Reach.Beside(new(40, 40), 10, new(x, y), 3));
+
+    [Theory]
     [InlineData(10, 10, 2, 3)]
     [InlineData(40, 40, 1, 5)]
     [InlineData(40, 40, 3, 10)]

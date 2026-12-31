@@ -192,7 +192,22 @@ public static class Specs
     public const float PlaygroundBonus = CivicSpecs.PlaygroundBonus, SportsParkBonus = CivicSpecs.SportsParkBonus, AmusementParkBonus = CivicSpecs.AmusementParkBonus;
     /// <summary>The two landmarks a city chooses between once: what either costs, and its upkeep, which is the same in a city of any size.</summary>
     public const int SignatureCost = 500_000, SignatureUpkeep = 3_000;
-    public static bool IsSignature(BuildingKind k) => k is BuildingKind.CentralPark or BuildingKind.ConventionCenter;
+    /// <summary>The same for the stage before.</summary>
+    public const int MarketCost = 300_000, MarketUpkeep = 1_800;
+    /// <summary>And for the stage after.</summary>
+    public const int PortCost = 750_000, PortUpkeep = 4_500;
+    /// <summary>The two landmarks of each stage that has any, by its place among <see cref="Milestones"/>.</summary>
+    private static readonly BuildingKind[][] Landmarks = [[BuildingKind.NightMarket, BuildingKind.WholesaleMarket], [BuildingKind.CentralPark, BuildingKind.ConventionCenter], [BuildingKind.FreightStation, BuildingKind.Airport]];
+    public static ReadOnlySpan<BuildingKind> LandmarksOf(int stage) => stage >= 0 && stage < Landmarks.Length ? Landmarks[stage] : [];
+    /// <summary>The stage a landmark can be chosen at, -1 for any other building.</summary>
+    public static int StageOf(BuildingKind k) => k switch
+    {
+        BuildingKind.NightMarket or BuildingKind.WholesaleMarket => 0,
+        BuildingKind.CentralPark or BuildingKind.ConventionCenter => 1,
+        BuildingKind.FreightStation or BuildingKind.Airport => 2,
+        _ => -1,
+    };
+    public static bool IsSignature(BuildingKind k) => StageOf(k) >= 0;
     /// <summary>Every visitor of an amusement park pays this at the gate.</summary>
     public const int AmusementTicket = 6;
     /// <inheritdoc cref="CivicSpecs.ParkCapacity"/>
@@ -220,8 +235,10 @@ public static class Specs
     /// <summary>Side of the square lot, in cells.</summary>
     public static int Size(BuildingKind k) => k switch
     {
+        BuildingKind.Airport => 10,
+        BuildingKind.FreightStation => 6,
         BuildingKind.CentralPark => 5,
-        BuildingKind.ConventionCenter => 4,
+        BuildingKind.ConventionCenter or BuildingKind.NightMarket or BuildingKind.WholesaleMarket => 4,
         BuildingKind.University or BuildingKind.AmusementPark => 3,
         BuildingKind.MetroStation or BuildingKind.MetroPortal or BuildingKind.SmallPark or BuildingKind.Playground or BuildingKind.Zoned or BuildingKind.ServicePoint => 1,
         _ => 2,
@@ -251,6 +268,8 @@ public static class Specs
         BuildingKind.ParkingGarage => ParkingGarageCost,
         BuildingKind.ServicePoint => ServiceSpecs.Cost,
         BuildingKind.CentralPark or BuildingKind.ConventionCenter => SignatureCost,
+        BuildingKind.NightMarket or BuildingKind.WholesaleMarket => MarketCost,
+        BuildingKind.FreightStation or BuildingKind.Airport => PortCost,
         _ => WaterPumpCost,
     };
     /// <summary>What it costs a day in a city that pays so many times the usual upkeep; stations, bus depots, coach terminals, car parks and landmarks cost the same in any.</summary>
@@ -281,6 +300,8 @@ public static class Specs
         BuildingKind.ParkingGarage => ParkingGarageUpkeep,
         BuildingKind.ServicePoint => ServiceSpecs.Upkeep,
         BuildingKind.CentralPark or BuildingKind.ConventionCenter => SignatureUpkeep,
+        BuildingKind.NightMarket or BuildingKind.WholesaleMarket => MarketUpkeep,
+        BuildingKind.FreightStation or BuildingKind.Airport => PortUpkeep,
         _ => WaterPumpUpkeep,
     };
 }

@@ -12,8 +12,11 @@ public sealed partial class SimWorld
         switch (e)
         {
             case SetsOut trip: StartTrip(trip); break;
+            case WantsToShop who when IsNightMarket(who.Mall): SendToNightMarket(who); break;
             case WantsToShop who: SendShopping(who); break;
             case WantsToShopAfterWork who: SendAfterWork(who); break;
+            case ReachedMall visit when IsNightMarket(visit.Mall): ArriveAtNightMarket(visit); break;
+            case MissedMall missed when IsNightMarket(missed.Mall): break;
             case ReachedMall visit: ArriveAtMall(visit); break;
             case MissedMall missed:
                 if (People.Home[missed.Resident] == Residents.Outside) _malls.MissAfterWork(missed.Mall);

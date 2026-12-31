@@ -43,14 +43,17 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Game minutes from outside to a building with these doors, the way somebody would choose who sets out now; endless when nobody gets there.</summary>
-    internal float MinutesFromOutside(Doorway[] doors)
+    internal float MinutesFromOutside(Doorway[] doors) => Doors.ForCars(doors) is { Length: > 0 } to ? MinutesBetween(Doors.Street(GateFor(to, 0, inbound: true)), doors, OffMap) : float.PositiveInfinity;
+
+    /// <summary>The same from other doors.</summary>
+    /// <param name="start">Where a ride would start, if not at those doors.</param>
+    private float MinutesBetween(Doorway[] from, Doorway[] doors, Doorsteps? start = null)
     {
         var to = Doors.ForCars(doors);
         if (to.Length == 0) return float.PositiveInfinity;
-        var from = Doors.Street(GateFor(to, 0, inbound: true));
         var way = Traffic.Paths.Quickest(from, to);
         var road = from.Length > 0 && way.From.Cell >= 0;
-        var trip = ChooseTrip(OffMap, doors, way.From.Cell, way.To.Cell, carFree: false, road ? way.Seconds + GateWait(way.From.Cell) : float.PositiveInfinity, TripChooser.ShopParkingSeconds);
+        var trip = ChooseTrip(start ?? from, doors, way.From.Cell, way.To.Cell, carFree: false, road ? way.Seconds : float.PositiveInfinity, TripChooser.ShopParkingSeconds);
         return trip.Mode == ShopMode.Car && !road ? float.PositiveInfinity : (float)(trip.Seconds * SimClock.CalendarPerPhysics / 60);
     }
 

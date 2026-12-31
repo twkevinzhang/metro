@@ -11,7 +11,10 @@ public sealed partial class SimWorld
         // everybody in a block takes as long to the malls
         var known = new Dictionary<(int Block, bool CarFree), float[]>();
         var onFoot = new Dictionary<int, float[]>();
-        Life.PlanShopping(_malls.Standing, Nearness, fromMinute);
+        // no further to the night market than to a mall
+        var night = OpenNightMarket;
+        var there = night is null ? -1 : BlockOf(night.AccessCell);
+        Life.PlanShopping(_malls.Standing, Nearness, fromMinute, night?.Id ?? Residents.None, (home, carFree) => night is not null && IsNear(home, there, carFree));
 
         float[] Nearness(int home, bool carFree)
         {
@@ -107,5 +110,5 @@ public sealed partial class SimWorld
     }
 
     private static void RestoreMall(Building b, SaveGame.MallData d) =>
-        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays, d.Outside, d.OutsideMinutes, d.AfterWork), b.Level);
+        b.MallState.Restore(new(d.Stock, d.Empty, d.Loads, d.Recent, d.Today, d.Yesterday, d.OpenAllDay, d.Grace, d.WeakDays, d.Outside, d.OutsideMinutes, d.AfterWork, d.Flown, d.FlightMinutes), b.Level);
 }

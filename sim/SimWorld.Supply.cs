@@ -26,7 +26,7 @@ public sealed partial class SimWorld
         int outside = s.OutsideLoadsToday + s.RecentOutsideLoads.Sum(), all = outside + s.ParkLoadsToday + s.RecentParkLoads.Sum();
         // lorries are ordered long before it is down to its last load: with none on their way nobody could send any.
         // Those that are sent and never come show after a day
-        if (s.OnTheWay == 0 && s.Stock < CommerceSpecs.LoadSize(mall.Level) || all == 0 && mall.HasFullDay(Clock.Day)) return StockTrouble.CutOff;
+        if (!WaitsForMarket && s.OnTheWay == 0 && s.Stock < CommerceSpecs.LoadSize(mall.Level) || all == 0 && mall.HasFullDay(Clock.Day)) return StockTrouble.CutOff;
         if (FreightScoreOf(s.LastLoadRatio) < JammedFreight) return StockTrouble.Jammed;
         return outside * 2 > all && mall.HasFullDay(Clock.Day) ? StockTrouble.FarAway : StockTrouble.SellsFast;
     }
@@ -36,6 +36,7 @@ public sealed partial class SimWorld
 
     private void RestockMalls()
     {
+        if (WaitsForMarket) return;
         // one after the other, each with fresh offers: a lorry that has just left makes the next one wait longer at the gate
         foreach (var b in Buildings)
             if (b is { IsMall: true } mall && _restocking.IsDue(mall.Id)) Restock(mall);
@@ -46,16 +47,7 @@ public sealed partial class SimWorld
         // the gate first, then every park in the order of the buildings: looking up a drive settles it until the next refresh
         var (at, doors) = UnloadsAt(mall);
         if (at < 0) return;
-        var gate = GateFor(doors, mall.Id, inbound: true);
-        var in_ = Traffic.Paths.Quickest(Doors.Street(gate), doors);
-        var outside = Offer.FromOutside(gate, gate >= 0 ? in_.Seconds + GateWait(gate) : float.PositiveInfinity, in_.To.Cell);
-        _parkOffers.Clear();
-        foreach (var p in Buildings)
-        {
-            if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || !_freight.CanServe(p.Id)) continue;
-            var way = Traffic.Paths.Quickest(Doors.ForCars(p.Doors), doors);
-            _parkOffers.Add(new(p.Id, p.Seed, way.From.Cell, way.Seconds * p.LastDeliveryRatio, way.To.Cell));
-        }
+        var outside = AskForGoods(doors, mall.Id);
         if (_restocking.Order(mall.Id, outside, CollectionsMarshal.AsSpan(_parkOffers)) is not { } load) return;
         if (load.Park >= 0)
         {
@@ -65,7 +57,24 @@ public sealed partial class SimWorld
             _freight.Lend(park.Id, load.Trip.Owner.Id);
         }
         if (at != mall.Id) Buildings[at]!.ServiceState.LoadsToday++;
+        NoteRail(load);
         Dispatch(load.Trip with { ToLot = at });
+    }
+
+    /// <summary>What a load to these doors would take from outside, by the highway or by rail, and in <see cref="_parkOffers"/> from every park that has one and a lorry for it.</summary>
+    private Offer AskForGoods(Doorway[] doors, int who)
+    {
+        var gate = GateFor(doors, who, inbound: true);
+        var in_ = Traffic.Paths.Quickest(Doors.Street(gate), doors);
+        _parkOffers.Clear();
+        foreach (var p in Buildings)
+        {
+            if (p is not { Industry: IndustryKind.Logistics } || !ShopRules.IsOpen(View, p.Id) || !_freight.CanServe(p.Id)) continue;
+            var way = Traffic.Paths.Quickest(Doors.ForCars(p.Doors), doors);
+            _parkOffers.Add(new(p.Id, p.Seed, way.From.Cell, way.Seconds * p.LastDeliveryRatio, way.To.Cell));
+        }
+        var highway = Offer.FromOutside(gate, gate >= 0 ? in_.Seconds : float.PositiveInfinity, in_.To.Cell);
+        return ByRail(doors) is { } rail && _restocking.Expected(rail) < _restocking.Expected(highway) ? rail : highway;
     }
 
     private void OnDeliveryArrive(int id, bool failed, float travel, int at)
@@ -95,8 +104,10 @@ public sealed partial class SimWorld
     /// <summary>The lorries bound for a mall that is gone or closed turn round for where they came from.</summary>
     private void VoidDeliveries(int mallId)
     {
+        if (WholesaleGoods.Cancel(mallId) is { Count: > 0 } back && OpenWholesaleDoors is { Length: > 0 } hall) Traffic.Redirect(back.ToDictionary(l => l, _ => hall));
         var loads = _restocking.Cancel(mallId);
         if (loads.Count == 0) return;
+        foreach (var load in loads) Rail.Ended(load.Lorry.Number, failed: true);
         // one whose park is gone as well goes on to where the mall was
         Traffic.Redirect(loads.Where(l => l.Park < 0 || DoorsOf(l.Park).Length > 0).ToDictionary(l => l.Lorry, l => DoorsOf(l.Park)));
     }

@@ -71,6 +71,7 @@ public static class Icons
         ["undo"] = $"<path {S} d='M8 4L3.500 8.500 8 13M4 8.500h10.500a5.500 5.500 0 010 11H8'/>",
         ["save"] = $"<path {S} d='M5 3h11l4 4v14H5zM8 3v6h8V3M8 21v-7h8v7'/>",
         ["load"] = $"<path {S} d='M3 7h6l2 2h10v11H3zM12 18v-6M9 14l3-3 3 3'/>",
+        ["lock"] = $"<rect {S} x='5' y='11' width='14' height='10' rx='2'/><path {S} d='M8 11V7.500a4 4 0 018 0V11'/>",
         ["levelUp"] = $"<path {S} d='M5 12l7-7 7 7M5 19l7-7 7 7'/>",
         ["arrowUp"] = "<path fill='#fff' d='M12 4l8 10H4z'/>",
         ["arrowDown"] = "<path fill='#fff' d='M12 20l8-10H4z'/>",

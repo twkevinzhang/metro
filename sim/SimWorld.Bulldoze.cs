@@ -69,7 +69,7 @@ public sealed partial class SimWorld
                     if (all && (c == round.Centre || Roads.IsRingJoint(i) && Roads.IsIntersection(i))) d.Streets.Add(i);
                     continue;
                 }
-                if (Roads.Lanes[i] > 0 && !Roads.Highway[i] && !IsFixedGate(i)) d.Streets.Add(i);
+                if (Roads.Lanes[i] > 0 && !Roads.Highway[i] && !IsGate(i)) d.Streets.Add(i);
             }
             if (only is { Buses: true })
             {

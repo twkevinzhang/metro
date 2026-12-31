@@ -66,7 +66,7 @@ public class PortalTests
         Assert.Equal(0, w.QuoteMetroLine([Edge, A, B], true));
         Assert.False(w.CreateMetroLine([Edge, A, B], true));
         Assert.False(w.CreateMetroLine([Edge, A, B, Edge], false));
-        w.PlaceRoad(new(East, 70), new(140, 70), 2);
+        w.OpenEdgeForTests(new(140, 70), new(East, 70), 2);
         Assert.False(w.CanPlacePortal(new(East, 70)));
         Assert.DoesNotContain(w.Buildings, b => b is { Kind: BuildingKind.MetroPortal });
         w.Budget.Money = 100;
@@ -145,7 +145,7 @@ public class PortalTests
     public void ALine_RaisesTheShare_ButBringsNoMoreAStep(bool line)
     {
         var w = Works(line: false);
-        w.PlaceRoad(new(150, 30), new(150, 0), 2);
+        w.OpenEdgeForTests(new(150, 29), new(150, 0), 2);
         Assert.Single(w.Gates);
         if (line) Assert.True(w.CreateMetroLine([A, Edge], false));
         Run(w, SimWorld.CityStepTicks);

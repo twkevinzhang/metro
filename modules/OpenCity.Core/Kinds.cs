@@ -9,6 +9,10 @@ public enum BuildingKind : byte { Zoned = 0, PowerPlant = 1, WaterPump = 2, Metr
     CarPark = 20, ParkingGarage = 21, ServicePoint = 22,
     /// <summary>The two of which a city gets one, for good.</summary>
     CentralPark = 23, ConventionCenter = 24,
+    /// <summary>The same for the stage before.</summary>
+    NightMarket = 25, WholesaleMarket = 26,
+    /// <summary>And for the stage after.</summary>
+    FreightStation = 27, Airport = 28,
 }
 
 /// <summary>What an industrial cell is set aside for. The player pays to prepare the land; firms of that kind move in when the market wants to.</summary>

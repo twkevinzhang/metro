@@ -19,6 +19,7 @@ public sealed partial class SimWorld
     private void OnTripEnd(TripResult trip)
     {
         var (who, failed, travelPhysics) = (trip.Owner, trip.Failed, trip.Seconds);
+        Rail.Ended(who.Number, failed);
         switch (who.Purpose)
         {
             case TripPurpose.Person: Life.TripEnded(who.Id, failed, travelPhysics); break;
@@ -30,6 +31,7 @@ public sealed partial class SimWorld
             case TripPurpose.Patrol: OnPatrolArrive(who.Id, failed); break;
             case TripPurpose.Freight: OnLorryArrive(who.Id, failed, travelPhysics, trip.At); break;
             case TripPurpose.Delivery: OnDeliveryArrive(who.Id, failed, travelPhysics, trip.At); break;
+            case TripPurpose.Wholesale: OnMarketLorry(who.Id, failed, travelPhysics, trip.At); break;
             case TripPurpose.Garbage: OnGarbageTruckArrive(who.Id, failed); break;
         }
     }

@@ -2,10 +2,10 @@ using static OpenCity.Sim.Tests.Streets;
 
 namespace OpenCity.Sim.Tests;
 
-/// <summary>Roads that reach the edge of the map lead outside.</summary>
+/// <summary>Highways lead outside where they reach the edge of the map, and no other road does.</summary>
 public class GateTests
 {
-    private const int Y = 80, East = Grid.Size - 1, Minute = SimClock.TicksPerGameMinute, Highway = 10, Approach = (int)(Traffic.ApproachSeconds / SimClock.PhysicsPerTick) + 1;
+    private const int Y = 80, East = Grid.Size - 1, Highway = 10, Approach = (int)(Traffic.ApproachSeconds / SimClock.PhysicsPerTick) + 1;
 
     /// <summary>The highway down the west side, and a street off it.</summary>
     private static Streets WithHighway()
@@ -20,38 +20,33 @@ public class GateTests
         return s.Lay(Highway + 1, Y, Highway + 3, Y, 4);
     }
 
+    /// <summary>Streets of which up to two lead outside at the edge.</summary>
+    private static Streets Open(int gate, int other = -1)
+    {
+        var s = new Streets();
+        (s.Traffic.OwnHighwayEnd, s.Traffic.HighwayEnd) = (gate, other);
+        return s;
+    }
+
     [Fact]
-    public void ARoadToTheEdge_IsAGate()
+    public void OnlyTheEndsOfHighways_AreGates()
     {
         var s = WithHighway();
         Assert.Equal([At(Highway, 0), At(Highway, East)], s.Traffic.Gates);
         s.Lay(Highway + 1, Y, East, Y, 4);
+        Assert.Equal([At(Highway, 0), At(Highway, East)], s.Traffic.Gates);
+        Assert.False(s.Traffic.IsGate(At(East, Y)));
+        s.Traffic.OwnHighwayEnd = At(East, Y);
+        s.Changed();
         Assert.Equal([At(Highway, 0), At(Highway, East), At(East, Y)], s.Traffic.Gates);
         Assert.True(s.Traffic.IsGate(At(East, Y)));
-        s.Lay(East, Y, East, Y, 0);
-        Assert.False(s.Traffic.IsGate(At(East, Y)));
         Assert.False(s.Traffic.IsGate(-1));
-    }
-
-    [Fact]
-    public void OneWayRoads_AndRoadsAlongTheEdge_AreNotGates()
-    {
-        var s = new Streets().Lay(140, 20, East, 20, 2);
-        Assert.Single(s.Traffic.Gates);
-        for (var x = 140; x <= East; x++) s.Roads.SetOneWay(At(x, 20), (sbyte)Dir4.E);
-        s.Changed();
-        Assert.Empty(s.Traffic.Gates);
-        s.Lay(East, 40, East, 60, 2).Lay(0, 0, 30, 0, 2);
-        Assert.Empty(s.Traffic.Gates);
-        // two streets side by side along the edge are one way out, not twenty
-        s.Lay(East - 1, 40, East - 1, 60, 2);
-        Assert.Single(s.Traffic.Gates);
     }
 
     [Fact]
     public void OnlyRoadsJoinedToAGate_LeadOutside()
     {
-        var s = new Streets().Lay(140, 20, East, 20, 2).Lay(50, 20, 60, 20, 2);
+        var s = Open(At(East, 20)).Lay(140, 20, East, 20, 2).Lay(50, 20, 60, 20, 2);
         Assert.True(s.Traffic.LeadsOutside(s.Components.Of(At(141, 20))));
         Assert.False(s.Traffic.LeadsOutside(s.Components.Of(At(55, 20))));
         Assert.False(s.Traffic.LeadsOutside(-1));
@@ -60,7 +55,7 @@ public class GateTests
     [Fact]
     public void TheQuickerGateWins_AndNearTiesTakeTurns()
     {
-        var s = new Streets().Lay(0, Y, East, Y, 4);
+        var s = Open(At(0, Y), At(East, Y)).Lay(0, Y, East, Y, 4);
         int west = At(0, Y), east = At(East, Y);
         for (var who = 0; who < 4; who++)
         {
@@ -73,70 +68,20 @@ public class GateTests
         Assert.Equal(-1, s.Traffic.GateFor(-1, 0, inbound: true));
     }
 
-    /// <summary>Two cars per lane coming in, each minute.</summary>
-    [Theory]
-    [InlineData(2, 2)]
-    [InlineData(4, 4)]
-    public void SoManyCarsAMinuteGetIn_AndTheWaitCounts(byte lanes, int aMinute)
-    {
-        var s = new Streets().Lay(100, Y, East, Y, lanes);
-        var gate = At(East, Y);
-        for (var i = 0; i < 60; i++) s.Enter(gate, At(140, Y), i);
-        Assert.Equal(60f / aMinute * 10, s.Traffic.GateWait(gate));
-        Assert.Equal(0, s.Traffic.QueuedOutside(s.Now)); // still driving up
-        s.Run(Approach);
-        var before = s.Traffic.QueuedOutside(s.Now);
-        Assert.InRange(before, 60 - lanes, 60);
-        for (var minute = 1; minute <= 5; minute++)
-        {
-            s.Run(Minute);
-            Assert.Equal(before - minute * aMinute, s.Traffic.QueuedOutside(s.Now));
-        }
-        s.Run(60 * Minute);
-        Assert.Equal(60, s.Results.Count);
-        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
-        // the last one stood outside for the sixty ahead of it; the drive up to the edge is nobody's commute
-        var wait = 60f / aMinute * 10;
-        Assert.InRange(s.Results[^1].Seconds - s.Results[0].Seconds, wait * 0.8f, wait * 1.2f);
-        Assert.True(s.Results[0].Seconds < 60, $"first {s.Results[0].Seconds}");
-    }
-
     [Fact]
-    public void TheHighwayHasNoLimit()
+    public void EverybodyGetsInAtOnce()
     {
         var s = WithHighway();
         for (var i = 0; i < 60; i++) s.Enter(At(Highway, 0), At(Highway + 3, Y), i);
-        Assert.Equal(0, s.Traffic.GateWait(At(Highway, 0)));
         s.Run(Approach);
-        Assert.Equal(0, s.Traffic.QueuedOutside(s.Now));
         Assert.Equal(60, s.Traffic.Count + s.Traffic.PendingCount);
-    }
-
-    [Fact]
-    public void ClosingAGate_SendsTheQueueAndTheCarsToAnother_OrEndsTheTrip()
-    {
-        var s = new Streets().Lay(0, Y, East, Y, 4);
-        for (var i = 0; i < 20; i++) s.Enter(At(East, Y), At(80, Y), i);
-        for (var i = 0; i < 3; i++) s.Go(At(90, Y), At(East, Y), i);
-        s.Run(50);
-        s.Lay(East, Y, East, Y, 0);
-        s.Run(72000 / 2);
-        Assert.Equal(23, s.Results.Count);
-        Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));
-        Assert.Equal(23, s.Results.Select(r => r.Owner).Distinct().Count());
-
-        s.Results.Clear();
-        for (var i = 0; i < 20; i++) s.Enter(At(0, Y), At(80, Y), i);
-        s.Lay(0, Y, 0, Y, 0);
-        Assert.Equal(Enumerable.Range(0, 20).Select(i => new TripResult(new(TripPurpose.Party, i), TripOutcome.GateClosed, 0)), s.Results);
-        Assert.Equal(0, s.Traffic.QueuedOutside(s.Now + 1000));
     }
 
     /// <summary>A lorry nobody waits for any more leaves town by the quickest gate from where it is.</summary>
     [Fact]
     public void TheNearestGate_IsSoughtFromWhereTheVehicleIs()
     {
-        var s = new Streets().Lay(0, Y, East, Y, 4);
+        var s = Open(At(0, Y), At(East, Y)).Lay(0, Y, East, Y, 4);
         s.Go(At(20, Y), At(80, Y), 1);
         s.Go(At(140, Y), At(80, Y), 2);
         s.Run(20);
@@ -147,7 +92,7 @@ public class GateTests
     [Fact]
     public void CarsAreSeen_OnTheRoadBeyondTheEdge_BothWays()
     {
-        var s = new Streets().Lay(100, Y, East, Y, 2);
+        var s = Open(At(East, Y)).Lay(100, Y, East, Y, 2);
         var views = new List<VehicleView>();
         void Look()
         {
@@ -198,14 +143,14 @@ public class GateTests
         Assert.Equal(0, s.Traffic.ThroughToday);
     }
 
-    /// <summary>From its terminal south of the street off the map by a gate of the player's own, back in behind the cars that wait there, and into the terminal.</summary>
+    /// <summary>From its terminal south of the street off the map, back in with the other cars, and into the terminal.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ACoachDrivesOffTheMap_QueuesToComeBack_AndGoesInside(bool leaping)
+    public void ACoachDrivesOffTheMap_ComesBack_AndGoesInside(bool leaping)
     {
         int gate = At(East, Y), door = At(East - 20, Y);
-        var s = new Streets().Lay(East - 30, Y, East, Y, 2);
+        var s = Open(gate).Lay(East - 30, Y, East, Y, 2);
         s.Building(At(East - 20, Y + 1));
         if (leaping) s.Traffic.BeginLeap(s.Now);
         var coach = new TripOwner(TripPurpose.Bus, 0);
@@ -215,10 +160,6 @@ public class GateTests
 
         for (var i = 1; i <= 6; i++) s.Enter(gate, At(East - 28, Y), i);
         s.Traffic.Send(new TripRequest(coach, VehicleKinds.Bus, gate, door, FromOutside: true, ToSide: s.Door(door)), s.Now);
-        s.Run(Approach);
-        Assert.True(s.Traffic.QueuedOutside(s.Now) >= 5);
-        s.RunUntil(() => s.Traffic.QueuedOutside(s.Now) == 1);
-        Assert.DoesNotContain(s.Results.Skip(1), r => r.Owner == coach);
         s.RunUntil(() => s.Results.Count == 8);
         Assert.Equal((0, false), (s.Traffic.Count, s.Traffic.Stands(coach.Number)));
         Assert.All(s.Results, r => Assert.Equal(TripOutcome.Arrived, r.Outcome));

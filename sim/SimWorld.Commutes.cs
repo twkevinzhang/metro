@@ -77,9 +77,9 @@ public sealed partial class SimWorld
             float drive = float.PositiveInfinity, onFoot = 0, fee = 0;
             if (gate >= 0)
             {
-                if (!w.NeedsParking) drive = w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(firm)) + w.GateWait(gate);
+                if (!w.NeedsParking) drive = w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(firm));
                 else if (w.ExpectSpace(firm, -1, Doors.Street(gate), drove: false, w.Traffic.Paths) is { } space)
-                    (drive, onFoot, fee) = (w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(space.Place)) + w.GateWait(gate), space.Walk, FeeFor(space, firm));
+                    (drive, onFoot, fee) = (w.Traffic.Paths.Seconds(Doors.Street(gate), w.CarDoors(space.Place)), space.Walk, FeeFor(space, firm));
             }
             var way = TripChooser.Choose(rides, gate, to, false, drive, TripChooser.ParkingSeconds + onFoot, prices: w.Prices, fee: fee);
             if (ParkRide(firm, -1, Residents.Outside, firm, way, rode: false) is { } on) way = on.Trip;

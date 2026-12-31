@@ -25,6 +25,7 @@ public class TripOwnerTests
     [InlineData(TripPurpose.Passing, 0, -1)]
     [InlineData(TripPurpose.Passing, 5, -1)]
     [InlineData(TripPurpose.Garbage, 5, -1_005)]
+    [InlineData(TripPurpose.Wholesale, 5, -200_000_005)]
     [InlineData(TripPurpose.Delivery, 5, -400_000_005)]
     [InlineData(TripPurpose.Freight, 5, -500_000_005)]
     [InlineData(TripPurpose.Patrol, 5, -600_000_005)]

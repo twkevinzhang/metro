@@ -9,8 +9,10 @@ namespace OpenCity.Sim;
 /// <param name="Outside">People from outside the map: how many are to come today, then those who came by <see cref="ShopMode"/>, today so far and yesterday. Null when there are none.</param>
 /// <param name="OutsideMinutes">How long their way took at noon, null when there was none.</param>
 /// <param name="AfterWork">How many of <paramref name="Outside"/> came from their work in the city, today so far and yesterday. Null when nobody did.</param>
+/// <param name="Flown">How many are to fly in today, and who of <paramref name="Outside"/> did so far. Null when nobody does.</param>
+/// <param name="FlightMinutes">How long the way from the airport took at noon, null when there was none.</param>
 public sealed record SavedMall(int? Stock, int[]? Empty, int[]? Loads, int[] Recent, int[] Today, int[] Yesterday, bool OpenAllDay, int Grace, int WeakDays,
-    int[]? Outside = null, float? OutsideMinutes = null, int[]? AfterWork = null);
+    int[]? Outside = null, float? OutsideMinutes = null, int[]? AfterWork = null, int[]? Flown = null, float? FlightMinutes = null);
 
 /// <summary>The customers and shelves of a mall.</summary>
 public sealed class MallState
@@ -45,6 +47,10 @@ public sealed class MallState
     public int AfterWork, AfterWorkYesterday, AfterWorkBound;
     /// <summary>Game minutes the way from outside took when it was last looked at; endless when there was none.</summary>
     public float OutsideMinutes = float.PositiveInfinity;
+    /// <summary>People who are to come today by way of the airport, on top of <see cref="OutsidePlanned"/>, and who of <see cref="OutsideBy"/> did.</summary>
+    public int FlownPlanned, Flown;
+    /// <summary>The same as <see cref="OutsideMinutes"/> from the airport.</summary>
+    public float FlightMinutes = float.PositiveInfinity;
     /// <summary>Customers on each of the last full days it was open, newest first, three at most.</summary>
     public int[] RecentCustomers = [];
     /// <summary>It was already open at the last midnight, so today will count as a full day.</summary>
@@ -59,7 +65,8 @@ public sealed class MallState
         return new(Stock, [EmptyToday, EmptyYesterday], loads.All(n => n == 0) ? null : loads,
             [.. RecentCustomers], [.. ArrivedBy], [.. ArrivedByYesterday], OpenAllDay, Grace, WeakDays,
             outside.All(n => n == 0) ? null : outside, float.IsFinite(OutsideMinutes) ? OutsideMinutes : null,
-            AfterWork + AfterWorkYesterday == 0 ? null : [AfterWork, AfterWorkYesterday]);
+            AfterWork + AfterWorkYesterday == 0 ? null : [AfterWork, AfterWorkYesterday],
+            FlownPlanned + Flown == 0 ? null : [FlownPlanned, Flown], float.IsFinite(FlightMinutes) ? FlightMinutes : null);
 
         static IEnumerable<int> Padded(int[] recent) => recent.Concat(Enumerable.Repeat(0, RecentDays)).Take(RecentDays);
     }
@@ -76,8 +83,10 @@ public sealed class MallState
         if (d.Outside is { Length: 9 } o) (OutsidePlanned, OutsideBy, OutsideByYesterday) = (Math.Max(0, o[0]), o[1..5], o[5..9]);
         OutsideMinutes = d.OutsideMinutes ?? float.PositiveInfinity;
         if (d.AfterWork is [var worked, var before]) (AfterWork, AfterWorkBound, AfterWorkYesterday) = (worked, worked, before);
+        if (d.Flown is [var planned, var flown]) (FlownPlanned, Flown) = (Math.Max(0, planned), flown);
+        FlightMinutes = d.FlightMinutes ?? float.PositiveInfinity;
         (OpenAllDay, Grace, WeakDays) = (d.OpenAllDay, d.Grace, d.WeakDays);
-        if (d.Stock is { } stock) Stock = Math.Clamp(stock, 0, ShopSpecs.StockCap(level));
+        if (d.Stock is { } stock) Stock = Math.Clamp(stock, 0, ShopSpecs.StockCap(level) * MarketSpecs.ShelfFactor);
         if (d.Empty is [var today, var yesterday]) (EmptyToday, EmptyYesterday) = (today, yesterday);
         if (d.Loads is { Length: 2 + 2 * RecentDays } l)
         {   // a day without a record loads as a day with no lorries

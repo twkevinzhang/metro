@@ -74,7 +74,7 @@ public sealed partial class SimWorld
         var onFoot = (space?.Walk ?? 0) + (parked?.Walk ?? 0) + (kept?.Walk ?? 0);
         var way = by.Quickest(parked is { } car ? CarDoors(car.Place) : from, space is { } free ? CarDoors(free.Place) : to);
         o = o with { From = way.From.Cell, To = way.To.Cell, Space = space, Parked = parked, HomeCar = kept };
-        var drive = o.Road ? way.Seconds + (place == Residents.Outside ? GateWait(o.From) : 0) : float.PositiveInfinity;
+        var drive = o.Road ? way.Seconds : float.PositiveInfinity;
         var drivable = float.IsFinite(drive);
         if (needsSpace && space is null)
         {

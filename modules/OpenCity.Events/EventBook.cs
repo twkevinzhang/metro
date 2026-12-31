@@ -2,12 +2,12 @@ namespace OpenCity.Sim;
 
 /// <summary>An event that is to be held.</summary>
 /// <param name="Size">Of no matter for an election.</param>
-/// <param name="Venue">The building it is held at; -1 for an election, which is held at every school.</param>
+/// <param name="Venue">The building it is held at; -1 for an election from an older save, which is held at every school.</param>
 /// <param name="Day">Of the calendar, as <see cref="SimClock.Day"/> counts them.</param>
 public readonly record struct Booking(EventKind Kind, EventSize Size, int Venue, int Day);
 
 /// <summary>Why an event cannot be booked, the first thing to put right first.</summary>
-public enum BookRefusal : byte { None, NoMoney, TooSoon, TooLate, DayTaken, CoolingDown, NoVenue, NotWeekend }
+public enum BookRefusal : byte { None, NoMoney, TooSoon, TooLate, DayTaken, CoolingDown, NoVenue, NotWeekend, FairDay }
 
 /// <summary>What became of an event.</summary>
 /// <param name="Planned">People who were to come.</param>
@@ -38,11 +38,13 @@ public sealed class EventBook
     public IReadOnlyList<EventReport> Recent => _recent;
 
     /// <summary>Whether this event can be booked today, and if not, the first thing that stands in the way.</summary>
-    /// <param name="venueFits">Whether the place it names stands, is of the right kind and has a road; for an election, whether there is any school.</param>
-    public BookRefusal Check(in Booking b, int today, long money, bool venueFits)
+    /// <param name="venueFits">Whether the place it names stands, may hold events and has a road.</param>
+    /// <param name="holdsFairs">Whether that place is taken on the days of the fair.</param>
+    public BookRefusal Check(in Booking b, int today, long money, bool venueFits, bool holdsFairs = false)
     {
         if (!venueFits) return BookRefusal.NoVenue;
         if (b.Kind == EventKind.Sports && !EventSpecs.IsWeekend(b.Day)) return BookRefusal.NotWeekend;
+        if (holdsFairs && EventSpecs.IsFairDay(b.Day)) return BookRefusal.FairDay;
         if (b.Day < today + EventSpecs.BookFromDays) return BookRefusal.TooSoon;
         if (b.Day > today + EventSpecs.BookToDays) return BookRefusal.TooLate;
         if (On(b.Day) is not null) return BookRefusal.DayTaken;

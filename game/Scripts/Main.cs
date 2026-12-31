@@ -25,19 +25,11 @@ public partial class Main : Node3D
     internal void Unexplain(bool pressed) => _hud.Unexplain(pressed);
     internal Vector3 TopOf(HudData.BuildingInfo b) => _buildings.TopOf(b.Id, b.Kind, b.Cell, b.Size);
 
-    /// <summary>A cell was clicked while an event is in hand: the building on it may be where it is held.</summary>
-    internal void PickEventVenue(Int2 cell)
-    {
-        var (id, kind, road) = (-1, BuildingKind.Zoned, false);
-        Host.ReadLocked(w =>
-        {
-            if (w.BuildingOn(cell) is { } b) (id, kind, road) = (b.Id, b.Kind, b.AccessCell >= 0);
-        });
-        if (id >= 0) _hud.PickEventVenue(id, kind, road);
-    }
     internal Node3D Portrait(IndustryKind kind, byte level, int seed) => _buildings.Portrait(kind, level, seed);
     private CivicRenderer _civic = null!;
     private FairRenderer _fair = null!;
+    private MarketRenderer _market = null!;
+    private PortRenderer _ports = null!;
     private Bubbles _bubbles = null!;
     private ProtestRenderer _protest = null!;
     private FireRenderer _fires = null!;
@@ -89,6 +81,8 @@ public partial class Main : Node3D
         _buildings = Add(new BuildingRenderer());
         _civic = Add(new CivicRenderer());
         _fair = Add(new FairRenderer());
+        _market = Add(new MarketRenderer());
+        _ports = Add(new PortRenderer());
         _bubbles = Add(new Bubbles());
         _protest = Add(new ProtestRenderer());
         _fires = Add(new FireRenderer());
@@ -148,6 +142,8 @@ public partial class Main : Node3D
             _ => Sfx.Click,
         });
 
+        // most of the checks are older than the choice at the last stage, and build a metro in a new town; never in the game that players get
+        SimWorld.MetroFromTheStart = OS.IsDebugBuild() && OS.GetCmdlineUserArgs() is var checks && checks.Any(a => a.StartsWith("--") && a.Contains('=')) && !checks.Any(a => a.StartsWith("--last-stage=") || a.StartsWith("--signature="));
         Host = new SimHost(SimWorld.CreateNew(Seed())) { Speed = GameSpeed.Paused, OnError = e => GD.PushError($"sim: {e}") };
         Host.Start();
 
@@ -215,7 +211,11 @@ public partial class Main : Node3D
         if (shops is not null) _ = ShopShots(shops["--shops=".Length..]);
         var goals = Array.Find(args, a => a.StartsWith("--milestones="));
         if (goals is not null) _ = MilestoneShots(goals["--milestones=".Length..]);
+        var last = Array.Find(args, a => a.StartsWith("--last-stage="));
+        if (last is not null) _ = LastStageShots(last["--last-stage=".Length..]);
         var landmark = Array.Find(args, a => a.StartsWith("--signature="));
+        if (Array.Find(args, a => a.StartsWith("--markets=")) is { } markets) _ = MarketShots(markets["--markets=".Length..]);
+        if (Array.Find(args, a => a.StartsWith("--ports=")) is { } ports) _ = PortShots(ports["--ports=".Length..]);
         if (landmark is not null) _ = SignatureShots(landmark["--signature=".Length..]);
         var jump = Array.Find(args, a => a.StartsWith("--jump="));
         if (jump is not null) _ = JumpShots(jump["--jump=".Length..]);
@@ -574,6 +574,8 @@ public partial class Main : Node3D
             _buildings.Sync(w);
             _civic.Sync(w);
             _fair.Sync(w);
+            _market.Sync(w);
+            _ports.Sync(w);
             _bubbles.Sync(w, Rig.Distance, _buildings.TopOf);
             _protest.Sync(w);
             _fires.Sync(w, _buildings.TopOf);

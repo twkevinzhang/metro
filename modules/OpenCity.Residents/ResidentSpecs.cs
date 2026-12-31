@@ -71,6 +71,13 @@ public static class ResidentSpecs
     public const int RestMinutes = 60, RetryMinutes = 30;
     public const int ShopStayMinutes = 30;
 
+    // ---- the night market ----
+
+    /// <summary>People set out for it between these minutes of the day, those with a job once they have been home for a while, and stay this long: whoever gets there within the longest trip there is still gets in, and is out again by midnight.</summary>
+    public const int NightFromMinute = 1080, NightToMinute = 1335, NightStayMinutes = 60;
+    /// <summary>Everybody goes one night in so many.</summary>
+    public const int NightTurnDays = 7;
+
     // ---- outings ----
 
     /// <summary>From this day of the week on people go on an outing: half of them on the first of the two days, the rest on the second.</summary>

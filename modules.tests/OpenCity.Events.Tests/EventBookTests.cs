@@ -20,18 +20,18 @@ public class EventBookTests
 
         Assert.Equal((2_000, 6_000, 15_000), (EventSpecs.Audience(EventKind.Concert, EventSize.Small), EventSpecs.Audience(EventKind.Concert, EventSize.Medium), EventSpecs.Audience(EventKind.Concert, EventSize.Large)));
         Assert.Equal((37_500, 112_500, 250_000), (EventSpecs.Fee(EventKind.Concert, EventSize.Small), EventSpecs.Fee(EventKind.Concert, EventSize.Medium), EventSpecs.Fee(EventKind.Concert, EventSize.Large)));
-        Assert.Equal((20, 0.8f, (1020, 1140), 1320, BuildingKind.AmusementPark),
-            (EventSpecs.PerHead(EventKind.Concert), EventSpecs.OutsiderShare(EventKind.Concert), EventSpecs.Doors(EventKind.Concert), EventSpecs.EndsAt(EventKind.Concert), EventSpecs.Venue(EventKind.Concert)));
+        Assert.Equal((20, 0.8f, (1020, 1140), 1320),
+            (EventSpecs.PerHead(EventKind.Concert), EventSpecs.OutsiderShare(EventKind.Concert), EventSpecs.Doors(EventKind.Concert), EventSpecs.EndsAt(EventKind.Concert)));
 
         Assert.Equal((1_500, 4_000, 10_000), (EventSpecs.Audience(EventKind.Sports, EventSize.Small), EventSpecs.Audience(EventKind.Sports, EventSize.Medium), EventSpecs.Audience(EventKind.Sports, EventSize.Large)));
         Assert.Equal((20_000, 50_000, 125_000), (EventSpecs.Fee(EventKind.Sports, EventSize.Small), EventSpecs.Fee(EventKind.Sports, EventSize.Medium), EventSpecs.Fee(EventKind.Sports, EventSize.Large)));
-        Assert.Equal((12, 0.5f, (720, 840), 1020, BuildingKind.SportsPark),
-            (EventSpecs.PerHead(EventKind.Sports), EventSpecs.OutsiderShare(EventKind.Sports), EventSpecs.Doors(EventKind.Sports), EventSpecs.EndsAt(EventKind.Sports), EventSpecs.Venue(EventKind.Sports)));
+        Assert.Equal((12, 0.5f, (720, 840), 1020),
+            (EventSpecs.PerHead(EventKind.Sports), EventSpecs.OutsiderShare(EventKind.Sports), EventSpecs.Doors(EventKind.Sports), EventSpecs.EndsAt(EventKind.Sports)));
 
         // an election has no size: it goes by who lives in the city
         foreach (var size in Enum.GetValues<EventSize>()) Assert.Equal((0, 2_000), (EventSpecs.Audience(EventKind.Election, size), EventSpecs.Fee(EventKind.Election, size)));
-        Assert.Equal((2, 0f, (480, 960), 960, BuildingKind.ElementarySchool),
-            (EventSpecs.PerHead(EventKind.Election), EventSpecs.OutsiderShare(EventKind.Election), EventSpecs.Doors(EventKind.Election), EventSpecs.EndsAt(EventKind.Election), EventSpecs.Venue(EventKind.Election)));
+        Assert.Equal((2, 0f, (480, 960), 960),
+            (EventSpecs.PerHead(EventKind.Election), EventSpecs.OutsiderShare(EventKind.Election), EventSpecs.Doors(EventKind.Election), EventSpecs.EndsAt(EventKind.Election)));
     }
 
     [Fact]
@@ -93,6 +93,16 @@ public class EventBookTests
         Assert.Equal(BookRefusal.NotWeekend, book.Check(Sports(42), Today, Rich, true));
         Assert.Equal(BookRefusal.NotWeekend, book.Check(Sports(Today + 1), Today, Rich, true)); // too soon as well, but no day would do
         Assert.Equal(BookRefusal.None, book.Check(Concert(42), Today, Rich, true));
+    }
+
+    [Fact]
+    public void WhereThereAreFairs_TheirDaysAreTaken()
+    {
+        var book = new EventBook();
+        Assert.Equal(BookRefusal.FairDay, book.Check(Concert(36), Today, Rich, true, holdsFairs: true)); // a Tuesday
+        Assert.Equal(BookRefusal.None, book.Check(Concert(36), Today, Rich, true));
+        Assert.Equal(BookRefusal.None, book.Check(Concert(39), Today, Rich, true, holdsFairs: true));
+        Assert.Equal(BookRefusal.NotWeekend, book.Check(Sports(36), Today, Rich, true, holdsFairs: true));
     }
 
     [Fact]

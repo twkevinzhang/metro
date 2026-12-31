@@ -74,18 +74,18 @@ public sealed partial class SimWorld
     {
         // a park keeps a load back for the malls, who would otherwise find it empty and send for one from outside
         var keep = Buildings.Any(m => m is { IsMall: true } && ShopRules.IsOpen(View, m.Id)) ? FirmSpecs.LoadsKeptForMalls : 0;
+        var forTonight = KeepsForMarket;
         foreach (var b in Buildings)
         {
             if (b is not { Industry: IndustryKind.Logistics }) continue;
-            while (_freight.IsDue(b.Id, keep))
+            while (_freight.IsDue(b.Id, forTonight ? Math.Max(keep, (int)(b.Level * FirmSpecs.LoadsPerLevel * MarketSpecs.KeptShare)) : keep))
             {
                 var doors = Doors.ForCars(b.Doors);
-                var dest = GateFor(doors, b.Id, inbound: false);
-                // a park that cannot reach any gate still tries, and the failed delivery counts against its site
-                if (dest < 0 && Gates.Count > 0) dest = Gates[0];
+                var (dest, door, station) = WayOutOfTown(doors, b.Id);
                 if (dest < 0) break;
                 FreightDestinations.Add(dest);
-                _freight.Send(b.Id, dest, door: doors.Length < 2 ? -1 : Traffic.Paths.Quickest(doors, Doors.Street(dest)).From.Cell);
+                if (station >= 0) Rail.Leaves(new TripOwner(TripPurpose.Freight, _freight.NextRound).Number, inbound: false);
+                _freight.Send(b.Id, dest, door: door, station: station);
             }
         }
     }

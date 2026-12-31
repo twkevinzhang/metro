@@ -41,7 +41,7 @@ public sealed partial class SimWorld
         public readonly IndustryKind[] Industry = [.. w.Industry];
         public readonly (Building Building, Int2 Cell, Coaching Coaches)[] Buildings = [.. w.Buildings.Where(b => b is not null).Select(b => (b!, b!.Cell, w.CoachingOf(b.Id)))];
         public readonly Transport Transport = new(w);
-        public readonly long Money = w.Budget.Money;
+        public readonly long Money = w.Budget.Money, Credit = w.MetroCredit, TrainsOnCredit = w._trainsOnCredit;
     }
 
     /// <summary>Stops, lines and crosswalks.</summary>
@@ -83,6 +83,8 @@ public sealed partial class SimWorld
         public Transport? Transport;
         /// <summary>What it brought in, to be paid back.</summary>
         public long Income;
+        /// <summary>The same for what it added to the credit for the metro, and what trains on credit were worth before.</summary>
+        public long Credit, TrainsOnCredit;
         public HashSet<int> Cells = [];
     }
 
@@ -95,9 +97,9 @@ public sealed partial class SimWorld
             return;
         }
         var before = new Before(this);
-        var chosen = Signature is not null;
+        var chosen = ChoicesMade;
         c.Apply(this);
-        if (!chosen && Signature is not null)
+        if (ChoicesMade > chosen)
         {
             // chosen for good, and a street that was cleared for it would come back underneath
             _steps.Clear();
@@ -121,7 +123,7 @@ public sealed partial class SimWorld
     /// <summary>What has changed since, or null when nothing has.</summary>
     private UndoStep? StepSince(Before was)
     {
-        var step = new UndoStep { Income = Math.Max(0, Budget.Money - was.Money) };
+        var step = new UndoStep { Income = Math.Max(0, Budget.Money - was.Money), Credit = Math.Max(0, MetroCredit - was.Credit), TrainsOnCredit = was.TrainsOnCredit };
         if (was.Roads.Changed() is { Count: > 0 } roads)
         {
             step.Roads = was.Roads;
@@ -172,11 +174,13 @@ public sealed partial class SimWorld
             return false;
         }
         var step = _steps[^1];
-        if (step.Income > 0 && !Budget.TrySpend(step.Income))
+        if (step.Credit > MetroCredit || step.Income > 0 && !Budget.TrySpend(step.Income))
         {
             Emit(SimEvent.NotEnoughMoney);
             return false;
         }
+        MetroCredit -= step.Credit;
+        _trainsOnCredit = step.TrainsOnCredit;
         _steps.RemoveAt(_steps.Count - 1);
         _setting = null;
         UndoVersion++;

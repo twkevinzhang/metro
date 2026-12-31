@@ -152,6 +152,7 @@ public sealed partial class Malls(IBuildings buildings, IReadOnlyList<MallState?
         Array.Clear(s.ArrivedBy);
         (s.OutsideBy, s.OutsideByYesterday) = (s.OutsideByYesterday, s.OutsideBy);
         Array.Clear(s.OutsideBy);
+        s.Flown = 0;
         (s.AfterWorkYesterday, s.AfterWork, s.AfterWorkBound) = (s.AfterWork, 0, 0);
         (s.EmptyYesterday, s.EmptyToday) = (s.EmptyToday, 0);
         s.RecentOutsideLoads = [s.OutsideLoadsToday, .. s.RecentOutsideLoads.Take(MallState.RecentDays - 1)];

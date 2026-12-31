@@ -71,7 +71,7 @@ public class ElevatedInterchangeTests
         var w = kind == Trumpet || !across ? Built(kind) : null;
         if (w is null)
         {
-            w = New(10);
+            w = New(9);
             Assert.Equal(Obstacle.None, w.WhyNoInterchange(Cross, kind, true));
             Assert.True(w.PlaceInterchange(Cross, kind, true));
         }
@@ -87,11 +87,34 @@ public class ElevatedInterchangeTests
     [Fact]
     public void AlongTheDeck_ItHasToBeLongEnough()
     {
-        Assert.Equal(Obstacle.NoThrough, New(1).WhyNoInterchange(Cross, Cloverleaf, true));
-        var w = New(10);
+        foreach (var beyond in new[] { 1, 8 }) Assert.Equal(Obstacle.NoThrough, New(beyond).WhyNoInterchange(Cross, Cloverleaf, true));
+        var w = New(9);
         Assert.Equal(Obstacle.None, w.WhyNoInterchange(Cross, Cloverleaf, true));
         Assert.True(w.PlaceDeck(new(X, 6), new(X + 20, 6), 4));
         Assert.Equal(Obstacle.Edge, w.WhyNoInterchange(new(X, 6), Trumpet));
+    }
+
+    /// <summary>West of the highway there is just room for it: the last cell of the map is for highways only, so the deck ends at the ramps.</summary>
+    [Fact]
+    public void AtTheEdgeOfTheMap_TheDeckEndsAtTheRamps_AndAllWaysAreOpen()
+    {
+        var w = New(9);
+        Assert.False(w.PlaceDeck(new(X - 10, Y), new(X - 9, Y), 4));
+        Assert.True(w.PlaceInterchange(Cross, Cloverleaf, true));
+        Assert.True(w.PlaceRoad(new(X + 30, Y), new(X + 40, Y), 4));
+        Assert.True(w.PlaceRamp(w.RampFor(new(X + 25, Y), Dir4.E, true)));
+        var street = Doors.Street(Grid.Index(X + 35, Y));
+        foreach (var gate in w.Gates)
+        {
+            Assert.True(float.IsFinite(w.Traffic.Paths.Seconds(Doors.Street(gate), street)));
+            Assert.True(float.IsFinite(w.Traffic.Paths.Seconds(street, Doors.Street(gate))));
+        }
+        // in town it still has to go on
+        w = SimWorld.CreateNew(5);
+        w.Budget.Money = 1_000_000;
+        Assert.True(w.PlaceRoad(new(50, 20), new(50, 60), 4));
+        Assert.True(w.PlaceDeck(new(41, Y), new(70, Y), 4));
+        Assert.Equal(Obstacle.NoThrough, w.WhyNoInterchange(new(50, Y), Cloverleaf, true));
     }
 
     [Fact]

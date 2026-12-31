@@ -48,7 +48,17 @@ public sealed partial class SimWorld
         for (var i = 0; i < n; i++) doors[i] = best[i].Door;
         for (var i = 1; i < n; i++)
             if (doors[i].Cell == main) (doors[0], doors[i]) = (doors[i], doors[0]);
+        // the tracks leave the map behind a freight station
+        if (kind == BuildingKind.FreightStation && Array.FindIndex(doors, d => !d.OnFoot && FacesInward(cell, size, d.Cell)) is > 0 and var front) (doors[0], doors[front]) = (doors[front], doors[0]);
         return doors;
+    }
+
+    /// <summary>Whether a street beside a lot at the edge of the map is on the side away from that edge.</summary>
+    private static bool FacesInward(Int2 cell, int size, int road)
+    {
+        var c = Grid.FromIndex(road);
+        return cell.X == 0 && c.X == size || cell.Y == 0 && c.Y == size
+            || cell.X + size == Grid.Size && c.X == cell.X - 1 || cell.Y + size == Grid.Size && c.Y == cell.Y - 1;
     }
 
     /// <summary>Whether a street runs straight past a lot here, rather than to end or bend.</summary>

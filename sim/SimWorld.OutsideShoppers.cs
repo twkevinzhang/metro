@@ -29,16 +29,25 @@ public sealed partial class SimWorld
     private void OutsidersMinute(int minute)
     {
         if (minute is >= LooksFromMinute and < LooksFromMinute + LooksForMinutes)
+        {
+            var airport = OpenAirport?.Id ?? -1;
             for (var i = minute - LooksFromMinute; i < _malls.Standing.Count; i += LooksForMinutes)
-                if (_malls.Standing[i] is var mall && Buildings[mall] is { IsMall: true }) Outsiders.Measured(mall, MinutesFromOutside(mall));
+            {
+                if (_malls.Standing[i] is var mall && Buildings[mall] is not { IsMall: true }) continue;
+                Outsiders.Measured(mall, MinutesFromOutside(mall));
+                Outsiders.MeasuredFlight(mall, airport < 0 ? float.PositiveInfinity : MinutesFromAirport(airport, mall));
+            }
+        }
         Outsiders.Minute(minute);
     }
 
     /// <summary>Game minutes from outside to the door of a mall, the way somebody would choose who sets out now; endless when they could not come.</summary>
-    internal float MinutesFromOutside(int mall)
+    internal float MinutesFromOutside(int mall) => MinutesTo(mall, FromOutside(mall, mall, 0));
+
+    private float MinutesTo(int mall, SetsOut who)
     {
         if (!ShopRules.IsOpen(View, mall)) return float.PositiveInfinity;
-        var o = Weigh(FromOutside(mall, mall, 0) with { CarFree = false }, Traffic.Paths, live: true);
+        var o = Weigh(who with { CarFree = false }, Traffic.Paths, live: true);
         return o.NoWayOut ? float.PositiveInfinity : (float)(o.Trip.Seconds * SimClock.CalendarPerPhysics / 60);
     }
 
@@ -48,9 +57,15 @@ public sealed partial class SimWorld
     {
         switch (e)
         {
+            case OutsiderSetsOut { Home: false, Flown: true } s:
+                StartTrip(FromAirport(LandmarkOf(PortStage)!.Id, s.Mall, s.Shopper, OutsiderToken(s.Shopper)));
+                // whoever finds neither a space for the car nor another way stays at home
+                if (Outsiders.IsAbout(s.Shopper)) Flights.Lands();
+                break;
             case OutsiderSetsOut { Home: false } s: StartTrip(FromOutside(s.Mall, s.Shopper, OutsiderToken(s.Shopper))); break;
-            case OutsiderSetsOut s: StartTrip(FromOutside(s.Mall, s.Shopper, OutsiderToken(s.Shopper)) with { From = s.Mall, To = Residents.Outside }); break;
+            case OutsiderSetsOut s: StartTrip(FromOutside(s.Mall, s.Shopper, OutsiderToken(s.Shopper)) with { From = s.Mall, To = s.Flown && LandmarkOf(PortStage) is { } port ? port.Id : Residents.Outside }); break;
             case OutsiderCame c:
+                if (c.Flown && c.Found != MallVisit.Gone) Flights.WentBy(c.By);
                 Trips.Visited(c.Shopper, Residents.Outside, c.Mall, c.By, c.Found switch { MallVisit.Served => VisitEnd.Served, MallVisit.Empty => VisitEnd.Empty, _ => VisitEnd.Missed });
                 break;
         }

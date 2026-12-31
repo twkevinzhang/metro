@@ -20,6 +20,8 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         public int At;
         /// <summary>The road cell it set out from, and the building its goods are for.</summary>
         public int From, To;
+        /// <summary>The freight station by which they leave town, -1 for a gate.</summary>
+        public int Station;
         /// <summary>What is kept about the park the goods are for, null when they leave town. A later park under its number has none of them.</summary>
         public FirmState? ParkState;
         /// <summary>The goods came out of the firm's own yard.</summary>
@@ -121,11 +123,12 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
     /// <param name="park">The logistics park there that takes the goods in, -1 when they leave town.</param>
     /// <param name="mall">The mall there that takes them in instead of a park.</param>
     /// <param name="door">The road cell at the door it comes out of, -1 for the main one.</param>
-    public void Send(int firm, int dest, int park = -1, int mall = -1, int door = -1)
+    /// <param name="station">The freight station there, for goods that leave town by it.</param>
+    public void Send(int firm, int dest, int park = -1, int mall = -1, int door = -1, int station = -1)
     {
         var state = firms[firm]!;
         var from = door >= 0 ? door : buildings.Lot(firm).AccessCell;
-        var round = new Round { Firm = firm, State = state, At = from, From = from, To = park >= 0 ? park : mall >= 0 ? mall : HaulEnded.Outside, Started = clock.PhysicsSeconds };
+        var round = new Round { Firm = firm, State = state, At = from, From = from, To = park >= 0 ? park : mall >= 0 ? mall : HaulEnded.Outside, Station = station, Started = clock.PhysicsSeconds };
         if (buildings.Lot(firm).Industry == IndustryKind.Logistics)
         {
             round.FromYard = true;
@@ -176,7 +179,7 @@ public sealed class FreightDesk(IBuildings buildings, IReadOnlyList<FirmState?> 
         round.Free += Math.Max(1, Grid.FromIndex(round.At).ManhattanTo(Grid.FromIndex(dest))) * Grid.CellMeters / Shared.FreeFlowSpeed + FirmSpecs.LegSeconds;
         var from = round.At;
         round.At = dest;
-        send(new TripRequest(new(TripPurpose.Freight, id), VehicleKinds.Truck, from, dest, FromLot: round.Firm, ToLot: Math.Max(-1, round.To)));
+        send(new TripRequest(new(TripPurpose.Freight, id), VehicleKinds.Truck, from, dest, FromLot: round.Firm, ToLot: round.To >= 0 ? round.To : round.Station));
     }
 
     /// <summary>A lorry is where it was sent, or failed to get there.</summary>

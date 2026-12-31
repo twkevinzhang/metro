@@ -116,7 +116,7 @@ public sealed partial class GoalBar() : Chart(High)
     private float At(long goal) => goal / (float)Milestones.Goals[^1] * Size.X;
 
     /// <summary>In thousands, or as they are counted here in tens of thousands.</summary>
-    private static string Said(long goal) => Settings.Language == 0 ? $"{goal / 10_000.0:0.#} 萬" : $"{goal / 1000}k";
+    internal static string Said(long goal) => Settings.Language == 0 ? $"{goal / 10_000.0:0.#} 萬" : $"{goal / 1000}k";
 
     private static string Percent(float share) => share < 0 ? "–" : $"{Mathf.Floor(share * 100):0}%";
 

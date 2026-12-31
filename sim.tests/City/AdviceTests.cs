@@ -158,6 +158,19 @@ public class AdviceTests
     }
 
     [Fact]
+    public void Roads_WithoutAMetroToBuild_TheTipsSpeakOfBuses()
+    {
+        var w = QuietTown();
+        w.FreeMetroForTests(false);
+        Late(w, 40);
+        Assert.Equal(RoadTip.Buses, w.AdviceFrom(Adviser.Roads).Tip);
+        Jam(w, 61, highway: false);
+        Assert.Equal(RoadTip.WidenOrBuses, w.AdviceFrom(Adviser.Roads).Tip);
+        w.FreeMetroForTests(true);
+        Assert.Equal(RoadTip.Widen, w.AdviceFrom(Adviser.Roads).Tip);
+    }
+
+    [Fact]
     public void Roads_WithAnInterchangeInPlaceOfTheLights_AskForAnotherWayIn()
     {
         var w = QuietTown();

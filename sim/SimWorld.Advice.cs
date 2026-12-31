@@ -9,7 +9,7 @@ public enum AdviceGrade : byte { Fine, Trouble, Awful }
 public enum AdviceFact : byte { None, Happiness, Protest, CutProtest, Leaving, Commute, Cut, Piles, OutOfReach, StayedIn, Burning, NoLine, Broken, Load, Missed, NoDepot, NoSpaces, NoSpacesNoRoom, Parked, Jam, Late, NoMalls, Outsiders, Unschooled, Stretched, NoPoint, FullPoint }
 
 /// <summary>What the traffic officer would do about the roads. OnlyDoor: everybody from outside comes in through one set of lights on the highway.</summary>
-public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit }
+public enum RoadTip : byte { None, OnlyDoor, Interchange, AnotherDoor, Widen, Transit, WidenOrBuses, Buses }
 
 /// <param name="Value">The figure behind it: a share from 0 to 1, minutes for commutes, a count for fires, broken lines, missing spaces and jammed cells of road, dollars lost by a coach terminal, people without schooling, stations missing. Below 0 while there is no figure yet.</param>
 public readonly record struct Advice(AdviceGrade Grade, AdviceFact Fact, float Value, RoadTip Tip = RoadTip.None);

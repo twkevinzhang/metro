@@ -50,6 +50,71 @@ public class OutsideShoppersTests
     public void AsManyComeAsItNeeds_FewerFromFurtherAway(byte level, float minutes, int come) =>
         Assert.Equal(come, Planned(level, minutes).Item1.AllSetOut().Length);
 
+    // ---- by air ----
+
+    private static (Outside, int[] Malls) Airport(int seats, params float[] minutes)
+    {
+        var o = new Outside();
+        int[] malls = [.. minutes.Select((m, i) =>
+        {
+            var mall = o.Town.AddMall(50 + 10 * i, 3);
+            o.People.MeasuredFlight(mall, m);
+            return mall;
+        })];
+        o.People.Flying = true;
+        o.People.PlanDay(malls, 1, seats);
+        return (o, malls);
+    }
+
+    [Theory]
+    [InlineData(5000, 100, 50, 0)]
+    [InlineData(90, 60, 30, 0)]
+    [InlineData(1, 0, 1, 0)]
+    [InlineData(0, 0, 0, 0)]
+    public void AsManyFlyInAsThereAreSeats_EachMallGetsItsShare(int seats, int near, int half, int far)
+    {
+        var (o, malls) = Airport(seats, 18, 31.5f, 45);
+        Assert.Equal([near, half, far], malls.Select(m => o.Town[m].FlownPlanned));
+        Assert.Equal(near + half, o.People.StillToLand);
+        Assert.Equal(near + half, o.AllSetOut().Length);
+        Assert.Equal(0, o.People.StillToLand);
+    }
+
+    [Fact]
+    public void TheyLandEvenlyBetweenTenAndEight_AndGoBackTheSameWay()
+    {
+        var (o, malls) = Airport(5000, 10);
+        var s = o.Town[malls[0]];
+        for (var m = 0; m < 1440; m++)
+        {
+            o.People.Minute(m);
+            if (m == 599) Assert.Empty(o.Told);
+            if (m == 899) Assert.InRange(o.Told.Count, 45, 55);
+            if (m == 1199) Assert.Equal(100, o.Told.Count);
+        }
+        Assert.All(o.Told.OfType<OutsiderSetsOut>(), e => Assert.True(e.Flown));
+        o.People.GoesBy(0, ShopMode.Metro);
+        o.People.TripEnded(0, failed: false);
+        Assert.Equal((1, 1), (s.Flown, s.OutsideBy[(int)ShopMode.Metro]));
+        s.Stock = 0;
+        o.People.TripEnded(1, failed: false);
+        Assert.Equal((1, true), (s.Flown, o.Told.OfType<OutsiderSetsOut>().Last() is { Home: true, Flown: true }));
+        var back = new MallState();
+        back.Restore(s.Capture(), 3);
+        Assert.Equal((100, 1, 10f), (back.FlownPlanned, back.Flown, back.FlightMinutes));
+        o.Town.Malls.CloseDay(malls[0]);
+        Assert.Equal(0, s.Flown);
+    }
+
+    [Fact]
+    public void WhileNoPlanesLand_NobodyComes()
+    {
+        var (o, _) = Airport(5000, 10);
+        o.People.Flying = false;
+        Assert.Empty(o.AllSetOut());
+        Assert.Equal(0, o.People.StillToLand);
+    }
+
     [Fact]
     public void NobodyComesBeforeTheWayIsKnown_OrToAMallThatIsClosed()
     {

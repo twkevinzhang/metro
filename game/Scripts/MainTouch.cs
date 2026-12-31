@@ -852,13 +852,17 @@ public partial class Main
         Tools.StartMove(school.Id);
         await Spot(Tool.Move, to, w => w.Buildings[school.Id]!.Cell == to);
         LeaveCity();
+        Host.ReadLocked(w =>
+        {
+            w.Milestones.Reached[1] = 1;
+            var lot = Enumerable.Range(0, Grid.CellCount).Select(Grid.FromIndex).First(c => w.CanPlace(c, BuildingKind.ConventionCenter));
+            w.PlaceUtility(lot, BuildingKind.ConventionCenter);
+        });
+        await Wait(0.3);
         _hud.PressTool(Tool.Event);
         _hud.PickEvent(EventKind.Sports);
         await Frames(2);
-        // the tray makes way for the map only while a place is still to be picked
-        var tray = _hud.EventsShown == (_hud.EventVenue >= 0);
-        await tapCell(Ask(w => w.Buildings.Find(b => b is { Kind: BuildingKind.SportsPark })!.Cell));
-        check("tool-Event", tray && _hud.EventVenue >= 0 && _hud.EventsShown && !_hud.OkShown, $"{tray} {_hud.EventVenue}");
+        check("tool-Event", _hud.EventsShown && !_hud.OkShown && _data.EventVenue is not null, $"{_hud.EventsShown} {_data.EventVenue}");
         GD.Print($"TOUCHTEST tools={count}");
     }
 }

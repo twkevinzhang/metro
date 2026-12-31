@@ -63,24 +63,6 @@ public partial class Domains : Node3D
 
     public const byte KindPolice = 5, KindVisitor = 6, KindFireEngine = 7, KindAmbulance = 8;
 
-    /// <summary>The building picked to hold an event at, which stands out among the others; -1 for none.</summary>
-    public int EventVenue
-    {
-        get => _eventVenue;
-        set { if (_eventVenue != value) { _eventVenue = value; _dirty = true; } }
-    }
-    private int _eventVenue = -1;
-    /// <summary>The kind of event in hand: only the places for it keep a colour.</summary>
-    public EventKind? EventInHand
-    {
-        get => _eventInHand;
-        set { if (_eventInHand != value) { _eventInHand = value; _dirty = true; } }
-    }
-    private EventKind? _eventInHand;
-
-    /// <summary>The kinds of building an event can be held at.</summary>
-    private static readonly BuildingKind[] EventVenues = [EventSpecs.Venue(EventKind.Election), EventSpecs.Venue(EventKind.Sports), EventSpecs.Venue(EventKind.Concert)];
-
     /// <summary>The kinds of land (rows of <see cref="Palette.Use"/>) a land-use view paints.</summary>
     public static int[] UseRows(string view) => view switch
     {
@@ -126,6 +108,8 @@ public partial class Domains : Node3D
         BuildingKind.FireStation => Domain.Fire,
         BuildingKind.Clinic => Domain.Health,
         BuildingKind.ConventionCenter => Domain.Events,
+        BuildingKind.NightMarket or BuildingKind.WholesaleMarket or BuildingKind.Airport => Domain.Shops,
+        BuildingKind.FreightStation => Domain.Industry,
         var park when Specs.IsPark(park) => Domain.Parks,
         _ => Domain.None,
     };
@@ -516,6 +500,7 @@ public partial class Domains : Node3D
         var tint = view.Lifts ? Boon : Look(Current).tint.Darkened(0.12f);
         var strong = tint.Darkened(0.3f);
         var needs = w.NeedsServices;
+        var venue = key == "events.venues" ? w.EventVenue?.Id ?? -1 : -1;
 
         float[]? walk = null;
         if (key is "metro.lines" or "bus.routes")
@@ -626,7 +611,7 @@ public partial class Domains : Node3D
                     break;
                 case "shops.freight":
                     // the parks are what the malls' shelves hang on, so they show too, as they do on their own map
-                    if (zoned && b!.IsMall) Put(i, Grade(b.Stock / (float)CommerceSpecs.StockCap(b.Level)), 1);
+                    if (zoned && b!.IsMall) Put(i, Grade(b.Stock / (float)w.StockCapOf(b)), 1);
                     else if (zoned && b!.IsCornerShop) Put(i, Vacant, 1);
                     else if (b is { Abandoned: false, Industry: IndustryKind.Logistics }) Put(i, Grade(SimWorld.FreightScoreOf(b.LastDay.FreightRatio ?? 1)), 1);
                     break;
@@ -711,12 +696,8 @@ public partial class Domains : Node3D
                     if (b is not null && Specs.IsPark(b.Kind)) Put(i, strong, 1);
                     break;
                 case "events.venues":
-                    // wherever something can be held; the place picked, and that of the event under way, stand out
-                    if (b is { AccessCell: >= 0 } && (_eventInHand is { } held ? b.Kind == EventSpecs.Venue(held) : Array.Exists(EventVenues, k => k == b.Kind)))
-                    {
-                        var marked = b.Id == _eventVenue || w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == EventSpecs.Venue(on.Kind));
-                        Put(i, marked ? strong : tint.Lightened(0.35f), 1);
-                    }
+                    // where events are held, and wherever the one under way is
+                    if (b is not null && (b.Id == venue || w.Crowd.Running is { } on && (on.Venue == b.Id || on.Venue < 0 && b.Kind == BuildingKind.ElementarySchool))) Put(i, strong, 1);
                     break;
                 case "police.crime" or "police.live":
                     // while something happens only that has a colour

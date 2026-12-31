@@ -34,6 +34,16 @@ public static class Reach
             && dx * dx + dy * dy <= (radius + 1) * (radius + 1);
     }
 
+    /// <summary>The same as <see cref="Covers"/> for a lot of two cells by two; of a larger one it is measured from the nearest such corner of it, not from its middle.</summary>
+    public static bool Beside(Int2 lot, int size, Int2 cell, int radius)
+    {
+        var mid = size / 2f - 0.5f;
+        float dx = Math.Abs(cell.X - lot.X - mid), dy = Math.Abs(cell.Y - lot.Y - mid), inside = Math.Max(0, size / 2f - 1);
+        if (dx > radius + mid || dy > radius + mid) return false;
+        (dx, dy) = (Math.Max(0, dx - inside), Math.Max(0, dy - inside));
+        return dx * dx + dy * dy <= (radius + 1) * (radius + 1);
+    }
+
     /// <summary>Whether a cell is at most so many steps, sideways and up or down, from the nearest cell of a lot. That lot itself is not.</summary>
     public static bool Within(Int2 lot, int size, Int2 cell, int steps) =>
         Math.Max(0, Math.Max(lot.X - cell.X, cell.X - lot.X - size + 1)) + Math.Max(0, Math.Max(lot.Y - cell.Y, cell.Y - lot.Y - size + 1)) is > 0 and var away && away <= steps;

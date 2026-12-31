@@ -15,7 +15,7 @@ internal static class Scenarios
         "no-commerce" or "mall-none" => WithoutCommerce(Boom(), lowToo: name == "no-commerce"),
         "outside-good" or "outside-idle" => Works(),
         "outside-bad" => Dormitory(),
-        "gate-road" => Boom(),
+        "own-highway" => Boom(),
         "supply-small" => Village(),
         "supply-jam" or "supply-cut" => BoomLarge(),
         _ => throw new ArgumentException($"unknown scenario {name}"),
@@ -178,12 +178,13 @@ internal static class Scenarios
         return touchesRoad;
     }
 
-    /// <summary>The cheap way out of a jam: one small road from the factories to the edge.</summary>
-    public static void BuildGateRoad(SimWorld w)
+    /// <summary>The way out of a jam that a city gets at the last stage: a highway of its own, in from the south to the street of the factories.</summary>
+    public static void BuildOwnHighway(SimWorld w)
     {
-        var y = Grid.Size / 2;
-        w.PlaceRoad(new(80, y + 10), new(80, Grid.Size - 1), 2);
-        if (w.Gates.Count != 3) throw new InvalidOperationException($"gates={w.Gates.Count}");
+        w.Budget.Money = Math.Max(w.Budget.Money, 2 * SimWorld.LastStageCost);
+        w.Milestones.Reached[^1] = w.Clock.Day + 1;
+        Int2 edge = new(80, Grid.Size - 1), end = new(80, Grid.Size / 2 + 11);
+        if (!w.PlaceHighway(edge, end)) throw new InvalidOperationException($"highway refused: {w.WhyNoHighway(edge, end)}");
     }
 
     /// <summary>Factories in the west and, across the fields, a quarter of the homes they need.</summary>

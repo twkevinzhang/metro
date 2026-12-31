@@ -14,7 +14,7 @@ public abstract record ResidentEvent;
 /// <param name="RememberedParkRide">Commutes: the same for the whole way, of somebody who last left the car at a car park and rode on.</param>
 public sealed record SetsOut(int Resident, int Token, int From, int To, byte Kind, bool Commute, bool CarFree, float RememberedDrive, float RememberedParkRide = 0) : ResidentEvent;
 
-/// <summary>Somebody at home would like to go to this mall now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
+/// <summary>Somebody at home would like to go to this mall, or to the night market, now. The answer is <see cref="ResidentLife.GoShopping"/>, given at once.</summary>
 public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree) : ResidentEvent;
 
 /// <summary>
@@ -23,11 +23,11 @@ public sealed record WantsToShop(int Resident, int Home, int Mall, bool CarFree)
 /// </summary>
 public sealed record WantsToShopAfterWork(int Resident, int Firm, int Mall) : ResidentEvent;
 
-/// <summary>A customer is at the door. The answer is <see cref="ResidentLife.StayAtMall"/> or <see cref="ResidentLife.LeaveMall"/>, given at once.</summary>
+/// <summary>A customer is at the door of a mall or of the night market. The answer is <see cref="ResidentLife.StayAtMall"/> or <see cref="ResidentLife.LeaveMall"/>, given at once.</summary>
 /// <param name="Mall">-1 when it was demolished while they were on their way.</param>
 public sealed record ReachedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
-/// <summary>A customer never got to the mall and is back home, or on the way there.</summary>
+/// <summary>A customer never got to the mall or the night market and is back home, or on the way there.</summary>
 public sealed record MissedMall(int Resident, int Mall, ShopMode By) : ResidentEvent;
 
 /// <summary>Somebody at home would like to go to this park now. The answer is <see cref="ResidentLife.GoToPark"/>, given at once.</summary>

@@ -68,8 +68,8 @@ public static class CivicSpecs
         BuildingKind.AmusementPark => AmusementParkBonus,
         _ => 0,
     };
-    /// <summary>Power plants, sewage plants and dumps: living within <see cref="DirtRadius"/> cells of one is as bad for the health as it gets.</summary>
-    public static bool IsDirty(BuildingKind k) => k is BuildingKind.PowerPlant or BuildingKind.SewagePlant or BuildingKind.GarbageDump;
+    /// <summary>Power plants, sewage plants, dumps and the airport: living within <see cref="DirtRadius"/> cells of one is as bad for the health as it gets.</summary>
+    public static bool IsDirty(BuildingKind k) => k is BuildingKind.PowerPlant or BuildingKind.SewagePlant or BuildingKind.GarbageDump or BuildingKind.Airport;
 
     /// <summary>Villages get by without police, fire brigade and clinics.</summary>
     public const int ServicesFromPopulation = 2_000;

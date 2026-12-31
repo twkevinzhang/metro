@@ -37,8 +37,10 @@ public sealed class HudData
     public long WeekNet;
     public float WeekAtWork = -1;
     public bool WeekWhole;
-    /// <summary>A landmark has been earned and is yet to be chosen.</summary>
-    public bool MayChooseSignature;
+    /// <summary>What each stage was used for (<see cref="SimWorld.Chosen"/>).</summary>
+    public readonly int[] Chosen = new int[Milestones.Goals.Length];
+    public bool MetroOpen;
+    public long MetroCredit;
     /// <summary>The day each milestone was reached on, 0 for those still ahead.</summary>
     public readonly int[] Reached = new int[Milestones.Goals.Length];
     public readonly List<SimEvent> Events = new();
@@ -50,12 +52,13 @@ public sealed class HudData
     public (Int2 Cell, int Size)? EventAt;
     /// <summary>What events brought in over the last full day.</summary>
     public long EventTakings;
-    /// <summary>By <see cref="EventKind"/>: whether there is a place to hold one; and whether there is one, but none of them on a road.</summary>
-    public readonly bool[] EventVenue = new bool[EventSpecs.Kinds], EventVenueCutOff = new bool[EventSpecs.Kinds];
+    /// <summary>Where events are held, if anywhere, and whether there is such a place but no car gets to it.</summary>
+    public (BuildingKind Kind, Int2 Cell, int Size)? EventVenue;
+    public bool EventVenueCutOff;
     /// <summary>What the player is about to book, set by the tray; <see cref="EventDays"/> then says for each day that could be booked what stands in the way.</summary>
-    public (EventKind Kind, EventSize Size, int Venue)? EventPick;
-    /// <summary>Every place on a road that an event of a kind can be held at, from west to east.</summary>
-    public readonly List<(EventKind Kind, int Id, Int2 Cell, int Size)> EventPlaces = [];
+    public (EventKind Kind, EventSize Size)? EventPick;
+    /// <summary>The lots of <see cref="Booked"/>, one for each; none for an election at the schools.</summary>
+    public readonly List<(Int2 Cell, int Size)?> BookedAt = [];
     public readonly BookRefusal[] EventDays = new BookRefusal[EventPanel.Days];
     public BuildingInfo? Selected;
     public LineInfo? Line;
@@ -101,6 +104,14 @@ public sealed class HudData
         public (int Now, int Room, int Towers)? Landmark;
         /// <summary>The convention center: the last fair, the next one (the day as shown), the one under way, and how far it is from outside.</summary>
         public (FairDay? Last, int Next, (int In, int Of)? On, float Minutes)? Fair;
+        /// <summary>The night market: people in it now, those of last night, by the way they came, and those who found it closed or full.</summary>
+        public (int Now, int Last, int[] Ways, int Missed, bool Open)? Night;
+        /// <summary>The wholesale market: loads that got to a mall in time last night and too late, and what the city gets for them.</summary>
+        public (int InTime, int Late, long Income)? Wholesale;
+        /// <summary>The freight station: places taken today, lorries that brought goods to it yesterday and that took some into town, and what the city got for it.</summary>
+        public (int Taken, int Out, int In, long Income)? Rail;
+        /// <summary>The airport: who landed yesterday, how they went on, and what they spent.</summary>
+        public (int Landed, int[] Ways, long Income)? Flights;
         /// <summary>Good days still to come before the building may grow, 0 = any night now; -1 when it cannot grow at all.</summary>
         public int GoodDaysToGo = -1;
         public ExitReason Exit;
@@ -282,7 +293,8 @@ public sealed class HudData
         History.AddRange(w.Budget.DailyHistory);
         (WeekNet, WeekAtWork, WeekWhole) = (w.Milestones.Net, (float)(w.Milestones.AtWork ?? -1), w.Milestones.Counts);
         w.Milestones.Reached.CopyTo(Reached, 0);
-        MayChooseSignature = w.MayChooseSignature;
+        for (var i = 0; i < Chosen.Length; i++) Chosen[i] = w.Chosen(i);
+        (MetroOpen, MetroCredit) = (w.MetroOpen, w.MetroCredit);
         Events.Clear();
         Events.AddRange(w.Events);
         w.Events.Clear();
@@ -292,30 +304,17 @@ public sealed class HudData
         Held.AddRange(w.Bookings.Recent);
         EventOn = w.Crowd.Running;
         (EventAdmitted, EventPlanned) = (w.Crowd.Admitted, w.Crowd.Planned);
-        EventAt = EventOn is { Venue: >= 0 } on && w.Buildings[on.Venue] is { } venue ? (venue.Cell, venue.Size) : null;
+        BookedAt.Clear();
+        foreach (var booked in Booked) BookedAt.Add(LotOf(booked));
+        EventAt = EventOn is { } on ? LotOf(on) : null;
         EventTakings = w.Budget.LastEvents;
-        Array.Clear(EventVenue);
-        Array.Clear(EventVenueCutOff);
-        EventPlaces.Clear();
-        foreach (var other in w.Buildings)
-        {
-            if (other is null) continue;
-            for (var k = 0; k < EventSpecs.Kinds; k++)
-                if (other.Kind == EventSpecs.Venue((EventKind)k))
-                {
-                    (other.AccessCell >= 0 ? EventVenue : EventVenueCutOff)[k] = true;
-                    if (other.AccessCell >= 0) EventPlaces.Add(((EventKind)k, other.Id, other.Cell, other.Size));
-                }
-        }
-        EventPlaces.Sort((a, b) => (a.Cell.X, a.Cell.Y).CompareTo((b.Cell.X, b.Cell.Y)));
-        for (var k = 0; k < EventSpecs.Kinds; k++) EventVenueCutOff[k] &= !EventVenue[k];
+
+        (Int2, int)? LotOf(in Booking on) => on.Venue >= 0 && on.Venue < w.Buildings.Count && w.Buildings[on.Venue] is { } lot ? (lot.Cell, lot.Size) : null;
+
+        EventVenue = w.EventVenue is { } hall ? (hall.Kind, hall.Cell, hall.Size) : null;
+        EventVenueCutOff = EventVenue is null && w.Signature is not null;
         if (EventPick is { } pick)
-        {
-            // before a place is picked the days are those of any: they are the same for all
-            var place = pick.Venue >= 0 || pick.Kind == EventKind.Election ? pick.Venue : EventPlaces.Find(p => p.Kind == pick.Kind) is { Size: > 0 } any ? any.Id : -1;
-            for (var i = 0; i < EventDays.Length; i++)
-                EventDays[i] = w.CanBook(new(pick.Kind, pick.Size, place, w.Clock.Day + EventSpecs.BookFromDays + i));
-        }
+            for (var i = 0; i < EventDays.Length; i++) EventDays[i] = w.CanBook(pick.Kind, pick.Size, w.Clock.Day + EventSpecs.BookFromDays + i);
         Line = null;
         if (selectedLine >= 0 && w.Buses.Line(selectedLine) is { } line)
         {
@@ -368,6 +367,12 @@ public sealed class HudData
             if (b.Kind == BuildingKind.CentralPark) Selected.Landmark = (b.VisitorsNow, Specs.ParkCapacity(b.Kind), w.TowersByCentralPark);
             if (b.Kind == BuildingKind.ConventionCenter)
                 Selected.Fair = (w.LastFair, w.NextFairDay() + 1, w.Fair.Running is not null ? (w.Fair.Admitted, w.Fair.Planned) : null, w.FairMinutes);
+            if (b.Kind == BuildingKind.NightMarket)
+                Selected.Night = (w.NightGuestsNow, (int)(w.Budget.LastNightMarket / MarketSpecs.PerGuest), [.. b.ArrivedByYesterday], b.EmptyYesterday, w.Clock.MinuteOfDay >= MarketSpecs.NightFrom);
+            if (b.Kind == BuildingKind.FreightStation) Selected.Rail = (w.Rail.Taken, w.Rail.OutYesterday, w.Rail.InYesterday, w.Budget.LastRail);
+            if (b.Kind == BuildingKind.Airport) Selected.Flights = (w.Flights.LandedYesterday, [.. w.Flights.WaysYesterday], w.Budget.LastAirport);
+            if (b.Kind == BuildingKind.WholesaleMarket)
+                Selected.Wholesale = (w.WholesaleGoods.InTime, w.WholesaleGoods.Late, (long)w.WholesaleGoods.SharesInTime * MarketSpecs.CentsPerShare / 100);
             var carPark = Specs.IsCarPark(b.Kind);
             if (carPark || w.NeedsParking && (w.SpacesOf(b.Id).All > 0 || SimWorld.UsesCarParks(b))) (Selected.Parking, Selected.OnWalkway) = (w.ParkingOf(b.Id), SimWorld.UsesCarParks(b));
             if (Selected.Parking is not null) Selected.HomeCars = carPark ? w.HomeCarsAt(b.Id) : w.HaveCarsNear(b.Id);
@@ -410,7 +415,7 @@ public sealed class HudData
                 Selected.CustomersNeeded = CommerceSpecs.CustomersNeeded(b.Level);
                 Selected.ArrivedBy = b.LastDay.CustomersBy();
                 Selected.Stock = b.Stock;
-                Selected.StockCap = CommerceSpecs.StockCap(b.Level);
+                Selected.StockCap = w.StockCapOf(b);
                 Selected.LeftEmpty = b.LastDay.LeftEmpty;
                 Selected.Served = b.LastDay.CustomersServed;
                 if (Selected.LeftEmpty > 0) Selected.StockTrouble = w.StockTroubleOf(b);

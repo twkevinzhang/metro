@@ -88,7 +88,7 @@ public sealed partial class SimWorld
                 if (space is null) continue;
                 var way = by.Quickest(from, CarDoors(id));
                 if (way.From.Cell < 0 || way.To.Cell < 0) continue;
-                var trip = TripChooser.ParkRide(way.Seconds * jam + (outside ? GateWait(way.From.Cell) : 0), remembered, rest, fee, prices);
+                var trip = TripChooser.ParkRide(way.Seconds * jam, remembered, rest, fee, prices);
                 if (mine is { Walk: var walk }) trip = trip with { Seconds = trip.Seconds + walk };
                 if (trip.Seconds + trip.Money is var cost && cost >= least) continue;
                 (best, least) = (new(space.Value, way.From.Cell, way.To.Cell, trip), cost);

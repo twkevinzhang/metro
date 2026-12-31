@@ -2,7 +2,7 @@ using System.Diagnostics;
 using OpenCity.Sim;
 
 // Headless balance/perf bench: builds a grid city and reports each game day.
-// usage: [days] [size] [--scenario=demo|village|boom|boom-half|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|gate-road|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--signals] [--no-parks|--keep-parks] [--park-day=N] [--no-build]
+// usage: [days] [size] [--scenario=demo|village|boom|boom-half|boom-large|metro-good|metro-bad|outside-good|outside-idle|outside-bad|own-highway|mall-station|mall-none|mall-rival|no-commerce|supply-small|supply-jam|supply-cut] [--save=FILE] [--load=FILE] [--leap-from=DAY --leap-days=N] [--signals] [--no-parks|--keep-parks] [--park-day=N] [--no-build]
 // `sweep` compares values of the traffic figures instead, see Sweep.cs.
 // The supply scenarios print one `supply:` line a day: lorries, empty-handed customers, malls out of stock. supply-jam picks its target mall and builds the park on day 15 (--park-day=N moves both; --no-build picks the same target on the same day but builds nothing, for a control); --leap-from jumps instead of stepping.
 // The metro scenarios run the boom town for 20 days, then build their line; load a save of `20 --scenario=boom` to skip those.
@@ -10,6 +10,8 @@ using OpenCity.Sim;
 // `overbuild` builds too much of one kind of industry in a city and drives it for some days, see Overbuild.cs.
 // `bots` has players of several habits build cities from nothing, looking every morning at what is wanted, see Bot.cs.
 // `check` tells whether a change left the simulation as it was, see Check.cs.
+// the bots and the scenarios of the metro are older than the choice at the last stage
+SimWorld.MetroFromTheStart = true;
 if (args.FirstOrDefault() == "sweep") return Sweep.Run(args[1..]);
 if (args.FirstOrDefault() == "check") return Check.Run(args[1..]);
 if (args.FirstOrDefault() == "play") return Play.Run(args[1..]);
@@ -92,7 +94,7 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
         if (scenario is "outside-good" or "outside-bad") Scenarios.BuildOutsideMetro(w);
         // the one to compare with starts from the same purse
         if (scenario == "outside-idle" && w.Clock.Day == Scenarios.MetroAfterDays) w.Budget.Money = 60_000;
-        if (scenario == "gate-road" && w.Clock.Day == Scenarios.MetroAfterDays) Scenarios.BuildGateRoad(w);
+        if (scenario == "own-highway" && w.Clock.Day == Scenarios.MetroAfterDays) Scenarios.BuildOwnHighway(w);
     }
     // the platforms are full by now: a player who follows the line adds trains
     if (scenario == "metro-good" && w.Clock.Day == Scenarios.MetroAfterDays + 5) w.SetMetroTrains(w.Metro.Lines[^1].Id, 6);
@@ -176,7 +178,7 @@ for (var d = 0; d < days && !w.Budget.Bankrupt; d++)
         var parkLoads = open.Sum(b => b.RecentParkLoads.FirstOrDefault());
         var closedNow = live.Count(b => b.Abandoned);
         mostClosedAtOnce = Math.Max(mostClosedAtOnce, closedNow);
-        Console.WriteLine($"       supply: day={w.Clock.Day} empty={open.Sum(b => b.EmptyYesterday)} customers={open.Sum(b => b.RecentCustomers.FirstOrDefault())} noStock={open.Count(b => b.Stock <= 0)}/{open.Count} lowStock={open.Count(b => b.Stock < CommerceSpecs.StockCap(b.Level) / 2)} " +
+        Console.WriteLine($"       supply: day={w.Clock.Day} empty={open.Sum(b => b.EmptyYesterday)} customers={open.Sum(b => b.RecentCustomers.FirstOrDefault())} noStock={open.Count(b => b.Stock <= 0)}/{open.Count} lowStock={open.Count(b => b.Stock < w.StockCapOf(b) / 2)} " +
                           $"outLoads={outLoads} parkLoads={parkLoads} lorriesOut={w.DeliveriesOut} outRatio={(ratios.Count > 0 ? ratios.Average() : 0):F2}(max {(ratios.Count > 0 ? ratios.Max() : 0):F2}) " +
                           $"parks={parksNow.Count} lvl={parksNow.Sum(b => b.Level)} waiting={parksNow.Sum(b => b.LoadsWaiting)}/{parksNow.Sum(b => b.Level * IndustrySpecs.LoadsPerLevel)} lorriesBusy={parksNow.Sum(b => w.FleetOf(b).Busy)}/{parksNow.Sum(b => w.FleetOf(b).All)} parkRatio={(parksNow.Count > 0 ? parksNow.Average(b => b.LastDeliveryRatio) : 0):F2} " +
                           $"levels={Levels(open.Cast<Building?>().ToList())} closedNow={closedNow} closedPeak={mostClosedAtOnce} levelDrops={levelDrops} gateless={open.Count(b => w.GateFor(b.AccessCell, b.Id, true) < 0)} gates={w.Gates.Count} logiDemand={w.IndustryDemand(IndustryKind.Logistics):F2} logiCells={Enumerable.Range(0, Grid.CellCount).Count(i => w.Industry[i] == IndustryKind.Logistics)} logiLvls={string.Join('/', parksNow.Select(b => b.Level))}");

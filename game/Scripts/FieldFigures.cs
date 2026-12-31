@@ -195,9 +195,9 @@ public sealed record FieldFigures(Domain Field, ViewFigures[] Views)
                 Bars = [Bar(Cells, [.. footfall.Take(3).Select((n, i) => new Slice("crowd." + (i + 1), "#" + (i + 1), Palette.Level(i + 1), n, Row: i)).Reverse(), new("crowd.none", "cross", Domains.Bad, footfall[3], Row: 3)])],
             },
             Commute("shops.commute", shops),
-            new("shops.freight", "truck", malls.Count > 0 ? Pct(malls.Average(b => b.Stock / (double)CommerceSpecs.StockCap(b.Level))) : "–", "stock.share")
+            new("shops.freight", "truck", malls.Count > 0 ? Pct(malls.Average(b => b.Stock / (double)w.StockCapOf(b))) : "–", "stock.share")
             {
-                Bars = [Graded("stock", Buildings, malls.Select(b => (b.Stock / (float)CommerceSpecs.StockCap(b.Level), 1)))],
+                Bars = [Graded("stock", Buildings, malls.Select(b => (b.Stock / (float)w.StockCapOf(b), 1)))],
             },
         ];
     }

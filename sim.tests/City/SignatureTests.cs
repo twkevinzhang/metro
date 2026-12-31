@@ -20,7 +20,7 @@ public class SignatureTests
     private static SimWorld FairTown(int homes = 8)
     {
         var w = Town(homes);
-        w.PlaceRoad(new(120, Y), new(Grid.Size - 1, Y), 6);
+        w.OpenEdgeForTests(new(120, Y), new(Grid.Size - 1, Y), 6);
         Assert.True(w.PlaceUtility(new(Grid.Size - 7, Y + 1), Hall));
         Assert.True(w.FairMinutes < 22, $"{w.FairMinutes} minutes");
         return w;

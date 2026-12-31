@@ -147,20 +147,16 @@ public class DraftTests
     }
 
     [Fact]
-    public void LookAndVenueNeedNoConfirm()
+    public void LookNeedsNoConfirm()
     {
         _draft.Take(Way.Look);
         Assert.Equal(Act.Look, _draft.Tap(new(1, 1)));
-        Assert.Equal(Act.None, _draft.Confirm(0));
-        _draft.Take(Way.Venue);
-        Assert.Equal(Act.PickVenue, _draft.Tap(new(1, 1)));
         Assert.Equal(Act.None, _draft.Confirm(0));
     }
 
     [Theory]
     [InlineData(Way.Look, true)]
     [InlineData(Way.Stops, true)]
-    [InlineData(Way.Venue, true)]
     [InlineData(Way.Span, false)]
     [InlineData(Way.Spot, false)]
     [InlineData(Way.Lift, false)]

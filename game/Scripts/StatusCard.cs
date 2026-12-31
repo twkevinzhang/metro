@@ -43,6 +43,9 @@ public partial class StatusCard : PanelContainer
     private Label _either = null!;
     // the two landmarks
     private FactRow _guests = null!, _towers = null!, _fairOn = null!, _fairIn = null!, _fairMissed = null!, _fairTakings = null!, _fairMinutes = null!, _fairNext = null!;
+    private FactRow _nightNow = null!, _nightLast = null!, _nightMissed = null!, _loadsIn = null!, _loadsLate = null!, _marketTakings = null!;
+    private FactRow _railPlaces = null!, _railOut = null!, _railIn = null!, _flown = null!, _portTakings = null!;
+    private SplitRow _nightWays = null!, _flownWays = null!;
     // spaces for cars
     private FactRow _spaces = null!, _spacesPeak = null!, _spacesStopped = null!, _spacesRode = null!, _spacesBalance = null!, _spacesNear = null!, _spacesMissed = null!, _spacesHomes = null!, _homeCars = null!;
     private FactRow _service = null!, _pointLoads = null!, _pointGarbage = null!, _pointServes = null!;
@@ -223,6 +226,19 @@ public partial class StatusCard : PanelContainer
         _fairTakings = new FactRow(civic, "row.fairTakings", meter: false);
         _fairMinutes = new FactRow(civic, "row.fairMinutes", meter: false);
         _fairNext = new FactRow(civic, "row.fairNext", meter: false);
+        _nightNow = new FactRow(civic, "row.nightNow", meter: false);
+        _nightLast = new FactRow(civic, "row.nightLast");
+        _nightWays = new SplitRow(civic, "row.nightWays", SplitRow.Ways);
+        _nightMissed = new FactRow(civic, "row.nightMissed", meter: false);
+        _loadsIn = new FactRow(civic, "row.loadsIn", meter: false);
+        _loadsLate = new FactRow(civic, "row.loadsLate", meter: false);
+        _marketTakings = new FactRow(civic, "row.marketTakings", meter: false);
+        _railPlaces = new FactRow(civic, "row.railPlaces");
+        _railOut = new FactRow(civic, "row.railOut", meter: false);
+        _railIn = new FactRow(civic, "row.railIn", meter: false);
+        _flown = new FactRow(civic, "row.flown");
+        _flownWays = new SplitRow(civic, "row.flownWays", SplitRow.Ways);
+        _portTakings = new FactRow(civic, "row.portTakings", meter: false);
         _graduates = new FactRow(civic, "row.graduates", meter: false);
         _upkeep = new FactRow(civic, "row.upkeep", meter: false);
 
@@ -283,7 +299,8 @@ public partial class StatusCard : PanelContainer
                     : s.Parking is { Spaces: > 0 } lot && lot.PeakYesterday >= lot.Spaces ? Say("parking.full", Soon) : null;
             if (s.Parking is { MissedYesterday: > 0 }) return Say("spaces", Soon);
             if (s.Fair is { } fair) return !(fair.Minutes < ShopSpecs.MaxTripMinutes) ? Say("fair.far", Urgent) : null;
-            if (s.Use < 0 || s.Landmark is not null) return null;
+            if (s.Wholesale is { } hall && IsLate(hall.InTime, hall.Late)) return Say("market.late", Soon);
+            if (s.Use < 0 || s.Landmark is not null || s.Rail is not null || s.Flights is not null) return null;
             if (s.TurnedAway > 0) return Say("park.full", Soon, s.TurnedAway.ToString("#,0"));
             var name = L10n.T(s.Kind.ToString());
             // a school never holds more than its seats: that it is too small shows in who waits
@@ -485,7 +502,7 @@ public partial class StatusCard : PanelContainer
             BuildingKind.Playground => ("parkS", Leaf),
             BuildingKind.SportsPark or BuildingKind.AmusementPark => ("parkL", Leaf),
             BuildingKind.CentralPark => ("parkL", Gold),
-            BuildingKind.ConventionCenter => ("signature", Gold),
+            BuildingKind.ConventionCenter or BuildingKind.NightMarket or BuildingKind.WholesaleMarket or BuildingKind.FreightStation or BuildingKind.Airport => ("signature", Gold),
             BuildingKind.PoliceStation => ("police", new Color(0.55f, 0.72f, 1f)),
             BuildingKind.FireStation => ("fire", new Color(1f, 0.55f, 0.3f)),
             BuildingKind.Clinic => ("clinic", new Color(0.4f, 0.85f, 0.75f)),
@@ -688,6 +705,45 @@ public partial class StatusCard : PanelContainer
             _fairMinutes.Show(float.IsFinite(fair.Minutes) ? $"{fair.Minutes:0} {L10n.T("minutes")}" : "—");
             _fairNext.Show($"{L10n.Date(fair.Next)} {L10n.Weekday(fair.Next)}");
         }
+        else if (s.Night is { } night)
+        {
+            if (night.Open) _nightNow.Show(Count(night.Now));
+            if (s.HasYesterday)
+            {
+                _nightLast.Show(night.Last.ToString("#,0"), night.Last / (float)MarketSpecs.NightGuests, Palette.Good, of: $" / {MarketSpecs.NightGuests:#,0}");
+                if (night.Last > 0) _nightWays.Show(night.Ways);
+                if (night.Missed > 0) _nightMissed.Show(Count(night.Missed), night.Missed * 10 > night.Last ? Urgent : null);
+                _marketTakings.Show("+" + ((long)night.Last * MarketSpecs.PerGuest).ToString("#,0"), Palette.Good.Lightened(0.25f));
+            }
+        }
+        else if (s.Wholesale is { } hall)
+        {
+            if (hall.InTime + hall.Late > 0)
+            {
+                _loadsIn.Show(string.Format(L10n.T("loads.n"), hall.InTime.ToString("#,0")));
+                _loadsLate.Show(string.Format(L10n.T("loads.n"), hall.Late.ToString("#,0")), IsLate(hall.InTime, hall.Late) ? Urgent : null);
+                _marketTakings.Show("+" + hall.Income.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            }
+        }
+        else if (s.Rail is { } rail)
+        {
+            _railPlaces.Show(rail.Taken.ToString("#,0"), rail.Taken / (float)PortSpecs.Lorries, rail.Taken >= PortSpecs.Lorries ? Palette.Power : Palette.Good, of: $" / {PortSpecs.Lorries}");
+            if (s.HasYesterday)
+            {
+                _railOut.Show(string.Format(L10n.T("loads.n"), rail.Out.ToString("#,0")));
+                _railIn.Show(string.Format(L10n.T("loads.n"), rail.In.ToString("#,0")));
+                _portTakings.Show("+" + rail.Income.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            }
+        }
+        else if (s.Flights is { } flights)
+        {
+            if (s.HasYesterday)
+            {
+                _flown.Show(flights.Landed.ToString("#,0"), flights.Landed / (float)PortSpecs.Seats, Palette.Good, of: $" / {PortSpecs.Seats:#,0}");
+                if (flights.Landed > 0) _flownWays.Show(flights.Ways);
+                _portTakings.Show("+" + flights.Income.ToString("#,0"), Palette.Good.Lightened(0.25f));
+            }
+        }
         else if (s.Use >= 0)
         {
             // a plant running near its limit is a warning; a full school is a good thing, and one with people waiting for a seat no alarm
@@ -705,6 +761,9 @@ public partial class StatusCard : PanelContainer
         }
         _upkeep.Show("−" + s.Upkeep.ToString("#,0"));
     }
+
+    /// <summary>Whether so many loads of a night came too late that something should be done about it.</summary>
+    private static bool IsLate(int inTime, int late) => late * 5 > inTime + late;
 
     private void Services(HudData.BuildingInfo s, bool home)
     {

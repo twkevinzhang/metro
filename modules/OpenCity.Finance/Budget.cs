@@ -32,6 +32,10 @@ public sealed class Budget
     public long LastOutsideTrade;
     /// <summary>What visitors paid at the fair over the last full day (part of <see cref="LastIncome"/>: unlike an event it comes back every week).</summary>
     public long LastFairs;
+    /// <summary>What the guests of the night market paid over the last full day, and what the wholesale market was paid for goods that were at the malls in time (parts of <see cref="LastIncome"/>).</summary>
+    public long LastNightMarket, LastWholesale;
+    /// <summary>What goods that left town by rail brought in over the last full day, and what people who flew in to shop did (parts of <see cref="LastIncome"/>, and none of <see cref="LastExports"/> and <see cref="LastOutsideTrade"/>).</summary>
+    public long LastRail, LastAirport;
     /// <summary>What the hours since midnight have already paid in, on account of yesterday's books.</summary>
     public long PaidToday;
     /// <summary>
