@@ -313,6 +313,7 @@ internal static partial class Bots
                 if (park == Did.Rides) continue;
                 if (_style.Roads && Relieve() is var relief and not Did.Nothing) { if (relief == Did.Waits) return; continue; }
                 if (Strained) { Say($"no new block: net {Net}"); return; }
+                if (SavesForMetro) { Say($"no new block: saving for the metro, net {Net}"); return; }
                 if (!Grow() || Blocks >= _style.Blocks) return;
             }
         }

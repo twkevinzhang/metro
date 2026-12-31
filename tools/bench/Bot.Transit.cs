@@ -132,17 +132,26 @@ internal static partial class Bots
             }
         }
 
+        /// <summary>
+        /// The metro is his to take and not paid for yet: no new blocks until it is. It does not wait for days of expenses on top, which
+        /// a city that has just earned it goes on earning; its price comes back as works.
+        /// </summary>
+        private bool SavesForMetro => _style.Transit && !W.MetroOpen && W.MayChooseLast && Net > 0;
+
+        /// <summary>For works on the metro: what the price of it covers takes nothing out of the treasury, and needs nothing left in it.</summary>
+        private bool PayMetro(long cost, Func<bool> act) => W.MetroBill(cost) == 0 ? act() : Pay(W.MetroBill(cost), act);
+
         /// <summary>More buses and trains where yesterday's were full.</summary>
         private void Fleet()
         {
             CutLosses();
             // it is the metro or a highway, and he never wanted the other
-            if (!W.MetroOpen && W.MayChooseLast && Pay(SimWorld.LastStageCost, W.ChooseMetro)) Say("chose the metro");
+            if (SavesForMetro && W.Budget.Money >= SimWorld.LastStageCost + W.Budget.LastExpense / 4 && W.ChooseMetro()) Say("chose the metro");
             LookAtLines();
             foreach (var l in W.Buses.Lines.Where(l => l.PeakLoadYesterday >= Full && Pays(l) && l.Buses < BusNetwork.MaxBuses).ToList())
                 if (W.Budget.Money >= Reserve && W.SetLineBuses(l.Id, l.Buses + 2)) Say($"bus line {l.Id}: {l.Buses} buses");
             foreach (var l in W.Metro.Lines.Where(l => l.PeakLoadYesterday >= Full && Pays(l) && l.Trains < MetroNetwork.MaxTrains).ToList())
-                if (Pay(W.MetroBill(MetroNetwork.TrainCost), () => { W.SetMetroTrains(l.Id, l.Trains + 1); return true; })) Say($"metro line {l.Id}: {l.Trains} trains");
+                if (PayMetro(MetroNetwork.TrainCost, () => { W.SetMetroTrains(l.Id, l.Trains + 1); return true; })) Say($"metro line {l.Id}: {l.Trains} trains");
         }
 
         /// <summary>People do not get to work: a bus line first, trains once the buses are full, and another bus line for those without. One that loses money is no reason not to: see <see cref="CutLosses"/>.</summary>
@@ -220,7 +229,7 @@ internal static partial class Bots
                 if (LineWanted) return OpenLine(People);
                 if (ToExtend() is not { } line) return false;
                 if (Best(Cells.Where(W.CanPlaceStation), People) is not { } next || W.QuoteLinkStation(next, line.Id, null) is not { Why: Obstacle.None } on) return false;
-                if (!Pay(W.MetroBill(on.Cost), () => W.LinkStation(next, line.Id))) return false;
+                if (!PayMetro(on.Cost, () => W.LinkStation(next, line.Id))) return false;
                 Say($"metro line {line.Id} on to {next.X},{next.Y}: {Came}% at work, {Commute} minutes");
                 return true;
             }
@@ -229,7 +238,7 @@ internal static partial class Bots
             if (By(bus.Stops[0]) is not { } a || By(bus.Stops[^1]) is not { } b || a == b) return false;
             // the first station and all that comes with the second, or neither
             var cost = 2L * MetroNetwork.StationCost + (long)a.ManhattanTo(b) * MetroNetwork.LineCostPerCell + MetroNetwork.DefaultTrains * MetroNetwork.TrainCost;
-            if (W.Budget.Money < W.MetroBill(cost) + Reserve || !W.PlaceStation(a) || !W.LinkStation(b, -1, a)) return false;
+            if (!PayMetro(cost, () => W.PlaceStation(a) && W.LinkStation(b, -1, a))) return false;
             Say($"metro from {a.X},{a.Y} to {b.X},{b.Y}: {Came}% at work, {Commute} minutes");
             return true;
         }
