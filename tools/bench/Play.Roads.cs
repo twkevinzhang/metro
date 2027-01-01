@@ -47,6 +47,8 @@ internal sealed partial class LargeCity
             global::Play.Keep(p);
         }
         city.HandOver();
+        // the busiest junction that gains most from going round
+        Must(city.W.PlaceRoundabout(new(43, 65), RoundaboutSize.Small));
         return city.W;
     }
 
