@@ -14,7 +14,7 @@ public class LastStageTests
         w.FreeMetroForTests(false);
         w.Budget.Money = 50_000_000;
         w.PlaceRoad(new(SimWorld.StreetEndX, Y), new(120, Y), 4);
-        if (earned) w.Milestones.Reached[2] = 30;
+        if (earned) w.Milestones.Reached[3] = 30;
         return w;
     }
 
@@ -49,7 +49,7 @@ public class LastStageTests
         Nothing();
         Assert.False(w.MayChooseLast);
         Assert.False(w.ChooseMetro());
-        w.Milestones.Reached[2] = 30;
+        w.Milestones.Reached[3] = 30;
         Assert.True(w.MayChooseLast);
         Nothing();
     }
@@ -164,7 +164,7 @@ public class LastStageTests
         Assert.True(old.MetroChosen && old.MetroOpen);
         Assert.Equal(0, old.MetroCredit);
         Assert.Single(old.Metro.Lines);
-        old.Milestones.Reached[2] = 30;
+        old.Milestones.Reached[3] = 30;
         Assert.False(old.MayChooseLast);
         Assert.True(old.PlaceStation(new(80, Y + 1)));
     }
@@ -307,7 +307,7 @@ public class LastStageTests
     {
         var w = Land(earned: false);
         Assert.False(w.PlaceHighway(Edge, End));
-        w.Milestones.Reached[2] = 30;
+        w.Milestones.Reached[3] = 30;
         w.Budget.Money = 999_999;
         Assert.False(w.PlaceHighway(Edge, End));
         Assert.False(w.ChooseMetro());
