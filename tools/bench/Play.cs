@@ -208,6 +208,8 @@ internal sealed class Player(SimWorld w)
     public Action? Watch;
     /// <summary>What comes right after the supplies; false while money is being put aside for it.</summary>
     public Func<bool>? First;
+    /// <summary>What a city shows off besides, see <see cref="global::Extras"/>.</summary>
+    public Action? Extras;
     /// <summary>Whether the player still does anything.</summary>
     public bool Hands = true;
     public int Dumps => W.Buildings.Count(b => b is { Kind: BuildingKind.GarbageDump });
@@ -252,7 +254,11 @@ internal sealed class Player(SimWorld w)
     {
         while (W.Clock.Tick < day * (long)SimClock.TicksPerDay)
         {
-            if (Hands && W.Clock.Tick % (SimClock.TicksPerDay / 48) == 0 && Act()) look?.Invoke();
+            if (Hands && W.Clock.Tick % (SimClock.TicksPerDay / 48) == 0)
+            {
+                if (Act()) look?.Invoke();
+                Extras?.Invoke();
+            }
             if (!Real) W.BeginLeap();
             W.Step();
             Watch?.Invoke();
@@ -289,7 +295,7 @@ internal static class SmallTown
     private static byte L(int k) => k == 4 ? (byte)6 : k % 2 == 0 ? (byte)4 : (byte)2;
 
     /// <summary>The Friday on whose evening the new works go in, and where: the player takes over the morning after.</summary>
-    public const int Friday = 32;
+    public const int Friday = 39;
     public static readonly string[] Works = "5,3,M 5,4,M 5,2,M 5,5,M 6,3,M 6,4,M 6,2,G 6,5,G 5,1,M 5,6,M 6,1,M 6,6,M 7,3,M 7,4,M 7,2,M 7,5,M".Split(' ');
 
     /// <summary>Weeks of steady growth; then, on a Friday evening, a great deal of factory land with garages in between and no homes to go with it. Handed over on the morning after: that Saturday still runs, and on the Sunday the new works have grown and their staff come in from outside.</summary>
@@ -301,9 +307,16 @@ internal static class SmallTown
         p.Plan("supplies for the new works", () => { p.Ahead = works * 90; return true; }, () => p.Day >= friday - 1);
         p.Plan("fire station and police for the new works", () => p.Put(59, 81, BuildingKind.FireStation) && p.Put(61, 81, BuildingKind.PoliceStation), () => p.Day > friday || p.Day == friday && p.W.Clock.HourOfDay >= 21);
         foreach (var s in Works.Take(works)) Add(s, () => p.Day == friday && p.W.Clock.HourOfDay >= 20 || p.Day > friday);
+        global::Extras.For(p)
+            .Landmark(0, BuildingKind.WholesaleMarket, new(X0 + 20, Y0 + 17), Planned)
+            .Landmark(1, BuildingKind.CentralPark, new(X0 + 20, Y0 + 17), Planned)
+            .Roundabout(6_000, Planned)
+            .QuietFrom(friday);
         p.RunTo(friday + 1);
         LargeCity.Tell(p);
         return p.W;
+
+        static bool Planned(Int2 c) => c.X is >= X0 and <= X0 + 40 && c.Y is >= Y0 and <= Y0 + 35;
 
         void Add(string s, Func<bool>? when = null)
         {
@@ -477,6 +490,10 @@ internal sealed partial class LargeCity
         return "MLEH";
     }
 
+    private static readonly Int2 Middle = new(X0 + 22, Y0 + 30);
+    /// <summary>The ground the blocks of the plan take up.</summary>
+    private static bool Planned(Int2 c) => c.X is >= X0 and <= X0 + 45 && c.Y is >= Y0 and <= Y0 + 60;
+
     private const int MetroAt = 28_000;
 
     /// <summary>What a city that has earned the last stage puts everything aside for.</summary>
@@ -519,6 +536,11 @@ internal sealed partial class LargeCity
         city.Bus("headquarters", 9_000, (30, 70), (36, 70), (41, 70), (46, 70), (51, 70), (56, 70), (61, 70));
         city.Bus("south side", 9_000, (30, 90), (36, 90), (41, 90), (46, 90), (51, 90), (56, 90), (61, 90));
         city.TakeTheMetro();
+        Extras.For(city.p)
+            .Landmark(0, BuildingKind.NightMarket, Middle, Planned)
+            .Landmark(1, BuildingKind.ConventionCenter, Middle, Planned)
+            .Landmark(2, BuildingKind.Airport, Middle, Planned)
+            .WalkingStreet(() => city.W.Metro.Lines.Count >= 3, new(X0, Y0), 80);
         bool Town() => city.W.MetroOpen;
         city.MetroWhen("west to east", Town, new(37, 64), new(37, 74), new(47, 79), new(57, 74));
         city.p.Plan("coaches at a station", city.CoachesAtStation, () => city.W.Metro.Lines.Count > 0);

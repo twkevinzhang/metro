@@ -66,6 +66,17 @@ public class DemoSaveTests
         Assert.All(parks.Where(b => b.AccessCell >= 0), b => Assert.True(w.AccessFor(b.Cell, b.Kind, b.Id) == b.AccessCell && !w.Roads.IsBend(b.AccessCell, out _, out _)));
     }
 
+    /// <summary>Each shows off what it has earned: a landmark for each of the first two stages, and the transit city the airport and the metro on top.</summary>
+    [Theory]
+    [InlineData(DemoSize.Small, BuildingKind.WholesaleMarket, BuildingKind.CentralPark)]
+    [InlineData(DemoSize.Roads, BuildingKind.NightMarket, BuildingKind.ConventionCenter)]
+    [InlineData(DemoSize.Transit, BuildingKind.NightMarket, BuildingKind.ConventionCenter, BuildingKind.Airport)]
+    public void TheyShowTheirLandmarks(DemoSize size, params BuildingKind[] landmarks)
+    {
+        var w = Load(size);
+        Assert.All(landmarks, k => Assert.Contains(w.Buildings, b => b?.Kind == k));
+    }
+
     /// <summary>What is left for the player are the big questions, traffic first: police, fire brigade, doctors and schools reach nearly everybody, so none of them calls for attention.</summary>
     [Theory]
     [InlineData(DemoSize.Small)]

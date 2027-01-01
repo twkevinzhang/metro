@@ -34,8 +34,14 @@ internal sealed partial class LargeCity
         var city = new LargeCity(seed, 48_000, ring: true);
         Must(city.Build('R'));
         var p = city.p;
+        Extras.For(p)
+            .Landmark(0, BuildingKind.NightMarket, Middle, Planned)
+            .Landmark(1, BuildingKind.ConventionCenter, Middle, Planned)
+            .RushBuses(20_000, 2)
+            .Freight(new(Main - 32, Y0))
+            .Highway(new(Grid.Size - 1, Main), new(X0 + 46, Main));
         p.RunTo(days + 1, city.Look);
-        while ((city._ringDay == 0 || p.Left > 0 || city.W.Population < PeopleAtHandOver || !city.W.Buildings.Any(b => b is { Industry: IndustryKind.Headquarters, Abandoned: false })) && p.Day < 60)
+        while ((city._ringDay == 0 || p.Left > 0 || city.W.Population < PeopleAtHandOver || !city.W.Buildings.Any(b => b is { Industry: IndustryKind.Headquarters, Abandoned: false }) || city.W.Signature is null) && p.Day < 100)
         {
             p.RunTo(p.Day + 1, city.Look);
             global::Play.Keep(p);
