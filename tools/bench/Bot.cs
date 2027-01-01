@@ -5,10 +5,10 @@ using OpenCity.Sim;
 /// <summary>
 /// Players who look at the city every morning and decide what to build next, from an empty map, out of the money the city earns. They are one
 /// and the same player with other habits; each plays many cities, with journeys estimated, and one table says how they fared, with a verdict under it.
-/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks,roundabouts,shuttle,junction,edgeroads,spend,haste,morelines,earlymetro,stationside] [--with=rushcoaches,oneway] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
+/// usage: bots [--games=10] [--days=60] [--styles=Aaron,Bob,Carol,Dave,Eve,Frank] [--seed=1] [--real=3] [--without=priority,coaches,deck,parking,walkways,streetparks,pause,moredecks,roundabouts,shuttle,junction,edgeroads,spend,haste,morelines,earlymetro,stationside,hold,landmarks,buslanes,measure,mixed] [--with=rushcoaches,oneway] [--dollar=1] [--fuel=0.2] [--bustle=500] [--log]
 ///   --real=N   the first city of each style drives every car for its last N days, to see the colours of the traffic map (0: none); whoever
 ///              has not moved for 180 seconds gives the trip up, as in an estimate, which the game itself does not have
-///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, morelines, earlymetro and stationside are Eve's, and all else but parking is Frank's alone
+///   --without  what nobody gets to build, to see which of it makes the difference; walkways, and the car parks beside them (streetparks), are Eve's and Frank's, morelines, earlymetro, stationside and all after it are Eve's, and all else but parking is Frank's alone
 ///   --with     what Frank does not do by himself, since it was measured to be no help: coaches for the rush hours only, and pairs of one-way streets
 ///   --dollar   game minutes a dollar is worth to somebody on the way; 0: they look at nothing but the time
 ///   --fuel     dollars a game minute at the wheel burns
@@ -39,7 +39,7 @@ internal static partial class Bots
         new("Bob", true, true, false, false, false, 1, Means: Means.Parking),
         new("Carol", true, false, false, true, false, 0),
         new("Dave", true, false, true, false, false, 0, Blocks: 6),
-        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks | Means.MoreLines | Means.EarlyMetro | Means.Stationside | Means.Hold),
+        new("Eve", true, true, true, false, true, 3, Transit: true, Means: Means.Parking | Means.Walkways | Means.StreetParks | Means.MoreLines | Means.EarlyMetro | Means.Stationside | Means.Hold | Means.Landmarks | Means.BusLanes | Means.Measure | Means.Mixed),
         new("Frank", true, true, true, false, true, 3, Highways: true, Means: Means.All),
     ];
 
@@ -268,7 +268,7 @@ internal static partial class Bots
         /// <summary>A block for one use, streets and all; false when there is no room or no money.</summary>
         private bool Zone(ZoneType zone, IndustryKind kind)
         {
-            if ((ByStation(zone, kind) ?? Block(zone == ZoneType.Industrial)) is not { } b) return false;
+            if ((ByStation(zone, kind) ?? AmongHomes(zone, kind) ?? Block(zone == ZoneType.Industrial)) is not { } b) return false;
             Int2 from = new(b.X + 1, b.Y + 1), to = new(b.X + 4, b.Y + 4);
             var land = zone == ZoneType.Industrial ? W.QuoteIndustry(from, to, kind) : 0;
             // the lots along a street are what gets built on; the middle of a block of homes is room for a park
@@ -300,6 +300,7 @@ internal static partial class Bots
             Rest();
             Hold();
             if (_style.Services) Clear();
+            Landmark();
             if (Blocks >= _style.Blocks) return;
             Stroll();
             var parks = 0;
@@ -430,6 +431,12 @@ internal static partial class Bots
                 if (road == Did.Done) _roadDay = W.Clock.Day;
                 return road;
             }
+            // what gets the buses through costs little, and comes before more of them
+            if (_style.Transit && LanesForBuses() is var through and not Did.Nothing)
+            {
+                if (through == Did.Done) _roadDay = W.Clock.Day;
+                return through;
+            }
             if (_style.Transit && Ride() is var ride and not Did.Nothing)
             {
                 if (ride == Did.Done) _roadDay = W.Clock.Day;
@@ -485,10 +492,10 @@ internal static partial class Bots
         /// <summary>A block of what the city asks for most, unless there is land enough waiting for it already.</summary>
         private bool Grow()
         {
-            bool Has(IndustryKind k) => W.Buildings.Any(b => b is { Abandoned: false } && b.Industry == k) || Enumerable.Range(0, Grid.CellCount).Any(c => W.Industry[c] == k);
+            bool Stands(IndustryKind k) => W.Buildings.Any(b => b is { Abandoned: false } && b.Industry == k) || Enumerable.Range(0, Grid.CellCount).Any(c => W.Industry[c] == k);
             // the first works are factories; those have nowhere to send their goods without a park
-            var kind = !Has(IndustryKind.Manufacturing) ? IndustryKind.Manufacturing : !Has(IndustryKind.Logistics) ? IndustryKind.Logistics
-                : FirmSpecs.All.Where(k => W.KindBlock(k) != IndustryBlock.Education).MaxBy(W.IndustryDemand);
+            var kind = !Stands(IndustryKind.Manufacturing) ? IndustryKind.Manufacturing : !Stands(IndustryKind.Logistics) ? IndustryKind.Logistics
+                : FirmSpecs.All.Where(k => W.KindBlock(k) != IndustryBlock.Education && (k != IndustryKind.Logistics || !Has(Means.Measure) || NeedsPark())).MaxBy(W.IndustryDemand);
             (ZoneType Zone, float Want)[] wants = [(ZoneType.Residential, W.DemandR), (ZoneType.Commercial, W.DemandC), (ZoneType.Industrial, W.IndustryDemand(kind))];
             // every town begins the same: homes, a factory block, a park for its goods, shops; what comes after is the player's own way
             if (Blocks < Opening.Length) return Zone(Opening[Blocks].Zone, Opening[Blocks].Kind);
@@ -501,7 +508,7 @@ internal static partial class Bots
             else if (_style.Highways || _style.Balanced && W.ExternalWorkers > W.Jobs * OutsidersTolerated) wants = [wants[0], wants[1]];
             foreach (var (zone, want) in wants.OrderByDescending(x => x.Want))
             {
-                if (_resting && zone == ZoneType.Industrial) continue;
+                if (_resting && zone == ZoneType.Industrial || zone == ZoneType.Commercial && Has(Means.Measure) && ShopsEnough) continue;
                 if (want < Wanted || Waiting(zone) >= (Rich(Means.Spend) ? 2 * LotsWaiting : LotsWaiting)) continue;
                 return Zone(zone, zone == ZoneType.Industrial ? kind : IndustryKind.None);
             }
